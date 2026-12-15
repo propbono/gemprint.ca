@@ -18,10 +18,12 @@ const cta1 = "See available products";
 const cta2 = "Learn More";
 
 export async function generateMetadata({
-  params: { category },
+  params,
 }: {
-  params: { category: CategorySlug };
+  params: Promise<{ category: CategorySlug }>;
 }) {
+  const { category } = await params;
+
   const categoryInfo = CATEGORIES.find((cat) => cat.category === category);
 
   if (!categoryInfo) notFound();
@@ -77,10 +79,12 @@ export async function generateMetadata({
 }
 
 export default async function Category({
-  params: { category },
+  params,
 }: {
-  params: { category: CategorySlug };
+  params: Promise<{ category: CategorySlug }>;
 }) {
+  const { category } = await params;
+
   const categoryInfo = CATEGORIES.find((cat) => cat.category === category);
 
   if (!categoryInfo) notFound();
