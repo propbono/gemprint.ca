@@ -11,47 +11,47 @@ import Image from "next/image";
 
 const productSlides = [
   {
-    src: "/images/business-cards/business-cards_1.png",
+    src: "/images/business-cards/business-cards_1.webp",
     alt: "Business Cards sample",
     label: "Business Cards",
   },
   {
-    src: "/images/flyers/flyers_1.png",
+    src: "/images/flyers/flyers_1.webp",
     alt: "Flyers sample",
     label: "Flyers",
   },
   {
-    src: "/images/brochures/brochures_1.png",
+    src: "/images/brochures/brochures_1.webp",
     alt: "Brochures sample",
     label: "Brochures",
   },
   {
-    src: "/images/banners/banners-and-signage_1.png",
+    src: "/images/banners/banners-and-signage_1.webp",
     alt: "Banners sample",
     label: "Banners & Signage",
   },
   {
-    src: "/images/election-signs/election-signs_1.png",
+    src: "/images/election-signs/election-signs_1.webp",
     alt: "Election Signs sample",
     label: "Election Signs",
   },
   {
-    src: "/images/ncr-forms/ncr-invoices_1.png",
+    src: "/images/ncr-forms/ncr-invoices_1.webp",
     alt: "NCR Forms sample",
     label: "NCR Forms",
   },
   {
-    src: "/images/postcards/postcards_1.png",
+    src: "/images/postcards/postcards_1.webp",
     alt: "Postcards sample",
     label: "Postcards",
   },
   {
-    src: "/images/promo/promotional-products_1.png",
+    src: "/images/promo/promotional-products_1.webp",
     alt: "Promotional Products sample",
     label: "Promo Products",
   },
   {
-    src: "/images/real-estate-signs/real-estate-signs_1.png",
+    src: "/images/real-estate-signs/real-estate-signs_1.webp",
     alt: "Real Estate Signs sample",
     label: "Real Estate Signs",
   },

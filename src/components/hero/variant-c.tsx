@@ -5,22 +5,22 @@ import Link from "next/link";
 const heroCategories = [
   {
     name: "Business Cards",
-    image: "/images/business-cards/business-cards_1.png",
+    image: "/images/business-cards/business-cards_1.webp",
     href: "/print-products/business-cards",
   },
   {
     name: "Flyers",
-    image: "/images/flyers/flyers_1.png",
+    image: "/images/flyers/flyers_1.webp",
     href: "/print-products/flyers",
   },
   {
     name: "Signage",
-    image: "/images/banners/banners-and-signage_1.png",
+    image: "/images/banners/banners-and-signage_1.webp",
     href: "/print-products/banners-signage",
   },
   {
     name: "Promotional",
-    image: "/images/promo/promotional-products_1.png",
+    image: "/images/promo/promotional-products_1.webp",
     href: "/print-products/promotional-products",
   },
 ];
