@@ -231,6 +231,8 @@ export const Orders: CollectionConfig = {
       },
       access: {
         read: isAdminOrOperator,
+        create: () => false,
+        update: () => false,
       },
     },
   ],

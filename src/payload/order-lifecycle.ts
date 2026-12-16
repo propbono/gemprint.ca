@@ -77,6 +77,19 @@ function validateOnHoldResume(
   return { ok: true, statusBeforeHold: null };
 }
 
+function validateInitialStatus(
+  to: JobStatus | null
+): JobStatusTransitionResult {
+  if (to === "on_hold") {
+    return {
+      ok: false,
+      message:
+        'An order cannot be created with status "on_hold"; choose a working status first.',
+    };
+  }
+  return { ok: true };
+}
+
 /**
  * Validate a `jobStatus` change. Pure and side-effect free so it can be unit
  * tested independently of Payload.
@@ -90,7 +103,11 @@ export function validateJobStatusTransition({
   const from = (previousStatus ?? null) as JobStatus | null;
   const to = (nextStatus ?? null) as JobStatus | null;
 
-  if (!(from && to) || from === to) {
+  if (!from) {
+    return validateInitialStatus(to);
+  }
+
+  if (!to || from === to) {
     return { ok: true };
   }
 
