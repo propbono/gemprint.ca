@@ -3,27 +3,11 @@ import type { Metadata } from "next";
 
 export const defaultMetadata: Metadata = {
   title: {
-    template: "%s | Gemprint - Professional Printing Services",
-    default: "Gemprint | Professional Printing Services in Canada",
+    template: "%s | Gemprint",
+    default: "Gemprint | Professional Printing Services",
   },
   description:
     "High-quality printing services including business cards, flyers, brochures, signage, and promotional products for businesses across Canada.",
-  keywords: [
-    "printing services",
-    "business cards",
-    "flyers",
-    "brochures",
-    "signage",
-    "promotional products",
-    "NCR",
-    "real estate signs",
-    "election signs",
-    "banners",
-    "custom printing",
-    "print products",
-    "print solutions",
-    "Canada",
-  ],
   authors: [{ name: "Gemprint" }],
   creator: "Gemprint",
   publisher: "Gemprint",

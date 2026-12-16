@@ -32,5 +32,4 @@ export type Product = {
     href: string;
     alt: string;
   };
-  href: string;
 };

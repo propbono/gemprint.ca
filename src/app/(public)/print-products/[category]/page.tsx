@@ -1,6 +1,7 @@
 import { Container } from "@/components/container";
 import { CustomerTestimonials } from "@/components/customer-testimonials";
 import { Heading } from "@/components/heading";
+import { JsonLd } from "@/components/json-ld";
 import { ProductsCarousel } from "@/components/products";
 import { RequestQuoteButton } from "@/components/request-quote-btn";
 import { Section } from "@/components/section";
@@ -32,27 +33,9 @@ export async function generateMetadata({
   const description = categoryInfo.description;
   const img = `${process.env.NEXT_PUBLIC_BASE_URL}${categoryInfo.images[0].href.replace(/\.webp$/, ".jpg")}`;
 
-  const keywords = categoryInfo.keywords ?? [
-    "printing services",
-    "business cards",
-    "flyers",
-    "brochures",
-    "signage",
-    "promotional products",
-    "NCR",
-    "real estate signs",
-    "election signs",
-    "banners",
-    "custom printing",
-    "print products",
-    "print solutions",
-    "Canada",
-  ];
-
   return {
     title,
     description,
-    keywords,
     alternates: {
       canonical: `/print-products/${category}`,
     },
@@ -93,13 +76,58 @@ export default async function Category({
     (product) => product.category === category
   );
 
+  const baseUrl = "https://gemprint.ca";
+  const categoryUrl = `${baseUrl}/print-products/${categoryInfo.category}`;
+
+  const BREADCRUMB_LD_SCHEMA = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "Home",
+        item: baseUrl,
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Print Products",
+        item: `${baseUrl}/print-products`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: categoryInfo.name,
+        item: categoryUrl,
+      },
+    ],
+  };
+
+  const PRODUCT_LIST_LD_SCHEMA = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: `${categoryInfo.name} Products`,
+    itemListElement: products.map((product, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      item: {
+        "@type": "Product",
+        name: product.name,
+        image: `${baseUrl}${product.image.href}`,
+        category: categoryInfo.name,
+        brand: { "@type": "Brand", name: "Gemprint" },
+      },
+    })),
+  };
+
   return (
     <>
       {/* Hero */}
       <Section className="gradient-primary flex w-full xl:min-h-[70vh] xl:items-center">
         <Container className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:pt-32">
           <div className="col-span-1 flex flex-col items-start md:col-span-2">
-            <Heading as="h2" className="mb-3 lg:mb-3">
+            <Heading as="h1" className="mb-3 lg:mb-3">
               {categoryInfo.name}
             </Heading>
             <p className="mb-8 max-w-[600px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
@@ -167,12 +195,12 @@ export default async function Category({
         <Container className="grid items-center gap-4 lg:py-6">
           <SectionHeader>
             <Heading as="h2">{categoryInfo.features.heading}</Heading>
-            <Heading as="h5">{categoryInfo.features.subheading}</Heading>
+            <Heading as="p">{categoryInfo.features.subheading}</Heading>
           </SectionHeader>
           <div className="mx-auto grid w-full max-w-3xl items-start gap-4 sm:grid-cols-2 md:gap-6 lg:max-w-5xl lg:grid-cols-3">
             {categoryInfo.features.items.map((feature) => (
               <div key={feature.title} className="grid gap-1">
-                <Heading as="h4" className="mb-2">
+                <Heading as="h3" className="mb-2">
                   {feature.title}
                 </Heading>
                 <p className="text-sm text-muted-foreground">
@@ -209,6 +237,10 @@ export default async function Category({
           )}
         </Container>
       </Section>
+      <JsonLd id="schema-breadcrumb" data={BREADCRUMB_LD_SCHEMA} />
+      {products.length > 0 && (
+        <JsonLd id="schema-products" data={PRODUCT_LIST_LD_SCHEMA} />
+      )}
     </>
   );
 }

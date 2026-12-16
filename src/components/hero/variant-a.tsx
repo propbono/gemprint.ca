@@ -97,7 +97,7 @@ export function HeroVariantA() {
                     clipRule="evenodd"
                   />
                 </svg>
-                Toronto Since 2018
+                Toronto Since 2017
               </span>
               <span className="flex items-center gap-1.5">
                 <svg

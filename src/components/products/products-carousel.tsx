@@ -16,7 +16,7 @@ export function ProductsCarousel({ products }: { products: Product[] }) {
       <CarouselContent className="-ml-1">
         {products?.map((product) => (
           <CarouselItem
-            key={product.href}
+            key={product.name}
             className="pl-1 md:basis-1/2 lg:basis-1/3"
           >
             <div className="p-1">

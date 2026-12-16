@@ -7,8 +7,11 @@ import type { MenuItemsProps } from "../types";
 export const MobileMenu = ({ menuItems, path }: MenuItemsProps) => {
   return (
     <Drawer direction="right">
-      <DrawerTrigger className="flex items-center rounded border px-2 py-2 text-primary hover:border-primary">
-        <LuMenu />
+      <DrawerTrigger
+        aria-label="Open menu"
+        className="flex items-center rounded border px-2 py-2 text-primary hover:border-primary"
+      >
+        <LuMenu aria-hidden="true" />
       </DrawerTrigger>
       <DrawerContent>
         <div

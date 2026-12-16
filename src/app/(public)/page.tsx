@@ -17,7 +17,7 @@ export async function generateMetadata() {
   const cta2 = "Explore Products";
 
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: {
       canonical: "/",
@@ -54,7 +54,7 @@ export default function Home() {
             <Heading as="h2">
               How we change <span className="text-primary">the game</span>.
             </Heading>
-            <Heading as="h5">
+            <Heading as="p">
               Elevate your print and web design experience with us. Uncover how
               we&apos;re transforming the industry standards. Let&apos;s
               revolutionize your brand&apos;s presence with tailored designs and
@@ -70,7 +70,7 @@ export default function Home() {
       </Section>
       <Section
         id="quote"
-        className="w-full py-12 md:py-24 lg:py-32 bg-primary/60 text-primary-foreground"
+        className="w-full py-12 md:py-24 lg:py-32 bg-primary/10 text-foreground"
       >
         <Container className="container grid items-center gap-6 px-4 md:px-6 lg:grid-cols-2 lg:gap-10 lg:pt-6">
           <div className="space-y-2">
@@ -87,12 +87,12 @@ export default function Home() {
           <div className="flex flex-col gap-2 min-[400px]:flex-row lg:justify-end">
             <PostHogButton
               text="Get a Free Quote"
-              url="./contact-us"
+              url="/contact-us"
               eventName="contact us click"
             />
             <PostHogButton
               text="See our services"
-              url="./print-products"
+              url="/print-products"
               eventName="see the products click"
               variant="secondary"
             />

@@ -1,4 +1,5 @@
 "use client";
+import { ADDRESS, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import { cn } from "@/utils/cn";
 import posthog from "posthog-js";
 import { Container } from "../container";
@@ -17,8 +18,19 @@ export const Footer = ({ links, className }: FooterProps) => {
     <footer
       className={cn("bg-foreground text-lg text-primary-foreground", className)}
     >
-      <Container className="flex flex-col-reverse items-center py-6 md:flex-row  md:justify-between lg:py-6 ">
-        <div>© 2017-{year} Gemprint</div>
+      <Container className="flex flex-col-reverse items-center gap-4 py-6 md:flex-row md:justify-between lg:py-6">
+        <div className="flex flex-col items-center gap-1">
+          <div>© 2017-{year} Gemprint</div>
+          <address className="text-base not-italic opacity-90">
+            {ADDRESS}
+          </address>
+          <a
+            className="text-base opacity-90 hover:text-primary"
+            href={`tel:${PHONE_TEL}`}
+          >
+            {PHONE_DISPLAY}
+          </a>
+        </div>
         {links && (
           <div>
             <ul className="mb-3 flex flex-col items-center md:mb-0 md:flex-row md:justify-end">

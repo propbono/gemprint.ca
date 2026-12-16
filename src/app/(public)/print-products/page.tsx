@@ -10,14 +10,15 @@ import Link from "next/link";
 import { LuArrowRightCircle } from "react-icons/lu";
 
 export async function generateMetadata() {
-  const title = "Print Products | Gemprint";
+  const pageTitle = "Print Products";
+  const title = `${pageTitle} | Gemprint`;
   const description =
     "Explore our wide range of print products, from business cards to banners, all with premium quality and fast turnaround.";
 
   const img = `${process.env.NEXT_PUBLIC_BASE_URL}/images/brochures/brochures_1.jpg`;
 
   return {
-    title,
+    title: pageTitle,
     description,
     alternates: {
       canonical: "/print-products",
@@ -48,9 +49,9 @@ export default function PrintProducts() {
     <Container>
       <Section>
         <SectionHeader>
-          <Heading as="h2">Print Products</Heading>
+          <Heading as="h1">Print Products</Heading>
 
-          <Heading as="h5">
+          <Heading as="p">
             Quality print solutions for your business needs. From business cards
             to banners, we deliver exceptional materials that make your brand
             stand out.

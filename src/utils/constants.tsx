@@ -15,6 +15,10 @@ import type { Testimonial } from "@/components/customer-testimonials";
 import type { LinkCard } from "@/components/link-card";
 import type { Product, ProductsCategory } from "./tempt-types";
 
+export const ADDRESS = "315-2 Lambertlodge Ave, Toronto, ON M6G 3Y9";
+export const PHONE_DISPLAY = "+1-416-666-1676";
+export const PHONE_TEL = "+14166661676";
+
 export const FOOTER_LINKS = [
   {
     title: "Facebook",
@@ -83,14 +87,14 @@ export const LINK_CARD_ITEMS: LinkCard[] = [
     description:
       "We offer a wide range of high quality printing services utilizing the best equipment and techniques to meet your business needs. Our experienced team will work with you to deliver materials you require, on time and on budget.",
     icon: <LuPrinter />,
-    to: "./print-products",
+    to: "/print-products",
   },
   {
     title: "Experts in Print",
     description:
       "With state-of-the-art equipment and decades of combined experience, our staff are true experts in the printing industry. We stay current on the latest techniques and technologies to deliver the highest quality printed products.",
     icon: <LuTrophy />,
-    to: "./print-products",
+    to: "/print-products",
   },
   {
     title: "Website Design",
@@ -679,7 +683,6 @@ export const PRODUCTS: Product[] = [
       href: "/images/business-cards/business_cards_standard_01.jpg",
       alt: "AQ Business Cards",
     },
-    href: "./aq-business-cards",
   },
   {
     name: "UV Business Cards",
@@ -688,7 +691,6 @@ export const PRODUCTS: Product[] = [
       href: "/images/business-cards/business_cards_color_01.jpg",
       alt: "UV Business Cards",
     },
-    href: "./uv-business-cards",
   },
   {
     name: "Matte Laminated Business Cards",
@@ -697,7 +699,6 @@ export const PRODUCTS: Product[] = [
       href: "/images/business-cards/business_cards_laminated_01.jpg",
       alt: "Matte Laminated Business Cards",
     },
-    href: "./matte-laminated-business-cards",
   },
   {
     name: "Gloss Laminated Business Cards",
@@ -706,7 +707,6 @@ export const PRODUCTS: Product[] = [
       href: "/images/business-cards/business_cards_laminated_02.jpg",
       alt: "Gloss Laminated Business Cards",
     },
-    href: "./1matte-laminated-business-cards",
   },
 ];
 
@@ -744,6 +744,15 @@ export const DEFAULT_LD_SCHEMA = {
   name: "Gemprint",
   url: "https://gemprint.ca",
   logo: "https://gemprint.ca/images/gemprint-logo.svg",
+  foundingDate: "2017",
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: "315-2 Lambertlodge Ave.",
+    addressLocality: "Toronto",
+    addressRegion: "Ontario",
+    postalCode: "M6G 3Y9",
+    addressCountry: "CA",
+  },
   sameAs: [
     "https://www.facebook.com/GemprintGTA",
     "https://www.instagram.com/gemprint_gta/",
