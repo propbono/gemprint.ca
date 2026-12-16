@@ -25,7 +25,7 @@ export const Footer = ({ links, className }: FooterProps) => {
             {ADDRESS}
           </address>
           <a
-            className="text-base opacity-90 hover:text-primary"
+            className="text-base opacity-90 hover:text-cyan-300"
             href={`tel:${PHONE_TEL}`}
           >
             {PHONE_DISPLAY}
@@ -37,7 +37,7 @@ export const Footer = ({ links, className }: FooterProps) => {
               {links.map((link) => (
                 <li
                   key={link.href}
-                  className="text-decoration-none my-2 hover:text-primary md:my-0 md:ml-4 md:before:mr-4 md:before:opacity-40 md:before:content-['/']"
+                  className="text-decoration-none my-2 hover:text-cyan-300 md:my-0 md:ml-4 md:before:mr-4 md:before:opacity-40 md:before:content-['/']"
                 >
                   <a
                     href={link.href}
