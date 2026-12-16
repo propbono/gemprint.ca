@@ -2,7 +2,7 @@ import { cn } from "@/utils/cn";
 import type { ReactNode } from "react";
 
 type HeadingProps = {
-  as?: "h1" | "h2" | "h3" | "h4" | "h5" | "p";
+  as?: "h1" | "h2" | "h3" | "p";
   children: ReactNode;
   className?: string;
 };
@@ -42,30 +42,6 @@ export const Heading = ({ as = "h2", children, className }: HeadingProps) => {
       >
         {children}
       </h3>
-    );
-  }
-  if (as === "h4") {
-    return (
-      <h4
-        className={cn(
-          "mb-5 text-pretty text-center text-base font-semibold text-secondary-foreground lg:text-left lg:text-lg",
-          className
-        )}
-      >
-        {children}
-      </h4>
-    );
-  }
-  if (as === "h5") {
-    return (
-      <h5
-        className={cn(
-          "mb-5 max-w-[85%] leading-normal text-muted-foreground sm:text-lg sm:leading-7",
-          className
-        )}
-      >
-        {children}
-      </h5>
     );
   }
   if (as === "p") {
