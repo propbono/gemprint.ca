@@ -1,5 +1,11 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Next 16 auto-generates AGENTS.md at the project root by default; this
+  // repo does not use it.
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false,
+  },
   async rewrites() {
     return [
       {
