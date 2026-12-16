@@ -15,10 +15,11 @@ import { isAdminOrOperator } from "../payload/access";
  * `turnaroundOptions` are aggregates for listings and SEO ("from" price, the
  * smallest minimum across finishes, etc.).
  *
- * Pricing model: the storefront price is
- *   round(sinaLiteBasePrice x markup)
- * where `markup` defaults to the `pricing` global's `defaultMarkup` (1.6) when
- * this product has no per-product override. Shipping adds
+ * Pricing model: the storefront price is `computeStorefrontPrice` in
+ * `src/lib/storefront.ts` — round(sinaLitePrice x markup) — where `markup`
+ * defaults to the `pricing` global's `defaultMarkup` (1.6) when this product
+ * has no per-product override. The category "from" price applies the same
+ * formula to `sinaLiteBasePrice`. Shipping adds
  *   shippingFlatRate + sum(shippingSurcharge)
  * and is waived when the order subtotal reaches `freeShippingThreshold`.
  */
