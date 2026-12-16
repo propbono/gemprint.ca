@@ -15,11 +15,9 @@
  * What it does:
  *   1. GET /product               -> all SKUs (id, sku, name, category)
  *   2. GET /product/{id}/6        -> option groups + option ids (store 6)
- *   3. GET /variants/{id}/0       -> price matrix (the API exposes up to 1000
- *                                    price rows per SKU; higher-cardinality
- *                                    products are priced live at runtime and
- *                                    this snapshot holds a real, API-sourced
- *                                    sample plus the option lists)
+ *   3. POST /price/{id}/6         -> minimum-configuration "from" price per SKU
+ *                                    (the cheapest reachable combination, found
+ *                                    by pricing options against the live engine)
  *
  * The snapshot is curated: only the 7 launch products (not all 192 SKUs) and
  * only the sizes / fold types / finishes the site actually shows (not, say,
@@ -181,23 +179,30 @@ async function priceCombo(id, optionIds) {
   return price;
 }
 
-function areaOf(sizeName) {
-  const parts = String(sizeName).split(/\s*[xX]\s*/);
-  if (parts.length !== 2) return null;
-  const w = Number(parts[0]);
-  const h = Number(parts[1]);
-  if (!(Number.isFinite(w) && Number.isFinite(h))) return null;
-  return w * h;
+/**
+ * Cheapest price for one option combination, tried against every turnaround
+ * tier. Returns null when no tier prices the combination (the API answers
+ * `{"error":"N/A"}` for non-orderable combos).
+ */
+async function cheapestFor(id, candidateIds, turnaroundIds) {
+  const prices = [];
+  for (const turnaroundId of turnaroundIds) {
+    const price = await priceCombo(id, [...candidateIds, turnaroundId]);
+    if (price !== null) prices.push(price);
+  }
+  return prices.length > 0 ? Math.min(...prices) : null;
 }
 
 /**
  * The minimum-configuration price for a SKU — the reachable "from" price.
  *
- * Builds a canonical minimum config (minimum quantity, smallest size, 1-sided
- * stock, default finishing) and asks the API for every turnaround tier, taking
- * the cheapest valid answer. This matters because the `/variants` matrix is
- * capped at 1000 rows and, for high-cardinality SKUs, sorts small quantities
- * (whose option ids are large) out of that window.
+ * Finds it by pricing options against POST /price rather than assuming option
+ * id or size area implies cheapest (a slim size or a grommet finish is often
+ * premium, not the default). Uses coordinate descent: hold every group but one
+ * at its current cheapest option, sweep that group's options, and keep the
+ * option that prices lowest, repeating until no group changes. The final
+ * combination is re-priced across all turnaround tiers and the cheapest valid
+ * answer is kept.
  */
 async function basePriceFor(id, optionGroups) {
   const byGroup = new Map(optionGroups.map((g) => [g.group, g]));
@@ -211,36 +216,49 @@ async function basePriceFor(id, optionGroups) {
   }, null);
   if (!minQtyOption) return null;
 
-  const size = byGroup.get("size");
-  const minSizeOption = size
-    ? size.options.reduce((best, o) => {
-        const a = areaOf(o.name);
-        if (a === null) return best;
-        return !best || a < areaOf(best.name) ? o : best;
-      }, null)
-    : null;
-
-  // Default finishing: the first (lowest-id) option of every group that is not
-  // qty / size / turnaround. Lowest id is the no-frills default in this API.
-  const finishing = optionGroups
-    .filter((g) => !["qty", "size", "Turnaround"].includes(g.group))
-    .map((g) => g.options[0])
-    .filter(Boolean);
-
   const turnarounds = (byGroup.get("Turnaround")?.options ?? []).map(
     (o) => o.id
   );
 
-  const candidateIds = [minQtyOption, minSizeOption, ...finishing]
-    .filter(Boolean)
-    .map((o) => o.id);
+  const variableGroups = optionGroups.filter(
+    (g) => !["qty", "Turnaround"].includes(g.group) && g.options.length > 0
+  );
 
-  const prices = [];
-  for (const turnaroundId of turnarounds) {
-    const price = await priceCombo(id, [...candidateIds, turnaroundId]);
-    if (price !== null) prices.push(price);
+  const best = new Map(variableGroups.map((g) => [g.group, g.options[0].id]));
+
+  let improved = true;
+  while (improved) {
+    improved = false;
+    for (const group of variableGroups) {
+      const current = best.get(group.group);
+      let bestOptionId = current;
+      let bestPrice = Infinity;
+      for (const option of group.options) {
+        const ids = [
+          minQtyOption.id,
+          ...variableGroups
+            .filter((g) => g.group !== group.group)
+            .map((g) => best.get(g.group)),
+          option.id,
+        ];
+        const price = await cheapestFor(id, ids, turnarounds);
+        if (price !== null && price < bestPrice) {
+          bestPrice = price;
+          bestOptionId = option.id;
+        }
+      }
+      if (bestOptionId !== current) {
+        best.set(group.group, bestOptionId);
+        improved = true;
+      }
+    }
   }
-  return prices.length > 0 ? Math.min(...prices) : null;
+
+  const candidateIds = [
+    minQtyOption.id,
+    ...variableGroups.map((g) => best.get(g.group)),
+  ];
+  return cheapestFor(id, candidateIds, turnarounds);
 }
 
 function keepOption(option, skuId) {
@@ -279,19 +297,6 @@ async function fetchSku(id, nameById) {
       .sort((a, b) => a.id - b.id),
   }));
 
-  const allowedIds = new Set(curatedOptions.map((o) => o.id));
-
-  const variants = await getJson(`${API_BASE}/variants/${id}/0`);
-  const prices = (Array.isArray(variants) ? variants : [])
-    .filter((v) => {
-      if (typeof v?.price !== "number" && typeof v?.price !== "string")
-        return false;
-      if (typeof v?.key !== "string") return false;
-      return v.key.split("-").every((part) => allowedIds.has(Number(part)));
-    })
-    .map((v) => ({ key: v.key, price: Number(v.price) }))
-    .filter((v) => Number.isFinite(v.price));
-
   const { minQty, maxQty } = minMaxQty(optionGroups);
   const basePrice = await basePriceFor(id, optionGroups);
 
@@ -304,7 +309,6 @@ async function fetchSku(id, nameById) {
     maxQty,
     optionGroups,
     basePrice,
-    prices,
   };
 }
 
@@ -321,7 +325,7 @@ async function main() {
     const sku = await fetchSku(id, nameById);
     sinaLiteProducts[id] = sku;
     summary.push(
-      `${id}\t${sku.name}\tmin ${sku.minQty}\t${sku.optionGroups.length} groups\t${sku.prices.length} price rows\tbase ${sku.basePrice}`
+      `${id}\t${sku.name}\tmin ${sku.minQty}\t${sku.optionGroups.length} groups\tbase ${sku.basePrice}`
     );
   }
 
@@ -332,11 +336,7 @@ async function main() {
     storeCode: STORE_CODE,
     notes: [
       "Option groups are the configurator's choices (curated to what the site shows).",
-      "Each SKU's `prices` array is the matrix the anonymous GET /variants/{id}/0 endpoint exposes, " +
-        "which the API caps at 1000 rows and does not paginate. It is complete for the business-card " +
-        "SKUs; for higher-cardinality products (postcards, flyers, brochures, coroplast, banners) it " +
-        "is a real but partial sample. Price those combinations live via POST /price/{id}/6 at runtime; " +
-        "fall back to `basePrice` (a real minimum-configuration price) or show 'price on request'.",
+      "`basePrice` is the SKU's minimum-configuration ('from') price, priced live via POST /price/{id}/6.",
     ],
     sinaLiteProducts,
     products: PRODUCTS,

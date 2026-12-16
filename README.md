@@ -75,7 +75,8 @@ npm run seed:products    # idempotently upsert products + product-categories int
 
 - `sync:catalog` runs `scripts/sync-sinalite-catalog.mjs` (plain Node, no runtime
   deps). It fetches `GET /product`, `GET /product/{id}/6` (option lists) and
-  `GET /variants/{id}/0` (price matrix), then writes the snapshot. The snapshot is
+  `POST /price/{id}/6` (the minimum-configuration "from" price per SKU), then
+  writes the snapshot. The snapshot is
   **curated**: only the 7 launch products and only the sizes / finishes the site shows
   (not all 192 SKUs, not all 16 flyer sizes). Re-run it and commit the result whenever
   the catalogue changes.

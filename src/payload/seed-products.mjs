@@ -175,7 +175,6 @@ export async function script(config) {
         minQuantity: aggregates.minQuantity,
         maxQuantity: aggregates.maxQuantity,
         turnaroundOptions: aggregates.turnaroundOptions,
-        active: true,
         variants,
       };
 
@@ -200,7 +199,7 @@ export async function script(config) {
         await payload.create({
           collection: "products",
           overrideAccess: true,
-          data,
+          data: { ...data, active: true },
         });
         created += 1;
       }
