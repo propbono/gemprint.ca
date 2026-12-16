@@ -45,7 +45,7 @@ is untouched.
 | Variable | Purpose |
 | --- | --- |
 | `DATABASE_URI` | Postgres connection string (a Neon branch or a local Postgres). |
-| `PAYLOAD_SECRET` | Encryption/JWT secret. Generate with `openssl rand -base64 32`. |
+| `PAYLOAD_SECRET` | Encryption/JWT secret; required in production (at least 32 characters). Generate with `openssl rand -base64 32`. |
 | `PAYLOAD_SERVER_URL` | Absolute app URL; required in production, defaults to `http://localhost:3000` in development. |
 
 Local Postgres options: a local `postgres`/Docker container, or a free Neon branch.

@@ -17,10 +17,20 @@ import { Pricing } from "./src/globals/Pricing";
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
 
-if (process.env.NODE_ENV === "production" && !process.env.PAYLOAD_SERVER_URL) {
-  throw new Error(
-    "PAYLOAD_SERVER_URL must be set in production (e.g. https://gemprint.ca)."
-  );
+const payloadSecret = process.env.PAYLOAD_SECRET;
+
+if (process.env.NODE_ENV === "production") {
+  if (!process.env.PAYLOAD_SERVER_URL) {
+    throw new Error(
+      "PAYLOAD_SERVER_URL must be set in production (e.g. https://gemprint.ca)."
+    );
+  }
+
+  if (!payloadSecret || payloadSecret.length < 32) {
+    throw new Error(
+      "PAYLOAD_SECRET must be set in production (a random string of at least 32 characters; generate one with `openssl rand -base64 32`)."
+    );
+  }
 }
 
 const serverURL = process.env.PAYLOAD_SERVER_URL || "http://localhost:3000";
@@ -44,7 +54,7 @@ export default buildConfig({
   ],
   globals: [Pricing],
   editor: lexicalEditor(),
-  secret: process.env.PAYLOAD_SECRET || "",
+  secret: payloadSecret || "",
   serverURL,
   // Embedded in the same Next app, so allow the site's own origin only.
   cors: [serverURL],
