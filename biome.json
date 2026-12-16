@@ -9,6 +9,10 @@
       "./hooks/use-media-query.ts",
       "./hooks/use-element-size.ts",
       "./components/ui/**",
+      "./src/app/(payload)/**",
+      "./src/migrations/**",
+      "./src/payload-types.ts",
+      "./src/payload/create-first-user.mjs",
       "./coverage/**"
     ]
   },

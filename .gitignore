@@ -37,3 +37,6 @@ next-env.d.ts
 
 .env.local
 .env*
+
+# Payload local file uploads (dev print-file storage)
+/media/
