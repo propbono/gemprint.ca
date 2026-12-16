@@ -100,8 +100,8 @@ const PRODUCTS = [
 
 /**
  * Per-SKU option curation. Key = SinaLite group name, value = the option ids
- * to keep. Groups not listed are kept in full. See the research report
- * `data/gemprint-online-print-research/report.md` §5.1 for why each subset.
+ * to keep. Groups not listed are kept in full. The per-SKU comments below
+ * explain why each subset is chosen.
  */
 const CURATION = {
   // Business cards: keep every option (each SKU already exposes the right set).
@@ -153,7 +153,7 @@ async function getJson(url) {
 /**
  * POST /price/{id}/{storeCode} for one option combination. Returns the numeric
  * price, or null when the combination is not orderable (the API answers
- * `{"error":"N/A"}` for those — see the research report §2.4).
+ * `{"error":"N/A"}` for those).
  */
 async function priceCombo(id, optionIds) {
   const res = await fetch(`${API_BASE}/price/${id}/${STORE_CODE}`, {
@@ -204,26 +204,60 @@ async function cheapestFor(id, candidateIds, turnaroundIds) {
  * combination is re-priced across all turnaround tiers and the cheapest valid
  * answer is kept.
  */
-async function basePriceFor(id, optionGroups) {
-  const byGroup = new Map(optionGroups.map((g) => [g.group, g]));
-
+function minQtyOptionFor(byGroup) {
   const qty = byGroup.get("qty");
   if (!qty) return null;
-  const minQtyOption = qty.options.reduce((best, o) => {
+  return qty.options.reduce((best, o) => {
     const n = Number(o.name);
     if (!Number.isFinite(n)) return best;
     return !best || n < Number(best.name) ? o : best;
   }, null);
+}
+
+const FIXED_GROUPS = new Set(["qty", "Turnaround"]);
+
+function variableGroupsOf(optionGroups) {
+  return optionGroups.filter(
+    (g) => !FIXED_GROUPS.has(g.group) && g.options.length > 0
+  );
+}
+
+async function cheapestOptionForGroup(
+  id,
+  group,
+  minQtyId,
+  variableGroups,
+  best,
+  turnarounds
+) {
+  let bestOptionId = best.get(group.group);
+  let bestPrice = Number.POSITIVE_INFINITY;
+  for (const option of group.options) {
+    const otherIds = variableGroups
+      .filter((g) => g.group !== group.group)
+      .map((g) => best.get(g.group));
+    const price = await cheapestFor(
+      id,
+      [minQtyId, ...otherIds, option.id],
+      turnarounds
+    );
+    if (price !== null && price < bestPrice) {
+      bestPrice = price;
+      bestOptionId = option.id;
+    }
+  }
+  return bestOptionId;
+}
+
+async function basePriceFor(id, optionGroups) {
+  const byGroup = new Map(optionGroups.map((g) => [g.group, g]));
+  const minQtyOption = minQtyOptionFor(byGroup);
   if (!minQtyOption) return null;
 
   const turnarounds = (byGroup.get("Turnaround")?.options ?? []).map(
     (o) => o.id
   );
-
-  const variableGroups = optionGroups.filter(
-    (g) => !["qty", "Turnaround"].includes(g.group) && g.options.length > 0
-  );
-
+  const variableGroups = variableGroupsOf(optionGroups);
   const best = new Map(variableGroups.map((g) => [g.group, g.options[0].id]));
 
   let improved = true;
@@ -231,22 +265,14 @@ async function basePriceFor(id, optionGroups) {
     improved = false;
     for (const group of variableGroups) {
       const current = best.get(group.group);
-      let bestOptionId = current;
-      let bestPrice = Infinity;
-      for (const option of group.options) {
-        const ids = [
-          minQtyOption.id,
-          ...variableGroups
-            .filter((g) => g.group !== group.group)
-            .map((g) => best.get(g.group)),
-          option.id,
-        ];
-        const price = await cheapestFor(id, ids, turnarounds);
-        if (price !== null && price < bestPrice) {
-          bestPrice = price;
-          bestOptionId = option.id;
-        }
-      }
+      const bestOptionId = await cheapestOptionForGroup(
+        id,
+        group,
+        minQtyOption.id,
+        variableGroups,
+        best,
+        turnarounds
+      );
       if (bestOptionId !== current) {
         best.set(group.group, bestOptionId);
         improved = true;
