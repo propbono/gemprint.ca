@@ -1,0 +1,239 @@
+import type { CollectionConfig } from "payload";
+import { customerOrdersWhere, isAdminOrOperator } from "../payload/access";
+import { enforceJobStatusLifecycle } from "../payload/order-lifecycle";
+
+/**
+ * Orders — ONE table for both intake paths.
+ *
+ * - `channel: site` — created from the future storefront/checkout.
+ * - `channel: manual` — an operator enters a phone / walk-in / email order.
+ *
+ * JOB lifecycle (enforced by a `beforeChange` hook, see
+ * `src/payload/order-lifecycle.ts`):
+ *   quote -> paid -> sent_to_sinalite -> in_production -> shipped -> delivered
+ * with `on_hold` (pause/resume) and `cancelled` (terminal).
+ *
+ * INVOICE axis (`invoiceStatus`) mirrors the linked Wave invoice and is tracked
+ * independently of the JOB axis — an order can be in production while its
+ * invoice is still unpaid.
+ */
+export const Orders: CollectionConfig = {
+  slug: "orders",
+  labels: {
+    singular: "Order",
+    plural: "Orders",
+  },
+  admin: {
+    useAsTitle: "orderNumber",
+    group: "Orders",
+    defaultColumns: ["orderNumber", "client", "jobStatus", "invoiceStatus"],
+  },
+  access: {
+    // Operators see everything. A customer sees only their own client's orders.
+    // This read function is the security boundary — Payload ANDs the returned
+    // `where` with whatever query the caller sent.
+    read: (args) => {
+      if (isAdminOrOperator(args)) return true;
+      if (args.req.user?.collection === "customers")
+        return customerOrdersWhere(args);
+      return false;
+    },
+    create: isAdminOrOperator,
+    update: isAdminOrOperator,
+    delete: isAdminOrOperator,
+  },
+  hooks: {
+    beforeChange: [enforceJobStatusLifecycle],
+  },
+  fields: [
+    {
+      name: "orderNumber",
+      type: "text",
+      required: true,
+      unique: true,
+      index: true,
+      admin: {
+        description: "e.g. GP-2026-0001",
+      },
+    },
+    {
+      name: "client",
+      type: "relationship",
+      relationTo: "clients",
+      required: true,
+      index: true,
+    },
+    {
+      name: "channel",
+      type: "select",
+      required: true,
+      defaultValue: "manual",
+      options: [
+        { label: "Site", value: "site" },
+        { label: "Manual", value: "manual" },
+      ],
+    },
+    {
+      name: "createdBy",
+      type: "relationship",
+      relationTo: "users",
+      index: true,
+      admin: {
+        description: "Operator who created this order (null for site orders).",
+      },
+    },
+    {
+      name: "jobStatus",
+      type: "select",
+      required: true,
+      defaultValue: "quote",
+      options: [
+        { label: "Quote", value: "quote" },
+        { label: "Paid", value: "paid" },
+        { label: "Sent to SinaLite", value: "sent_to_sinalite" },
+        { label: "In production", value: "in_production" },
+        { label: "Shipped", value: "shipped" },
+        { label: "Delivered", value: "delivered" },
+        { label: "On hold", value: "on_hold" },
+        { label: "Cancelled", value: "cancelled" },
+      ],
+    },
+    {
+      name: "invoiceStatus",
+      type: "select",
+      required: true,
+      defaultValue: "none",
+      options: [
+        { label: "None", value: "none" },
+        { label: "Draft", value: "DRAFT" },
+        { label: "Unsent", value: "UNSENT" },
+        { label: "Sent", value: "SENT" },
+        { label: "Viewed", value: "VIEWED" },
+        { label: "Partial", value: "PARTIAL" },
+        { label: "Paid", value: "PAID" },
+        { label: "Overdue", value: "OVERDUE" },
+        { label: "Overpaid", value: "OVERPAID" },
+      ],
+    },
+    {
+      name: "items",
+      type: "array",
+      required: true,
+      minRows: 1,
+      fields: [
+        {
+          name: "product",
+          type: "relationship",
+          relationTo: "products",
+          required: true,
+        },
+        {
+          name: "quantity",
+          type: "number",
+          required: true,
+          min: 1,
+          defaultValue: 1,
+        },
+        {
+          name: "options",
+          type: "json",
+        },
+        {
+          name: "unitPrice",
+          type: "number",
+          min: 0,
+        },
+        {
+          name: "lineTotal",
+          type: "number",
+          min: 0,
+        },
+        {
+          name: "priceSource",
+          type: "select",
+          required: true,
+          defaultValue: "catalog",
+          options: [
+            { label: "Catalog", value: "catalog" },
+            { label: "Manual", value: "manual" },
+          ],
+        },
+        {
+          name: "printFile",
+          type: "relationship",
+          relationTo: "print-files",
+        },
+        {
+          name: "sinaLiteOrderId",
+          type: "text",
+          access: {
+            read: isAdminOrOperator,
+          },
+        },
+        {
+          name: "sinaLiteStatus",
+          type: "text",
+          access: {
+            read: isAdminOrOperator,
+          },
+        },
+      ],
+    },
+    {
+      name: "billingAddress",
+      type: "relationship",
+      relationTo: "addresses",
+    },
+    {
+      name: "shippingAddress",
+      type: "relationship",
+      relationTo: "addresses",
+    },
+    {
+      name: "totals",
+      type: "group",
+      fields: [
+        {
+          name: "subtotal",
+          type: "number",
+          min: 0,
+        },
+        {
+          name: "tax",
+          type: "number",
+          min: 0,
+        },
+        {
+          name: "shipping",
+          type: "number",
+          min: 0,
+        },
+        {
+          name: "total",
+          type: "number",
+          min: 0,
+        },
+      ],
+    },
+    {
+      name: "notes",
+      type: "textarea",
+      access: {
+        read: isAdminOrOperator,
+      },
+    },
+    {
+      name: "statusBeforeHold",
+      type: "text",
+      admin: {
+        readOnly: true,
+        description: "Set automatically when an order is put on hold.",
+      },
+      access: {
+        read: isAdminOrOperator,
+        create: () => false,
+        update: () => false,
+      },
+    },
+  ],
+};

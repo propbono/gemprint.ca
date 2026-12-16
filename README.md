@@ -26,6 +26,77 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
 
+## Payload CMS (admin panel)
+
+The repo embeds [Payload 3](https://payloadcms.com/) in the same Next app. The admin
+panel lives at `/admin` and the REST/GraphQL API at `/api`; every existing public page
+is untouched.
+
+- Node: **24** is required (see `.nvmrc` / `engines`). Payload 3.96 expects
+  Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
+- The project is ESM (`"type": "module"` in `package.json`); `postcss.config.js` was
+  renamed to `postcss.config.cjs` for that reason.
+
+### Configuration
+
+`payload.config.ts` wires the Postgres adapter and the collections. Set these env vars
+(also in `.env.example`):
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URI` | Postgres connection string (a Neon branch or a local Postgres). |
+| `PAYLOAD_SECRET` | Encryption/JWT secret; required in production (at least 32 characters). Generate with `openssl rand -base64 32`. |
+| `PAYLOAD_SERVER_URL` | Absolute app URL; required in production, defaults to `http://localhost:3000` in development. |
+
+Local Postgres options: a local `postgres`/Docker container, or a free Neon branch.
+The public site still **builds and serves without `DATABASE_URI`** — only the `/admin`
+and `/api` routes fail at request time when the database is unreachable.
+
+### Collections
+
+`users` (operators, `role: admin | operator`), `customers` (buyer login, scoped to a
+`clients` row), `clients`, `addresses`, `product-categories`, `products`,
+`orders` (one table for site + manual intake, with `jobStatus`/`invoiceStatus` axes and
+an enforced lifecycle in `src/payload/order-lifecycle.ts`), and `print-files` (artwork
+uploads). A `pricing` global stores the default markup and the GTA/Ontario flat-rate
+shipping numbers. Access control is in `src/payload/access.ts` — operators see
+everything; customers may only read their own client's orders.
+
+### Common commands
+
+```bash
+npm run generate:types      # regenerate src/payload-types.ts
+npm run migrate:create      # generate a new migration from schema changes
+npm run migrate             # apply pending migrations
+npm run migrate:status      # show applied/pending migrations
+npm run create-first-user   # bootstrap the first admin operator
+```
+
+`create-first-user` reads `PAYLOAD_ADMIN_EMAIL` / `PAYLOAD_ADMIN_PASSWORD` (and
+optional `PAYLOAD_ADMIN_NAME`) or prompts interactively, and refuses to run when a
+user already exists.
+
+### Migrations
+
+Migrations live in `src/migrations/` and are applied with `npm run migrate` (locally,
+or in a preview/production deployment once the database exists). Generate a new one
+with `npm run migrate:create` after editing a collection, then apply it:
+
+```bash
+npm run migrate:create    # writes src/migrations/<timestamp>_<name>.ts
+npm run migrate           # applies it against DATABASE_URI
+```
+
+On first deploy to an environment with a fresh database, run `npm run migrate` once
+before `npm run create-first-user`.
+
+### Print-file storage
+
+Development stores uploads on local disk under `media/print-files` (gitignored).
+Production storage (S3 / R2 / Vercel Blob, with presigned direct upload for large PDFs)
+is **not wired yet** — the `print-files` collection is the integration point. Reserved
+env var names for that work are noted in `.env.example`.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
