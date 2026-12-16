@@ -5,12 +5,13 @@ import { ProductConfigurator } from "@/components/product-configurator/product-c
 import { Section } from "@/components/section";
 import { getActiveProductBySlug, getPricing } from "@/lib/payload-data";
 import {
+  DEFAULT_MARKUP,
+  type StorefrontVariant,
   isStorefrontEnabled,
   productFromPrice,
-  type StorefrontVariant,
 } from "@/lib/storefront";
-import { ogImageUrl } from "@/utils/ogImageUrl";
 import type { Product } from "@/payload-types";
+import { ogImageUrl } from "@/utils/ogImageUrl";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -104,7 +105,10 @@ export default async function ProductPage({ params }: { params: Params }) {
   if (!product || categoryOf(product)?.slug !== category) notFound();
 
   const pricing = await getPricing();
-  const fromPrice = productFromPrice(product, pricing?.defaultMarkup ?? 1.6);
+  const fromPrice = productFromPrice(
+    product,
+    pricing?.defaultMarkup ?? DEFAULT_MARKUP
+  );
 
   const categoryName = categoryOf(product)?.name ?? category;
   const productUrl = `${BASE_URL}/print-products/${category}/${slug}`;

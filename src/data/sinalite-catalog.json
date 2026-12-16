@@ -1,10 +1,11 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-16T20:06:30.832Z",
+  "generatedAt": "2026-12-16T23:29:43.676Z",
   "source": "https://liveapi.sinalite.com (store 6 = Canada)",
   "storeCode": 6,
   "notes": [
     "Option groups are the configurator's choices (curated to what the site shows).",
+    "Each non-qty option group is ordered cheapest-first so the configurator's default selection is the minimum-price configuration.",
     "`basePrice` is the SKU's minimum-configuration ('from') price, priced live via POST /price/{id}/6."
   ],
   "sinaLiteProducts": {
@@ -20,12 +21,12 @@
           "group": "size",
           "options": [
             {
-              "id": 4,
-              "name": "3.5 x 2"
-            },
-            {
               "id": 542,
               "name": "3.5 x 1.75"
+            },
+            {
+              "id": 4,
+              "name": "3.5 x 2"
             },
             {
               "id": 543,
@@ -95,12 +96,12 @@
           "group": "Turnaround",
           "options": [
             {
-              "id": 79,
-              "name": "Next Business Day"
-            },
-            {
               "id": 140,
               "name": "2 - 3 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
             }
           ]
         },
@@ -1738,6 +1739,10 @@
           "group": "Turnaround",
           "options": [
             {
+              "id": 140,
+              "name": "2 - 3 Business Days"
+            },
+            {
               "id": 18,
               "name": "4 - 5 Business Days"
             },
@@ -1752,10 +1757,6 @@
             {
               "id": 114,
               "name": "Same Business Day"
-            },
-            {
-              "id": 140,
-              "name": "2 - 3 Business Days"
             }
           ]
         },
@@ -1985,12 +1986,12 @@
           "group": "size",
           "options": [
             {
-              "id": 219,
-              "name": "24 x 36"
-            },
-            {
               "id": 262,
               "name": "12 x 24"
+            },
+            {
+              "id": 219,
+              "name": "24 x 36"
             },
             {
               "id": 265,
@@ -2030,16 +2031,16 @@
           "group": "Grommets",
           "options": [
             {
+              "id": 308,
+              "name": "Every 2 - 3 Feet on Top and Bottom"
+            },
+            {
               "id": 304,
               "name": "Top 2 Corners"
             },
             {
               "id": 305,
               "name": "All 4 Corners"
-            },
-            {
-              "id": 308,
-              "name": "Every 2 - 3 Feet on Top and Bottom"
             },
             {
               "id": 309,

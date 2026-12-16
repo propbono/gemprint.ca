@@ -1,7 +1,7 @@
 "use client";
 
+import { type StorefrontVariant, priceBreakSteps } from "@/lib/storefront";
 import { useEffect, useMemo, useState } from "react";
-import { priceBreakSteps, type StorefrontVariant } from "@/lib/storefront";
 
 type ProductConfiguratorProps = {
   productId: number;
@@ -28,6 +28,19 @@ function defaultSelections(variant: StorefrontVariant) {
   }
   const steps = priceBreakSteps(variant);
   return { selected, quantity: steps[0] ?? null };
+}
+
+function cheapestVariantIndex(variants: StorefrontVariant[]): number {
+  let bestIndex = 0;
+  let bestPrice: number | null | undefined = variants[0]?.basePrice;
+  for (let i = 1; i < variants.length; i++) {
+    const price = variants[i]?.basePrice;
+    if (price != null && (bestPrice == null || price < bestPrice)) {
+      bestIndex = i;
+      bestPrice = price;
+    }
+  }
+  return bestIndex;
 }
 
 function currentOptionIds(
@@ -58,12 +71,18 @@ export function ProductConfigurator({
   productId,
   variants,
 }: ProductConfiguratorProps) {
-  const [variantIndex, setVariantIndex] = useState(0);
+  const initialVariantIndex =
+    variants.length > 0 ? cheapestVariantIndex(variants) : 0;
+  const [variantIndex, setVariantIndex] = useState(initialVariantIndex);
   const [selected, setSelected] = useState<Record<string, number>>(() =>
-    variants[0] ? defaultSelections(variants[0]).selected : {}
+    variants[initialVariantIndex]
+      ? defaultSelections(variants[initialVariantIndex]).selected
+      : {}
   );
   const [quantity, setQuantity] = useState<number | null>(() =>
-    variants[0] ? defaultSelections(variants[0]).quantity : null
+    variants[initialVariantIndex]
+      ? defaultSelections(variants[initialVariantIndex]).quantity
+      : null
   );
   const [priceState, setPriceState] = useState<PriceState>({
     status: "loading",

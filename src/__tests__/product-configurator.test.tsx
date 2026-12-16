@@ -76,4 +76,44 @@ describe("ProductConfigurator", () => {
 
     await screen.findByText(/Price on request/);
   });
+
+  it("defaults to the cheapest variant", async () => {
+    const twoVariants: StorefrontVariant[] = [
+      {
+        name: "Expensive",
+        sinaLiteProductId: "exp-1",
+        basePrice: 20,
+        optionGroups: [
+          { group: "size", values: [{ optionId: 1, value: "large" }] },
+          { group: "qty", values: [{ optionId: 10, value: "100" }] },
+        ],
+      },
+      {
+        name: "Cheap",
+        sinaLiteProductId: "cheap-2",
+        basePrice: 5,
+        optionGroups: [
+          { group: "size", values: [{ optionId: 2, value: "small" }] },
+          { group: "qty", values: [{ optionId: 11, value: "100" }] },
+        ],
+      },
+    ];
+
+    const fetchMock = vi.fn(async (_input: unknown, init?: RequestInit) => ({
+      ok: true,
+      json: async () => ({ price: 8, onRequest: false, currency: "CAD" }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<ProductConfigurator productId={1} variants={twoVariants} />);
+    await screen.findByTestId("configurator-price");
+
+    const firstCall = fetchMock.mock.calls[0];
+    const body = JSON.parse(String((firstCall[1] as RequestInit).body)) as {
+      variantId: string;
+      optionIds: number[];
+    };
+    expect(body.variantId).toBe("cheap-2");
+    expect(body.optionIds).toEqual([2]);
+  });
 });

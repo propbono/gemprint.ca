@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type StorefrontVariant,
   computeStorefrontPrice,
   isStorefrontEnabled,
   priceBreakSteps,
@@ -7,7 +8,6 @@ import {
   resolveMarkup,
   validateCombination,
   validatePriceRequestShape,
-  type StorefrontVariant,
 } from "./storefront";
 
 function variantWithQuantities(
@@ -117,6 +117,48 @@ describe("validateCombination", () => {
       ok: true,
       optionIds: [4, 9],
     });
+  });
+
+  it("rejects a client-supplied qty option id", () => {
+    const variant: StorefrontVariant = {
+      name: "test",
+      sinaLiteProductId: "2",
+      optionGroups: [
+        { group: "qty", values: [{ optionId: 9, value: "250" }] },
+        { group: "size", values: [{ optionId: 4, value: "3.5 x 2" }] },
+      ],
+    };
+    expect(validateCombination(variant, [9], 250).ok).toBe(false);
+  });
+
+  it("rejects duplicate option ids", () => {
+    const variant: StorefrontVariant = {
+      name: "test",
+      sinaLiteProductId: "2",
+      optionGroups: [
+        { group: "qty", values: [{ optionId: 9, value: "250" }] },
+        { group: "size", values: [{ optionId: 4, value: "3.5 x 2" }] },
+      ],
+    };
+    expect(validateCombination(variant, [4, 4], 250).ok).toBe(false);
+  });
+
+  it("rejects two options from the same group", () => {
+    const variant: StorefrontVariant = {
+      name: "test",
+      sinaLiteProductId: "2",
+      optionGroups: [
+        { group: "qty", values: [{ optionId: 9, value: "250" }] },
+        {
+          group: "size",
+          values: [
+            { optionId: 4, value: "3.5 x 2" },
+            { optionId: 542, value: "3.5 x 1.75" },
+          ],
+        },
+      ],
+    };
+    expect(validateCombination(variant, [4, 542], 250).ok).toBe(false);
   });
 });
 

@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { getActiveProductById, getPricing } from "@/lib/payload-data";
 import {
   createPriceCache,
@@ -6,16 +5,16 @@ import {
   priceCacheKey,
 } from "@/lib/sinalite";
 import {
+  DEFAULT_MARKUP,
   computeStorefrontPrice,
   isStorefrontEnabled,
   resolveMarkup,
   validateCombination,
   validatePriceRequestShape,
 } from "@/lib/storefront";
+import { NextResponse } from "next/server";
 
 const priceCache = createPriceCache();
-
-const DEFAULT_MARKUP = 1.6;
 
 type PriceResponse = {
   price: number | null;

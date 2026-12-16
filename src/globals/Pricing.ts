@@ -1,4 +1,5 @@
 import type { GlobalConfig } from "payload";
+import { DEFAULT_MARKUP } from "../lib/storefront";
 import { isAdminOrOperator } from "../payload/access";
 
 /**
@@ -29,7 +30,7 @@ export const Pricing: GlobalConfig = {
       type: "number",
       required: true,
       min: 1,
-      defaultValue: 1.6,
+      defaultValue: DEFAULT_MARKUP,
       admin: {
         description:
           "Multiplier applied to a product's SinaLite base price when the product has no per-product markup override.",

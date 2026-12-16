@@ -39,6 +39,13 @@ export type StorefrontProduct = {
 const QUANTITY_GROUP = "qty";
 
 /**
+ * Fallback markup applied when the `pricing` global is unreachable or has no
+ * `defaultMarkup`. This is the single source of truth for the no-DB fallback,
+ * matching the Payload `pricing.defaultMarkup` field default.
+ */
+export const DEFAULT_MARKUP = 1.6;
+
+/**
  * The storefront is opt-in. With the flag off the new product routes 404 and
  * the existing category pages keep their pre-storefront behaviour.
  */
@@ -130,17 +137,36 @@ export function quantityOptionId(
   return match ? match.optionId : null;
 }
 
-/** True when every selected option id belongs to one of the variant's groups. */
+/**
+ * True when every selected option id belongs to one of the variant's non-qty
+ * groups, with no duplicates and at most one option per group. The qty group
+ * is deliberately excluded: quantity is derived server-side from `quantity`,
+ * so a client-supplied qty option id is rejected as unknown rather than
+ * producing a SinaLite request with conflicting quantity options.
+ */
 export function hasValidOptionIds(
   variant: Pick<StorefrontVariant, "optionGroups">,
   optionIds: number[]
 ): boolean {
-  const known = new Set(
-    (variant.optionGroups ?? [])
-      .flatMap((group) => group.values ?? [])
-      .map((option) => option.optionId)
-  );
-  return optionIds.every((id) => known.has(id));
+  const idToGroup = new Map<number, string>();
+  for (const group of (variant.optionGroups ?? []).filter(
+    (group) => group.group !== QUANTITY_GROUP
+  )) {
+    for (const option of group.values ?? []) {
+      idToGroup.set(option.optionId, group.group);
+    }
+  }
+  const seenIds = new Set<number>();
+  const seenGroups = new Set<string>();
+  for (const id of optionIds) {
+    const group = idToGroup.get(id);
+    if (group == null) return false;
+    if (seenIds.has(id)) return false;
+    if (seenGroups.has(group)) return false;
+    seenIds.add(id);
+    seenGroups.add(group);
+  }
+  return true;
 }
 
 export type PriceValidationResult =

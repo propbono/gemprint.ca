@@ -9,7 +9,11 @@ import { SectionHeader } from "@/components/section-header";
 import { Button } from "@/components/ui";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { getActiveProductsByCategory, getPricing } from "@/lib/payload-data";
-import { isStorefrontEnabled, productFromPrice } from "@/lib/storefront";
+import {
+  DEFAULT_MARKUP,
+  isStorefrontEnabled,
+  productFromPrice,
+} from "@/lib/storefront";
 import { CATEGORIES, PRODUCTS, TESTIMONIALS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import type { CategorySlug, Product } from "@/utils/tempt-types";
@@ -104,7 +108,10 @@ export default async function Category({
         key: product.id,
         name: product.name,
         href: `/print-products/${category}/${product.slug}`,
-        fromPrice: productFromPrice(product, pricing?.defaultMarkup ?? 1.6),
+        fromPrice: productFromPrice(
+          product,
+          pricing?.defaultMarkup ?? DEFAULT_MARKUP
+        ),
       }))
     : [];
 
@@ -136,21 +143,44 @@ export default async function Category({
     ],
   };
 
+  const productListItems = storefrontEnabled
+    ? listedProducts.map((product, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        item: {
+          "@type": "Product",
+          name: product.name,
+          url: `${baseUrl}${product.href}`,
+          category: categoryInfo.name,
+          brand: { "@type": "Brand", name: "Gemprint" },
+          offers:
+            product.fromPrice != null
+              ? {
+                  "@type": "Offer",
+                  price: product.fromPrice,
+                  priceCurrency: "CAD",
+                  availability: "https://schema.org/InStock",
+                }
+              : undefined,
+        },
+      }))
+    : products.map((product, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        item: {
+          "@type": "Product",
+          name: product.name,
+          image: `${baseUrl}${product.image.href}`,
+          category: categoryInfo.name,
+          brand: { "@type": "Brand", name: "Gemprint" },
+        },
+      }));
+
   const PRODUCT_LIST_LD_SCHEMA = {
     "@context": "https://schema.org",
     "@type": "ItemList",
     name: `${categoryInfo.name} Products`,
-    itemListElement: products.map((product, index) => ({
-      "@type": "ListItem",
-      position: index + 1,
-      item: {
-        "@type": "Product",
-        name: product.name,
-        image: `${baseUrl}${product.image.href}`,
-        category: categoryInfo.name,
-        brand: { "@type": "Brand", name: "Gemprint" },
-      },
-    })),
+    itemListElement: productListItems,
   };
 
   return (
@@ -283,7 +313,7 @@ export default async function Category({
         </Container>
       </Section>
       <JsonLd id="schema-breadcrumb" data={BREADCRUMB_LD_SCHEMA} />
-      {products.length > 0 && (
+      {productListItems.length > 0 && (
         <JsonLd id="schema-products" data={PRODUCT_LIST_LD_SCHEMA} />
       )}
     </>
