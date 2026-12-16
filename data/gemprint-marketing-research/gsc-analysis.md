@@ -120,9 +120,8 @@ for the business.
 consistent NAP (one phone number, street address visible), citations, reviews. Then watch whether
 these misspellings consolidate into `gemprint`/`gem print`.
 
-**Owner / task.** Captain action **B1** (Google Business Profile pin + hours — `gemprint-captain-actions.md`
-§1, and the first thing to do); then `gemprint-marketing-execution` (build plan A9: GBP posts/reviews,
-citations).
+**Owner / task.** Captain action **B1** (Google Business Profile pin + hours, and the first thing to
+do); then `gemprint-marketing-execution` (build plan A9: GBP posts/reviews, citations).
 
 ### 6. Zero commercial-query impressions — the site only exists for its own name
 
@@ -148,7 +147,7 @@ positioning decision is captain action **B4** (launch shortlist / local position
 
 ## 2. Fixes mapped to tasks
 
-| # | Issue | Concrete fix | Task in `gemprint-build-plan.md` |
+| # | Issue | Concrete fix | Task in build plan |
 |---|---|---|---|
 | 1 | 15/18 URLs not indexed (thin category pages) | Real category/product pages with prices, turnaround, specs, Toronto copy | `gemprint-storefront` (A5, A8) — after `gemprint-nextjs-upgrade` + captain decision B4 |
 | 2 | 3 redirects + 1 404 | Delete dead product hrefs (`constants.tsx`), 301 the 3 redirected URLs, re-validate in GSC UI | `gemprint-seo-technical-fixes` (A1) |
