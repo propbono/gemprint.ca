@@ -8,7 +8,7 @@ import { ValidationError } from "payload";
  *
  *   quote -> paid -> sent_to_sinalite -> in_production -> shipped -> delivered
  *
- * Exceptions (matching data/gemprint-order-status-research/report.md §6.5):
+ * Exceptions:
  * - `cancelled` is terminal and reachable from any non-terminal, non-cancelled
  *   status.
  * - `on_hold` pauses the job. Entering it stores the previous status in
