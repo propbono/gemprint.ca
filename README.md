@@ -62,6 +62,32 @@ uploads). A `pricing` global stores the default markup and the GTA/Ontario flat-
 shipping numbers. Access control is in `src/payload/access.ts` — operators see
 everything; customers may only read their own client's orders.
 
+### SinaLite catalogue snapshot & product seed
+
+The storefront catalogue (7 launch products) is sourced from SinaLite's public pricing
+API and cached in `src/data/sinalite-catalog.json` so the site can still show prices if
+the anonymous API is down or changes (SinaLite has said a new API is coming).
+
+```bash
+npm run sync:catalog     # re-fetch the curated snapshot from https://liveapi.sinalite.com (store 6 = Canada)
+npm run seed:products    # idempotently upsert products + product-categories into Payload from the snapshot
+```
+
+- `sync:catalog` runs `scripts/sync-sinalite-catalog.mjs` (plain Node, no runtime
+  deps). It fetches `GET /product`, `GET /product/{id}/6` (option lists) and
+  `GET /variants/{id}/0` (price matrix), then writes the snapshot. The snapshot is
+  **curated**: only the 7 launch products and only the sizes / finishes the site shows
+  (not all 192 SKUs, not all 16 flyer sizes). Re-run it and commit the result whenever
+  the catalogue changes.
+- `seed:products` runs `src/payload/seed-products.mjs` through Payload's local API
+  (`overrideAccess: true`, like `create-first-user`). It needs a reachable `DATABASE_URI`
+  and `PAYLOAD_SECRET`. It matches categories and products by `slug` and updates in
+  place, so re-running is safe.
+- If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
+  existing snapshot untouched — the site keeps serving the last-known prices. If the
+  API's shape changes (new options, new price keys), fix the sync script, re-run it, and
+  re-run `seed:products`.
+
 ### Common commands
 
 ```bash

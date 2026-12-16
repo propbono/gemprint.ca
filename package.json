@@ -14,6 +14,8 @@
     "test:coverage": "vitest run --coverage",
     "payload": "payload",
     "generate:types": "payload generate:types",
+    "sync:catalog": "node scripts/sync-sinalite-catalog.mjs",
+    "seed:products": "payload seed-products",
     "generate:importmap": "payload generate:importmap",
     "migrate": "payload migrate",
     "migrate:create": "payload migrate:create",
