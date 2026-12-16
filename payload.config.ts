@@ -17,6 +17,12 @@ import { Pricing } from "./src/globals/Pricing";
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
 
+if (process.env.NODE_ENV === "production" && !process.env.PAYLOAD_SERVER_URL) {
+  throw new Error(
+    "PAYLOAD_SERVER_URL must be set in production (e.g. https://gemprint.ca)."
+  );
+}
+
 const serverURL = process.env.PAYLOAD_SERVER_URL || "http://localhost:3000";
 
 export default buildConfig({

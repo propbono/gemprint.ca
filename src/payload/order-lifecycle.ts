@@ -41,6 +41,8 @@ const TERMINAL: JobStatus[] = ["cancelled"];
 export type JobStatusTransitionInput = {
   previousStatus?: string | null;
   nextStatus?: string | null;
+  /** The status stored when the order was put on hold, if any. */
+  statusBeforeHold?: string | null;
   /** `users` (operators) may correct a status by one step backward. */
   actorCollection?: string | null;
 };
@@ -49,6 +51,32 @@ export type JobStatusTransitionResult =
   | { ok: true; statusBeforeHold?: string | null }
   | { ok: false; message: string };
 
+function validateOnHoldResume(
+  statusBeforeHold: string | null | undefined,
+  to: JobStatus | null
+): JobStatusTransitionResult {
+  if (to === "cancelled") {
+    return { ok: true, statusBeforeHold: null };
+  }
+
+  if (!statusBeforeHold) {
+    return {
+      ok: false,
+      message:
+        "Cannot resume an on-hold order without a stored previous status.",
+    };
+  }
+
+  if (to !== statusBeforeHold) {
+    return {
+      ok: false,
+      message: `Cannot resume an on-hold order to "${to}"; it must return to "${statusBeforeHold}" or be cancelled.`,
+    };
+  }
+
+  return { ok: true, statusBeforeHold: null };
+}
+
 /**
  * Validate a `jobStatus` change. Pure and side-effect free so it can be unit
  * tested independently of Payload.
@@ -56,6 +84,7 @@ export type JobStatusTransitionResult =
 export function validateJobStatusTransition({
   previousStatus,
   nextStatus,
+  statusBeforeHold,
   actorCollection,
 }: JobStatusTransitionInput): JobStatusTransitionResult {
   const from = (previousStatus ?? null) as JobStatus | null;
@@ -77,9 +106,9 @@ export function validateJobStatusTransition({
     return { ok: true, statusBeforeHold: from };
   }
 
-  // Resuming from on_hold restores the stored status.
+  // Resuming from on_hold restores the stored status (or cancels).
   if (from === "on_hold") {
-    return { ok: true, statusBeforeHold: null };
+    return validateOnHoldResume(statusBeforeHold, to);
   }
 
   const fromIndex = FORWARD_FLOW.indexOf(from);
@@ -133,6 +162,7 @@ export const enforceJobStatusLifecycle: CollectionBeforeChangeHook<
   const result = validateJobStatusTransition({
     previousStatus,
     nextStatus,
+    statusBeforeHold: originalDoc?.statusBeforeHold ?? null,
     actorCollection: req.user?.collection,
   });
 

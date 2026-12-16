@@ -46,7 +46,7 @@ is untouched.
 | --- | --- |
 | `DATABASE_URI` | Postgres connection string (a Neon branch or a local Postgres). |
 | `PAYLOAD_SECRET` | Encryption/JWT secret. Generate with `openssl rand -base64 32`. |
-| `PAYLOAD_SERVER_URL` | Absolute app URL; defaults to `http://localhost:3000`. |
+| `PAYLOAD_SERVER_URL` | Absolute app URL; required in production, defaults to `http://localhost:3000` in development. |
 
 Local Postgres options: a local `postgres`/Docker container, or a free Neon branch.
 The public site still **builds and serves without `DATABASE_URI`** — only the `/admin`

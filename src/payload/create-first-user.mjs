@@ -19,6 +19,7 @@ export async function script(config) {
       collection: "users",
       limit: 1,
       depth: 0,
+      overrideAccess: true,
     });
 
     if (totalDocs > 0) {
@@ -68,6 +69,7 @@ export async function script(config) {
 
     await payload.create({
       collection: "users",
+      overrideAccess: true,
       data: {
         email,
         password,
