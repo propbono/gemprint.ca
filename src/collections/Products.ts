@@ -4,6 +4,17 @@ import { isAdminOrOperator } from "../payload/access";
 /**
  * Catalog products.
  *
+ * A `products` row is one storefront product page (e.g. "Business Cards").
+ * A product can have several finishes, each of which is a distinct SinaLite
+ * SKU — the `variants` array holds one entry per SKU, with that SKU's option
+ * groups (size, quantity price-breaks, sides, coating, finishing, turnaround)
+ * and their SinaLite option ids, so the configurator can re-price a
+ * combination without re-querying the catalogue.
+ *
+ * Product-level `sinaLiteBasePrice` / `minQuantity` / `maxQuantity` /
+ * `turnaroundOptions` are aggregates for listings and SEO ("from" price, the
+ * smallest minimum across finishes, etc.).
+ *
  * Pricing model: the storefront price is
  *   round(sinaLiteBasePrice x markup)
  * where `markup` defaults to the `pricing` global's `defaultMarkup` (1.6) when
@@ -46,19 +57,45 @@ export const Products: CollectionConfig = {
       index: true,
     },
     {
-      name: "sinaLiteProductId",
-      type: "text",
-      admin: {
-        description: "The SinaLite catalog id for this product.",
-      },
-    },
-    {
       name: "sinaLiteBasePrice",
       type: "number",
       min: 0,
       admin: {
         description:
-          "SinaLite base price. Storefront price = round(basePrice x markup).",
+          'SinaLite minimum-configuration ("from") base price across finishes. Storefront price = round(basePrice x markup).',
+      },
+    },
+    {
+      name: "minQuantity",
+      type: "number",
+      min: 0,
+      admin: {
+        description:
+          "Smallest minimum order quantity across the product's finishes.",
+      },
+    },
+    {
+      name: "maxQuantity",
+      type: "number",
+      min: 0,
+      admin: {
+        description:
+          "Largest maximum order quantity across the product's finishes.",
+      },
+    },
+    {
+      name: "turnaroundOptions",
+      type: "array",
+      fields: [
+        {
+          name: "value",
+          type: "text",
+          required: true,
+        },
+      ],
+      admin: {
+        description:
+          "Distinct production turnaround tiers across this product's finishes.",
       },
     },
     {
@@ -86,21 +123,86 @@ export const Products: CollectionConfig = {
       defaultValue: true,
     },
     {
-      name: "options",
+      name: "variants",
       type: "array",
+      admin: {
+        description:
+          "One entry per SinaLite SKU (finish). Holds that SKU's option groups and option ids.",
+      },
       fields: [
         {
           name: "name",
           type: "text",
           required: true,
+          admin: {
+            description: "Finish / variant label, e.g. '14pt + AQ'.",
+          },
         },
         {
-          name: "values",
+          name: "sinaLiteProductId",
+          type: "text",
+          required: true,
+          admin: {
+            description: "The SinaLite catalog id for this finish.",
+          },
+        },
+        {
+          name: "basePrice",
+          type: "number",
+          min: 0,
+          admin: {
+            description: "This finish's minimum-configuration SinaLite price.",
+          },
+        },
+        {
+          name: "minQuantity",
+          type: "number",
+          min: 0,
+        },
+        {
+          name: "maxQuantity",
+          type: "number",
+          min: 0,
+        },
+        {
+          name: "optionGroups",
           type: "array",
           fields: [
             {
-              name: "value",
+              name: "group",
               type: "text",
+              required: true,
+              admin: {
+                description:
+                  "SinaLite group key, e.g. size, qty, Stock, Turnaround.",
+              },
+            },
+            {
+              name: "label",
+              type: "text",
+              admin: {
+                description:
+                  "Human-readable label, e.g. Size, Quantity, Sides.",
+              },
+            },
+            {
+              name: "values",
+              type: "array",
+              fields: [
+                {
+                  name: "optionId",
+                  type: "number",
+                  required: true,
+                  admin: {
+                    description: "SinaLite option id for this value.",
+                  },
+                },
+                {
+                  name: "value",
+                  type: "text",
+                  required: true,
+                },
+              ],
             },
           ],
         },

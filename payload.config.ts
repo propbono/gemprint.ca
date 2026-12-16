@@ -80,5 +80,9 @@ export default buildConfig({
       key: "create-first-user",
       scriptPath: path.resolve(dirname, "src/payload/create-first-user.mjs"),
     },
+    {
+      key: "seed-products",
+      scriptPath: path.resolve(dirname, "src/payload/seed-products.mjs"),
+    },
   ],
 });

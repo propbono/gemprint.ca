@@ -1,0 +1,2437 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-16T20:06:30.832Z",
+  "source": "https://liveapi.sinalite.com (store 6 = Canada)",
+  "storeCode": 6,
+  "notes": [
+    "Option groups are the configurator's choices (curated to what the site shows).",
+    "`basePrice` is the SKU's minimum-configuration ('from') price, priced live via POST /price/{id}/6."
+  ],
+  "sinaLiteProducts": {
+    "2": {
+      "id": 2,
+      "sku": "businesscard_14pt_aq",
+      "name": "Business Cards 14pt + AQ ",
+      "category": "Business Cards",
+      "minQty": 250,
+      "maxQty": 25000,
+      "optionGroups": [
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 4,
+              "name": "3.5 x 2"
+            },
+            {
+              "id": 542,
+              "name": "3.5 x 1.75"
+            },
+            {
+              "id": 543,
+              "name": "3.5 x 1.5"
+            }
+          ]
+        },
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 30,
+              "name": "14PT Printed 1 Side (4/0)"
+            },
+            {
+              "id": 31,
+              "name": "14PT Printed 2 Sides (4/4)"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            },
+            {
+              "id": 140,
+              "name": "2 - 3 Business Days"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 133,
+              "name": "Gloss AQ"
+            }
+          ]
+        },
+        {
+          "group": "Round Corners",
+          "options": [
+            {
+              "id": 540,
+              "name": "NO"
+            },
+            {
+              "id": 541,
+              "name": "YES"
+            }
+          ]
+        }
+      ],
+      "basePrice": 11.75
+    },
+    "7": {
+      "id": 7,
+      "sku": "businesscard_14pt_uv_high_gloss",
+      "name": "Business Cards 14pt + UV (High Gloss)",
+      "category": "Business Cards",
+      "minQty": 25,
+      "maxQty": 25000,
+      "optionGroups": [
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 4,
+              "name": "3.5 x 2"
+            }
+          ]
+        },
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 5,
+              "name": "50"
+            },
+            {
+              "id": 6,
+              "name": "75"
+            },
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            },
+            {
+              "id": 105,
+              "name": "25"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 30,
+              "name": "14PT Printed 1 Side (4/0)"
+            },
+            {
+              "id": 31,
+              "name": "14PT Printed 2 Sides (4/4)"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 78,
+              "name": "2 - 4 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 107,
+              "name": "UV"
+            },
+            {
+              "id": 145,
+              "name": "UV PG 1 Only"
+            }
+          ]
+        },
+        {
+          "group": "Rounded Corners",
+          "options": [
+            {
+              "id": 224,
+              "name": "No"
+            },
+            {
+              "id": 225,
+              "name": "Yes"
+            }
+          ]
+        }
+      ],
+      "basePrice": 9.25
+    },
+    "9": {
+      "id": 9,
+      "sku": "businesscard_16pt_matte_silk_lamination",
+      "name": "Business cards 18pt Matte / Silk Lamination",
+      "category": "Business Cards",
+      "minQty": 25,
+      "maxQty": 25000,
+      "optionGroups": [
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 4,
+              "name": "3.5 x 2"
+            }
+          ]
+        },
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 5,
+              "name": "50"
+            },
+            {
+              "id": 6,
+              "name": "75"
+            },
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            },
+            {
+              "id": 105,
+              "name": "25"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 18,
+              "name": "4 - 5 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            }
+          ]
+        },
+        {
+          "group": "Round Corners",
+          "options": [
+            {
+              "id": 540,
+              "name": "NO"
+            },
+            {
+              "id": 541,
+              "name": "YES"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 544,
+              "name": "Matte Lamination 2 Sided"
+            },
+            {
+              "id": 545,
+              "name": "Matte Lamination PG 1 Only"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 550,
+              "name": "16PT Printed 1 Side (4/0)"
+            },
+            {
+              "id": 551,
+              "name": "16PT Printed 2 Sides (4/4)"
+            }
+          ]
+        }
+      ],
+      "basePrice": 28.26
+    },
+    "10": {
+      "id": 10,
+      "sku": "businesscard_16pt_gloss_lamination",
+      "name": "Business cards 18pt Gloss Lamination",
+      "category": "Business Cards",
+      "minQty": 25,
+      "maxQty": 5000,
+      "optionGroups": [
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 4,
+              "name": "3.5 x 2"
+            }
+          ]
+        },
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 5,
+              "name": "50"
+            },
+            {
+              "id": 6,
+              "name": "75"
+            },
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 105,
+              "name": "25"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 18,
+              "name": "4 - 5 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            }
+          ]
+        },
+        {
+          "group": "Round Corners",
+          "options": [
+            {
+              "id": 540,
+              "name": "NO"
+            },
+            {
+              "id": 541,
+              "name": "YES"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 546,
+              "name": "Gloss Lamination 2 Sided"
+            },
+            {
+              "id": 547,
+              "name": "Gloss Lamination PG 1 Only"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 550,
+              "name": "16PT Printed 1 Side (4/0)"
+            },
+            {
+              "id": 551,
+              "name": "16PT Printed 2 Sides (4/4)"
+            }
+          ]
+        }
+      ],
+      "basePrice": 28.26
+    },
+    "18": {
+      "id": 18,
+      "sku": "postcards14pt_aq",
+      "name": "Postcards 14PT + AQ",
+      "category": "Postcards",
+      "minQty": 100,
+      "maxQty": 100000,
+      "optionGroups": [
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 24,
+              "name": "7500"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            },
+            {
+              "id": 63,
+              "name": "30000"
+            },
+            {
+              "id": 64,
+              "name": "35000"
+            },
+            {
+              "id": 65,
+              "name": "40000"
+            },
+            {
+              "id": 66,
+              "name": "45000"
+            },
+            {
+              "id": 67,
+              "name": "50000"
+            },
+            {
+              "id": 68,
+              "name": "55000"
+            },
+            {
+              "id": 69,
+              "name": "60000"
+            },
+            {
+              "id": 70,
+              "name": "65000"
+            },
+            {
+              "id": 71,
+              "name": "70000"
+            },
+            {
+              "id": 72,
+              "name": "75000"
+            },
+            {
+              "id": 73,
+              "name": "80000"
+            },
+            {
+              "id": 74,
+              "name": "85000"
+            },
+            {
+              "id": 75,
+              "name": "90000"
+            },
+            {
+              "id": 76,
+              "name": "95000"
+            },
+            {
+              "id": 77,
+              "name": "100000"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 30,
+              "name": "14PT Printed 1 Side (4/0)"
+            },
+            {
+              "id": 31,
+              "name": "14PT Printed 2 Sides (4/4)"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 33,
+              "name": "4 x 6"
+            },
+            {
+              "id": 34,
+              "name": "5 x 7"
+            },
+            {
+              "id": 39,
+              "name": "6 x 9"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 78,
+              "name": "2 - 4 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            }
+          ]
+        },
+        {
+          "group": "Bundling",
+          "options": [
+            {
+              "id": 80,
+              "name": "No bundling - FREE"
+            }
+          ]
+        },
+        {
+          "group": "Scoring",
+          "options": [
+            {
+              "id": 89,
+              "name": "None"
+            },
+            {
+              "id": 90,
+              "name": "Score in Half"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 133,
+              "name": "Gloss AQ"
+            }
+          ]
+        }
+      ],
+      "basePrice": 24.25
+    },
+    "23": {
+      "id": 23,
+      "sku": "postcards_14pt_matteaq",
+      "name": "Postcards 14PT + Matte Finish",
+      "category": "Postcards",
+      "minQty": 50,
+      "maxQty": 100000,
+      "optionGroups": [
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 5,
+              "name": "50"
+            },
+            {
+              "id": 6,
+              "name": "75"
+            },
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 24,
+              "name": "7500"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            },
+            {
+              "id": 63,
+              "name": "30000"
+            },
+            {
+              "id": 64,
+              "name": "35000"
+            },
+            {
+              "id": 65,
+              "name": "40000"
+            },
+            {
+              "id": 66,
+              "name": "45000"
+            },
+            {
+              "id": 67,
+              "name": "50000"
+            },
+            {
+              "id": 68,
+              "name": "55000"
+            },
+            {
+              "id": 69,
+              "name": "60000"
+            },
+            {
+              "id": 70,
+              "name": "65000"
+            },
+            {
+              "id": 71,
+              "name": "70000"
+            },
+            {
+              "id": 72,
+              "name": "75000"
+            },
+            {
+              "id": 73,
+              "name": "80000"
+            },
+            {
+              "id": 74,
+              "name": "85000"
+            },
+            {
+              "id": 75,
+              "name": "90000"
+            },
+            {
+              "id": 76,
+              "name": "95000"
+            },
+            {
+              "id": 77,
+              "name": "100000"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 30,
+              "name": "14PT Printed 1 Side (4/0)"
+            },
+            {
+              "id": 31,
+              "name": "14PT Printed 2 Sides (4/4)"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 32,
+              "name": "Matte Finish"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 33,
+              "name": "4 x 6"
+            },
+            {
+              "id": 34,
+              "name": "5 x 7"
+            },
+            {
+              "id": 39,
+              "name": "6 x 9"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 78,
+              "name": "2 - 4 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            }
+          ]
+        },
+        {
+          "group": "Bundling",
+          "options": [
+            {
+              "id": 80,
+              "name": "No bundling - FREE"
+            }
+          ]
+        },
+        {
+          "group": "Scoring",
+          "options": [
+            {
+              "id": 89,
+              "name": "None"
+            },
+            {
+              "id": 90,
+              "name": "Score in Half"
+            }
+          ]
+        }
+      ],
+      "basePrice": 13.3
+    },
+    "37": {
+      "id": 37,
+      "sku": "flyers_100lb_gloss",
+      "name": "Flyers 100lb Gloss Text",
+      "category": "Flyers",
+      "minQty": 25,
+      "maxQty": 100000,
+      "optionGroups": [
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 5,
+              "name": "50"
+            },
+            {
+              "id": 6,
+              "name": "75"
+            },
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 24,
+              "name": "7500"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            },
+            {
+              "id": 63,
+              "name": "30000"
+            },
+            {
+              "id": 64,
+              "name": "35000"
+            },
+            {
+              "id": 65,
+              "name": "40000"
+            },
+            {
+              "id": 66,
+              "name": "45000"
+            },
+            {
+              "id": 67,
+              "name": "50000"
+            },
+            {
+              "id": 68,
+              "name": "55000"
+            },
+            {
+              "id": 69,
+              "name": "60000"
+            },
+            {
+              "id": 70,
+              "name": "65000"
+            },
+            {
+              "id": 71,
+              "name": "70000"
+            },
+            {
+              "id": 72,
+              "name": "75000"
+            },
+            {
+              "id": 73,
+              "name": "80000"
+            },
+            {
+              "id": 74,
+              "name": "85000"
+            },
+            {
+              "id": 75,
+              "name": "90000"
+            },
+            {
+              "id": 76,
+              "name": "95000"
+            },
+            {
+              "id": 77,
+              "name": "100000"
+            },
+            {
+              "id": 105,
+              "name": "25"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 18,
+              "name": "4 - 5 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 35,
+              "name": "8.5 x 5.5"
+            },
+            {
+              "id": 43,
+              "name": "8.5 x 11"
+            },
+            {
+              "id": 56,
+              "name": "11 x 17"
+            },
+            {
+              "id": 96,
+              "name": "8 x 10"
+            },
+            {
+              "id": 98,
+              "name": "9 x 12"
+            },
+            {
+              "id": 102,
+              "name": "12 x 18"
+            },
+            {
+              "id": 103,
+              "name": "17 x 22"
+            },
+            {
+              "id": 113,
+              "name": "8.5 x 14"
+            }
+          ]
+        },
+        {
+          "group": "Bundling",
+          "options": [
+            {
+              "id": 80,
+              "name": "No bundling - FREE"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 91,
+              "name": "100LB Gloss Text Printed 1 Side (4/0)"
+            },
+            {
+              "id": 92,
+              "name": "100LB Gloss Text Printed 2 Sides (4/4)"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 93,
+              "name": "No Coating"
+            }
+          ]
+        }
+      ],
+      "basePrice": 33
+    },
+    "39": {
+      "id": 39,
+      "sku": "flyers_100lb_matteaq",
+      "name": "Flyers 100lb + Matte Finish",
+      "category": "Flyers",
+      "minQty": 100,
+      "maxQty": 100000,
+      "optionGroups": [
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 24,
+              "name": "7500"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            },
+            {
+              "id": 63,
+              "name": "30000"
+            },
+            {
+              "id": 64,
+              "name": "35000"
+            },
+            {
+              "id": 65,
+              "name": "40000"
+            },
+            {
+              "id": 66,
+              "name": "45000"
+            },
+            {
+              "id": 67,
+              "name": "50000"
+            },
+            {
+              "id": 68,
+              "name": "55000"
+            },
+            {
+              "id": 69,
+              "name": "60000"
+            },
+            {
+              "id": 70,
+              "name": "65000"
+            },
+            {
+              "id": 71,
+              "name": "70000"
+            },
+            {
+              "id": 72,
+              "name": "75000"
+            },
+            {
+              "id": 73,
+              "name": "80000"
+            },
+            {
+              "id": 74,
+              "name": "85000"
+            },
+            {
+              "id": 75,
+              "name": "90000"
+            },
+            {
+              "id": 76,
+              "name": "95000"
+            },
+            {
+              "id": 77,
+              "name": "100000"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 18,
+              "name": "4 - 5 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 32,
+              "name": "Matte Finish"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 35,
+              "name": "8.5 x 5.5"
+            },
+            {
+              "id": 43,
+              "name": "8.5 x 11"
+            },
+            {
+              "id": 56,
+              "name": "11 x 17"
+            },
+            {
+              "id": 96,
+              "name": "8 x 10"
+            },
+            {
+              "id": 98,
+              "name": "9 x 12"
+            },
+            {
+              "id": 102,
+              "name": "12 x 18"
+            },
+            {
+              "id": 103,
+              "name": "17 x 22"
+            },
+            {
+              "id": 113,
+              "name": "8.5 x 14"
+            }
+          ]
+        },
+        {
+          "group": "Bundling",
+          "options": [
+            {
+              "id": 80,
+              "name": "No bundling - FREE"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 91,
+              "name": "100LB Gloss Text Printed 1 Side (4/0)"
+            },
+            {
+              "id": 92,
+              "name": "100LB Gloss Text Printed 2 Sides (4/4)"
+            }
+          ]
+        }
+      ],
+      "basePrice": 35.33
+    },
+    "43": {
+      "id": 43,
+      "sku": "brochures_100lb_gloss",
+      "name": "Brochures 100LB Gloss Text",
+      "category": "Brochures",
+      "minQty": 25,
+      "maxQty": 100000,
+      "optionGroups": [
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 5,
+              "name": "50"
+            },
+            {
+              "id": 6,
+              "name": "75"
+            },
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 24,
+              "name": "7500"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            },
+            {
+              "id": 63,
+              "name": "30000"
+            },
+            {
+              "id": 64,
+              "name": "35000"
+            },
+            {
+              "id": 65,
+              "name": "40000"
+            },
+            {
+              "id": 66,
+              "name": "45000"
+            },
+            {
+              "id": 67,
+              "name": "50000"
+            },
+            {
+              "id": 68,
+              "name": "55000"
+            },
+            {
+              "id": 69,
+              "name": "60000"
+            },
+            {
+              "id": 70,
+              "name": "65000"
+            },
+            {
+              "id": 71,
+              "name": "70000"
+            },
+            {
+              "id": 72,
+              "name": "75000"
+            },
+            {
+              "id": 73,
+              "name": "80000"
+            },
+            {
+              "id": 74,
+              "name": "85000"
+            },
+            {
+              "id": 75,
+              "name": "90000"
+            },
+            {
+              "id": 76,
+              "name": "95000"
+            },
+            {
+              "id": 77,
+              "name": "100000"
+            },
+            {
+              "id": 105,
+              "name": "25"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 18,
+              "name": "4 - 5 Business Days"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 43,
+              "name": "8.5 x 11"
+            },
+            {
+              "id": 56,
+              "name": "11 x 17"
+            },
+            {
+              "id": 98,
+              "name": "9 x 12"
+            },
+            {
+              "id": 103,
+              "name": "17 x 22"
+            },
+            {
+              "id": 104,
+              "name": "11 x 25.5"
+            },
+            {
+              "id": 113,
+              "name": "8.5 x 14"
+            }
+          ]
+        },
+        {
+          "group": "Bundling",
+          "options": [
+            {
+              "id": 80,
+              "name": "No bundling - FREE"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 91,
+              "name": "100LB Gloss Text Printed 1 Side (4/0)"
+            },
+            {
+              "id": 92,
+              "name": "100LB Gloss Text Printed 2 Sides (4/4)"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 93,
+              "name": "No Coating"
+            }
+          ]
+        },
+        {
+          "group": "Fold Type",
+          "options": [
+            {
+              "id": 115,
+              "name": "Half Fold"
+            },
+            {
+              "id": 117,
+              "name": "Z Fold"
+            },
+            {
+              "id": 118,
+              "name": "Tri Fold"
+            }
+          ]
+        },
+        {
+          "group": "Do you have a folding sample?",
+          "options": [
+            {
+              "id": 131,
+              "name": "No"
+            }
+          ]
+        }
+      ],
+      "basePrice": 70.74
+    },
+    "97": {
+      "id": 97,
+      "sku": "4mm_coroplast",
+      "name": "4mm Coroplast (Yard Signs)",
+      "category": "Coroplast Signs & Yard Signs-",
+      "minQty": 1,
+      "maxQty": 500,
+      "optionGroups": [
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 5,
+              "name": "50"
+            },
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 8,
+              "name": "200"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 10,
+              "name": "300"
+            },
+            {
+              "id": 11,
+              "name": "400"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 141,
+              "name": "10"
+            },
+            {
+              "id": 273,
+              "name": "1"
+            },
+            {
+              "id": 274,
+              "name": "2"
+            },
+            {
+              "id": 275,
+              "name": "3"
+            },
+            {
+              "id": 276,
+              "name": "4"
+            },
+            {
+              "id": 277,
+              "name": "5"
+            },
+            {
+              "id": 278,
+              "name": "6"
+            },
+            {
+              "id": 279,
+              "name": "7"
+            },
+            {
+              "id": 280,
+              "name": "8"
+            },
+            {
+              "id": 281,
+              "name": "9"
+            },
+            {
+              "id": 282,
+              "name": "11"
+            },
+            {
+              "id": 283,
+              "name": "12"
+            },
+            {
+              "id": 284,
+              "name": "13"
+            },
+            {
+              "id": 285,
+              "name": "14"
+            },
+            {
+              "id": 286,
+              "name": "15"
+            },
+            {
+              "id": 287,
+              "name": "16"
+            },
+            {
+              "id": 288,
+              "name": "17"
+            },
+            {
+              "id": 289,
+              "name": "18"
+            },
+            {
+              "id": 290,
+              "name": "19"
+            },
+            {
+              "id": 291,
+              "name": "20"
+            },
+            {
+              "id": 292,
+              "name": "30"
+            },
+            {
+              "id": 293,
+              "name": "40"
+            },
+            {
+              "id": 294,
+              "name": "60"
+            },
+            {
+              "id": 295,
+              "name": "70"
+            },
+            {
+              "id": 296,
+              "name": "80"
+            },
+            {
+              "id": 297,
+              "name": "90"
+            },
+            {
+              "id": 298,
+              "name": "125"
+            },
+            {
+              "id": 299,
+              "name": "150"
+            },
+            {
+              "id": 300,
+              "name": "175"
+            },
+            {
+              "id": 301,
+              "name": "350"
+            },
+            {
+              "id": 302,
+              "name": "450"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 18,
+              "name": "4 - 5 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            },
+            {
+              "id": 108,
+              "name": "5 - 6 Business Days"
+            },
+            {
+              "id": 114,
+              "name": "Same Business Day"
+            },
+            {
+              "id": 140,
+              "name": "2 - 3 Business Days"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 102,
+              "name": "12 x 18"
+            },
+            {
+              "id": 217,
+              "name": "18 x 24"
+            },
+            {
+              "id": 219,
+              "name": "24 x 36"
+            },
+            {
+              "id": 257,
+              "name": "6 x 24"
+            },
+            {
+              "id": 262,
+              "name": "12 x 24"
+            },
+            {
+              "id": 265,
+              "name": "24 x 24"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 253,
+              "name": "4mm Coroplast Printed 1 Sided (4/0)"
+            },
+            {
+              "id": 254,
+              "name": "4mm Coroplast Printed 2 Sided (4/4)"
+            },
+            {
+              "id": 255,
+              "name": "4mm Coroplast Printed 2 Sided (4/4) - Same Image"
+            }
+          ]
+        },
+        {
+          "group": "Grommets",
+          "options": [
+            {
+              "id": 303,
+              "name": "No Grommets"
+            },
+            {
+              "id": 304,
+              "name": "Top 2 Corners"
+            },
+            {
+              "id": 305,
+              "name": "All 4 Corners"
+            },
+            {
+              "id": 306,
+              "name": "Real Estate Top Only"
+            },
+            {
+              "id": 307,
+              "name": "Real Estate Top and Bottom"
+            },
+            {
+              "id": 308,
+              "name": "Every 2 - 3 Feet on Top and Bottom"
+            },
+            {
+              "id": 309,
+              "name": "Every 2 - 3 Feet on Sides"
+            },
+            {
+              "id": 310,
+              "name": "Every 2 - 3 Feet all Around"
+            }
+          ]
+        },
+        {
+          "group": "H-Stand Compatible",
+          "options": [
+            {
+              "id": 311,
+              "name": "No"
+            },
+            {
+              "id": 312,
+              "name": "Yes"
+            }
+          ]
+        },
+        {
+          "group": "Need H Stand",
+          "options": [
+            {
+              "id": 313,
+              "name": "No"
+            },
+            {
+              "id": 314,
+              "name": "Yes"
+            }
+          ]
+        }
+      ],
+      "basePrice": 5.92
+    },
+    "102": {
+      "id": 102,
+      "sku": "banner_matte_13oz",
+      "name": "Banners 13oz Matte Vinyl",
+      "category": "Vinyl Banners",
+      "minQty": 1,
+      "maxQty": 100,
+      "optionGroups": [
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 5,
+              "name": "50"
+            },
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 141,
+              "name": "10"
+            },
+            {
+              "id": 273,
+              "name": "1"
+            },
+            {
+              "id": 274,
+              "name": "2"
+            },
+            {
+              "id": 275,
+              "name": "3"
+            },
+            {
+              "id": 276,
+              "name": "4"
+            },
+            {
+              "id": 277,
+              "name": "5"
+            },
+            {
+              "id": 278,
+              "name": "6"
+            },
+            {
+              "id": 279,
+              "name": "7"
+            },
+            {
+              "id": 280,
+              "name": "8"
+            },
+            {
+              "id": 281,
+              "name": "9"
+            },
+            {
+              "id": 286,
+              "name": "15"
+            },
+            {
+              "id": 291,
+              "name": "20"
+            },
+            {
+              "id": 292,
+              "name": "30"
+            },
+            {
+              "id": 293,
+              "name": "40"
+            },
+            {
+              "id": 294,
+              "name": "60"
+            },
+            {
+              "id": 295,
+              "name": "70"
+            },
+            {
+              "id": 296,
+              "name": "80"
+            },
+            {
+              "id": 297,
+              "name": "90"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 78,
+              "name": "2 - 4 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            },
+            {
+              "id": 256,
+              "name": "1 - 3 Business Days"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 219,
+              "name": "24 x 36"
+            },
+            {
+              "id": 262,
+              "name": "12 x 24"
+            },
+            {
+              "id": 265,
+              "name": "24 x 24"
+            },
+            {
+              "id": 267,
+              "name": "24 x 48"
+            },
+            {
+              "id": 270,
+              "name": "36 x 36"
+            },
+            {
+              "id": 271,
+              "name": "36 x 48"
+            },
+            {
+              "id": 272,
+              "name": "48 x 48"
+            },
+            {
+              "id": 326,
+              "name": "24 x 60"
+            },
+            {
+              "id": 343,
+              "name": "60 x 60"
+            },
+            {
+              "id": 357,
+              "name": "96 x 48"
+            }
+          ]
+        },
+        {
+          "group": "Grommets",
+          "options": [
+            {
+              "id": 304,
+              "name": "Top 2 Corners"
+            },
+            {
+              "id": 305,
+              "name": "All 4 Corners"
+            },
+            {
+              "id": 308,
+              "name": "Every 2 - 3 Feet on Top and Bottom"
+            },
+            {
+              "id": 309,
+              "name": "Every 2 - 3 Feet on Sides"
+            },
+            {
+              "id": 310,
+              "name": "Every 2 - 3 Feet all Around"
+            },
+            {
+              "id": 370,
+              "name": "None"
+            }
+          ]
+        },
+        {
+          "group": "Hemming",
+          "options": [
+            {
+              "id": 371,
+              "name": "None"
+            },
+            {
+              "id": 372,
+              "name": "2 Shortest Sides"
+            },
+            {
+              "id": 373,
+              "name": "2 Longest Sides"
+            },
+            {
+              "id": 374,
+              "name": "All 4 Sides"
+            },
+            {
+              "id": 375,
+              "name": "Top and Bottom"
+            },
+            {
+              "id": 376,
+              "name": "Right and Left"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 377,
+              "name": "13oz Matte Vinyl Printed 1 Side (4/0)"
+            }
+          ]
+        }
+      ],
+      "basePrice": 3.54
+    },
+    "103": {
+      "id": 103,
+      "sku": "pullupbanner_13oz",
+      "name": "Pull Up Banners 13oz Matte Vinyl Silverbase",
+      "category": "Pull Up Banners-",
+      "minQty": 1,
+      "maxQty": 20,
+      "optionGroups": [
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 18,
+              "name": "4 - 5 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            }
+          ]
+        },
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 141,
+              "name": "10"
+            },
+            {
+              "id": 273,
+              "name": "1"
+            },
+            {
+              "id": 274,
+              "name": "2"
+            },
+            {
+              "id": 275,
+              "name": "3"
+            },
+            {
+              "id": 276,
+              "name": "4"
+            },
+            {
+              "id": 277,
+              "name": "5"
+            },
+            {
+              "id": 278,
+              "name": "6"
+            },
+            {
+              "id": 279,
+              "name": "7"
+            },
+            {
+              "id": 280,
+              "name": "8"
+            },
+            {
+              "id": 281,
+              "name": "9"
+            },
+            {
+              "id": 282,
+              "name": "11"
+            },
+            {
+              "id": 283,
+              "name": "12"
+            },
+            {
+              "id": 284,
+              "name": "13"
+            },
+            {
+              "id": 285,
+              "name": "14"
+            },
+            {
+              "id": 286,
+              "name": "15"
+            },
+            {
+              "id": 287,
+              "name": "16"
+            },
+            {
+              "id": 288,
+              "name": "17"
+            },
+            {
+              "id": 289,
+              "name": "18"
+            },
+            {
+              "id": 290,
+              "name": "19"
+            },
+            {
+              "id": 291,
+              "name": "20"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 378,
+              "name": "13oz Matte Vinyl Printed 1 Sided (4/0)"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 379,
+              "name": "33 x 81"
+            }
+          ]
+        },
+        {
+          "group": "Includes Metal Stand",
+          "options": [
+            {
+              "id": 380,
+              "name": "Yes"
+            }
+          ]
+        }
+      ],
+      "basePrice": 107.58
+    },
+    "5547": {
+      "id": 5547,
+      "sku": "ncrform3part",
+      "name": "NCR Forms 20lb Uncoated",
+      "category": "NCR Forms",
+      "minQty": 100,
+      "maxQty": 1000,
+      "optionGroups": [
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 3,
+              "name": "Uncoated"
+            }
+          ]
+        },
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 18,
+              "name": "4 - 5 Business Days"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 35,
+              "name": "8.5 x 5.5"
+            },
+            {
+              "id": 43,
+              "name": "8.5 x 11"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 654,
+              "name": "20lb Printed 1 Side (4/0)"
+            }
+          ]
+        },
+        {
+          "group": "Parts",
+          "options": [
+            {
+              "id": 655,
+              "name": "3 Part"
+            }
+          ]
+        },
+        {
+          "group": "Variable Numbering",
+          "options": [
+            {
+              "id": 656,
+              "name": "No Numbering"
+            },
+            {
+              "id": 657,
+              "name": "1 Number - Black Type"
+            },
+            {
+              "id": 658,
+              "name": "1 Number - Red Type"
+            }
+          ]
+        }
+      ],
+      "basePrice": 95.2
+    }
+  },
+  "products": [
+    {
+      "slug": "business-cards",
+      "name": "Business Cards",
+      "category": "business-cards",
+      "variants": [
+        {
+          "sinaLiteProductId": 2,
+          "name": "14pt + AQ"
+        },
+        {
+          "sinaLiteProductId": 7,
+          "name": "14pt + UV (High Gloss)"
+        },
+        {
+          "sinaLiteProductId": 9,
+          "name": "18pt Matte / Silk Lamination"
+        },
+        {
+          "sinaLiteProductId": 10,
+          "name": "18pt Gloss Lamination"
+        }
+      ]
+    },
+    {
+      "slug": "postcards",
+      "name": "Postcards",
+      "category": "postcards",
+      "variants": [
+        {
+          "sinaLiteProductId": 18,
+          "name": "14pt + AQ"
+        },
+        {
+          "sinaLiteProductId": 23,
+          "name": "14pt + Matte Finish"
+        }
+      ]
+    },
+    {
+      "slug": "flyers",
+      "name": "Flyers",
+      "category": "flyers",
+      "variants": [
+        {
+          "sinaLiteProductId": 37,
+          "name": "100lb Gloss Text"
+        },
+        {
+          "sinaLiteProductId": 39,
+          "name": "100lb + Matte Finish"
+        }
+      ]
+    },
+    {
+      "slug": "brochures",
+      "name": "Brochures",
+      "category": "brochures",
+      "variants": [
+        {
+          "sinaLiteProductId": 43,
+          "name": "100lb Gloss Text (folded)"
+        }
+      ]
+    },
+    {
+      "slug": "yard-signs",
+      "name": "Yard Signs",
+      "category": "real-estate-signs",
+      "variants": [
+        {
+          "sinaLiteProductId": 97,
+          "name": "4mm Coroplast"
+        }
+      ]
+    },
+    {
+      "slug": "vinyl-banners",
+      "name": "Vinyl Banners",
+      "category": "banners-signage",
+      "variants": [
+        {
+          "sinaLiteProductId": 102,
+          "name": "13oz Matte Vinyl"
+        },
+        {
+          "sinaLiteProductId": 103,
+          "name": "Pull Up Banner (13oz Matte)"
+        }
+      ]
+    },
+    {
+      "slug": "ncr-forms",
+      "name": "NCR Forms",
+      "category": "ncr-forms",
+      "variants": [
+        {
+          "sinaLiteProductId": 5547,
+          "name": "3-Part NCR Forms"
+        }
+      ]
+    }
+  ]
+}

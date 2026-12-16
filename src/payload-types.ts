@@ -275,13 +275,26 @@ export interface Product {
   slug: string;
   category?: (number | null) | ProductCategory;
   /**
-   * The SinaLite catalog id for this product.
-   */
-  sinaLiteProductId?: string | null;
-  /**
-   * SinaLite base price. Storefront price = round(basePrice x markup).
+   * SinaLite minimum-configuration ("from") base price across finishes. Storefront price = round(basePrice x markup).
    */
   sinaLiteBasePrice?: number | null;
+  /**
+   * Smallest minimum order quantity across the product's finishes.
+   */
+  minQuantity?: number | null;
+  /**
+   * Largest maximum order quantity across the product's finishes.
+   */
+  maxQuantity?: number | null;
+  /**
+   * Distinct production turnaround tiers across this product's finishes.
+   */
+  turnaroundOptions?:
+    | {
+        value: string;
+        id?: string | null;
+      }[]
+    | null;
   /**
    * Per-product override. Leave empty to use the pricing global's defaultMarkup (1.6).
    */
@@ -291,12 +304,45 @@ export interface Product {
    */
   shippingSurcharge?: number | null;
   active?: boolean | null;
-  options?:
+  /**
+   * One entry per SinaLite SKU (finish). Holds that SKU's option groups and option ids.
+   */
+  variants?:
     | {
+        /**
+         * Finish / variant label, e.g. '14pt + AQ'.
+         */
         name: string;
-        values?:
+        /**
+         * The SinaLite catalog id for this finish.
+         */
+        sinaLiteProductId: string;
+        /**
+         * This finish's minimum-configuration SinaLite price.
+         */
+        basePrice?: number | null;
+        minQuantity?: number | null;
+        maxQuantity?: number | null;
+        optionGroups?:
           | {
-              value?: string | null;
+              /**
+               * SinaLite group key, e.g. size, qty, Stock, Turnaround.
+               */
+              group: string;
+              /**
+               * Human-readable label, e.g. Size, Quantity, Sides.
+               */
+              label?: string | null;
+              values?:
+                | {
+                    /**
+                     * SinaLite option id for this value.
+                     */
+                    optionId: number;
+                    value: string;
+                    id?: string | null;
+                  }[]
+                | null;
               id?: string | null;
             }[]
           | null;
@@ -603,19 +649,38 @@ export interface ProductsSelect<T extends boolean = true> {
   name?: T;
   slug?: T;
   category?: T;
-  sinaLiteProductId?: T;
   sinaLiteBasePrice?: T;
+  minQuantity?: T;
+  maxQuantity?: T;
+  turnaroundOptions?:
+    | T
+    | {
+        value?: T;
+        id?: T;
+      };
   markup?: T;
   shippingSurcharge?: T;
   active?: T;
-  options?:
+  variants?:
     | T
     | {
         name?: T;
-        values?:
+        sinaLiteProductId?: T;
+        basePrice?: T;
+        minQuantity?: T;
+        maxQuantity?: T;
+        optionGroups?:
           | T
           | {
-              value?: T;
+              group?: T;
+              label?: T;
+              values?:
+                | T
+                | {
+                    optionId?: T;
+                    value?: T;
+                    id?: T;
+                  };
               id?: T;
             };
         id?: T;
