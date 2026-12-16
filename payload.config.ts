@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { postgresAdapter } from "@payloadcms/db-postgres";
 import { lexicalEditor } from "@payloadcms/richtext-lexical";
 import { buildConfig } from "payload";
+import { isNextBuild } from "payload/shared";
 import sharp from "sharp";
 import { Addresses } from "./src/collections/Addresses";
 import { Clients } from "./src/collections/Clients";
@@ -19,7 +20,12 @@ const dirname = path.dirname(filename);
 
 const payloadSecret = process.env.PAYLOAD_SECRET;
 
-if (process.env.NODE_ENV === "production") {
+// These are runtime-only requirements: the public site must still build
+// (and deploy) without them, and only the /admin and /api routes should fail
+// when they are missing. `next build` runs with NODE_ENV=production, so the
+// checks are skipped during the build phase and enforced when the server
+// actually serves requests.
+if (process.env.NODE_ENV === "production" && !isNextBuild()) {
   if (!process.env.PAYLOAD_SERVER_URL) {
     throw new Error(
       "PAYLOAD_SERVER_URL must be set in production (e.g. https://gemprint.ca)."
