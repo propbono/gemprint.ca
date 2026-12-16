@@ -1,4 +1,3 @@
-import { ogImageUrl } from "@/utils/ogImageUrl";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
 import { JsonLd } from "@/components/json-ld";
@@ -9,6 +8,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { FAQ_ITEMS, FAQ_LD_SCHEMA } from "@/utils/constants";
+import { ogImageUrl } from "@/utils/ogImageUrl";
 
 export async function generateMetadata() {
   const pageTitle = "Frequently Asked Questions";

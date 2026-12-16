@@ -1,9 +1,9 @@
 import { ContactForm } from "@/components/contact-form";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
+import { JsonLd } from "@/components/json-ld";
 import { Section } from "@/components/section";
 import { Card, CardContent } from "@/components/ui/card";
-import { JsonLd } from "@/components/json-ld";
 import {
   ADDRESS,
   CONTACT_US_LD_SCHEMA,

@@ -1,5 +1,3 @@
-import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
 import { CustomerTestimonials } from "@/components/customer-testimonials";
 import { Heading } from "@/components/heading";
 import { JsonLd } from "@/components/json-ld";
@@ -11,6 +9,8 @@ import {
   PRODUCTS,
   TESTIMONIALS,
 } from "@/utils/constants";
+import { render } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 
 describe("JsonLd", () => {
   it("renders a static application/ld+json script in the markup", () => {
