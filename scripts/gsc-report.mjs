@@ -342,6 +342,83 @@ function isIsoDate(value) {
   );
 }
 
+function splitFlag(raw) {
+  if (raw.startsWith("--") && raw.includes("=")) {
+    const index = raw.indexOf("=");
+    return { flag: raw.slice(0, index), inlineValue: raw.slice(index + 1) };
+  }
+  return { flag: raw, inlineValue: null };
+}
+
+function readOptionValue(args, inlineValue, name) {
+  const value = inlineValue ?? args.shift();
+  if (value === undefined || value === "") {
+    throw new GscError(`Missing value for ${name}`, {
+      hint: USAGE,
+      exitCode: 2,
+    });
+  }
+  return value;
+}
+
+function applyOption(options, flag, inlineValue, args, raw) {
+  if (flag === "-h" || flag === "--help") {
+    options.help = true;
+    return;
+  }
+  if (flag === "--json") {
+    options.json = true;
+    return;
+  }
+  if (flag === "--site") {
+    options.site = readOptionValue(args, inlineValue, "--site");
+    return;
+  }
+  if (flag === "--days") {
+    options.days = parsePositiveInt(
+      readOptionValue(args, inlineValue, "--days"),
+      "--days"
+    );
+    return;
+  }
+  if (flag === "--end") {
+    const end = readOptionValue(args, inlineValue, "--end");
+    if (!isIsoDate(end)) {
+      throw new GscError(
+        `--end must be a date like 2026-12-13 (got "${end}")`,
+        {
+          hint: USAGE,
+          exitCode: 2,
+        }
+      );
+    }
+    options.end = end;
+    return;
+  }
+  if (flag === "--top") {
+    options.top = parsePositiveInt(
+      readOptionValue(args, inlineValue, "--top"),
+      "--top"
+    );
+    return;
+  }
+  if (flag === "--min-impressions") {
+    options.minImpressions = parsePositiveInt(
+      readOptionValue(args, inlineValue, "--min-impressions"),
+      "--min-impressions"
+    );
+    return;
+  }
+  if (flag === "--csv") {
+    options.csvDir = readOptionValue(args, inlineValue, "--csv");
+    return;
+  }
+  throw new GscError(`Unknown option: ${raw}`, {
+    hint: USAGE,
+    exitCode: 2,
+  });
+}
+
 export function parseArgs(argv) {
   const options = {
     site: null,
@@ -356,58 +433,8 @@ export function parseArgs(argv) {
   const args = [...argv];
   while (args.length > 0) {
     const raw = args.shift();
-    let flag = raw;
-    let inlineValue = null;
-    if (raw.startsWith("--") && raw.includes("=")) {
-      const index = raw.indexOf("=");
-      flag = raw.slice(0, index);
-      inlineValue = raw.slice(index + 1);
-    }
-    const readValue = (name) => {
-      const value = inlineValue ?? args.shift();
-      if (value === undefined || value === "") {
-        throw new GscError(`Missing value for ${name}`, {
-          hint: USAGE,
-          exitCode: 2,
-        });
-      }
-      return value;
-    };
-    if (flag === "-h" || flag === "--help") {
-      options.help = true;
-    } else if (flag === "--json") {
-      options.json = true;
-    } else if (flag === "--site") {
-      options.site = readValue("--site");
-    } else if (flag === "--days") {
-      options.days = parsePositiveInt(readValue("--days"), "--days");
-    } else if (flag === "--end") {
-      const end = readValue("--end");
-      if (!isIsoDate(end)) {
-        throw new GscError(
-          `--end must be a date like 2026-12-13 (got "${end}")`,
-          {
-            hint: USAGE,
-            exitCode: 2,
-          }
-        );
-      }
-      options.end = end;
-    } else if (flag === "--top") {
-      options.top = parsePositiveInt(readValue("--top"), "--top");
-    } else if (flag === "--min-impressions") {
-      options.minImpressions = parsePositiveInt(
-        readValue("--min-impressions"),
-        "--min-impressions"
-      );
-    } else if (flag === "--csv") {
-      options.csvDir = readValue("--csv");
-    } else {
-      throw new GscError(`Unknown option: ${raw}`, {
-        hint: USAGE,
-        exitCode: 2,
-      });
-    }
+    const { flag, inlineValue } = splitFlag(raw);
+    applyOption(options, flag, inlineValue, args, raw);
   }
   return options;
 }

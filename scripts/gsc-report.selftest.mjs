@@ -44,108 +44,120 @@ function fakeResponse(status, payload) {
 
 const SITE = "sc-domain:gemprint.ca";
 
+function sitesResponse() {
+  return fakeResponse(200, {
+    siteEntry: [
+      { siteUrl: "sc-domain:other.example", permissionLevel: "siteOwner" },
+      { siteUrl: SITE, permissionLevel: "siteOwner" },
+    ],
+  });
+}
+
+function sitemapsResponse() {
+  return fakeResponse(200, {
+    sitemap: [
+      {
+        path: "https://gemprint.ca/sitemap.xml",
+        lastSubmitted: "2026-12-05T23:42:36.137Z",
+        lastDownloaded: "2026-12-10T20:03:25.776Z",
+        isPending: false,
+        errors: "0",
+        warnings: "0",
+        contents: [{ type: "web", submitted: "14", indexed: "0" }],
+      },
+    ],
+  });
+}
+
+function searchAnalyticsResponse(init) {
+  const body = JSON.parse(init.body);
+  const isCurrent = body.startDate === "2026-11-16";
+  const dimension = body.dimensions?.[0] ?? "totals";
+  if (!isCurrent) {
+    return fakeResponse(200, { rows: [] });
+  }
+  if (dimension === "totals") {
+    return fakeResponse(200, {
+      rows: [{ clicks: 0, impressions: 22, ctr: 0, position: 16.59 }],
+    });
+  }
+  const rowsByDimension = {
+    query: [
+      {
+        keys: ["gemprint"],
+        clicks: 0,
+        impressions: 4,
+        ctr: 0,
+        position: 3.75,
+      },
+      {
+        keys: ["gem printers"],
+        clicks: 0,
+        impressions: 1,
+        ctr: 0,
+        position: 12,
+      },
+    ],
+    page: [
+      {
+        keys: ["https://gemprint.ca/"],
+        clicks: 0,
+        impressions: 22,
+        ctr: 0,
+        position: 16.59,
+      },
+    ],
+    country: [
+      {
+        keys: ["can"],
+        clicks: 0,
+        impressions: 18,
+        ctr: 0,
+        position: 19.17,
+      },
+      {
+        keys: ["tto"],
+        clicks: 0,
+        impressions: 1,
+        ctr: 0,
+        position: 2,
+      },
+    ],
+    device: [
+      {
+        keys: ["DESKTOP"],
+        clicks: 0,
+        impressions: 14,
+        ctr: 0,
+        position: 22.86,
+      },
+      {
+        keys: ["MOBILE"],
+        clicks: 0,
+        impressions: 8,
+        ctr: 0,
+        position: 5.62,
+      },
+    ],
+  };
+  return fakeResponse(200, { rows: rowsByDimension[dimension] ?? [] });
+}
+
+function defaultFetchResponse(url, init) {
+  if (url.endsWith("/sites")) return sitesResponse();
+  if (url.endsWith("/sitemaps")) return sitemapsResponse();
+  if (url.includes("/searchAnalytics/query")) {
+    return searchAnalyticsResponse(init);
+  }
+  throw new Error(`Unexpected URL in test: ${url}`);
+}
+
 function makeFakeFetch(overrides = {}) {
   const calls = [];
   const handler = async (url, init) => {
     calls.push({ url, init });
     if (overrides[url]) return overrides[url](url, init);
-    if (url.endsWith("/sites")) {
-      return fakeResponse(200, {
-        siteEntry: [
-          { siteUrl: "sc-domain:other.example", permissionLevel: "siteOwner" },
-          { siteUrl: SITE, permissionLevel: "siteOwner" },
-        ],
-      });
-    }
-    if (url.endsWith("/sitemaps")) {
-      return fakeResponse(200, {
-        sitemap: [
-          {
-            path: "https://gemprint.ca/sitemap.xml",
-            lastSubmitted: "2026-12-05T23:42:36.137Z",
-            lastDownloaded: "2026-12-10T20:03:25.776Z",
-            isPending: false,
-            errors: "0",
-            warnings: "0",
-            contents: [{ type: "web", submitted: "14", indexed: "0" }],
-          },
-        ],
-      });
-    }
-    if (url.includes("/searchAnalytics/query")) {
-      const body = JSON.parse(init.body);
-      const isCurrent = body.startDate === "2026-11-16";
-      const dimension = body.dimensions?.[0] ?? "totals";
-      if (!isCurrent) {
-        return fakeResponse(200, { rows: [] });
-      }
-      if (dimension === "totals") {
-        return fakeResponse(200, {
-          rows: [{ clicks: 0, impressions: 22, ctr: 0, position: 16.59 }],
-        });
-      }
-      const rowsByDimension = {
-        query: [
-          {
-            keys: ["gemprint"],
-            clicks: 0,
-            impressions: 4,
-            ctr: 0,
-            position: 3.75,
-          },
-          {
-            keys: ["gem printers"],
-            clicks: 0,
-            impressions: 1,
-            ctr: 0,
-            position: 12,
-          },
-        ],
-        page: [
-          {
-            keys: ["https://gemprint.ca/"],
-            clicks: 0,
-            impressions: 22,
-            ctr: 0,
-            position: 16.59,
-          },
-        ],
-        country: [
-          {
-            keys: ["can"],
-            clicks: 0,
-            impressions: 18,
-            ctr: 0,
-            position: 19.17,
-          },
-          {
-            keys: ["tto"],
-            clicks: 0,
-            impressions: 1,
-            ctr: 0,
-            position: 2,
-          },
-        ],
-        device: [
-          {
-            keys: ["DESKTOP"],
-            clicks: 0,
-            impressions: 14,
-            ctr: 0,
-            position: 22.86,
-          },
-          {
-            keys: ["MOBILE"],
-            clicks: 0,
-            impressions: 8,
-            ctr: 0,
-            position: 5.62,
-          },
-        ],
-      };
-      return fakeResponse(200, { rows: rowsByDimension[dimension] ?? [] });
-    }
-    throw new Error(`Unexpected URL in test: ${url}`);
+    return defaultFetchResponse(url, init);
   };
   return { fetch: handler, calls };
 }
