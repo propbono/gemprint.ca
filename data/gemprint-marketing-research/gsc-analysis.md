@@ -1,9 +1,8 @@
 # Gemprint — Google Search Console analysis
 
-**Data:** Search Console UI export in `data/gemprint-marketing-research/gsc/` (pulled 2026-12-15,
-last 3 months) verified against the live API via `node scripts/gsc-report.mjs` (28 days ending
-2026-12-13, previous 28 days empty). Growth findings are from
-`data/gemprint-marketing-growth-research/report.md`; task ids are from `data/gemprint-build-plan.md`.
+**Data:** Search Console UI export (pulled 2026-12-15, last 3 months) verified against the live API
+via `node scripts/gsc-report.mjs` (28 days ending 2026-12-13, previous 28 days empty). Growth findings
+are from the earlier growth research; task ids are from the build plan.
 
 ## Baseline at a glance
 
@@ -200,5 +199,5 @@ Re-run the check with:
 
 ```bash
 node scripts/gsc-report.mjs                # totals + top queries/pages + opportunities + sitemaps
-node scripts/gsc-report.mjs --csv /tmp/gsc # UI-shaped CSVs for comparison with data/.../gsc/
+node scripts/gsc-report.mjs --csv /tmp/gsc # UI-shaped CSVs matching the Search Console UI export
 ```

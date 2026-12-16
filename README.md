@@ -76,8 +76,7 @@ node scripts/gsc-report.mjs --json              # full report as JSON
 node scripts/gsc-report.mjs --csv /tmp/gsc      # also write Queries.csv, Pages.csv, Countries.csv, Devices.csv
 ```
 
-The CSV files use the same columns and number formatting as the Search Console UI export (compatible
-with the exports in `data/gemprint-marketing-research/gsc/`).
+The CSV files use the same columns and number formatting as the Search Console UI export.
 
 Environment overrides:
 
