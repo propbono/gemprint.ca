@@ -1,12 +1,14 @@
 import type { GlobalConfig } from "payload";
+import { DEFAULT_MARKUP } from "../lib/storefront";
 import { isAdminOrOperator } from "../payload/access";
 
 /**
  * Single-instance pricing + shipping settings.
  *
- * - `defaultMarkup` — applied to a product's SinaLite base price when the
- *   product has no per-product `markup` override. Storefront price =
- *   round(sinaLiteBasePrice x markup).
+ * - `defaultMarkup` — applied to a product's SinaLite price when the product
+ *   has no per-product `markup` override. The storefront price formula lives
+ *   in `computeStorefrontPrice` (src/lib/storefront.ts):
+ *   round(sinaLitePrice x markup).
  * - Shipping — the storefront applies the GTA-vs-rest-of-Ontario split from
  *   these stored numbers using a postal-code rule (M/L prefixes = GTA, other
  *   Ontario prefixes = Ontario rate). Payload only stores the three numbers.
@@ -29,7 +31,7 @@ export const Pricing: GlobalConfig = {
       type: "number",
       required: true,
       min: 1,
-      defaultValue: 1.6,
+      defaultValue: DEFAULT_MARKUP,
       admin: {
         description:
           "Multiplier applied to a product's SinaLite base price when the product has no per-product markup override.",

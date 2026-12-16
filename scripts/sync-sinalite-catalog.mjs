@@ -284,7 +284,32 @@ async function basePriceFor(id, optionGroups) {
     minQtyOption.id,
     ...variableGroups.map((g) => best.get(g.group)),
   ];
-  return cheapestFor(id, candidateIds, turnarounds);
+
+  if (turnarounds.length === 0) {
+    return { price: await priceCombo(id, candidateIds), winning: best };
+  }
+
+  let price = null;
+  let winningTurnaroundId = null;
+  let bestTurnaroundPrice = Number.POSITIVE_INFINITY;
+  for (const turnaroundId of turnarounds) {
+    const candidatePrice = await priceCombo(id, [
+      ...candidateIds,
+      turnaroundId,
+    ]);
+    if (candidatePrice !== null && candidatePrice < bestTurnaroundPrice) {
+      bestTurnaroundPrice = candidatePrice;
+      winningTurnaroundId = turnaroundId;
+      price = candidatePrice;
+    }
+  }
+
+  const winning = new Map(best);
+  if (winningTurnaroundId !== null) {
+    winning.set("Turnaround", winningTurnaroundId);
+  }
+
+  return { price, winning };
 }
 
 function keepOption(option, skuId) {
@@ -316,15 +341,31 @@ async function fetchSku(id, nameById) {
     if (!byGroup.has(option.group)) byGroup.set(option.group, []);
     byGroup.get(option.group).push(option);
   }
-  const optionGroups = [...byGroup.entries()].map(([group, options]) => ({
+  const rawGroups = [...byGroup.entries()].map(([group, options]) => ({
     group,
     options: options
       .map((o) => ({ id: o.id, name: o.name }))
       .sort((a, b) => a.id - b.id),
   }));
 
+  const basePriceResult = await basePriceFor(id, rawGroups);
+
+  // Order every non-qty group cheapest-first so the configurator's "first
+  // option" default is the minimum-price configuration.
+  const optionGroups = rawGroups.map((group) => {
+    const winningId = basePriceResult?.winning?.get(group.group);
+    const options = group.options.slice();
+    if (winningId != null) {
+      options.sort((a, b) => {
+        if (a.id === winningId) return -1;
+        if (b.id === winningId) return 1;
+        return a.id - b.id;
+      });
+    }
+    return { group: group.group, options };
+  });
+
   const { minQty, maxQty } = minMaxQty(optionGroups);
-  const basePrice = await basePriceFor(id, optionGroups);
 
   return {
     id,
@@ -334,7 +375,7 @@ async function fetchSku(id, nameById) {
     minQty,
     maxQty,
     optionGroups,
-    basePrice,
+    basePrice: basePriceResult?.price ?? null,
   };
 }
 
@@ -362,6 +403,7 @@ async function main() {
     storeCode: STORE_CODE,
     notes: [
       "Option groups are the configurator's choices (curated to what the site shows).",
+      "Each non-qty option group is ordered cheapest-first so the configurator's default selection is the minimum-price configuration.",
       "`basePrice` is the SKU's minimum-configuration ('from') price, priced live via POST /price/{id}/6.",
     ],
     sinaLiteProducts,

@@ -89,6 +89,24 @@ npm run seed:products    # idempotently upsert products + product-categories int
   API's shape changes (new options, new price keys), fix the sync script, re-run it, and
   re-run `seed:products`.
 
+### Storefront (product pages & live pricing)
+
+The public product pages and live price configurator are gated behind the
+`STOREFRONT_ENABLED` feature flag (see `.env.example`). With it off (the default),
+the new routes return 404 and the existing category pages keep their
+pre-storefront behaviour.
+
+- Product pages live at `/print-products/<category>/<product>` and read the
+  seeded `products` collection (active products only). Category pages list
+  those products with a "from" price.
+- Prices come from SinaLite's `POST /price/{id}/6` engine at request time via
+  `POST /api/storefront/price`, never from the stale `GET /variants` matrix.
+  The server applies Gemprint's markup (`round(sinaLitePrice × markup)` where
+  `markup` is the product's per-product override or the `pricing` global's
+  `defaultMarkup`) and caches results for a short TTL. When SinaLite is down or
+  returns no price, the configurator shows "Price on request" with a contact
+  link — it never fabricates a number.
+
 ### Common commands
 
 ```bash
