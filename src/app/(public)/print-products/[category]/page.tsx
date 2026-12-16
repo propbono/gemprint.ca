@@ -8,6 +8,8 @@ import { Section } from "@/components/section";
 import { SectionHeader } from "@/components/section-header";
 import { Button } from "@/components/ui";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
+import { getActiveProductsByCategory, getPricing } from "@/lib/payload-data";
+import { isStorefrontEnabled, productFromPrice } from "@/lib/storefront";
 import { CATEGORIES, PRODUCTS, TESTIMONIALS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import type { CategorySlug, Product } from "@/utils/tempt-types";
@@ -17,6 +19,22 @@ import { notFound } from "next/navigation";
 
 const cta1 = "See available products";
 const cta2 = "Learn More";
+
+function EmptyProducts() {
+  return (
+    <div className="text-center">
+      <p className="text-lg text-gray-500">
+        We are adding more products. In the meantime{" "}
+        <RequestQuoteButton
+          text="Email us"
+          variant="link"
+          className="text-lg"
+        />{" "}
+        for a quote.
+      </p>
+    </div>
+  );
+}
 
 export async function generateMetadata({
   params,
@@ -75,6 +93,20 @@ export default async function Category({
   const products: Product[] = PRODUCTS.filter(
     (product) => product.category === category
   );
+
+  const storefrontEnabled = isStorefrontEnabled();
+  const [catalogProducts, pricing] = storefrontEnabled
+    ? await Promise.all([getActiveProductsByCategory(category), getPricing()])
+    : [[], null];
+
+  const listedProducts = storefrontEnabled
+    ? catalogProducts.map((product) => ({
+        key: product.id,
+        name: product.name,
+        href: `/print-products/${category}/${product.slug}`,
+        fromPrice: productFromPrice(product, pricing?.defaultMarkup ?? 1.6),
+      }))
+    : [];
 
   const baseUrl = "https://gemprint.ca";
   const categoryUrl = `${baseUrl}/print-products/${categoryInfo.category}`;
@@ -218,22 +250,35 @@ export default async function Category({
           <SectionHeader>
             <Heading as="h2">Products</Heading>
           </SectionHeader>
-          {products.length > 0 ? (
+          {storefrontEnabled ? (
+            listedProducts.length > 0 ? (
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {listedProducts.map((product) => (
+                  <Link
+                    key={product.key}
+                    href={product.href}
+                    className="rounded-lg border bg-background p-6 transition-all hover:shadow-lg"
+                  >
+                    <h3 className="mb-2 text-lg font-semibold">
+                      {product.name}
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      {product.fromPrice != null
+                        ? `From $${product.fromPrice.toFixed(2)}`
+                        : "Price on request"}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <EmptyProducts />
+            )
+          ) : products.length > 0 ? (
             <div className="flex justify-center">
               <ProductsCarousel products={products} />
             </div>
           ) : (
-            <div className="text-center">
-              <p className="text-lg text-gray-500">
-                We are adding more products. In the meantime{" "}
-                <RequestQuoteButton
-                  text="Email us"
-                  variant="link"
-                  className="text-lg"
-                />{" "}
-                for a quote.
-              </p>
-            </div>
+            <EmptyProducts />
           )}
         </Container>
       </Section>
