@@ -83,7 +83,8 @@ indexed' sources"); gated behind the upgrade.
 The site ships Organization / LocalBusiness / FAQPage / Review JSON-LD, but the growth report §2.1-C
 verified the served HTML contains **zero** `<script type="application/ld+json">` tags — the markup is
 injected client-side through `next/script`. Google never sees it during the initial crawl. It also
-still carries a hardcoded 5-star `AggregateRating` and no `Product`/`BreadcrumbList`.
+still carries a hardcoded 5-star review `Rating` (each `Review.reviewRating`) and no
+`Product`/`BreadcrumbList`.
 
 **Fix.** Move the JSON-LD into static inline `<script type="application/ld+json">` tags (or Next
 metadata), add `Product` + `BreadcrumbList`, drop the hardcoded 5-star rating. Then use the GSC UI's
@@ -94,7 +95,7 @@ URL Inspection / rich-results test to confirm it parses.
 ### 4. Brand impressions convert to zero clicks — the homepage snippet wastes what little visibility exists
 
 **Evidence.** 22 impressions, **0 clicks** (CTR 0%), despite brand queries sitting at positions 2.7–3.8
-(`gemprint`, `gem print`). The homepage title is 79 characters with "Gemprint" twice
+(`gemprint`, `gem print`). The homepage title is 96 characters with "Gemprint" twice
 ("Gemprint | Premium Print Solutions for Your Business | Gemprint - Professional Printing Services"),
 and the description sells national "printing services ... across Canada" with no Toronto, no prices,
 no offer. Growth report §2.1-A/E; the `Chart.csv` positions show the page flapping between page 1 and
