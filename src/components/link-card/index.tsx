@@ -40,7 +40,7 @@ const Card = ({ card }: { card: LinkCard }) => (
   <div className="flex flex-col space-y-2 rounded-md p-6">
     <div className="mb-2 flex items-center justify-start gap-2">
       {card.icon}
-      <Heading as="h4" className="mb-0">
+      <Heading as="h3" className="mb-0">
         {card.title}
       </Heading>
     </div>

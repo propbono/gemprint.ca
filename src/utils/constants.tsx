@@ -15,6 +15,10 @@ import type { Testimonial } from "@/components/customer-testimonials";
 import type { LinkCard } from "@/components/link-card";
 import type { Product, ProductsCategory } from "./tempt-types";
 
+export const ADDRESS = "315-2 Lambertlodge Ave, Toronto, ON M6G 3Y9";
+export const PHONE_DISPLAY = "+1-416-666-1676";
+export const PHONE_TEL = "+14166661676";
+
 export const FOOTER_LINKS = [
   {
     title: "Facebook",
@@ -83,14 +87,14 @@ export const LINK_CARD_ITEMS: LinkCard[] = [
     description:
       "We offer a wide range of high quality printing services utilizing the best equipment and techniques to meet your business needs. Our experienced team will work with you to deliver materials you require, on time and on budget.",
     icon: <LuPrinter />,
-    to: "./print-products",
+    to: "/print-products",
   },
   {
     title: "Experts in Print",
     description:
       "With state-of-the-art equipment and decades of combined experience, our staff are true experts in the printing industry. We stay current on the latest techniques and technologies to deliver the highest quality printed products.",
     icon: <LuTrophy />,
-    to: "./print-products",
+    to: "/print-products",
   },
   {
     title: "Website Design",
@@ -164,19 +168,6 @@ export const CATEGORIES: ProductsCategory[] = [
     description:
       "Make a lasting impression with our high-quality, customizable business cards. Perfect for professionals, entrepreneurs, and small businesses.",
     category: "business-cards",
-    keywords: [
-      "business cards",
-      "premium business cards",
-      "custom business cards",
-      "professional business cards",
-      "high-quality business cards",
-      "Toronto business cards",
-      "GTA business cards",
-      "business card printing",
-      "UV business cards",
-      "matte business cards",
-      "glossy business cards",
-    ],
     images: [
       {
         href: "/images/business-cards/business-cards_1.webp",
@@ -219,20 +210,6 @@ export const CATEGORIES: ProductsCategory[] = [
     description:
       "Promote your events, services, or products with our high-quality, eye-catching flyers. Perfect for marketing campaigns, announcements, and promotional materials.",
     category: "flyers",
-    keywords: [
-      "flyers",
-      "promotional flyers",
-      "marketing flyers",
-      "event flyers",
-      "flyer printing",
-      "custom flyers",
-      "Toronto flyers",
-      "GTA flyer printing",
-      "high-quality flyers",
-      "business flyers",
-      "advertising flyers",
-      "color flyers",
-    ],
     images: [
       {
         href: "/images/flyers/flyers_1.webp",
@@ -275,20 +252,6 @@ export const CATEGORIES: ProductsCategory[] = [
     description:
       "Connect with customers through our high-quality, customizable postcards. Perfect for direct mail campaigns, announcements, invitations, and promotional offers.",
     category: "postcards",
-    keywords: [
-      "postcards",
-      "direct mail postcards",
-      "marketing postcards",
-      "custom postcards",
-      "postcard printing",
-      "promotional postcards",
-      "Toronto postcards",
-      "GTA postcard printing",
-      "business postcards",
-      "invitation postcards",
-      "announcement postcards",
-      "EDDM postcards",
-    ],
     images: [
       {
         href: "/images/postcards/postcards_1.webp",
@@ -331,20 +294,6 @@ export const CATEGORIES: ProductsCategory[] = [
     description:
       "Showcase your products and services with our professional brochures. Ideal for providing detailed information about your business, products, or events in an elegant, organized format.",
     category: "brochures",
-    keywords: [
-      "brochures",
-      "tri-fold brochures",
-      "bi-fold brochures",
-      "marketing brochures",
-      "product brochures",
-      "company brochures",
-      "brochure printing",
-      "Toronto brochures",
-      "GTA brochure printing",
-      "custom brochures",
-      "professional brochures",
-      "Z-fold brochures",
-    ],
     images: [
       {
         href: "/images/brochures/brochures_1.webp",
@@ -387,20 +336,6 @@ export const CATEGORIES: ProductsCategory[] = [
     description:
       "Boost your property visibility with our durable, eye-catching real estate signs. Designed to withstand the elements while effectively marketing your listings.",
     category: "real-estate-signs",
-    keywords: [
-      "real estate signs",
-      "property signs",
-      "for sale signs",
-      "open house signs",
-      "realtor signs",
-      "custom real estate signs",
-      "Toronto real estate signs",
-      "GTA real estate signs",
-      "durable real estate signs",
-      "weather-resistant signs",
-      "yard signs",
-      "property marketing signs",
-    ],
     images: [
       {
         href: "/images/real-estate-signs/real-estate-signs_1.webp",
@@ -443,20 +378,6 @@ export const CATEGORIES: ProductsCategory[] = [
     description:
       "Make your campaign stand out with our high-visibility election signs. Designed for maximum impact and durability throughout your entire campaign season.",
     category: "election-signs",
-    keywords: [
-      "election signs",
-      "campaign signs",
-      "political signs",
-      "candidate signs",
-      "lawn election signs",
-      "coroplast election signs",
-      "Toronto election signs",
-      "GTA election signs",
-      "durable campaign signs",
-      "custom election signs",
-      "voting signs",
-      "political campaign materials",
-    ],
     images: [
       {
         href: "/images/election-signs/election-signs_1.webp",
@@ -499,22 +420,6 @@ export const CATEGORIES: ProductsCategory[] = [
     description:
       "Create impactful visual communications with our custom banners and signage. Perfect for events, storefronts, trade shows, and promotional displays.",
     category: "banners-signage",
-    keywords: [
-      "banners",
-      "signage",
-      "vinyl banners",
-      "retractable banners",
-      "trade show banners",
-      "custom signs",
-      "Toronto banners",
-      "GTA signage",
-      "outdoor banners",
-      "indoor signage",
-      "event banners",
-      "promotional displays",
-      "banner stands",
-      "business signage",
-    ],
     images: [
       {
         href: "/images/banners/banners-and-signage_1.webp",
@@ -557,21 +462,6 @@ export const CATEGORIES: ProductsCategory[] = [
     description:
       "Streamline your business operations with our professional NCR (No Carbon Required) forms and invoices. Perfect for receipts, purchase orders, work orders, and any business documentation requiring multiple copies.",
     category: "ncr-forms",
-    keywords: [
-      "NCR forms",
-      "carbonless forms",
-      "invoice forms",
-      "receipt books",
-      "business forms",
-      "custom NCR forms",
-      "Toronto NCR printing",
-      "GTA business forms",
-      "multi-part forms",
-      "purchase order forms",
-      "work order forms",
-      "numbered forms",
-      "sequential forms",
-    ],
     images: [
       {
         href: "/images/ncr-forms/ncr-invoices_1.webp",
@@ -614,23 +504,6 @@ export const CATEGORIES: ProductsCategory[] = [
     description:
       "Extend your brand reach with our customizable promotional products. From branded merchandise to corporate gifts, we offer items that keep your business top-of-mind.",
     category: "promotional-products",
-    keywords: [
-      "promotional products",
-      "branded merchandise",
-      "corporate gifts",
-      "promotional items",
-      "custom promotional products",
-      "branded giveaways",
-      "Toronto promotional items",
-      "GTA promotional products",
-      "branded pens",
-      "branded mugs",
-      "custom apparel",
-      "promotional bags",
-      "trade show giveaways",
-      "branded tech accessories",
-      "business swag",
-    ],
     images: [
       {
         href: "/images/promo/promotional-products_1.webp",
@@ -679,7 +552,6 @@ export const PRODUCTS: Product[] = [
       href: "/images/business-cards/business_cards_standard_01.jpg",
       alt: "AQ Business Cards",
     },
-    href: "./aq-business-cards",
   },
   {
     name: "UV Business Cards",
@@ -688,7 +560,6 @@ export const PRODUCTS: Product[] = [
       href: "/images/business-cards/business_cards_color_01.jpg",
       alt: "UV Business Cards",
     },
-    href: "./uv-business-cards",
   },
   {
     name: "Matte Laminated Business Cards",
@@ -697,7 +568,6 @@ export const PRODUCTS: Product[] = [
       href: "/images/business-cards/business_cards_laminated_01.jpg",
       alt: "Matte Laminated Business Cards",
     },
-    href: "./matte-laminated-business-cards",
   },
   {
     name: "Gloss Laminated Business Cards",
@@ -706,7 +576,6 @@ export const PRODUCTS: Product[] = [
       href: "/images/business-cards/business_cards_laminated_02.jpg",
       alt: "Gloss Laminated Business Cards",
     },
-    href: "./1matte-laminated-business-cards",
   },
 ];
 
@@ -744,6 +613,15 @@ export const DEFAULT_LD_SCHEMA = {
   name: "Gemprint",
   url: "https://gemprint.ca",
   logo: "https://gemprint.ca/images/gemprint-logo.svg",
+  foundingDate: "2017",
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: "315-2 Lambertlodge Ave.",
+    addressLocality: "Toronto",
+    addressRegion: "Ontario",
+    postalCode: "M6G 3Y9",
+    addressCountry: "CA",
+  },
   sameAs: [
     "https://www.facebook.com/GemprintGTA",
     "https://www.instagram.com/gemprint_gta/",

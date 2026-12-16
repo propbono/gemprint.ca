@@ -1,9 +1,9 @@
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
+import { JsonLd } from "@/components/json-ld";
 import { Section } from "@/components/section";
 import { SectionHeader } from "@/components/section-header";
 import { cn } from "@/utils/cn";
-import Script from "next/script";
 import type { CustomerTestimonialProps, Testimonial } from "./types";
 
 export const CustomerTestimonials = ({
@@ -12,6 +12,8 @@ export const CustomerTestimonials = ({
 }: CustomerTestimonialProps) => {
   const reviews: Testimonial[] = testimonials.slice(0, defaultColumns);
 
+  // No ratingValue: these testimonials are not tied to a rating, so emitting a
+  // hardcoded 5-star rating would be an inauthentic review signal.
   const TESTIMONIAL_LD_SCHEMA = {
     "@context": "https://schema.org",
     "@type": "Organization",
@@ -23,11 +25,6 @@ export const CustomerTestimonials = ({
         name: testimonial.name,
       },
       reviewBody: testimonial.text,
-      reviewRating: {
-        "@type": "Rating",
-        ratingValue: "5",
-        bestRating: "5",
-      },
     })),
   };
 
@@ -36,7 +33,7 @@ export const CustomerTestimonials = ({
       <Container className="grid items-center gap-4 lg:py-6">
         <SectionHeader>
           <Heading as="h2">Customer Testimonials</Heading>
-          <Heading as="h5">
+          <Heading as="p">
             Don&apos;t just take our word for it. Here&apos;s what our customers
             have to say about us.
           </Heading>
@@ -55,7 +52,7 @@ export const CustomerTestimonials = ({
               <div className="flex-1 rounded-lg border bg-gray-50 p-6 dark:border-gray-950 dark:bg-gray-950">
                 <p>{testimonial.text}</p>
               </div>
-              <div className="text-sm text-gray-500 dark:text-gray-400">
+              <div className="text-sm text-gray-600 dark:text-gray-400">
                 {testimonial.role
                   ? `— ${testimonial.name}, ${testimonial.role}`
                   : `— ${testimonial.name}`}
@@ -64,12 +61,7 @@ export const CustomerTestimonials = ({
           ))}
         </div>
       </Container>
-      <Script
-        type="application/ld+json"
-        id="schema-customer-testimonials"
-        suppressHydrationWarning
-        content={JSON.stringify(TESTIMONIAL_LD_SCHEMA)}
-      />
+      <JsonLd id="schema-customer-testimonials" data={TESTIMONIAL_LD_SCHEMA} />
     </Section>
   );
 };

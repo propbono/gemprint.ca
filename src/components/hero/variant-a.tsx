@@ -75,7 +75,7 @@ export function HeroVariantA() {
           <div className="space-y-6">
             <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl/none">
               Premium Print That Makes{" "}
-              <span className="text-primary">Your Brand Stand Out</span>
+              <span className="text-cyan-300">Your Brand Stand Out</span>
             </h1>
             <p className="max-w-xl text-lg text-gray-300">
               Business cards, flyers, signage &amp; more — Toronto-based, fast
@@ -86,7 +86,7 @@ export function HeroVariantA() {
             <div className="flex flex-wrap gap-4 pt-2 text-sm text-gray-400">
               <span className="flex items-center gap-1.5">
                 <svg
-                  className="h-4 w-4 text-primary"
+                  className="h-4 w-4 text-cyan-300"
                   fill="currentColor"
                   viewBox="0 0 20 20"
                   aria-hidden="true"
@@ -97,11 +97,11 @@ export function HeroVariantA() {
                     clipRule="evenodd"
                   />
                 </svg>
-                Toronto Since 2018
+                Toronto Since 2017
               </span>
               <span className="flex items-center gap-1.5">
                 <svg
-                  className="h-4 w-4 text-primary"
+                  className="h-4 w-4 text-cyan-300"
                   fill="currentColor"
                   viewBox="0 0 20 20"
                   aria-hidden="true"
@@ -116,7 +116,7 @@ export function HeroVariantA() {
               </span>
               <span className="flex items-center gap-1.5">
                 <svg
-                  className="h-4 w-4 text-primary"
+                  className="h-4 w-4 text-cyan-300"
                   fill="currentColor"
                   viewBox="0 0 20 20"
                   aria-hidden="true"

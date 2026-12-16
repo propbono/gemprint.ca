@@ -10,7 +10,8 @@ import { ogImageUrl } from "@/utils/ogImageUrl";
 import Image from "next/image";
 
 export async function generateMetadata() {
-  const title = "About | Gemprint";
+  const pageTitle = "About";
+  const title = `${pageTitle} | Gemprint`;
   const ogImageTitle = "Experts in Print";
   const description =
     "Learn more about Gemprint, our mission, and our commitment to quality printing services in Canada.";
@@ -18,7 +19,7 @@ export async function generateMetadata() {
   const cta2 = "Contact Us";
 
   return {
-    title,
+    title: pageTitle,
     description,
     alternates: {
       canonical: "/about",
@@ -65,7 +66,10 @@ export default function About() {
         <Container className="flex items-center justify-center gap-8 lg:pb-16 lg:pt-[9rem]">
           <div className="w-full md:w-1/2">
             <Heading as="h1">Experts in Print</Heading>
-            <Heading as="h4">
+            <Heading
+              as="p"
+              className="text-pretty text-base font-semibold text-secondary-foreground lg:text-left lg:text-lg"
+            >
               Partner with Gemprint <u>today</u>, and let us achieve{" "}
               <span className="text-primary">success together</span>.
             </Heading>
@@ -84,13 +88,13 @@ export default function About() {
             <div className="mt-6 grid grid-cols-1  sm:flex w-full sm:flex-wrap items-center gap-4">
               <PostHogButton
                 text="See the products"
-                url="./print-products"
+                url="/print-products"
                 eventName="see the products click"
                 variant="outline"
               />
               <PostHogButton
                 text="Contact Us"
-                url="./contact-us"
+                url="/contact-us"
                 eventName="contact us click"
               />
             </div>
@@ -114,7 +118,7 @@ export default function About() {
             <Heading as="h2">
               Our <span className="text-primary">Core Values</span>.
             </Heading>
-            <Heading as="h5">
+            <Heading as="p">
               The principles that guide everything we do at Gemprint, from
               client interactions to production processes.
             </Heading>

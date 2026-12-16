@@ -1,21 +1,27 @@
 import { ContactForm } from "@/components/contact-form";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
+import { JsonLd } from "@/components/json-ld";
 import { Section } from "@/components/section";
 import { Card, CardContent } from "@/components/ui/card";
-import { CONTACT_US_LD_SCHEMA } from "@/utils/constants";
+import {
+  ADDRESS,
+  CONTACT_US_LD_SCHEMA,
+  PHONE_DISPLAY,
+  PHONE_TEL,
+} from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
-import Script from "next/script";
 import { LuPhoneCall } from "react-icons/lu";
 
 // TODO: update email template
 
 export async function generateMetadata() {
-  const title = "Contact | Gemprint";
+  const pageTitle = "Contact";
+  const title = `${pageTitle} | Gemprint`;
   const description =
     "Get in touch with Gemprint for all your printing needs. We're here to help!";
   return {
-    title,
+    title: pageTitle,
     description,
     alternates: {
       canonical: "/contact-us",
@@ -51,8 +57,8 @@ export default function ContactUs() {
 
           <div className="relative z-10">
             <Heading as="h1" className="text-left text-primary-foreground">
-              <span className="text-primary">Let&apos;s talk!</span> Tell us all{" "}
-              <u>about your project</u>.
+              <span className="text-cyan-300">Let&apos;s talk!</span> Tell us
+              all <u>about your project</u>.
             </Heading>
 
             <p className="text-slate-300 mb-8">
@@ -78,10 +84,24 @@ export default function ContactUs() {
 
             <div className="pt-6 border-t border-slate-700">
               <h2 className="text-xl font-semibold mb-4">Contact Us</h2>
-              <div className="flex items-center gap-3 text-primary">
-                <LuPhoneCall className="h-5 w-5" />
-                <span className="text-lg font-medium">+1 416 666 1676</span>|
-                <span className="text-lg font-medium">+1 647 833 8068</span>
+              <address className="mb-4 not-italic text-slate-300">
+                {ADDRESS}
+              </address>
+              <div className="flex flex-wrap items-center gap-3 text-cyan-300">
+                <LuPhoneCall className="h-5 w-5" aria-hidden="true" />
+                <a
+                  className="text-lg font-medium hover:underline"
+                  href={`tel:${PHONE_TEL}`}
+                >
+                  {PHONE_DISPLAY}
+                </a>
+                <span className="text-primary-foreground">|</span>
+                <a
+                  className="text-lg font-medium hover:underline"
+                  href="tel:+16478338068"
+                >
+                  +1 647 833 8068
+                </a>
               </div>
             </div>
           </div>
@@ -93,12 +113,7 @@ export default function ContactUs() {
           </CardContent>
         </Card>
       </Container>
-      <Script
-        type="application/ld+json"
-        id="schema-contact-us"
-        suppressHydrationWarning
-        content={JSON.stringify(CONTACT_US_LD_SCHEMA)}
-      />
+      <JsonLd id="schema-contact-us" data={CONTACT_US_LD_SCHEMA} />
     </Section>
   );
 }

@@ -22,7 +22,6 @@ export type ProductsCategory = {
     subheading: string;
     items: { title: string; content: string }[];
   };
-  keywords?: string[];
 };
 
 export type Product = {
@@ -32,5 +31,4 @@ export type Product = {
     href: string;
     alt: string;
   };
-  href: string;
 };

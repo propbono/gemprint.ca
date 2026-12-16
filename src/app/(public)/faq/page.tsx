@@ -1,6 +1,6 @@
-import { ogImageUrl } from "@/utils/ogImageUrl";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
+import { JsonLd } from "@/components/json-ld";
 import {
   Accordion,
   AccordionContent,
@@ -8,14 +8,15 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { FAQ_ITEMS, FAQ_LD_SCHEMA } from "@/utils/constants";
-import Script from "next/script";
+import { ogImageUrl } from "@/utils/ogImageUrl";
 
 export async function generateMetadata() {
-  const title = "Frequently Asked Questions | Gemprint";
+  const pageTitle = "Frequently Asked Questions";
+  const title = `${pageTitle} | Gemprint`;
   const description =
     "Find answers to common questions about Gemprint's printing services, ordering, and delivery.";
   return {
-    title,
+    title: pageTitle,
     description,
     alternates: {
       canonical: "/faq",
@@ -44,7 +45,7 @@ export async function generateMetadata() {
 export default function Faq() {
   return (
     <Container>
-      <Heading as="h2" className="lg:text-center">
+      <Heading as="h1" className="lg:text-center">
         Frequently Asked Questions
       </Heading>
       <Accordion type="multiple" className="mt-4">
@@ -55,12 +56,7 @@ export default function Faq() {
           </AccordionItem>
         ))}
       </Accordion>
-      <Script
-        type="application/ld+json"
-        id="schema-faq"
-        suppressHydrationWarning
-        content={JSON.stringify(FAQ_LD_SCHEMA)}
-      />
+      <JsonLd id="schema-faq" data={FAQ_LD_SCHEMA} />
     </Container>
   );
 }

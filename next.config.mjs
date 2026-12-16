@@ -22,6 +22,22 @@ const nextConfig = {
       },
     ];
   },
+  // Legacy product URLs that used to be linked from the business-cards
+  // carousel and were indexed by Search Console before 404ing. Send them to
+  // the business-cards category page permanently.
+  async redirects() {
+    const legacyProductPaths = [
+      "aq-business-cards",
+      "uv-business-cards",
+      "matte-laminated-business-cards",
+      "1matte-laminated-business-cards",
+    ];
+    return legacyProductPaths.map((product) => ({
+      source: `/print-products/business-cards/${product}`,
+      destination: "/print-products/business-cards",
+      permanent: true,
+    }));
+  },
   // This is required to support PostHog trailing slash API requests
   skipTrailingSlashRedirect: true,
 };
