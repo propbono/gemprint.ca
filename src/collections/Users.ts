@@ -14,6 +14,8 @@ export const Users: CollectionConfig = {
   auth: {
     // 12 hours is plenty for an internal dashboard session.
     tokenExpiration: 60 * 60 * 12,
+    maxLoginAttempts: 5,
+    lockTime: 10 * 60 * 1000,
   },
   labels: {
     singular: "Operator",
