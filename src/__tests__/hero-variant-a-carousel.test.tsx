@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 // Mock Next.js Image
@@ -20,9 +21,7 @@ vi.mock("@/components/posthog-button", () => ({
 
 // Mock AspectRatio
 vi.mock("@radix-ui/react-aspect-ratio", () => ({
-  AspectRatio: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
+  AspectRatio: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
 import { HeroVariantA } from "@/components/hero/variant-a";

@@ -28,7 +28,7 @@ export async function generateMetadata({
 
   const title = `${categoryInfo.name} Printing Services`;
   const description = categoryInfo.description;
-  const img = `${process.env.NEXT_PUBLIC_BASE_URL}${categoryInfo.images[0].href}`;
+  const img = `${process.env.NEXT_PUBLIC_BASE_URL}${categoryInfo.images[0].href.replace(/\.webp$/, ".jpg")}`;
 
   const keywords = categoryInfo.keywords ?? [
     "printing services",

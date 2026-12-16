@@ -179,15 +179,15 @@ export const CATEGORIES: ProductsCategory[] = [
     ],
     images: [
       {
-        href: "/images/business-cards/business-cards_1.png",
+        href: "/images/business-cards/business-cards_1.webp",
         alt: "UV Business Cards",
       },
       {
-        href: "/images/business-cards/business-cards_2.png",
+        href: "/images/business-cards/business-cards_2.webp",
         alt: "Standard Business Cards",
       },
       {
-        href: "/images/business-cards/business-cards_3.png",
+        href: "/images/business-cards/business-cards_3.webp",
         alt: "Laminated Business Cards",
       },
     ],
@@ -235,15 +235,15 @@ export const CATEGORIES: ProductsCategory[] = [
     ],
     images: [
       {
-        href: "/images/flyers/flyers_1.png",
+        href: "/images/flyers/flyers_1.webp",
         alt: "Standard Flyers",
       },
       {
-        href: "/images/flyers/flyers_2.png",
+        href: "/images/flyers/flyers_2.webp",
         alt: "Premium Flyers",
       },
       {
-        href: "/images/flyers/flyers_3.png",
+        href: "/images/flyers/flyers_3.webp",
         alt: "Promotional Flyers",
       },
     ],
@@ -291,15 +291,15 @@ export const CATEGORIES: ProductsCategory[] = [
     ],
     images: [
       {
-        href: "/images/postcards/postcards_1.png",
+        href: "/images/postcards/postcards_1.webp",
         alt: "Standard Postcards",
       },
       {
-        href: "/images/postcards/postcards_2.png",
+        href: "/images/postcards/postcards_2.webp",
         alt: "Premium Postcards",
       },
       {
-        href: "/images/postcards/postcards_3.png",
+        href: "/images/postcards/postcards_3.webp",
         alt: "Promotional Postcards",
       },
     ],
@@ -347,15 +347,15 @@ export const CATEGORIES: ProductsCategory[] = [
     ],
     images: [
       {
-        href: "/images/brochures/brochures_1.png",
+        href: "/images/brochures/brochures_1.webp",
         alt: "Standard Tri-fold Brochures",
       },
       {
-        href: "/images/brochures/brochures_2.png",
+        href: "/images/brochures/brochures_2.webp",
         alt: "Bi-fold Brochures",
       },
       {
-        href: "/images/brochures/brochures_3.png",
+        href: "/images/brochures/brochures_3.webp",
         alt: "Z-fold Brochures",
       },
     ],
@@ -403,15 +403,15 @@ export const CATEGORIES: ProductsCategory[] = [
     ],
     images: [
       {
-        href: "/images/real-estate-signs/real-estate-signs_1.png",
+        href: "/images/real-estate-signs/real-estate-signs_1.webp",
         alt: "For Sale Signs",
       },
       {
-        href: "/images/real-estate-signs/real-estate-signs_2.png",
+        href: "/images/real-estate-signs/real-estate-signs_2.webp",
         alt: "Open House Signs",
       },
       {
-        href: "/images/real-estate-signs/real-estate-signs_3.png",
+        href: "/images/real-estate-signs/real-estate-signs_3.webp",
         alt: "Custom Real Estate Signs",
       },
     ],
@@ -459,15 +459,15 @@ export const CATEGORIES: ProductsCategory[] = [
     ],
     images: [
       {
-        href: "/images/election-signs/election-signs_1.png",
+        href: "/images/election-signs/election-signs_1.webp",
         alt: "Lawn Election Signs",
       },
       {
-        href: "/images/election-signs/election-signs_2.png",
+        href: "/images/election-signs/election-signs_2.webp",
         alt: "Large Format Election Signs",
       },
       {
-        href: "/images/election-signs/election-signs_3.png",
+        href: "/images/election-signs/election-signs_3.webp",
         alt: "Custom Election Campaign Signs",
       },
     ],
@@ -517,15 +517,15 @@ export const CATEGORIES: ProductsCategory[] = [
     ],
     images: [
       {
-        href: "/images/banners/banners-and-signage_1.png",
+        href: "/images/banners/banners-and-signage_1.webp",
         alt: "Vinyl Banners",
       },
       {
-        href: "/images/banners/banners-and-signage_2.png",
+        href: "/images/banners/banners-and-signage_2.webp",
         alt: "Retractable Banner Stands",
       },
       {
-        href: "/images/banners/banners-and-signage_3.png",
+        href: "/images/banners/banners-and-signage_3.webp",
         alt: "Custom Signage",
       },
     ],
@@ -574,15 +574,15 @@ export const CATEGORIES: ProductsCategory[] = [
     ],
     images: [
       {
-        href: "/images/ncr-forms/ncr-invoices_1.png",
+        href: "/images/ncr-forms/ncr-invoices_1.webp",
         alt: "NCR Invoice Forms",
       },
       {
-        href: "/images/ncr-forms/ncr-invoices_2.png",
+        href: "/images/ncr-forms/ncr-invoices_2.webp",
         alt: "Custom NCR Forms",
       },
       {
-        href: "/images/ncr-forms/ncr-invoices_3.png",
+        href: "/images/ncr-forms/ncr-invoices_3.webp",
         alt: "Multi-part Business Forms",
       },
     ],
@@ -633,15 +633,15 @@ export const CATEGORIES: ProductsCategory[] = [
     ],
     images: [
       {
-        href: "/images/promo/promotional-products_1.png",
+        href: "/images/promo/promotional-products_1.webp",
         alt: "Promotional Products",
       },
       {
-        href: "/images/promo/promotional-products_2.png",
+        href: "/images/promo/promotional-products_2.webp",
         alt: "Corporate Gifts",
       },
       {
-        href: "/images/promo/promotional-products_3.png",
+        href: "/images/promo/promotional-products_3.webp",
         alt: "Custom Promotional Items",
       },
     ],

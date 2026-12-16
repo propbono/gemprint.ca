@@ -14,7 +14,7 @@ export async function generateMetadata() {
   const description =
     "Explore our wide range of print products, from business cards to banners, all with premium quality and fast turnaround.";
 
-  const img = `${process.env.NEXT_PUBLIC_BASE_URL}/images/brochures/brochures_1.png`;
+  const img = `${process.env.NEXT_PUBLIC_BASE_URL}/images/brochures/brochures_1.jpg`;
 
   return {
     title,
