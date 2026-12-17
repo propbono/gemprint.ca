@@ -57,12 +57,12 @@ export const Header = ({
           />
         </Link>
         <div className="flex items-center gap-2">
-          {storefrontEnabled && <CartLink />}
           {isMediumBreakpoint ? (
             <DesktopMenu menuItems={menuItems} path={pathname} />
           ) : (
             <MobileMenu menuItems={menuItems} path={pathname} />
           )}
+          {storefrontEnabled && <CartLink />}
         </div>
       </nav>
     </motion.header>

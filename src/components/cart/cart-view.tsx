@@ -56,7 +56,7 @@ function QuantityPicker({ line }: { line: CartLine }) {
             type: "requote",
             id: line.id,
             quantity: line.quantity,
-            unitPrice: quote.price,
+            price: quote.price,
             currency: quote.currency,
             quotedAt: quote.quotedAt,
           });
@@ -102,7 +102,7 @@ function QuantityPicker({ line }: { line: CartLine }) {
       type: "requote",
       id: line.id,
       quantity,
-      unitPrice: quote.price,
+      price: quote.price,
       currency: quote.currency,
       quotedAt: quote.quotedAt,
     });
@@ -196,13 +196,7 @@ export function CartView() {
             <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
               <QuantityPicker line={line} />
               <div className="text-sm">
-                <span className="text-muted-foreground">Unit price: </span>
-                <span className="font-medium">
-                  ${line.unitPrice.toFixed(2)} {line.currency}
-                </span>
-              </div>
-              <div className="text-sm">
-                <span className="text-muted-foreground">Line total: </span>
+                <span className="text-muted-foreground">Total: </span>
                 <span className="font-semibold">
                   ${lineTotal(line).toFixed(2)} {line.currency}
                 </span>
@@ -227,11 +221,14 @@ export function CartView() {
           Prices are re-quoted at checkout. HST and shipping are added at
           checkout.
         </p>
-        <div className="mt-4 flex items-center gap-3">
+        <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button disabled>Checkout</Button>
           <span className="text-sm text-muted-foreground">
             Checkout coming next
           </span>
+          <Button asChild variant="outline">
+            <Link href="/print-products">Continue shopping</Link>
+          </Button>
         </div>
       </div>
     </div>

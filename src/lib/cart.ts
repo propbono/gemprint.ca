@@ -32,11 +32,12 @@ export type CartLine = {
   /** Product category slug, used for per-product artwork guidance. */
   categorySlug: string | null;
   quantity: number;
-  unitPrice: number;
+  /** Total price for this line's quantity, as quoted by the server. */
+  price: number;
   currency: string;
   /** ISO timestamp of the server quote. */
   quotedAt: string;
-  /** Quantity the `unitPrice` was last quoted for (may lag `quantity` after a merge). */
+  /** Quantity the `price` was last quoted for (may lag `quantity` after a merge). */
   quotedQuantity: number;
   /** Available price-break quantities for this variant, in ascending order. */
   quantitySteps: number[];
@@ -76,7 +77,7 @@ function roundMoney(value: number): number {
 }
 
 export function lineTotal(line: CartLine): number {
-  return roundMoney(line.quantity * line.unitPrice);
+  return roundMoney(line.price);
 }
 
 export function cartTotal(state: CartState): number {
@@ -100,7 +101,7 @@ export type CartAction =
       type: "requote";
       id: string;
       quantity: number;
-      unitPrice: number;
+      price: number;
       currency: string;
       quotedAt: string;
     }
@@ -191,7 +192,7 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
             ? {
                 ...line,
                 quantity: action.quantity,
-                unitPrice: action.unitPrice,
+                price: action.price,
                 currency: action.currency,
                 quotedAt: action.quotedAt,
                 quotedQuantity: action.quantity,
@@ -297,11 +298,15 @@ function parseLineBase(entry: Record<string, unknown>): {
 
 function parseLinePricing(entry: Record<string, unknown>): {
   quantity: number;
-  unitPrice: number;
+  price: number;
   currency: string;
   quotedAt: string;
 } | null {
-  const { quantity, unitPrice, currency, quotedAt } = entry;
+  const { quantity, currency, quotedAt } = entry;
+  const price =
+    typeof entry.price === "number" && Number.isFinite(entry.price)
+      ? entry.price
+      : entry.unitPrice;
   if (
     typeof quantity !== "number" ||
     !Number.isFinite(quantity) ||
@@ -309,10 +314,10 @@ function parseLinePricing(entry: Record<string, unknown>): {
   ) {
     return null;
   }
-  if (typeof unitPrice !== "number" || !Number.isFinite(unitPrice)) return null;
+  if (typeof price !== "number" || !Number.isFinite(price)) return null;
   if (typeof currency !== "string") return null;
   if (typeof quotedAt !== "string") return null;
-  return { quantity, unitPrice, currency, quotedAt };
+  return { quantity, price, currency, quotedAt };
 }
 
 function toCartLine(entry: unknown): CartLine | null {

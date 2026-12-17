@@ -7,10 +7,10 @@ import { POST as initPost } from "./init/route";
 import { PUT as localPut } from "./local/[...key]/route";
 
 vi.mock("@/lib/payload-data", () => ({
-  createPrintFileRecord: vi.fn(async (input: unknown) => {
-    void input;
-    return { id: 123, displayName: "art.pdf" };
-  }),
+  createPrintFileRecord: vi.fn(async () => ({
+    id: 123,
+    displayName: "art.pdf",
+  })),
 }));
 
 import { createPrintFileRecord } from "@/lib/payload-data";
@@ -59,9 +59,7 @@ describe("storefront upload flow (local storage driver)", () => {
       provider: string;
     };
     expect(initBody.provider).toBe("local");
-    expect(initBody.url).toBe(
-      `/api/storefront/uploads/local/${initBody.key}`
-    );
+    expect(initBody.url).toBe(`/api/storefront/uploads/local/${initBody.key}`);
 
     const put = await localPut(
       new Request(`http://localhost${initBody.url}`, {
@@ -73,9 +71,7 @@ describe("storefront upload flow (local storage driver)", () => {
     );
     expect(put.status).toBe(200);
 
-    const stored = await fs.readFile(
-      path.join(tempDir, "media", initBody.key)
-    );
+    const stored = await fs.readFile(path.join(tempDir, "media", initBody.key));
     expect(new Uint8Array(stored)).toEqual(PDF_BYTES);
 
     const finalize = await finalizePost(

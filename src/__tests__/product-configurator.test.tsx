@@ -33,9 +33,10 @@ const variants: StorefrontVariant[] = [
 
 function CartProbe() {
   const { state } = useCart();
+  const totalQuantity = state.lines.reduce((sum, l) => sum + l.quantity, 0);
   return (
     <div data-testid="cart-probe">
-      {state.lines.length}:{cartTotal(state)}
+      {state.lines.length}:{totalQuantity}:{cartTotal(state)}
     </div>
   );
 }
@@ -155,11 +156,11 @@ describe("ProductConfigurator", () => {
 
     fireEvent.click(addButton);
     expect(await screen.findByText(/Added to cart/)).toBeInTheDocument();
-    expect(screen.getByTestId("cart-probe").textContent).toBe("1:4750");
+    expect(screen.getByTestId("cart-probe").textContent).toBe("1:250:19");
 
     fireEvent.click(addButton);
     await waitFor(() => {
-      expect(screen.getByTestId("cart-probe").textContent).toBe("1:9500");
+      expect(screen.getByTestId("cart-probe").textContent).toBe("1:500:19");
     });
   });
 });

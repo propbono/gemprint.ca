@@ -257,7 +257,7 @@ export function ProductConfigurator({
         optionLabels: currentOptionLabels(variant, selected),
         categorySlug,
         quantity,
-        unitPrice: priceState.price,
+        price: priceState.price,
         currency: priceState.currency ?? "CAD",
         quotedAt: priceState.quotedAt ?? new Date().toISOString(),
         quotedQuantity: quantity,

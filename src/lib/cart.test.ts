@@ -24,7 +24,7 @@ function line(overrides: Partial<CartLine> = {}): CartLine {
     optionLabels: ["3.5 x 2"],
     categorySlug: "business-cards",
     quantity: 250,
-    unitPrice: 19,
+    price: 19,
     currency: "CAD",
     quotedAt: "2026-12-16T00:00:00.000Z",
     quotedQuantity: 250,
@@ -129,19 +129,19 @@ describe("cartReducer", () => {
     expect(dec.lines[0].quantity).toBe(249);
   });
 
-  it("re-quotes a line with a new quantity and unit price", () => {
+  it("re-quotes a line with a new quantity and price", () => {
     const state = addLine(EMPTY_CART, line({ id: "a", quantity: 250 }));
     const next = cartReducer(state, {
       type: "requote",
       id: "a",
       quantity: 500,
-      unitPrice: 15,
+      price: 15,
       currency: "CAD",
       quotedAt: "2026-12-16T01:00:00.000Z",
     });
     expect(next.lines[0].quantity).toBe(500);
     expect(next.lines[0].quotedQuantity).toBe(500);
-    expect(next.lines[0].unitPrice).toBe(15);
+    expect(next.lines[0].price).toBe(15);
   });
 
   it("attaches and removes a print file", () => {
@@ -166,16 +166,16 @@ describe("cartReducer", () => {
 });
 
 describe("totals", () => {
-  it("computes a line total", () => {
-    expect(lineTotal(line({ quantity: 250, unitPrice: 19 }))).toBe(4750);
+  it("treats the quoted price as the line total (not price × quantity)", () => {
+    expect(lineTotal(line({ quantity: 250, price: 19 }))).toBe(19);
   });
 
   it("sums the subtotal across lines", () => {
     const state = addLine(
-      addLine(EMPTY_CART, line({ id: "a", quantity: 250, unitPrice: 19 })),
-      line({ id: "b", optionIds: [542], quantity: 500, unitPrice: 25 })
+      addLine(EMPTY_CART, line({ id: "a", quantity: 250, price: 19 })),
+      line({ id: "b", optionIds: [542], quantity: 500, price: 25 })
     );
-    expect(cartTotal(state)).toBe(4750 + 12500);
+    expect(cartTotal(state)).toBe(44);
   });
 
   it("counts distinct line items for the badge", () => {
