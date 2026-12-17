@@ -3,9 +3,12 @@
 //
 // Registered as a Payload bin script (`payload seed-products`) via the `bin`
 // array in `payload.config.ts`, like `create-first-user`. It works through
-// Payload's local API with an explicit `overrideAccess: true` (the local API
-// already overrides access by default, but being explicit matches the
-// `create-first-user` convention and documents intent).
+// Payload's local API with an explicit `overrideAccess: true`.
+//
+// One `products` row is created per SinaLite SKU (one substrate/finish), so
+// each finish gets its own URL (`slug` derived from the SKU name). The SKU's
+// option groups (size, quantity price-breaks, sides, coating, turnaround, …)
+// are stored on the product directly.
 //
 // Re-running is safe: categories and products are matched by their unique
 // `slug` and updated in place rather than duplicated.
@@ -50,6 +53,17 @@ const CATEGORY_NAMES = {
   "ncr-forms": "NCR Forms",
 };
 
+/** Category slug -> first placeholder image (operators can replace in admin). */
+const CATEGORY_IMAGES = {
+  "business-cards": "/images/business-cards/business-cards_1.webp",
+  postcards: "/images/postcards/postcards_1.webp",
+  flyers: "/images/flyers/flyers_1.webp",
+  brochures: "/images/brochures/brochures_1.webp",
+  "real-estate-signs": "/images/real-estate-signs/real-estate-signs_1.webp",
+  "banners-signage": "/images/banners/banners-and-signage_1.webp",
+  "ncr-forms": "/images/ncr-forms/ncr-invoices_1.webp",
+};
+
 function loadSnapshot() {
   try {
     return JSON.parse(readFileSync(SNAPSHOT_PATH, "utf8"));
@@ -61,15 +75,16 @@ function loadSnapshot() {
   }
 }
 
-function mapVariant(variantRef, sinaLiteProducts) {
-  const sku = sinaLiteProducts[String(variantRef.sinaLiteProductId)];
-  if (!sku) {
-    throw new Error(
-      `Snapshot is missing SinaLite SKU ${variantRef.sinaLiteProductId} referenced by a product variant.`
-    );
-  }
+function slugify(value) {
+  return String(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function mapSku(sku) {
   return {
-    name: variantRef.name,
+    name: String(sku.name ?? "").trim(),
     sinaLiteProductId: String(sku.id),
     basePrice: sku.basePrice ?? undefined,
     minQuantity: sku.minQty ?? undefined,
@@ -85,40 +100,69 @@ function mapVariant(variantRef, sinaLiteProducts) {
   };
 }
 
-function numericValues(items, key) {
-  return items
-    .map((item) => item[key])
-    .filter((n) => typeof n === "number" && Number.isFinite(n));
+async function ensureCategory(payload, group) {
+  const categoryName =
+    CATEGORY_NAMES[group.category] ?? group.name ?? group.category;
+  const { docs } = await payload.find({
+    collection: "product-categories",
+    where: { slug: { equals: group.category } },
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  });
+  if (docs?.[0]) return { id: docs[0].id, created: false };
+  const category = await payload.create({
+    collection: "product-categories",
+    overrideAccess: true,
+    data: { name: categoryName, slug: group.category },
+  });
+  return { id: category.id, created: true };
 }
 
-function minOf(numbers) {
-  return numbers.length > 0 ? Math.min(...numbers) : undefined;
-}
-
-function maxOf(numbers) {
-  return numbers.length > 0 ? Math.max(...numbers) : undefined;
-}
-
-function collectTurnaround(variants) {
-  const values = new Set();
-  for (const variant of variants) {
-    for (const group of variant.optionGroups ?? []) {
-      if (group.group !== "Turnaround") continue;
-      for (const value of group.values ?? []) {
-        values.add(value.value);
-      }
-    }
+async function upsertProduct(payload, data) {
+  const { docs } = await payload.find({
+    collection: "products",
+    where: { slug: { equals: data.slug } },
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  });
+  if (docs?.[0]) {
+    await payload.update({
+      collection: "products",
+      id: docs[0].id,
+      overrideAccess: true,
+      data,
+    });
+    return "updated";
   }
-  return [...values];
+  await payload.create({
+    collection: "products",
+    overrideAccess: true,
+    data,
+  });
+  return "created";
 }
 
-function aggregateProduct(variants) {
-  return {
-    sinaLiteBasePrice: minOf(numericValues(variants, "basePrice")),
-    minQuantity: minOf(numericValues(variants, "minQuantity")),
-    maxQuantity: maxOf(numericValues(variants, "maxQuantity")),
-    turnaroundOptions: collectTurnaround(variants).map((value) => ({ value })),
-  };
+async function seedSkuProduct(payload, group, variant, sku, categoryId) {
+  if (!sku) {
+    throw new Error(
+      `Snapshot is missing SinaLite SKU ${variant.sinaLiteProductId} referenced by a product variant.`
+    );
+  }
+  const mapped = mapSku(sku);
+  return upsertProduct(payload, {
+    name: mapped.name,
+    slug: slugify(mapped.name),
+    category: categoryId,
+    sinaLiteProductId: mapped.sinaLiteProductId,
+    basePrice: mapped.basePrice,
+    minQuantity: mapped.minQuantity,
+    maxQuantity: mapped.maxQuantity,
+    optionGroups: mapped.optionGroups,
+    image: CATEGORY_IMAGES[group.category] ?? undefined,
+    active: true,
+  });
 }
 
 /** @param {import("payload").SanitizedConfig} config */
@@ -133,81 +177,29 @@ export async function script(config) {
     }
 
     let categoryRows = 0;
-    let productRows = 0;
-    let updated = 0;
     let created = 0;
+    let updated = 0;
 
-    for (const product of products) {
-      // 1. Find or create the category row.
-      const categoryName =
-        CATEGORY_NAMES[product.category] ?? product.name ?? product.category;
-      const { docs: existingCategories } = await payload.find({
-        collection: "product-categories",
-        where: { slug: { equals: product.category } },
-        limit: 1,
-        depth: 0,
-        overrideAccess: true,
-      });
-      let categoryId;
-      if (existingCategories?.[0]) {
-        categoryId = existingCategories[0].id;
-      } else {
-        const category = await payload.create({
-          collection: "product-categories",
-          overrideAccess: true,
-          data: { name: categoryName, slug: product.category },
-        });
-        categoryId = category.id;
-        categoryRows += 1;
+    for (const group of products) {
+      const category = await ensureCategory(payload, group);
+      if (category.created) categoryRows += 1;
+
+      for (const variant of group.variants ?? []) {
+        const sku = sinaLiteProducts[String(variant.sinaLiteProductId)];
+        const result = await seedSkuProduct(
+          payload,
+          group,
+          variant,
+          sku,
+          category.id
+        );
+        if (result === "created") created += 1;
+        else updated += 1;
       }
-
-      // 2. Build the product document from the snapshot.
-      const variants = product.variants.map((variant) =>
-        mapVariant(variant, sinaLiteProducts)
-      );
-      const aggregates = aggregateProduct(variants);
-
-      const data = {
-        name: product.name,
-        slug: product.slug,
-        category: categoryId,
-        sinaLiteBasePrice: aggregates.sinaLiteBasePrice,
-        minQuantity: aggregates.minQuantity,
-        maxQuantity: aggregates.maxQuantity,
-        turnaroundOptions: aggregates.turnaroundOptions,
-        variants,
-      };
-
-      // 3. Upsert by unique slug (idempotent).
-      const { docs: existingProducts } = await payload.find({
-        collection: "products",
-        where: { slug: { equals: product.slug } },
-        limit: 1,
-        depth: 0,
-        overrideAccess: true,
-      });
-
-      if (existingProducts?.[0]) {
-        await payload.update({
-          collection: "products",
-          id: existingProducts[0].id,
-          overrideAccess: true,
-          data,
-        });
-        updated += 1;
-      } else {
-        await payload.create({
-          collection: "products",
-          overrideAccess: true,
-          data: { ...data, active: true },
-        });
-        created += 1;
-      }
-      productRows += 1;
     }
 
     process.stdout.write(
-      `Seed complete: ${productRows} products (${created} created, ${updated} updated), ` +
+      `Seed complete: ${created} products created, ${updated} updated, ` +
         `${categoryRows} categories created.\n`
     );
   } finally {

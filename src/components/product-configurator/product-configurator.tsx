@@ -2,7 +2,7 @@
 
 import { useCart } from "@/components/cart/cart-provider";
 import { newLineId } from "@/lib/cart";
-import { type StorefrontVariant, priceBreakSteps } from "@/lib/storefront";
+import { type StorefrontOptionGroup, priceBreakSteps } from "@/lib/storefront";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
@@ -11,7 +11,10 @@ type ProductConfiguratorProps = {
   productName: string;
   productHref: string;
   categorySlug?: string | null;
-  variants: StorefrontVariant[];
+  sinaLiteProductId: string;
+  minQuantity?: number | null;
+  maxQuantity?: number | null;
+  optionGroups: StorefrontOptionGroup[];
 };
 
 type PriceState =
@@ -32,41 +35,26 @@ type PriceState =
 
 const QUANTITY_GROUP = "qty";
 
-function optionGroupsOf(variant: StorefrontVariant) {
-  return (variant.optionGroups ?? []).filter(
-    (group) => group.group !== QUANTITY_GROUP
-  );
+function optionGroupsOf(optionGroups: StorefrontOptionGroup[]) {
+  return optionGroups.filter((group) => group.group !== QUANTITY_GROUP);
 }
 
-function defaultSelections(variant: StorefrontVariant) {
+function defaultSelections(optionGroups: StorefrontOptionGroup[]) {
   const selected: Record<string, number> = {};
-  for (const group of optionGroupsOf(variant)) {
+  for (const group of optionGroupsOf(optionGroups)) {
     const first = group.values?.[0];
     if (first) selected[group.group] = first.optionId;
   }
-  const steps = priceBreakSteps(variant);
+  const steps = priceBreakSteps({ optionGroups });
   return { selected, quantity: steps[0] ?? null };
 }
 
-function cheapestVariantIndex(variants: StorefrontVariant[]): number {
-  let bestIndex = 0;
-  let bestPrice: number | null | undefined = variants[0]?.basePrice;
-  for (let i = 1; i < variants.length; i++) {
-    const price = variants[i]?.basePrice;
-    if (price != null && (bestPrice == null || price < bestPrice)) {
-      bestIndex = i;
-      bestPrice = price;
-    }
-  }
-  return bestIndex;
-}
-
 function currentOptionIds(
-  variant: StorefrontVariant,
+  optionGroups: StorefrontOptionGroup[],
   selected: Record<string, number>
 ): number[] {
   const ids: number[] = [];
-  for (const group of optionGroupsOf(variant)) {
+  for (const group of optionGroupsOf(optionGroups)) {
     const id = selected[group.group];
     if (id != null) ids.push(id);
   }
@@ -74,11 +62,11 @@ function currentOptionIds(
 }
 
 function currentOptionLabels(
-  variant: StorefrontVariant,
+  optionGroups: StorefrontOptionGroup[],
   selected: Record<string, number>
 ): string[] {
   const labels: string[] = [];
-  for (const group of optionGroupsOf(variant)) {
+  for (const group of optionGroupsOf(optionGroups)) {
     const id = selected[group.group];
     if (id == null) continue;
     const option = group.values?.find((value) => value.optionId === id);
@@ -89,7 +77,7 @@ function currentOptionLabels(
 
 async function requestPrice(
   productId: number,
-  variant: StorefrontVariant,
+  sinaLiteProductId: string,
   optionIds: number[],
   quantity: number
 ): Promise<{
@@ -104,7 +92,7 @@ async function requestPrice(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         productId,
-        variantId: variant.sinaLiteProductId,
+        variantId: sinaLiteProductId,
         optionIds,
         quantity,
       }),
@@ -144,21 +132,17 @@ export function ProductConfigurator({
   productName,
   productHref,
   categorySlug = null,
-  variants,
+  sinaLiteProductId,
+  minQuantity,
+  maxQuantity,
+  optionGroups,
 }: ProductConfiguratorProps) {
   const { dispatch } = useCart();
-  const initialVariantIndex =
-    variants.length > 0 ? cheapestVariantIndex(variants) : 0;
-  const [variantIndex, setVariantIndex] = useState(initialVariantIndex);
-  const [selected, setSelected] = useState<Record<string, number>>(() =>
-    variants[initialVariantIndex]
-      ? defaultSelections(variants[initialVariantIndex]).selected
-      : {}
+  const [selected, setSelected] = useState<Record<string, number>>(
+    () => defaultSelections(optionGroups).selected
   );
-  const [quantity, setQuantity] = useState<number | null>(() =>
-    variants[initialVariantIndex]
-      ? defaultSelections(variants[initialVariantIndex]).quantity
-      : null
+  const [quantity, setQuantity] = useState<number | null>(
+    () => defaultSelections(optionGroups).quantity
   );
   const [priceState, setPriceState] = useState<PriceState>({
     status: "loading",
@@ -169,17 +153,16 @@ export function ProductConfigurator({
   });
   const [added, setAdded] = useState(false);
 
-  const variant =
-    variants[Math.min(variantIndex, Math.max(variants.length - 1, 0))];
   const optionIds = useMemo(
-    () => (variant ? currentOptionIds(variant, selected) : []),
-    [variant, selected]
+    () => currentOptionIds(optionGroups, selected),
+    [optionGroups, selected]
   );
-  const steps = variant ? priceBreakSteps(variant) : [];
+  const config = { optionGroups, minQuantity, maxQuantity };
+  const steps = priceBreakSteps(config);
 
   useEffect(() => {
     setAdded(false);
-    if (!variant || quantity == null) {
+    if (quantity == null) {
       setPriceState({
         status: "ready",
         price: null,
@@ -200,7 +183,7 @@ export function ProductConfigurator({
     const timer = setTimeout(async () => {
       const result = await requestPrice(
         productId,
-        variant,
+        sinaLiteProductId,
         optionIds,
         quantity
       );
@@ -221,23 +204,10 @@ export function ProductConfigurator({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [productId, variant, optionIds, quantity]);
-
-  if (!variant) {
-    return <PriceOnRequest />;
-  }
-
-  function selectVariant(index: number) {
-    setVariantIndex(index);
-    const next = variants[index];
-    const defaults = defaultSelections(next);
-    setSelected(defaults.selected);
-    setQuantity(defaults.quantity);
-  }
+  }, [productId, sinaLiteProductId, optionIds, quantity]);
 
   function addToCart() {
     if (
-      !variant ||
       quantity == null ||
       priceState.status !== "ready" ||
       priceState.price == null
@@ -251,10 +221,10 @@ export function ProductConfigurator({
         productId,
         productName,
         productHref,
-        variantId: variant.sinaLiteProductId,
-        variantName: variant.name,
+        variantId: sinaLiteProductId,
+        variantName: "",
         optionIds,
-        optionLabels: currentOptionLabels(variant, selected),
+        optionLabels: currentOptionLabels(optionGroups, selected),
         categorySlug,
         quantity,
         price: priceState.price,
@@ -269,29 +239,7 @@ export function ProductConfigurator({
 
   return (
     <div className="grid gap-8">
-      {variants.length > 1 && (
-        <fieldset>
-          <legend className="mb-2 text-sm font-semibold">Finish</legend>
-          <div className="flex flex-wrap gap-2">
-            {variants.map((item, index) => (
-              <button
-                key={item.sinaLiteProductId}
-                type="button"
-                onClick={() => selectVariant(index)}
-                className={
-                  index === variantIndex
-                    ? "rounded-md border border-primary bg-primary px-3 py-2 text-sm font-medium text-foreground"
-                    : "rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
-                }
-              >
-                {item.name}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      )}
-
-      {optionGroupsOf(variant).map((group) => (
+      {optionGroupsOf(optionGroups).map((group) => (
         <fieldset key={group.group}>
           <legend className="mb-2 text-sm font-semibold">
             {group.label ?? group.group}
