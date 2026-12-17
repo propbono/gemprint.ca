@@ -1,7 +1,7 @@
 import config from "../../payload.config";
 import { cache } from "react";
 import { getPayload } from "payload";
-import type { Product, Pricing } from "@/payload-types";
+import type { PrintFile, Product, Pricing } from "@/payload-types";
 
 /**
  * Server-side Payload local API reads for the storefront pages.
@@ -79,6 +79,63 @@ export async function getActiveProductById(
     const payload = await getPayload({ config });
     return await payload.findByID({
       collection: "products",
+      id,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Records metadata for an artwork PDF that was already uploaded straight to
+ * storage. `filename` is the private storage key; `displayName` is the
+ * customer's original file name. Returns `null` when the database is
+ * unreachable, so finalize can report that instead of failing silently.
+ */
+export async function createPrintFileRecord(input: {
+  key: string;
+  displayName: string;
+  size: number;
+  provider: "local" | "s3";
+}): Promise<PrintFile | null> {
+  try {
+    const payload = await getPayload({ config });
+    return await payload.create({
+      collection: "print-files",
+      data: {
+        filename: input.key,
+        displayName: input.displayName,
+        filesize: input.size,
+        mimeType: "application/pdf",
+        storageProvider: input.provider,
+      },
+      overrideAccess: true,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** True when the request carries a valid `users` (operator) session. */
+export async function authenticateOperator(headers: Headers): Promise<boolean> {
+  try {
+    const payload = await getPayload({ config });
+    const { user } = await payload.auth({ headers });
+    return user?.collection === "users";
+  } catch {
+    return false;
+  }
+}
+
+/** Operator-only record read for the download route (bypasses access locally). */
+export async function getPrintFileById(id: number): Promise<PrintFile | null> {
+  try {
+    const payload = await getPayload({ config });
+    return await payload.findByID({
+      collection: "print-files",
       id,
       depth: 0,
       overrideAccess: true,

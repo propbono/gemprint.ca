@@ -1,16 +1,34 @@
 "use client";
 
+import { useCart } from "@/components/cart/cart-provider";
+import { newLineId } from "@/lib/cart";
 import { type StorefrontVariant, priceBreakSteps } from "@/lib/storefront";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 type ProductConfiguratorProps = {
   productId: number;
+  productName: string;
+  productHref: string;
+  categorySlug?: string | null;
   variants: StorefrontVariant[];
 };
 
 type PriceState =
-  | { status: "loading"; price: null; onRequest: false }
-  | { status: "ready"; price: number | null; onRequest: boolean };
+  | {
+      status: "loading";
+      price: null;
+      currency: null;
+      quotedAt: null;
+      onRequest: false;
+    }
+  | {
+      status: "ready";
+      price: number | null;
+      currency: string | null;
+      quotedAt: string | null;
+      onRequest: boolean;
+    };
 
 const QUANTITY_GROUP = "qty";
 
@@ -55,6 +73,60 @@ function currentOptionIds(
   return ids;
 }
 
+function currentOptionLabels(
+  variant: StorefrontVariant,
+  selected: Record<string, number>
+): string[] {
+  const labels: string[] = [];
+  for (const group of optionGroupsOf(variant)) {
+    const id = selected[group.group];
+    if (id == null) continue;
+    const option = group.values?.find((value) => value.optionId === id);
+    if (option) labels.push(option.value);
+  }
+  return labels;
+}
+
+async function requestPrice(
+  productId: number,
+  variant: StorefrontVariant,
+  optionIds: number[],
+  quantity: number
+): Promise<{
+  price: number | null;
+  currency: string;
+  quotedAt: string | null;
+  onRequest: boolean;
+} | null> {
+  try {
+    const response = await fetch("/api/storefront/price", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        productId,
+        variantId: variant.sinaLiteProductId,
+        optionIds,
+        quantity,
+      }),
+    });
+    const data = (await response.json()) as {
+      price?: number | null;
+      onRequest?: boolean;
+      currency?: string | null;
+      quotedAt?: string | null;
+    };
+    if (!response.ok) return null;
+    return {
+      price: data.price ?? null,
+      currency: data.currency ?? "CAD",
+      quotedAt: data.quotedAt ?? null,
+      onRequest: data.onRequest === true || data.price == null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function PriceOnRequest() {
   return (
     <span>
@@ -69,8 +141,12 @@ function PriceOnRequest() {
 
 export function ProductConfigurator({
   productId,
+  productName,
+  productHref,
+  categorySlug = null,
   variants,
 }: ProductConfiguratorProps) {
+  const { dispatch } = useCart();
   const initialVariantIndex =
     variants.length > 0 ? cheapestVariantIndex(variants) : 0;
   const [variantIndex, setVariantIndex] = useState(initialVariantIndex);
@@ -87,8 +163,11 @@ export function ProductConfigurator({
   const [priceState, setPriceState] = useState<PriceState>({
     status: "loading",
     price: null,
+    currency: null,
+    quotedAt: null,
     onRequest: false,
   });
+  const [added, setAdded] = useState(false);
 
   const variant =
     variants[Math.min(variantIndex, Math.max(variants.length - 1, 0))];
@@ -99,42 +178,43 @@ export function ProductConfigurator({
   const steps = variant ? priceBreakSteps(variant) : [];
 
   useEffect(() => {
+    setAdded(false);
     if (!variant || quantity == null) {
-      setPriceState({ status: "ready", price: null, onRequest: true });
+      setPriceState({
+        status: "ready",
+        price: null,
+        currency: null,
+        quotedAt: null,
+        onRequest: true,
+      });
       return;
     }
     let cancelled = false;
     const timer = setTimeout(async () => {
-      setPriceState({ status: "loading", price: null, onRequest: false });
-      try {
-        const response = await fetch("/api/storefront/price", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            productId,
-            variantId: variant.sinaLiteProductId,
-            optionIds,
-            quantity,
-          }),
+      setPriceState({
+        status: "loading",
+        price: null,
+        currency: null,
+        quotedAt: null,
+        onRequest: false,
+      });
+      const result = await requestPrice(
+        productId,
+        variant,
+        optionIds,
+        quantity
+      );
+      if (cancelled) return;
+      if (result) {
+        setPriceState({ status: "ready", ...result });
+      } else {
+        setPriceState({
+          status: "ready",
+          price: null,
+          currency: null,
+          quotedAt: null,
+          onRequest: true,
         });
-        const data = (await response.json()) as {
-          price?: number | null;
-          onRequest?: boolean;
-        };
-        if (cancelled) return;
-        if (response.ok) {
-          setPriceState({
-            status: "ready",
-            price: data.price ?? null,
-            onRequest: data.onRequest === true || data.price == null,
-          });
-        } else {
-          setPriceState({ status: "ready", price: null, onRequest: true });
-        }
-      } catch {
-        if (!cancelled) {
-          setPriceState({ status: "ready", price: null, onRequest: true });
-        }
       }
     }, 250);
     return () => {
@@ -153,6 +233,36 @@ export function ProductConfigurator({
     const defaults = defaultSelections(next);
     setSelected(defaults.selected);
     setQuantity(defaults.quantity);
+  }
+
+  function addToCart() {
+    if (
+      !variant ||
+      quantity == null ||
+      priceState.status !== "ready" ||
+      priceState.price == null
+    ) {
+      return;
+    }
+    dispatch({
+      type: "add",
+      line: {
+        id: newLineId(),
+        productId,
+        productName,
+        productHref,
+        variantId: variant.sinaLiteProductId,
+        variantName: variant.name,
+        optionIds,
+        optionLabels: currentOptionLabels(variant, selected),
+        categorySlug,
+        quantity,
+        unitPrice: priceState.price,
+        currency: priceState.currency ?? "CAD",
+        quotedAt: priceState.quotedAt ?? new Date().toISOString(),
+      },
+    });
+    setAdded(true);
   }
 
   return (
@@ -228,20 +338,39 @@ export function ProductConfigurator({
         </div>
       </fieldset>
 
-      <div
-        aria-live="polite"
-        className="rounded-md border bg-muted/50 p-4 text-lg font-semibold"
-      >
-        {priceState.status === "loading" ? (
-          "Updating price…"
-        ) : priceState.onRequest || priceState.price == null ? (
-          <PriceOnRequest />
-        ) : (
-          <span data-testid="configurator-price">
-            ${priceState.price.toFixed(2)} CAD
-          </span>
-        )}
+      <div className="flex flex-wrap items-stretch gap-3">
+        <div
+          aria-live="polite"
+          className="flex-1 rounded-md border bg-muted/50 p-4 text-lg font-semibold"
+        >
+          {priceState.status === "loading" ? (
+            "Updating price…"
+          ) : priceState.onRequest || priceState.price == null ? (
+            <PriceOnRequest />
+          ) : (
+            <span data-testid="configurator-price">
+              ${priceState.price.toFixed(2)} CAD
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          data-testid="add-to-cart"
+          disabled={priceState.status !== "ready" || priceState.price == null}
+          onClick={addToCart}
+          className="rounded-md bg-primary px-5 py-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
+        >
+          Add to cart
+        </button>
       </div>
+      {added && (
+        <p className="text-sm font-medium text-primary">
+          Added to cart —{" "}
+          <Link className="underline" href="/cart">
+            view cart
+          </Link>
+        </p>
+      )}
 
       <p className="text-sm text-muted-foreground">
         Price excludes shipping and tax. Production time begins after artwork

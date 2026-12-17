@@ -1,0 +1,308 @@
+/**
+ * Client-side cart state + pure reducer.
+ *
+ * The cart lives entirely in the browser (localStorage via the cart provider)
+ * until checkout — there is no server session. Everything here is side-effect
+ * free so the reducer and its helpers can be unit-tested without React or
+ * localStorage.
+ *
+ * A line item is one configured product: product + variant SKU + the chosen
+ * option ids. Two lines with the same selection share one line (the quantity
+ * is incremented); a different option selection forks a new line.
+ *
+ * Prices are an estimate from the last server quote and are re-quoted at
+ * checkout — the cart page says so explicitly.
+ */
+
+export type CartLine = {
+  /** Unique line id (localStorage/React identity, not a server id). */
+  id: string;
+  productId: number;
+  productName: string;
+  /** Absolute path back to the product page. */
+  productHref: string;
+  /** SinaLite SKU for the chosen finish. */
+  variantId: string;
+  /** Human-readable finish label, e.g. "14pt + AQ". */
+  variantName: string;
+  /** Chosen option ids (excluding the quantity break), as validated server-side. */
+  optionIds: number[];
+  /** Human-readable labels for the chosen options, in selection order. */
+  optionLabels: string[];
+  /** Product category slug, used for per-product artwork guidance. */
+  categorySlug: string | null;
+  quantity: number;
+  unitPrice: number;
+  currency: string;
+  /** ISO timestamp of the server quote. */
+  quotedAt: string;
+  /** Payload `print-files` id from `/uploads/finalize`, when artwork is attached. */
+  printFileId?: number | null;
+  /** Display name of the attached artwork (never a key or URL). */
+  printFileName?: string | null;
+};
+
+export type CartState = {
+  lines: CartLine[];
+};
+
+export const EMPTY_CART: CartState = { lines: [] };
+
+/** A deterministic identity for "same product + variant + options". */
+export function selectionKey(
+  productId: number,
+  variantId: string,
+  optionIds: number[]
+): string {
+  return `${productId}|${variantId}|${[...optionIds].sort((a, b) => a - b).join(",")}`;
+}
+
+export function lineSelectionKey(line: CartLine): string {
+  return selectionKey(line.productId, line.variantId, line.optionIds);
+}
+
+function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+export function lineTotal(line: CartLine): number {
+  return roundMoney(line.quantity * line.unitPrice);
+}
+
+export function cartTotal(state: CartState): number {
+  return roundMoney(
+    state.lines.reduce((sum, line) => sum + lineTotal(line), 0)
+  );
+}
+
+/** Badge count: number of distinct line items. */
+export function cartCount(state: CartState): number {
+  return state.lines.length;
+}
+
+export type CartAction =
+  | { type: "add"; line: CartLine }
+  | { type: "hydrate"; lines: CartLine[] }
+  | { type: "setQuantity"; id: string; quantity: number }
+  | { type: "incrementQuantity"; id: string; by?: number }
+  | { type: "decrementQuantity"; id: string; by?: number }
+  | { type: "remove"; id: string }
+  | {
+      type: "setPrintFile";
+      id: string;
+      printFileId: number;
+      printFileName: string;
+    }
+  | { type: "removePrintFile"; id: string }
+  | { type: "clear" };
+
+function clampQuantity(quantity: number): number {
+  if (!Number.isFinite(quantity)) return 1;
+  return Math.max(1, Math.trunc(quantity));
+}
+
+/**
+ * Adds a configured product. If a line with the same selection already exists,
+ * its quantity is incremented by the added quantity (the first quote's unit
+ * price is kept; the price is re-quoted at checkout). Otherwise a new line is
+ * appended.
+ */
+export function addLine(state: CartState, line: CartLine): CartState {
+  const key = lineSelectionKey(line);
+  const existing = state.lines.find(
+    (candidate) => lineSelectionKey(candidate) === key
+  );
+  if (existing) {
+    return {
+      lines: state.lines.map((candidate) =>
+        candidate.id === existing.id
+          ? { ...candidate, quantity: candidate.quantity + line.quantity }
+          : candidate
+      ),
+    };
+  }
+  return { lines: [...state.lines, line] };
+}
+
+export function cartReducer(state: CartState, action: CartAction): CartState {
+  switch (action.type) {
+    case "add":
+      return addLine(state, action.line);
+    case "hydrate":
+      return { lines: action.lines };
+    case "setQuantity":
+      return {
+        lines: state.lines.map((line) =>
+          line.id === action.id
+            ? { ...line, quantity: clampQuantity(action.quantity) }
+            : line
+        ),
+      };
+    case "incrementQuantity":
+      return {
+        lines: state.lines.map((line) =>
+          line.id === action.id
+            ? {
+                ...line,
+                quantity: clampQuantity(line.quantity + (action.by ?? 1)),
+              }
+            : line
+        ),
+      };
+    case "decrementQuantity":
+      return {
+        lines: state.lines.map((line) =>
+          line.id === action.id
+            ? {
+                ...line,
+                quantity: clampQuantity(line.quantity - (action.by ?? 1)),
+              }
+            : line
+        ),
+      };
+    case "remove":
+      return { lines: state.lines.filter((line) => line.id !== action.id) };
+    case "setPrintFile":
+      return {
+        lines: state.lines.map((line) =>
+          line.id === action.id
+            ? {
+                ...line,
+                printFileId: action.printFileId,
+                printFileName: action.printFileName,
+              }
+            : line
+        ),
+      };
+    case "removePrintFile":
+      return {
+        lines: state.lines.map((line) =>
+          line.id === action.id
+            ? { ...line, printFileId: null, printFileName: null }
+            : line
+        ),
+      };
+    case "clear":
+      return EMPTY_CART;
+    default:
+      return state;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isIdArray(value: unknown): value is number[] {
+  return (
+    Array.isArray(value) &&
+    value.every((id) => typeof id === "number" && Number.isInteger(id))
+  );
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((label) => typeof label === "string")
+  );
+}
+
+function parseLineBase(entry: Record<string, unknown>): {
+  id: string;
+  productId: number;
+  productName: string;
+  productHref: string;
+  variantId: string;
+  variantName: string;
+  optionIds: number[];
+  optionLabels: string[];
+} | null {
+  const {
+    id,
+    productId,
+    productName,
+    productHref,
+    variantId,
+    variantName,
+    optionIds,
+    optionLabels,
+  } = entry;
+  if (typeof id !== "string" || id.length === 0) return null;
+  if (typeof productId !== "number" || !Number.isInteger(productId))
+    return null;
+  if (typeof productName !== "string") return null;
+  if (typeof productHref !== "string") return null;
+  if (typeof variantId !== "string") return null;
+  if (typeof variantName !== "string") return null;
+  if (!isIdArray(optionIds)) return null;
+  if (!isStringArray(optionLabels)) return null;
+  return {
+    id,
+    productId,
+    productName,
+    productHref,
+    variantId,
+    variantName,
+    optionIds,
+    optionLabels,
+  };
+}
+
+function parseLinePricing(entry: Record<string, unknown>): {
+  quantity: number;
+  unitPrice: number;
+  currency: string;
+  quotedAt: string;
+} | null {
+  const { quantity, unitPrice, currency, quotedAt } = entry;
+  if (
+    typeof quantity !== "number" ||
+    !Number.isFinite(quantity) ||
+    quantity <= 0
+  ) {
+    return null;
+  }
+  if (typeof unitPrice !== "number" || !Number.isFinite(unitPrice)) return null;
+  if (typeof currency !== "string") return null;
+  if (typeof quotedAt !== "string") return null;
+  return { quantity, unitPrice, currency, quotedAt };
+}
+
+function toCartLine(entry: unknown): CartLine | null {
+  if (!isRecord(entry)) return null;
+  const base = parseLineBase(entry);
+  const pricing = parseLinePricing(entry);
+  if (!(base && pricing)) return null;
+  return {
+    ...base,
+    ...pricing,
+    categorySlug:
+      typeof entry.categorySlug === "string" ? entry.categorySlug : null,
+    printFileId:
+      typeof entry.printFileId === "number" ? entry.printFileId : null,
+    printFileName:
+      typeof entry.printFileName === "string" ? entry.printFileName : null,
+  };
+}
+
+/**
+ * Parses and validates lines read back from localStorage so a corrupt or
+ * hand-edited payload can never crash the cart page.
+ */
+export function parseStoredCart(raw: unknown): CartLine[] {
+  if (!(isRecord(raw) && Array.isArray(raw.lines))) return [];
+  const result: CartLine[] = [];
+  for (const entry of raw.lines) {
+    const line = toCartLine(entry);
+    if (line) result.push(line);
+  }
+  return result;
+}
+
+/** Generates a unique line id (browser + jsdom safe). */
+export function newLineId(): string {
+  const cryptoObj = globalThis.crypto;
+  if (cryptoObj && typeof cryptoObj.randomUUID === "function") {
+    return cryptoObj.randomUUID();
+  }
+  return `line-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}

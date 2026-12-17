@@ -1,8 +1,10 @@
+import { CartProvider } from "@/components/cart";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { JsonLd } from "@/components/json-ld";
 import { PostHogProvider } from "@/components/posthog-provider";
 import { Toaster } from "@/components/ui/toaster";
+import { isStorefrontEnabled } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import {
   DEFAULT_LD_SCHEMA,
@@ -29,13 +31,20 @@ export default function RootLayout({
 }: Readonly<{
   children: ReactNode;
 }>) {
+  const storefrontEnabled = isStorefrontEnabled();
   return (
     <html lang="en">
       <body className={cn("layout-grid", ubuntu.className)}>
         <PostHogProvider>
-          <Header menuItems={HEADER_MENU_ITEMS} className="header" />
-          <main className="main">{children}</main>
-          <Footer links={FOOTER_LINKS} className="footer" />
+          <CartProvider>
+            <Header
+              menuItems={HEADER_MENU_ITEMS}
+              storefrontEnabled={storefrontEnabled}
+              className="header"
+            />
+            <main className="main">{children}</main>
+            <Footer links={FOOTER_LINKS} className="footer" />
+          </CartProvider>
           <Toaster />
         </PostHogProvider>
         <JsonLd id="schema-default" data={DEFAULT_LD_SCHEMA} />

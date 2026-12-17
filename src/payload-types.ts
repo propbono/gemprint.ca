@@ -421,16 +421,23 @@ export interface Order {
  */
 export interface PrintFile {
   id: number;
+  /**
+   * Private storage key (S3/R2 object key or local path under media/print-files).
+   */
+  filename: string;
+  /**
+   * The customer's original file name (display only).
+   */
+  displayName?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  /**
+   * Where the bytes were stored by the direct-upload flow.
+   */
+  storageProvider: 'local' | 's3';
   uploadedBy?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
-  url?: string | null;
-  thumbnailURL?: string | null;
-  filename?: string | null;
-  mimeType?: string | null;
-  filesize?: number | null;
-  width?: number | null;
-  height?: number | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -734,16 +741,14 @@ export interface OrdersSelect<T extends boolean = true> {
  * via the `definition` "print-files_select".
  */
 export interface PrintFilesSelect<T extends boolean = true> {
+  filename?: T;
+  displayName?: T;
+  mimeType?: T;
+  filesize?: T;
+  storageProvider?: T;
   uploadedBy?: T;
   updatedAt?: T;
   createdAt?: T;
-  url?: T;
-  thumbnailURL?: T;
-  filename?: T;
-  mimeType?: T;
-  filesize?: T;
-  width?: T;
-  height?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

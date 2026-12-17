@@ -1,6 +1,7 @@
 export type HeaderProps = {
   menuItems: MenuItem[];
   className?: string;
+  storefrontEnabled?: boolean;
 };
 
 export type MainMenuItemProps = {

@@ -20,6 +20,7 @@ type PriceResponse = {
   price: number | null;
   currency: string;
   quantity: number;
+  quotedAt: string;
   onRequest: boolean;
   source: "sinalite" | "on-request";
 };
@@ -43,6 +44,7 @@ function priceResponse(price: number | null, quantity: number) {
     price,
     currency: "CAD",
     quantity,
+    quotedAt: new Date().toISOString(),
     onRequest: price === null,
     source: price === null ? "on-request" : "sinalite",
   } satisfies PriceResponse);

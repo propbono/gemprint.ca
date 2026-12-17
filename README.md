@@ -89,12 +89,12 @@ npm run seed:products    # idempotently upsert products + product-categories int
   API's shape changes (new options, new price keys), fix the sync script, re-run it, and
   re-run `seed:products`.
 
-### Storefront (product pages & live pricing)
+### Storefront (product pages, live pricing, cart & artwork upload)
 
-The public product pages and live price configurator are gated behind the
-`STOREFRONT_ENABLED` feature flag (see `.env.example`). With it off (the default),
-the new routes return 404 and the existing category pages keep their
-pre-storefront behaviour.
+The public product pages, live price configurator, cart and artwork upload are
+gated behind the `STOREFRONT_ENABLED` feature flag (see `.env.example`). With it
+off (the default), the new routes return 404 and the existing category pages
+keep their pre-storefront behaviour.
 
 - Product pages live at `/print-products/<category>/<product>` and read the
   seeded `products` collection (active products only). Category pages list
@@ -106,6 +106,16 @@ pre-storefront behaviour.
   `defaultMarkup`) and caches results for a short TTL. When SinaLite is down or
   returns no price, the configurator shows "Price on request" with a contact
   link — it never fabricates a number.
+- The cart is client-side (localStorage) and survives reloads. Distinct option
+  selections fork a new line; re-adding the same selection increments its
+  quantity. `/cart` shows each line's product, variant, options, quantity, unit
+  price and line total, plus a subtotal and a note that prices are re-quoted at
+  checkout and HST + shipping are added there. The server-returned quote
+  (`unitPrice`, `currency`, `quotedAt`) is stored per line; a client price is
+  never trusted.
+- Artwork (one print-ready PDF per line, ≤ 64 MB) is uploaded directly from the
+  browser to storage via the presigned flow in `/api/storefront/uploads/*` —
+  see "Print-file storage" below.
 
 ### Common commands
 
@@ -137,10 +147,30 @@ before `npm run create-first-user`.
 
 ### Print-file storage
 
-Development stores uploads on local disk under `media/print-files` (gitignored).
-Production storage (S3 / R2 / Vercel Blob, with presigned direct upload for large PDFs)
-is **not wired yet** — the `print-files` collection is the integration point. Reserved
-env var names for that work are noted in `.env.example`.
+Print-ready PDFs are uploaded straight from the browser to storage — never
+through a function body — so 64 MB files work on Vercel (which caps function
+request bodies at ~4.5 MB). The flow is three steps:
+
+1. `POST /api/storefront/uploads/init` validates the declared type/size and
+   returns a presigned `PUT` URL plus a storage key.
+2. The browser `PUT`s the PDF straight to that URL.
+3. `POST /api/storefront/uploads/finalize` verifies the object exists, checks
+   its size and the `%PDF-` magic bytes server-side, then records the metadata
+   in the `print-files` collection and returns its id.
+
+The storage driver is S3-compatible (Cloudflare **R2**) via `@aws-sdk/client-s3`
+and `@aws-sdk/s3-request-presigner`, configured by `S3_ENDPOINT`, `S3_BUCKET`,
+`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and `S3_REGION` (default `auto`).
+The bucket stays **private** — there is never a public URL; operators download
+through the authenticated `GET /api/storefront/uploads/download/[id]` route
+(presigned GET, or a direct stream for local files). The R2 bucket must also
+allow CORS `PUT` from the site origin so the browser can upload directly.
+
+When the S3 env is absent, dev/test falls back to a local-disk driver under
+`media/print-files` (gitignored) with a local `PUT` route, so tests and local
+work need no credentials. When neither is configured (production without S3),
+the upload control tells the visitor to email their artwork — never a silent
+failure.
 
 ## Learn More
 

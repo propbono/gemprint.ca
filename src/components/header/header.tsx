@@ -7,11 +7,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { CartLink } from "../cart/cart-link";
 import { DesktopMenu } from "./menu/desktop-menu";
 import { MobileMenu } from "./menu/mobile-menu";
 import type { HeaderProps } from "./types";
 
-export const Header = ({ menuItems, className }: HeaderProps) => {
+export const Header = ({
+  menuItems,
+  className,
+  storefrontEnabled = false,
+}: HeaderProps) => {
   const pathname = usePathname();
   const { scrollY } = useScroll();
   const isMediumBreakpoint = useMediaQuery("(min-width:768px)"); // md: breakpoint in tailwind
@@ -51,11 +56,14 @@ export const Header = ({ menuItems, className }: HeaderProps) => {
             height={40}
           />
         </Link>
-        {isMediumBreakpoint ? (
-          <DesktopMenu menuItems={menuItems} path={pathname} />
-        ) : (
-          <MobileMenu menuItems={menuItems} path={pathname} />
-        )}
+        <div className="flex items-center gap-2">
+          {storefrontEnabled && <CartLink />}
+          {isMediumBreakpoint ? (
+            <DesktopMenu menuItems={menuItems} path={pathname} />
+          ) : (
+            <MobileMenu menuItems={menuItems} path={pathname} />
+          )}
+        </div>
       </nav>
     </motion.header>
   );

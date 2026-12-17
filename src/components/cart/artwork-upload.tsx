@@ -1,0 +1,243 @@
+"use client";
+
+import { MAX_UPLOAD_BYTES, artworkGuidance } from "@/lib/uploads";
+import { useRef, useState } from "react";
+import { useCart } from "./cart-provider";
+
+type UploadStatus =
+  | { phase: "idle" }
+  | { phase: "uploading" }
+  | { phase: "error"; message: string }
+  | { phase: "unavailable"; message: string };
+
+type InitResponse = {
+  url?: string;
+  key?: string;
+  error?: string;
+  unavailable?: boolean;
+  guidance?: string;
+};
+
+type FinalizeResponse = {
+  id?: number;
+  displayName?: string;
+  error?: string;
+};
+
+type InitResult =
+  | { ok: true; url: string; key: string }
+  | { ok: false; message: string; unavailable?: boolean };
+
+type FinalizeResult =
+  | { ok: true; id: number; displayName: string }
+  | { ok: false; message: string };
+
+function validateFile(file: File): string | null {
+  if (file.type !== "application/pdf") return "Only PDF files are accepted.";
+  if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+    return "Files must be 64 MB or smaller.";
+  }
+  return null;
+}
+
+async function initUpload(file: File): Promise<InitResult> {
+  try {
+    const response = await fetch("/api/storefront/uploads/init", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        fileName: file.name,
+        contentType: file.type,
+        size: file.size,
+      }),
+    });
+    const data = (await response.json()) as InitResponse;
+    if (!response.ok) {
+      if (response.status === 503 || data.unavailable) {
+        return {
+          ok: false,
+          unavailable: true,
+          message:
+            data.guidance ??
+            "Artwork upload is currently unavailable — please email your artwork instead.",
+        };
+      }
+      return {
+        ok: false,
+        message: data.error ?? "Could not start the upload.",
+      };
+    }
+    if (!(data.url && data.key)) {
+      return { ok: false, message: "Could not start the upload." };
+    }
+    return { ok: true, url: data.url, key: data.key };
+  } catch {
+    return { ok: false, message: "Upload failed. Please try again." };
+  }
+}
+
+async function putFile(url: string, file: File): Promise<boolean> {
+  try {
+    const response = await fetch(url, {
+      method: "PUT",
+      headers: { "content-type": "application/pdf" },
+      body: file,
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function finalizeUpload(
+  key: string,
+  file: File
+): Promise<FinalizeResult> {
+  try {
+    const response = await fetch("/api/storefront/uploads/finalize", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ key, fileName: file.name, size: file.size }),
+    });
+    const data = (await response.json()) as FinalizeResponse;
+    if (!(response.ok && data.id)) {
+      return {
+        ok: false,
+        message: data.error ?? "Could not finalize the upload.",
+      };
+    }
+    return {
+      ok: true,
+      id: data.id,
+      displayName: data.displayName ?? file.name,
+    };
+  } catch {
+    return { ok: false, message: "Upload failed. Please try again." };
+  }
+}
+
+/**
+ * One print-ready PDF per line item, uploaded straight to storage (never
+ * through an app function body). Shows the product's artwork guidance and, when
+ * neither S3 nor local storage is configured, tells the visitor to email
+ * instead of failing silently.
+ */
+export function ArtworkUpload({
+  lineId,
+  categorySlug,
+}: {
+  lineId: string;
+  categorySlug: string | null;
+}) {
+  const { state, dispatch } = useCart();
+  const line = state.lines.find((candidate) => candidate.id === lineId);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState<UploadStatus>({ phase: "idle" });
+
+  const attached = Boolean(line?.printFileId);
+  const guidance = artworkGuidance(categorySlug);
+
+  async function upload(file: File) {
+    const error = validateFile(file);
+    if (error) {
+      setStatus({ phase: "error", message: error });
+      return;
+    }
+
+    setStatus({ phase: "uploading" });
+
+    const init = await initUpload(file);
+    if (!init.ok) {
+      setStatus(
+        init.unavailable
+          ? { phase: "unavailable", message: init.message }
+          : { phase: "error", message: init.message }
+      );
+      return;
+    }
+
+    const uploaded = await putFile(init.url, file);
+    if (!uploaded) {
+      setStatus({
+        phase: "error",
+        message: "Upload failed. Please try again.",
+      });
+      return;
+    }
+
+    const finalized = await finalizeUpload(init.key, file);
+    if (!finalized.ok) {
+      setStatus({ phase: "error", message: finalized.message });
+      return;
+    }
+
+    dispatch({
+      type: "setPrintFile",
+      id: lineId,
+      printFileId: finalized.id,
+      printFileName: finalized.displayName,
+    });
+    setStatus({ phase: "idle" });
+  }
+
+  return (
+    <div className="mt-3 rounded-md border bg-background p-3 text-sm">
+      <p className="text-muted-foreground">{guidance}</p>
+
+      {attached ? (
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <span className="font-medium text-foreground">
+            Attached: {line?.printFileName}
+          </span>
+          <button
+            type="button"
+            className="text-sm font-medium text-destructive underline-offset-4 hover:underline"
+            onClick={() => dispatch({ type: "removePrintFile", id: lineId })}
+          >
+            Remove
+          </button>
+        </div>
+      ) : (
+        <div className="mt-2">
+          <input
+            ref={inputRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            aria-label="Upload print-ready PDF"
+            className="hidden"
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) await upload(file);
+            }}
+          />
+          <button
+            type="button"
+            disabled={status.phase === "uploading"}
+            onClick={() => inputRef.current?.click()}
+            className="rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50"
+          >
+            {status.phase === "uploading"
+              ? "Uploading…"
+              : "Attach print-ready PDF"}
+          </button>
+        </div>
+      )}
+
+      {status.phase === "error" && (
+        <p role="alert" className="mt-2 text-destructive">
+          {status.message}
+        </p>
+      )}
+      {status.phase === "unavailable" && (
+        <output className="mt-2 block text-muted-foreground">
+          {status.message}{" "}
+          <a className="underline" href="/contact-us">
+            Contact us
+          </a>
+          .
+        </output>
+      )}
+    </div>
+  );
+}
