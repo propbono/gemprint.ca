@@ -181,11 +181,10 @@ export function CheckoutForm({ customer }: { customer: Customer }) {
                 id="contact-email"
                 type="email"
                 required
+                readOnly
                 autoComplete="email"
                 value={contact.email}
-                onChange={(event) =>
-                  setContactField("email", event.target.value)
-                }
+                className="cursor-not-allowed text-muted-foreground"
               />
             </div>
           </div>
