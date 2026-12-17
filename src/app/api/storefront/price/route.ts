@@ -93,15 +93,13 @@ async function resolvePrice(input: {
     return errorResponse("product not found", 404);
   }
 
-  const variant = (product.variants ?? []).find(
-    (candidate) => candidate.sinaLiteProductId === input.variantId
-  );
-  if (!variant) {
+  // A product is one SinaLite SKU; the requested variant must be that SKU.
+  if (product.sinaLiteProductId !== input.variantId) {
     return errorResponse("variant not found", 404);
   }
 
   const combination = validateCombination(
-    variant,
+    product,
     input.optionIds,
     input.quantity
   );
@@ -110,7 +108,7 @@ async function resolvePrice(input: {
   }
 
   const cacheKey = priceCacheKey(
-    variant.sinaLiteProductId,
+    product.sinaLiteProductId,
     combination.optionIds
   );
   const cached = priceCache.get(cacheKey);
@@ -119,7 +117,7 @@ async function resolvePrice(input: {
   }
 
   const sinaLitePrice = await fetchSinaLitePrice(
-    variant.sinaLiteProductId,
+    product.sinaLiteProductId,
     combination.optionIds
   );
 

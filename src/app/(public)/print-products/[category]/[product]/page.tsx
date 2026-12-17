@@ -6,7 +6,7 @@ import { Section } from "@/components/section";
 import { getActiveProductBySlug, getPricing } from "@/lib/payload-data";
 import {
   DEFAULT_MARKUP,
-  type StorefrontVariant,
+  type StorefrontProduct,
   isStorefrontEnabled,
   productFromPrice,
 } from "@/lib/storefront";
@@ -20,34 +20,23 @@ export const dynamic = "force-dynamic";
 
 const BASE_URL = "https://gemprint.ca";
 
-const SEO_TITLES: Record<string, string> = {
-  "business-cards": "Business Card Printing Toronto",
-  postcards: "Postcard Printing Toronto",
-  flyers: "Flyer Printing Toronto",
-  brochures: "Brochure Printing Toronto",
-  "yard-signs": "Yard Sign Printing Toronto",
-  "vinyl-banners": "Vinyl Banner Printing Toronto",
-  "ncr-forms": "NCR Form Printing Toronto",
-};
-
-function seoTitle(slug: string, name: string): string {
-  return SEO_TITLES[slug] ?? `${name} Printing Toronto`;
-}
-
 function categoryOf(product: Product) {
   const category = product.category;
   if (typeof category === "number" || category == null) return null;
   return category;
 }
 
-function toStorefrontVariants(product: Product): StorefrontVariant[] {
-  return (product.variants ?? []).map((variant) => ({
-    name: variant.name,
-    sinaLiteProductId: variant.sinaLiteProductId,
-    basePrice: variant.basePrice,
-    minQuantity: variant.minQuantity,
-    maxQuantity: variant.maxQuantity,
-    optionGroups: (variant.optionGroups ?? []).map((group) => ({
+function toStorefrontProduct(product: Product): StorefrontProduct {
+  return {
+    id: product.id,
+    name: product.name,
+    slug: product.slug,
+    sinaLiteProductId: product.sinaLiteProductId,
+    basePrice: product.basePrice,
+    minQuantity: product.minQuantity,
+    maxQuantity: product.maxQuantity,
+    markup: product.markup,
+    optionGroups: (product.optionGroups ?? []).map((group) => ({
       group: group.group,
       label: group.label,
       values: (group.values ?? []).map((option) => ({
@@ -55,7 +44,7 @@ function toStorefrontVariants(product: Product): StorefrontVariant[] {
         value: option.value,
       })),
     })),
-  }));
+  };
 }
 
 type Params = Promise<{ category: string; product: string }>;
@@ -66,7 +55,7 @@ export async function generateMetadata({ params }: { params: Params }) {
   const product = await getActiveProductBySlug(slug);
   if (!product || categoryOf(product)?.slug !== category) notFound();
 
-  const title = seoTitle(product.slug, product.name);
+  const title = product.name;
   const description =
     product.description ??
     `Order ${product.name} online — premium printing for Toronto & the GTA. Configure your options for a live price.`;
@@ -81,7 +70,7 @@ export async function generateMetadata({ params }: { params: Params }) {
       url: `${BASE_URL}/print-products/${category}/${slug}`,
       images: [
         {
-          url: ogImageUrl({ title, description }),
+          url: product.image ?? ogImageUrl({ title, description }),
           width: 1200,
           height: 630,
           alt: title,
@@ -92,7 +81,7 @@ export async function generateMetadata({ params }: { params: Params }) {
       card: "summary_large_image",
       title: `${title} | Gemprint`,
       description,
-      images: [ogImageUrl({ title, description })],
+      images: [product.image ?? ogImageUrl({ title, description })],
     },
   } satisfies Metadata;
 }
@@ -109,6 +98,7 @@ export default async function ProductPage({ params }: { params: Params }) {
     product,
     pricing?.defaultMarkup ?? DEFAULT_MARKUP
   );
+  const storefrontProduct = toStorefrontProduct(product);
 
   const categoryName = categoryOf(product)?.name ?? category;
   const productUrl = `${BASE_URL}/print-products/${category}/${slug}`;
@@ -147,6 +137,7 @@ export default async function ProductPage({ params }: { params: Params }) {
     "@type": "Product",
     name: product.name,
     description,
+    image: product.image ?? undefined,
     brand: { "@type": "Brand", name: "Gemprint" },
     offers:
       fromPrice != null
@@ -186,19 +177,32 @@ export default async function ProductPage({ params }: { params: Params }) {
             <span className="text-foreground">{product.name}</span>
           </nav>
 
-          <Heading as="h1">{product.name}</Heading>
-          <p className="mb-8 max-w-[600px] text-muted-foreground">
-            High-quality {product.name} printing for Toronto &amp; the GTA.
-            Configure your options below for a live price.
-          </p>
-
-          <ProductConfigurator
-            productId={product.id}
-            productName={product.name}
-            productHref={`/print-products/${category}/${slug}`}
-            categorySlug={categoryOf(product)?.slug ?? null}
-            variants={toStorefrontVariants(product)}
-          />
+          <div className="grid gap-8 lg:grid-cols-2">
+            {product.image && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={product.image}
+                alt={product.name}
+                className="aspect-square w-full rounded-lg border object-cover"
+              />
+            )}
+            <div>
+              <Heading as="h1">{product.name}</Heading>
+              <p className="mb-8 max-w-[600px] text-muted-foreground">
+                Configure your options below for a live price.
+              </p>
+              <ProductConfigurator
+                productId={product.id}
+                productName={product.name}
+                productHref={`/print-products/${category}/${slug}`}
+                categorySlug={categoryOf(product)?.slug ?? null}
+                sinaLiteProductId={product.sinaLiteProductId}
+                minQuantity={product.minQuantity}
+                maxQuantity={product.maxQuantity}
+                optionGroups={storefrontProduct.optionGroups ?? []}
+              />
+            </div>
+          </div>
         </Container>
       </Section>
 

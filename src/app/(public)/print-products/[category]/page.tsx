@@ -108,6 +108,7 @@ export default async function Category({
         key: product.id,
         name: product.name,
         href: `/print-products/${category}/${product.slug}`,
+        image: product.image ?? null,
         fromPrice: productFromPrice(
           product,
           pricing?.defaultMarkup ?? DEFAULT_MARKUP
@@ -287,16 +288,26 @@ export default async function Category({
                   <Link
                     key={product.key}
                     href={product.href}
-                    className="rounded-lg border bg-background p-6 transition-all hover:shadow-lg"
+                    className="overflow-hidden rounded-lg border bg-background transition-all hover:shadow-lg"
                   >
-                    <h3 className="mb-2 text-lg font-semibold">
-                      {product.name}
-                    </h3>
-                    <p className="text-sm text-muted-foreground">
-                      {product.fromPrice != null
-                        ? `From $${product.fromPrice.toFixed(2)}`
-                        : "Price on request"}
-                    </p>
+                    {product.image && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={product.image}
+                        alt={product.name}
+                        className="aspect-[4/3] w-full object-cover"
+                      />
+                    )}
+                    <div className="p-6">
+                      <h3 className="mb-2 text-lg font-semibold">
+                        {product.name}
+                      </h3>
+                      <p className="text-sm text-muted-foreground">
+                        {product.fromPrice != null
+                          ? `From $${product.fromPrice.toFixed(2)}`
+                          : "Price on request"}
+                      </p>
+                    </div>
                   </Link>
                 ))}
               </div>

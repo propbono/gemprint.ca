@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  type StorefrontVariant,
+  type StorefrontConfig,
   computeStorefrontPrice,
   isStorefrontEnabled,
   priceBreakSteps,
@@ -10,14 +10,12 @@ import {
   validatePriceRequestShape,
 } from "./storefront";
 
-function variantWithQuantities(
+function configWithQuantities(
   quantities: string[],
   min?: number | null,
   max?: number | null
-): StorefrontVariant {
+): StorefrontConfig {
   return {
-    name: "test",
-    sinaLiteProductId: "2",
     minQuantity: min,
     maxQuantity: max,
     optionGroups: [
@@ -52,101 +50,85 @@ describe("resolveMarkup", () => {
 
 describe("productFromPrice", () => {
   it("applies the per-product override", () => {
-    expect(productFromPrice({ sinaLiteBasePrice: 10, markup: 2 }, 1.6)).toBe(
-      20
-    );
+    expect(productFromPrice({ basePrice: 10, markup: 2 }, 1.6)).toBe(20);
   });
 
   it("falls back to the global default", () => {
-    expect(productFromPrice({ sinaLiteBasePrice: 10, markup: null }, 1.6)).toBe(
-      16
-    );
+    expect(productFromPrice({ basePrice: 10, markup: null }, 1.6)).toBe(16);
   });
 
   it("returns null when there is no base price", () => {
-    expect(
-      productFromPrice({ sinaLiteBasePrice: null, markup: null }, 1.6)
-    ).toBeNull();
+    expect(productFromPrice({ basePrice: null, markup: null }, 1.6)).toBeNull();
   });
 });
 
 describe("priceBreakSteps", () => {
   it("keeps only steps inside minQuantity/maxQuantity", () => {
-    const variant = variantWithQuantities(
+    const config = configWithQuantities(
       ["50", "250", "500", "100000"],
       250,
       25000
     );
-    expect(priceBreakSteps(variant)).toEqual([250, 500]);
+    expect(priceBreakSteps(config)).toEqual([250, 500]);
   });
 
   it("sorts the steps numerically", () => {
-    const variant = variantWithQuantities(["500", "250", "750"]);
-    expect(priceBreakSteps(variant)).toEqual([250, 500, 750]);
+    const config = configWithQuantities(["500", "250", "750"]);
+    expect(priceBreakSteps(config)).toEqual([250, 500, 750]);
   });
 });
 
 describe("validateCombination", () => {
   it("rejects a quantity outside the price breaks", () => {
-    const variant = variantWithQuantities(["250", "500"], 250, 500);
-    expect(validateCombination(variant, [], 999).ok).toBe(false);
+    const config = configWithQuantities(["250", "500"], 250, 500);
+    expect(validateCombination(config, [], 999).ok).toBe(false);
   });
 
   it("rejects an unknown option id", () => {
-    const variant: StorefrontVariant = {
-      name: "test",
-      sinaLiteProductId: "2",
+    const config: StorefrontConfig = {
       optionGroups: [
         { group: "qty", values: [{ optionId: 9, value: "250" }] },
         { group: "size", values: [{ optionId: 4, value: "3.5 x 2" }] },
       ],
     };
-    expect(validateCombination(variant, [999], 250).ok).toBe(false);
+    expect(validateCombination(config, [999], 250).ok).toBe(false);
   });
 
   it("accepts a valid combination and appends the quantity option id", () => {
-    const variant: StorefrontVariant = {
-      name: "test",
-      sinaLiteProductId: "2",
+    const config: StorefrontConfig = {
       optionGroups: [
         { group: "qty", values: [{ optionId: 9, value: "250" }] },
         { group: "size", values: [{ optionId: 4, value: "3.5 x 2" }] },
       ],
     };
-    expect(validateCombination(variant, [4], 250)).toEqual({
+    expect(validateCombination(config, [4], 250)).toEqual({
       ok: true,
       optionIds: [4, 9],
     });
   });
 
   it("rejects a client-supplied qty option id", () => {
-    const variant: StorefrontVariant = {
-      name: "test",
-      sinaLiteProductId: "2",
+    const config: StorefrontConfig = {
       optionGroups: [
         { group: "qty", values: [{ optionId: 9, value: "250" }] },
         { group: "size", values: [{ optionId: 4, value: "3.5 x 2" }] },
       ],
     };
-    expect(validateCombination(variant, [9], 250).ok).toBe(false);
+    expect(validateCombination(config, [9], 250).ok).toBe(false);
   });
 
   it("rejects duplicate option ids", () => {
-    const variant: StorefrontVariant = {
-      name: "test",
-      sinaLiteProductId: "2",
+    const config: StorefrontConfig = {
       optionGroups: [
         { group: "qty", values: [{ optionId: 9, value: "250" }] },
         { group: "size", values: [{ optionId: 4, value: "3.5 x 2" }] },
       ],
     };
-    expect(validateCombination(variant, [4, 4], 250).ok).toBe(false);
+    expect(validateCombination(config, [4, 4], 250).ok).toBe(false);
   });
 
   it("rejects two options from the same group", () => {
-    const variant: StorefrontVariant = {
-      name: "test",
-      sinaLiteProductId: "2",
+    const config: StorefrontConfig = {
       optionGroups: [
         { group: "qty", values: [{ optionId: 9, value: "250" }] },
         {
@@ -158,7 +140,7 @@ describe("validateCombination", () => {
         },
       ],
     };
-    expect(validateCombination(variant, [4, 542], 250).ok).toBe(false);
+    expect(validateCombination(config, [4, 542], 250).ok).toBe(false);
   });
 });
 
