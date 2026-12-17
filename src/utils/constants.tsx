@@ -16,6 +16,7 @@ import type { LinkCard } from "@/components/link-card";
 import type { Product, ProductsCategory } from "./tempt-types";
 
 export const ADDRESS = "315-2 Lambertlodge Ave, Toronto, ON M6G 3Y9";
+export const EMAIL = "orders@gemprint.ca";
 export const PHONE_DISPLAY = "+1-416-666-1676";
 export const PHONE_TEL = "+14166661676";
 
@@ -644,7 +645,7 @@ export const CONTACT_US_LD_SCHEMA = {
   url: "https://gemprint.ca",
 
   telephone: "+1-416-666-1676",
-  email: "orders@gemprint.ca",
+  email: EMAIL,
   address: {
     "@type": "PostalAddress",
     streetAddress: "315-2 Lambertlodge Ave.",

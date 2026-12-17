@@ -71,7 +71,10 @@ export default function About() {
               className="text-pretty text-base font-semibold text-secondary-foreground lg:text-left lg:text-lg"
             >
               Partner with Gemprint <u>today</u>, and let us achieve{" "}
-              <span className="text-primary">success together</span>.
+              <span className="rounded-md bg-foreground px-2 py-0.5 text-primary">
+                success together
+              </span>
+              .
             </Heading>
             <div className="text-md space-y-4 leading-relaxed text-secondary-foreground lg:text-lg">
               <p>
@@ -116,7 +119,11 @@ export default function About() {
         <Container className="flex items-center flex-col px-4 py-8 md:py-12 lg:py-12">
           <SectionHeader>
             <Heading as="h2">
-              Our <span className="text-primary">Core Values</span>.
+              Our{" "}
+              <span className="rounded-md bg-foreground px-2 py-0.5 text-primary">
+                Core Values
+              </span>
+              .
             </Heading>
             <Heading as="p">
               The principles that guide everything we do at Gemprint, from

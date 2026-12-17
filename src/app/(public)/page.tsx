@@ -52,7 +52,11 @@ export default function Home() {
         <Container className="space-y-6 px-4 py-8 md:py-12 lg:py-12">
           <SectionHeader>
             <Heading as="h2">
-              How we change <span className="text-primary">the game</span>.
+              How we change{" "}
+              <span className="rounded-md bg-foreground px-2 py-0.5 text-primary">
+                the game
+              </span>
+              .
             </Heading>
             <Heading as="p">
               Elevate your print and web design experience with us. Uncover how

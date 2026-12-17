@@ -31,7 +31,7 @@ export const MobileMenu = ({ menuItems, path }: MenuItemsProps) => {
                 className={cn(
                   "w-full border-b-2 border-primary-foreground px-6 py-4 text-xl font-bold transition  duration-500 ease-in-out hover:border-primary/50 hover:text-primary",
                   {
-                    "border-primary/80 text-primary": isActive,
+                    "border-primary/80": isActive,
                   }
                 )}
               >

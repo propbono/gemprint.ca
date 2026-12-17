@@ -12,7 +12,7 @@ export const Heading = ({ as = "h2", children, className }: HeadingProps) => {
     return (
       <h1
         className={cn(
-          "mb-2 text-pretty text-center text-2xl font-bold text-primary lg:mb-4 lg:text-left lg:text-4xl",
+          "mb-2 text-pretty text-center text-2xl font-bold text-foreground lg:mb-4 lg:text-left lg:text-4xl",
           className
         )}
       >

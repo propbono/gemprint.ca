@@ -24,7 +24,7 @@ export function HeroVariantB() {
 
       <div className="container relative z-10 mx-auto max-w-4xl px-4 text-center">
         <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl md:text-6xl lg:text-7xl">
-          Print. <span className="text-primary">Perfected.</span>
+          Print. <span className="text-cyan-300">Perfected.</span>
         </h1>
         <p className="mx-auto mt-6 max-w-2xl text-lg text-gray-400 md:text-xl">
           From business cards to large-format signage, we deliver quality that

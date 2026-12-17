@@ -168,7 +168,7 @@ export function ProductConfigurator({
                 onClick={() => selectVariant(index)}
                 className={
                   index === variantIndex
-                    ? "rounded-md border border-primary bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
+                    ? "rounded-md border border-primary bg-primary px-3 py-2 text-sm font-medium text-foreground"
                     : "rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
                 }
               >
@@ -197,7 +197,7 @@ export function ProductConfigurator({
                 }
                 className={
                   selected[group.group] === option.optionId
-                    ? "rounded-md border border-primary bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
+                    ? "rounded-md border border-primary bg-primary px-3 py-2 text-sm font-medium text-foreground"
                     : "rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
                 }
               >
@@ -218,7 +218,7 @@ export function ProductConfigurator({
               onClick={() => setQuantity(step)}
               className={
                 quantity === step
-                  ? "rounded-md border border-primary bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
+                  ? "rounded-md border border-primary bg-primary px-3 py-2 text-sm font-medium text-foreground"
                   : "rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
               }
             >
