@@ -189,15 +189,15 @@ export function ProductConfigurator({
       });
       return;
     }
+    setPriceState({
+      status: "loading",
+      price: null,
+      currency: null,
+      quotedAt: null,
+      onRequest: false,
+    });
     let cancelled = false;
     const timer = setTimeout(async () => {
-      setPriceState({
-        status: "loading",
-        price: null,
-        currency: null,
-        quotedAt: null,
-        onRequest: false,
-      });
       const result = await requestPrice(
         productId,
         variant,
@@ -260,6 +260,8 @@ export function ProductConfigurator({
         unitPrice: priceState.price,
         currency: priceState.currency ?? "CAD",
         quotedAt: priceState.quotedAt ?? new Date().toISOString(),
+        quotedQuantity: quantity,
+        quantitySteps: steps,
       },
     });
     setAdded(true);

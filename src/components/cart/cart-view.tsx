@@ -1,50 +1,139 @@
 "use client";
 
 import { Button } from "@/components/ui";
-import { cartTotal, lineTotal } from "@/lib/cart";
+import { cartTotal, lineTotal, type CartLine } from "@/lib/cart";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { ArtworkUpload } from "./artwork-upload";
 import { useCart } from "./cart-provider";
 
-function QuantityEditor({
-  lineId,
-  quantity,
-}: {
-  lineId: string;
-  quantity: number;
-}) {
+async function requestQuote(
+  productId: number,
+  variantId: string,
+  optionIds: number[],
+  quantity: number
+): Promise<{ price: number; currency: string; quotedAt: string } | null> {
+  try {
+    const response = await fetch("/api/storefront/price", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ productId, variantId, optionIds, quantity }),
+    });
+    const data = (await response.json()) as {
+      price?: number | null;
+      currency?: string | null;
+      quotedAt?: string | null;
+    };
+    if (!response.ok || data.price == null) return null;
+    return {
+      price: data.price,
+      currency: data.currency ?? "CAD",
+      quotedAt: data.quotedAt ?? new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function QuantityPicker({ line }: { line: CartLine }) {
   const { dispatch } = useCart();
+  const [updating, setUpdating] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const steps =
+    line.quantitySteps.length > 0 ? line.quantitySteps : [line.quantity];
+
+  useEffect(() => {
+    if (line.quantity === line.quotedQuantity) return;
+    let cancelled = false;
+    setUpdating(true);
+    setFailed(false);
+    requestQuote(line.productId, line.variantId, line.optionIds, line.quantity)
+      .then((quote) => {
+        if (cancelled) return;
+        if (quote) {
+          dispatch({
+            type: "requote",
+            id: line.id,
+            quantity: line.quantity,
+            unitPrice: quote.price,
+            currency: quote.currency,
+            quotedAt: quote.quotedAt,
+          });
+        } else {
+          setFailed(true);
+        }
+        setUpdating(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setFailed(true);
+        setUpdating(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    line.id,
+    line.productId,
+    line.variantId,
+    line.optionIds,
+    line.quantity,
+    line.quotedQuantity,
+    dispatch,
+  ]);
+
+  async function selectQuantity(quantity: number) {
+    if (updating || quantity === line.quantity) return;
+    setUpdating(true);
+    setFailed(false);
+    const quote = await requestQuote(
+      line.productId,
+      line.variantId,
+      line.optionIds,
+      quantity
+    ).catch(() => null);
+    if (!quote) {
+      setFailed(true);
+      setUpdating(false);
+      return;
+    }
+    dispatch({
+      type: "requote",
+      id: line.id,
+      quantity,
+      unitPrice: quote.price,
+      currency: quote.currency,
+      quotedAt: quote.quotedAt,
+    });
+    setUpdating(false);
+  }
+
   return (
-    <div className="inline-flex items-center gap-1">
-      <button
-        type="button"
-        aria-label="Decrease quantity"
-        className="h-8 w-8 rounded border border-input text-lg font-bold hover:bg-accent"
-        onClick={() => dispatch({ type: "decrementQuantity", id: lineId })}
-      >
-        −
-      </button>
-      <input
-        type="number"
-        min={1}
-        value={quantity}
-        aria-label="Quantity"
-        className="h-8 w-20 rounded border border-input bg-background px-2 text-center text-sm"
-        onChange={(event) => {
-          const value = Number(event.target.value);
-          if (Number.isInteger(value) && value >= 1) {
-            dispatch({ type: "setQuantity", id: lineId, quantity: value });
+    <div className="flex flex-wrap items-center gap-1">
+      {steps.map((step) => (
+        <button
+          key={step}
+          type="button"
+          aria-label={`Quantity ${step}`}
+          aria-pressed={line.quantity === step}
+          disabled={updating}
+          onClick={() => selectQuantity(step)}
+          className={
+            line.quantity === step
+              ? "rounded-md border border-primary bg-primary px-3 py-1 text-sm font-medium text-primary-foreground"
+              : "rounded-md border border-input bg-background px-3 py-1 text-sm font-medium hover:bg-accent disabled:opacity-50"
           }
-        }}
-      />
-      <button
-        type="button"
-        aria-label="Increase quantity"
-        className="h-8 w-8 rounded border border-input text-lg font-bold hover:bg-accent"
-        onClick={() => dispatch({ type: "incrementQuantity", id: lineId })}
-      >
-        +
-      </button>
+        >
+          {step}
+        </button>
+      ))}
+      {updating && (
+        <span className="text-sm text-muted-foreground">Updating price…</span>
+      )}
+      {failed && (
+        <span className="text-sm text-destructive">Could not update price</span>
+      )}
     </div>
   );
 }
@@ -105,7 +194,7 @@ export function CartView() {
             </div>
 
             <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-              <QuantityEditor lineId={line.id} quantity={line.quantity} />
+              <QuantityPicker line={line} />
               <div className="text-sm">
                 <span className="text-muted-foreground">Unit price: </span>
                 <span className="font-medium">

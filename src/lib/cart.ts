@@ -36,6 +36,10 @@ export type CartLine = {
   currency: string;
   /** ISO timestamp of the server quote. */
   quotedAt: string;
+  /** Quantity the `unitPrice` was last quoted for (may lag `quantity` after a merge). */
+  quotedQuantity: number;
+  /** Available price-break quantities for this variant, in ascending order. */
+  quantitySteps: number[];
   /** Payload `print-files` id from `/uploads/finalize`, when artwork is attached. */
   printFileId?: number | null;
   /** Display name of the attached artwork (never a key or URL). */
@@ -48,17 +52,23 @@ export type CartState = {
 
 export const EMPTY_CART: CartState = { lines: [] };
 
-/** A deterministic identity for "same product + variant + options". */
+/** A deterministic identity for "same product + variant + options + quantity". */
 export function selectionKey(
   productId: number,
   variantId: string,
-  optionIds: number[]
+  optionIds: number[],
+  quantity: number
 ): string {
-  return `${productId}|${variantId}|${[...optionIds].sort((a, b) => a - b).join(",")}`;
+  return `${productId}|${variantId}|${[...optionIds].sort((a, b) => a - b).join(",")}|${quantity}`;
 }
 
 export function lineSelectionKey(line: CartLine): string {
-  return selectionKey(line.productId, line.variantId, line.optionIds);
+  return selectionKey(
+    line.productId,
+    line.variantId,
+    line.optionIds,
+    line.quantity
+  );
 }
 
 function roundMoney(value: number): number {
@@ -86,6 +96,14 @@ export type CartAction =
   | { type: "setQuantity"; id: string; quantity: number }
   | { type: "incrementQuantity"; id: string; by?: number }
   | { type: "decrementQuantity"; id: string; by?: number }
+  | {
+      type: "requote";
+      id: string;
+      quantity: number;
+      unitPrice: number;
+      currency: string;
+      quotedAt: string;
+    }
   | { type: "remove"; id: string }
   | {
       type: "setPrintFile";
@@ -102,10 +120,10 @@ function clampQuantity(quantity: number): number {
 }
 
 /**
- * Adds a configured product. If a line with the same selection already exists,
- * its quantity is incremented by the added quantity (the first quote's unit
- * price is kept; the price is re-quoted at checkout). Otherwise a new line is
- * appended.
+ * Adds a configured product. A line with the same selection (now including
+ * the quantity break) merges by summing quantities only when the sum is still
+ * an available price break; otherwise it forks a new line. A merge leaves
+ * `quotedQuantity` unchanged so the cart view can re-quote the new quantity.
  */
 export function addLine(state: CartState, line: CartLine): CartState {
   const key = lineSelectionKey(line);
@@ -113,13 +131,19 @@ export function addLine(state: CartState, line: CartLine): CartState {
     (candidate) => lineSelectionKey(candidate) === key
   );
   if (existing) {
-    return {
-      lines: state.lines.map((candidate) =>
-        candidate.id === existing.id
-          ? { ...candidate, quantity: candidate.quantity + line.quantity }
-          : candidate
-      ),
-    };
+    const mergedQuantity = existing.quantity + line.quantity;
+    const canMerge =
+      existing.quantitySteps.length === 0 ||
+      existing.quantitySteps.includes(mergedQuantity);
+    if (canMerge) {
+      return {
+        lines: state.lines.map((candidate) =>
+          candidate.id === existing.id
+            ? { ...candidate, quantity: mergedQuantity }
+            : candidate
+        ),
+      };
+    }
   }
   return { lines: [...state.lines, line] };
 }
@@ -156,6 +180,21 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
             ? {
                 ...line,
                 quantity: clampQuantity(line.quantity - (action.by ?? 1)),
+              }
+            : line
+        ),
+      };
+    case "requote":
+      return {
+        lines: state.lines.map((line) =>
+          line.id === action.id
+            ? {
+                ...line,
+                quantity: action.quantity,
+                unitPrice: action.unitPrice,
+                currency: action.currency,
+                quotedAt: action.quotedAt,
+                quotedQuantity: action.quantity,
               }
             : line
         ),
@@ -197,6 +236,15 @@ function isIdArray(value: unknown): value is number[] {
   return (
     Array.isArray(value) &&
     value.every((id) => typeof id === "number" && Number.isInteger(id))
+  );
+}
+
+function isPositiveIntArray(value: unknown): value is number[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (id) => typeof id === "number" && Number.isInteger(id) && id > 0
+    )
   );
 }
 
@@ -272,9 +320,20 @@ function toCartLine(entry: unknown): CartLine | null {
   const base = parseLineBase(entry);
   const pricing = parseLinePricing(entry);
   if (!(base && pricing)) return null;
+  const quantitySteps = isPositiveIntArray(entry.quantitySteps)
+    ? entry.quantitySteps
+    : [pricing.quantity];
+  const quotedQuantity =
+    typeof entry.quotedQuantity === "number" &&
+    Number.isFinite(entry.quotedQuantity) &&
+    entry.quotedQuantity > 0
+      ? entry.quotedQuantity
+      : pricing.quantity;
   return {
     ...base,
     ...pricing,
+    quantitySteps,
+    quotedQuantity,
     categorySlug:
       typeof entry.categorySlug === "string" ? entry.categorySlug : null,
     printFileId:

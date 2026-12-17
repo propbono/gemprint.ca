@@ -27,21 +27,32 @@ function line(overrides: Partial<CartLine> = {}): CartLine {
     unitPrice: 19,
     currency: "CAD",
     quotedAt: "2026-12-16T00:00:00.000Z",
+    quotedQuantity: 250,
+    quantitySteps: [250, 500],
     ...overrides,
   };
 }
 
 describe("selectionKey", () => {
   it("is order-independent for the same option ids", () => {
-    expect(selectionKey(1, "2", [4, 7, 9])).toBe(
-      selectionKey(1, "2", [9, 4, 7])
+    expect(selectionKey(1, "2", [4, 7, 9], 250)).toBe(
+      selectionKey(1, "2", [9, 4, 7], 250)
     );
   });
 
-  it("differs across products, variants and options", () => {
-    expect(selectionKey(1, "2", [4])).not.toBe(selectionKey(2, "2", [4]));
-    expect(selectionKey(1, "2", [4])).not.toBe(selectionKey(1, "3", [4]));
-    expect(selectionKey(1, "2", [4])).not.toBe(selectionKey(1, "2", [5]));
+  it("differs across products, variants, options and quantities", () => {
+    expect(selectionKey(1, "2", [4], 250)).not.toBe(
+      selectionKey(2, "2", [4], 250)
+    );
+    expect(selectionKey(1, "2", [4], 250)).not.toBe(
+      selectionKey(1, "3", [4], 250)
+    );
+    expect(selectionKey(1, "2", [4], 250)).not.toBe(
+      selectionKey(1, "2", [5], 250)
+    );
+    expect(selectionKey(1, "2", [4], 250)).not.toBe(
+      selectionKey(1, "2", [4], 500)
+    );
   });
 });
 
@@ -66,6 +77,33 @@ describe("addLine", () => {
     expect(second.lines[0].quantity).toBe(500);
     expect(second.lines[0].id).toBe("a");
   });
+
+  it("forks a new line when the quantity break differs", () => {
+    const first = addLine(EMPTY_CART, line({ id: "a", quantity: 250 }));
+    const second = addLine(first, line({ id: "b", quantity: 500 }));
+    expect(second.lines).toHaveLength(2);
+    expect(second.lines.map((l) => l.quantity)).toEqual([250, 500]);
+  });
+
+  it("keeps a merged line stale until re-quoted", () => {
+    const first = addLine(EMPTY_CART, line({ id: "a", quantity: 250 }));
+    const second = addLine(first, line({ id: "b", quantity: 250 }));
+    expect(second.lines[0].quantity).toBe(500);
+    expect(second.lines[0].quotedQuantity).toBe(250);
+  });
+
+  it("forks when the merged quantity is not a price break", () => {
+    const first = addLine(
+      EMPTY_CART,
+      line({ id: "a", quantity: 250, quantitySteps: [250, 1000] })
+    );
+    const second = addLine(
+      first,
+      line({ id: "b", quantity: 250, quantitySteps: [250, 1000] })
+    );
+    expect(second.lines).toHaveLength(2);
+    expect(second.lines.map((l) => l.quantity)).toEqual([250, 250]);
+  });
 });
 
 describe("cartReducer", () => {
@@ -89,6 +127,21 @@ describe("cartReducer", () => {
     expect(inc.lines[0].quantity).toBe(251);
     const dec = cartReducer(state, { type: "decrementQuantity", id: "a" });
     expect(dec.lines[0].quantity).toBe(249);
+  });
+
+  it("re-quotes a line with a new quantity and unit price", () => {
+    const state = addLine(EMPTY_CART, line({ id: "a", quantity: 250 }));
+    const next = cartReducer(state, {
+      type: "requote",
+      id: "a",
+      quantity: 500,
+      unitPrice: 15,
+      currency: "CAD",
+      quotedAt: "2026-12-16T01:00:00.000Z",
+    });
+    expect(next.lines[0].quantity).toBe(500);
+    expect(next.lines[0].quotedQuantity).toBe(500);
+    expect(next.lines[0].unitPrice).toBe(15);
   });
 
   it("attaches and removes a print file", () => {
@@ -139,6 +192,18 @@ describe("parseStoredCart", () => {
     const parsed = parseStoredCart({ lines: [line()] });
     expect(parsed).toHaveLength(1);
     expect(parsed[0].id).toBe("line-1");
+  });
+
+  it("defaults missing quantity metadata for older carts", () => {
+    const legacy = {
+      ...line(),
+      quantitySteps: undefined,
+      quotedQuantity: undefined,
+    };
+    const parsed = parseStoredCart({ lines: [legacy] });
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].quantitySteps).toEqual([250]);
+    expect(parsed[0].quotedQuantity).toBe(250);
   });
 
   it("drops malformed entries instead of crashing", () => {

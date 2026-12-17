@@ -1,6 +1,7 @@
 import { authenticateOperator, getPrintFileById } from "@/lib/payload-data";
 import { isStorefrontEnabled } from "@/lib/storefront";
 import { localStorageRoot, resolveUploadDriver } from "@/lib/upload-storage";
+import { isValidStorageKey } from "@/lib/uploads";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
@@ -54,7 +55,14 @@ export async function GET(
     return NextResponse.redirect(new URL(url, request.url).toString());
   }
 
-  const filePath = path.join(localStorageRoot(), record.filename);
+  const root = path.resolve(localStorageRoot());
+  if (!isValidStorageKey(record.filename)) {
+    return error("not found", 404);
+  }
+  const filePath = path.resolve(root, record.filename);
+  if (filePath !== root && !filePath.startsWith(root + path.sep)) {
+    return error("not found", 404);
+  }
   const bytes = await fs.readFile(filePath).catch(() => null);
   if (!bytes) {
     return error("not found", 404);
