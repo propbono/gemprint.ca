@@ -5,6 +5,10 @@
  * isolation (no Payload, no SinaLite, no database). The live price endpoint
  * (`src/app/api/storefront/price/route.ts`) and the product pages build on top
  * of these helpers.
+ *
+ * A product is one SinaLite SKU (one substrate/finish) with its own URL. Its
+ * configurable options (quantity price-breaks, sides, coating, turnaround,
+ * size, …) are the SKU's option groups.
  */
 
 export type StorefrontOption = {
@@ -18,22 +22,16 @@ export type StorefrontOptionGroup = {
   values?: StorefrontOption[] | null;
 };
 
-export type StorefrontVariant = {
-  name: string;
-  sinaLiteProductId: string;
-  basePrice?: number | null;
-  minQuantity?: number | null;
-  maxQuantity?: number | null;
-  optionGroups?: StorefrontOptionGroup[] | null;
-};
-
 export type StorefrontProduct = {
   id: number;
   name: string;
   slug: string;
-  sinaLiteBasePrice?: number | null;
+  sinaLiteProductId: string;
+  basePrice?: number | null;
+  minQuantity?: number | null;
+  maxQuantity?: number | null;
   markup?: number | null;
-  variants?: StorefrontVariant[] | null;
+  optionGroups?: StorefrontOptionGroup[] | null;
 };
 
 const QUANTITY_GROUP = "qty";
@@ -79,15 +77,12 @@ export function computeStorefrontPrice(
   return Math.round(sinaLitePrice * markup);
 }
 
-/**
- * The "from" price shown on category pages and in JSON-LD, computed from the
- * product's minimum-configuration SinaLite base price and the resolved markup.
- */
+/** The "from" price shown on category pages and in JSON-LD. */
 export function productFromPrice(
-  product: Pick<StorefrontProduct, "sinaLiteBasePrice" | "markup">,
+  product: Pick<StorefrontProduct, "basePrice" | "markup">,
   defaultMarkup: number
 ): number | null {
-  const base = product.sinaLiteBasePrice;
+  const base = product.basePrice;
   if (base == null || !Number.isFinite(base)) return null;
   return computeStorefrontPrice(
     base,
@@ -95,23 +90,24 @@ export function productFromPrice(
   );
 }
 
+/** The fields a price calculation needs from a configurable product. */
+export type StorefrontConfig = Pick<
+  StorefrontProduct,
+  "optionGroups" | "minQuantity" | "maxQuantity"
+>;
+
 /**
  * The quantity selector is a list of price-break steps, not a free-text box.
- * Steps come from the variant's `qty` option group, filtered to the variant's
+ * Steps come from the product's `qty` option group, filtered to the product's
  * `minQuantity`/`maxQuantity` and sorted numerically.
  */
-export function priceBreakSteps(
-  variant: Pick<
-    StorefrontVariant,
-    "optionGroups" | "minQuantity" | "maxQuantity"
-  >
-): number[] {
-  const qtyGroup = variant.optionGroups?.find(
+export function priceBreakSteps(config: StorefrontConfig): number[] {
+  const qtyGroup = config.optionGroups?.find(
     (group) => group.group === QUANTITY_GROUP
   );
   if (!qtyGroup?.values) return [];
-  const min = variant.minQuantity;
-  const max = variant.maxQuantity;
+  const min = config.minQuantity;
+  const max = config.maxQuantity;
   return qtyGroup.values
     .map((option) => Number(option.value))
     .filter((quantity) => Number.isFinite(quantity))
@@ -124,10 +120,10 @@ export function priceBreakSteps(
 
 /** The SinaLite option id for a chosen price-break quantity. */
 export function quantityOptionId(
-  variant: Pick<StorefrontVariant, "optionGroups">,
+  config: StorefrontConfig,
   quantity: number
 ): number | null {
-  const qtyGroup = variant.optionGroups?.find(
+  const qtyGroup = config.optionGroups?.find(
     (group) => group.group === QUANTITY_GROUP
   );
   if (!qtyGroup?.values) return null;
@@ -138,18 +134,18 @@ export function quantityOptionId(
 }
 
 /**
- * True when every selected option id belongs to one of the variant's non-qty
+ * True when every selected option id belongs to one of the product's non-qty
  * groups, with no duplicates and at most one option per group. The qty group
  * is deliberately excluded: quantity is derived server-side from `quantity`,
  * so a client-supplied qty option id is rejected as unknown rather than
  * producing a SinaLite request with conflicting quantity options.
  */
 export function hasValidOptionIds(
-  variant: Pick<StorefrontVariant, "optionGroups">,
+  config: StorefrontConfig,
   optionIds: number[]
 ): boolean {
   const idToGroup = new Map<number, string>();
-  for (const group of (variant.optionGroups ?? []).filter(
+  for (const group of (config.optionGroups ?? []).filter(
     (group) => group.group !== QUANTITY_GROUP
   )) {
     for (const option of group.values ?? []) {
@@ -174,26 +170,26 @@ export type PriceValidationResult =
   | { ok: false; error: string };
 
 /**
- * Validates a chosen combination against a variant and returns the full
+ * Validates a chosen combination against a product and returns the full
  * SinaLite option id list (selected options plus the quantity break). This is
  * the server-side quantity min/max boundary: a quantity outside the price
  * breaks is rejected here, never silently rounded or re-priced.
  */
 export function validateCombination(
-  variant: StorefrontVariant,
+  config: StorefrontConfig,
   optionIds: number[],
   quantity: number
 ): PriceValidationResult {
-  if (!priceBreakSteps(variant).includes(quantity)) {
+  if (!priceBreakSteps(config).includes(quantity)) {
     return {
       ok: false,
       error: `quantity ${quantity} is not an available price break`,
     };
   }
-  if (!hasValidOptionIds(variant, optionIds)) {
+  if (!hasValidOptionIds(config, optionIds)) {
     return { ok: false, error: "one or more option ids are unknown" };
   }
-  const qtyOptionId = quantityOptionId(variant, quantity);
+  const qtyOptionId = quantityOptionId(config, quantity);
   if (qtyOptionId == null) {
     return { ok: false, error: "quantity has no matching option" };
   }
