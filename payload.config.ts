@@ -1,8 +1,9 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
 import { postgresAdapter } from "@payloadcms/db-postgres";
 import { lexicalEditor } from "@payloadcms/richtext-lexical";
-import { buildConfig } from "payload";
+import { buildConfig, type Payload } from "payload";
 import { isNextBuild } from "payload/shared";
 import sharp from "sharp";
 import { Addresses } from "./src/collections/Addresses";
@@ -14,6 +15,7 @@ import { ProductCategories } from "./src/collections/ProductCategories";
 import { Products } from "./src/collections/Products";
 import { Users } from "./src/collections/Users";
 import { Pricing } from "./src/globals/Pricing";
+import { isStorefrontEnabled } from "./src/lib/storefront";
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -41,9 +43,45 @@ if (process.env.NODE_ENV === "production" && !isNextBuild()) {
 
 const serverURL = process.env.PAYLOAD_SERVER_URL || "http://localhost:3000";
 
+// Temporary admin auto-login, hidden behind the storefront flag. With
+// `STOREFRONT_ENABLED` off the admin panel requires a normal login; with it on
+// (dev / preview) the panel auto-authenticates a designated admin so operators
+// can inspect seeded data without credentials. `onInit` makes sure that user
+// exists.
+const autoLoginEmail =
+  process.env.STOREFRONT_ADMIN_EMAIL ?? "storefront@gemprint.ca";
+const autoLoginEnabled = isStorefrontEnabled();
+
+async function ensureAutoLoginUser(payload: Payload): Promise<void> {
+  if (!autoLoginEnabled) return;
+  try {
+    const { docs } = await payload.find({
+      collection: "users",
+      where: { email: { equals: autoLoginEmail } },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    });
+    if (docs[0]) return;
+    await payload.create({
+      collection: "users",
+      overrideAccess: true,
+      data: {
+        email: autoLoginEmail,
+        password: randomUUID() + randomUUID(),
+        role: "admin",
+        name: "Storefront Auto-login",
+      },
+    });
+  } catch {
+    // DB unavailable — the admin falls back to a normal login.
+  }
+}
+
 export default buildConfig({
   admin: {
     user: "users",
+    autoLogin: autoLoginEnabled ? { email: autoLoginEmail } : false,
     meta: {
       titleSuffix: " | Gemprint Admin",
     },
@@ -60,6 +98,7 @@ export default buildConfig({
   ],
   globals: [Pricing],
   editor: lexicalEditor(),
+  onInit: ensureAutoLoginUser,
   secret: payloadSecret || "",
   serverURL,
   // Embedded in the same Next app, so allow the site's own origin only.
