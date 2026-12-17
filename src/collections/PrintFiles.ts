@@ -2,12 +2,16 @@ import type { CollectionConfig } from "payload";
 import { isAdminOrOperator } from "../payload/access";
 
 /**
- * Artwork PDF uploads (print files).
+ * Artwork uploads (print files) — metadata records only.
  *
- * Dev storage is local disk under `media/print-files`. Production storage
- * (S3 / R2 / Vercel Blob with presigned direct upload for large PDFs) is a
- * documented placeholder — wire the relevant `@payloadcms/storage-*` adapter
- * here when the environment is provisioned. See README "Print-file storage".
+ * The actual bytes never flow through Payload's upload machinery: the
+ * storefront uploads each PDF straight to private storage (S3/R2 via a
+ * presigned PUT, or local disk under `media/print-files` in dev) and
+ * `finalize` records the metadata here. `filename` holds the private storage
+ * key; `displayName` is the customer's original file name for operators.
+ *
+ * Read access stays operator-only — the public API only ever returns the
+ * record id (and the display name the customer typed), never the key or URL.
  */
 export const PrintFiles: CollectionConfig = {
   slug: "print-files",
@@ -17,6 +21,7 @@ export const PrintFiles: CollectionConfig = {
   },
   admin: {
     group: "Orders",
+    useAsTitle: "filename",
   },
   access: {
     // Print files are private artwork: operators only, never customers.
@@ -25,14 +30,47 @@ export const PrintFiles: CollectionConfig = {
     update: isAdminOrOperator,
     delete: isAdminOrOperator,
   },
-  upload: {
-    staticDir: "media/print-files",
-    mimeTypes: ["application/pdf", "image/*"],
-    // Large print PDFs are expected; disable image-specific processing.
-    focalPoint: false,
-    crop: false,
-  },
   fields: [
+    {
+      name: "filename",
+      type: "text",
+      required: true,
+      unique: true,
+      admin: {
+        description:
+          "Private storage key (S3/R2 object key or local path under media/print-files).",
+      },
+    },
+    {
+      name: "displayName",
+      type: "text",
+      admin: {
+        description: "The customer's original file name (display only).",
+      },
+    },
+    {
+      name: "mimeType",
+      type: "text",
+      defaultValue: "application/pdf",
+    },
+    {
+      name: "filesize",
+      type: "number",
+      min: 0,
+    },
+    {
+      name: "storageProvider",
+      type: "select",
+      required: true,
+      defaultValue: "local",
+      options: [
+        { label: "Local disk (dev)", value: "local" },
+        { label: "S3 / R2", value: "s3" },
+      ],
+      admin: {
+        description: "Where the bytes were stored by the direct-upload flow.",
+      },
+    },
     {
       name: "uploadedBy",
       type: "relationship",

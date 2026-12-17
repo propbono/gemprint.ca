@@ -194,6 +194,9 @@ export default async function ProductPage({ params }: { params: Params }) {
 
           <ProductConfigurator
             productId={product.id}
+            productName={product.name}
+            productHref={`/print-products/${category}/${slug}`}
+            categorySlug={categoryOf(product)?.slug ?? null}
             variants={toStorefrontVariants(product)}
           />
         </Container>

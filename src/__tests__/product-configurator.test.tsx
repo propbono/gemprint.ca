@@ -1,4 +1,6 @@
+import { CartProvider, useCart } from "@/components/cart/cart-provider";
 import { ProductConfigurator } from "@/components/product-configurator/product-configurator";
+import { cartTotal } from "@/lib/cart";
 import type { StorefrontVariant } from "@/lib/storefront";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,6 +31,34 @@ const variants: StorefrontVariant[] = [
   },
 ];
 
+function CartProbe() {
+  const { state } = useCart();
+  const totalQuantity = state.lines.reduce((sum, l) => sum + l.quantity, 0);
+  return (
+    <div data-testid="cart-probe">
+      {state.lines.length}:{totalQuantity}:{cartTotal(state)}
+    </div>
+  );
+}
+
+function renderConfigurator(props: {
+  productId?: number;
+  variants: StorefrontVariant[];
+}) {
+  return render(
+    <CartProvider>
+      <ProductConfigurator
+        productId={props.productId ?? 1}
+        productName="Business Cards"
+        productHref="/print-products/business-cards/business-cards"
+        categorySlug="business-cards"
+        variants={props.variants}
+      />
+      <CartProbe />
+    </CartProvider>
+  );
+}
+
 describe("ProductConfigurator", () => {
   beforeEach(() => {
     vi.stubGlobal(
@@ -49,7 +79,7 @@ describe("ProductConfigurator", () => {
   });
 
   it("renders a live price and updates it when an option changes", async () => {
-    render(<ProductConfigurator productId={1} variants={variants} />);
+    renderConfigurator({ variants });
 
     const initial = await screen.findByTestId("configurator-price");
     expect(initial.textContent).toBe("$19.00 CAD");
@@ -63,7 +93,7 @@ describe("ProductConfigurator", () => {
     });
   });
 
-  it("shows price-on-request when the endpoint reports no price", async () => {
+  it("shows price-on-request and disables add-to-cart when there is no price", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => ({
@@ -72,9 +102,10 @@ describe("ProductConfigurator", () => {
       }))
     );
 
-    render(<ProductConfigurator productId={1} variants={variants} />);
+    renderConfigurator({ variants });
 
     await screen.findByText(/Price on request/);
+    expect(screen.getByTestId("add-to-cart")).toBeDisabled();
   });
 
   it("defaults to the cheapest variant", async () => {
@@ -105,7 +136,7 @@ describe("ProductConfigurator", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<ProductConfigurator productId={1} variants={twoVariants} />);
+    renderConfigurator({ variants: twoVariants });
     await screen.findByTestId("configurator-price");
 
     const firstCall = fetchMock.mock.calls[0];
@@ -115,5 +146,21 @@ describe("ProductConfigurator", () => {
     };
     expect(body.variantId).toBe("cheap-2");
     expect(body.optionIds).toEqual([2]);
+  });
+
+  it("adds a line to the cart and increments it when the same selection is added again", async () => {
+    renderConfigurator({ variants });
+
+    await screen.findByTestId("configurator-price");
+    const addButton = screen.getByTestId("add-to-cart");
+
+    fireEvent.click(addButton);
+    expect(await screen.findByText(/Added to cart/)).toBeInTheDocument();
+    expect(screen.getByTestId("cart-probe").textContent).toBe("1:250:19");
+
+    fireEvent.click(addButton);
+    await waitFor(() => {
+      expect(screen.getByTestId("cart-probe").textContent).toBe("1:500:19");
+    });
   });
 });
