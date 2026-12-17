@@ -109,6 +109,10 @@ export default buildConfig({
     pool: {
       connectionString: process.env.DATABASE_URI || "",
     },
+    // Schema changes are applied via `npm run migrate`, never by an implicit
+    // dev-mode push (which cannot handle NOT NULL columns on populated
+    // tables). This keeps the local/dev and production paths identical.
+    push: false,
     migrationDir: path.resolve(dirname, "src/migrations"),
   }),
   typescript: {

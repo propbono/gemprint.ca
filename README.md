@@ -83,7 +83,8 @@ npm run seed:products    # idempotently upsert products + product-categories int
 - `seed:products` runs `src/payload/seed-products.mjs` through Payload's local API
   (`overrideAccess: true`, like `create-first-user`). It needs a reachable `DATABASE_URI`
   and `PAYLOAD_SECRET`. It matches categories and products by `slug` and updates in
-  place, so re-running is safe.
+  place, so re-running is safe. Run `npm run migrate` **first** so the schema matches
+  the collection (schema changes are never auto-pushed in dev).
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
   existing snapshot untouched — the site keeps serving the last-known prices. If the
   API's shape changes (new options, new price keys), fix the sync script, re-run it, and
