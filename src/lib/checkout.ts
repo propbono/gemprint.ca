@@ -1,0 +1,191 @@
+/**
+ * Pure checkout helpers: shipping bands, HST/totals, order-number sequencing
+ * and checkout input validation.
+ *
+ * Everything here is side-effect free so it can be unit-tested without Payload,
+ * SinaLite or a database. The live checkout route/action (see
+ * `src/actions/checkout.ts`) re-quotes each line server-side and only then
+ * calls these helpers with the server-computed values.
+ */
+
+import { z } from "zod";
+
+/** Ontario HST is 13%. */
+export const HST_RATE = 0.13;
+
+/** Round half-up to the nearest cent (avoids 0.1 + 0.2 float drift). */
+export function roundMoney(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Canadian postal code, e.g. "M6G 3Y9". The first letter cannot be D, F, I,
+ * O, Q, U, W or Z; the middle separator (space or hyphen) is optional.
+ */
+const CANADIAN_POSTAL_CODE_PATTERN =
+  /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d$/;
+
+export function isValidCanadianPostalCode(input: string): boolean {
+  return CANADIAN_POSTAL_CODE_PATTERN.test(input.trim().toUpperCase());
+}
+
+/** Uppercase, strip spaces/hyphens: "M6G 3Y9" -> "M6G3Y9". */
+export function normalizePostalCode(input: string): string {
+  return input.trim().toUpperCase().replace(/[ -]/g, "");
+}
+
+export type ShippingBand = "gta" | "ontario" | "outside" | "invalid";
+
+const ONTARIO_PREFIXES = new Set(["K", "L", "M", "N", "P"]);
+const GTA_PREFIXES = new Set(["L", "M"]);
+
+/**
+ * Classifies an Ontario-relevant shipping band from a postal code:
+ * - M or L prefix -> GTA flat rate
+ * - K, N or P prefix -> rest-of-Ontario flat rate
+ * - any other valid Canadian postal code -> outside Ontario (no rate defined)
+ * - anything unparseable -> invalid
+ */
+export function ontarioShippingBand(postalCode: string): ShippingBand {
+  if (!isValidCanadianPostalCode(postalCode)) return "invalid";
+  const prefix = normalizePostalCode(postalCode).charAt(0);
+  if (GTA_PREFIXES.has(prefix)) return "gta";
+  if (ONTARIO_PREFIXES.has(prefix)) return "ontario";
+  return "outside";
+}
+
+export type ShippingPricing = {
+  shippingFlatRateGTA: number;
+  shippingFlatRateOntario: number;
+  freeShippingThreshold: number;
+};
+
+export type ShippingResult =
+  | { ok: true; band: "gta" | "ontario"; rate: number; waived: boolean }
+  | { ok: false; reason: "invalid-postal-code" | "outside-ontario" };
+
+/**
+ * Shipping = flat rate (by band) + sum of per-product surcharges, and the
+ * whole amount is waived when the subtotal meets the free-shipping threshold.
+ * Outside Ontario there is no rate yet, so checkout is blocked.
+ */
+export function computeShipping(input: {
+  pricing: ShippingPricing;
+  subtotal: number;
+  surcharges: number[];
+  postalCode: string;
+}): ShippingResult {
+  const band = ontarioShippingBand(input.postalCode);
+  if (band === "invalid") return { ok: false, reason: "invalid-postal-code" };
+  if (band === "outside") return { ok: false, reason: "outside-ontario" };
+
+  const flatRate =
+    band === "gta"
+      ? input.pricing.shippingFlatRateGTA
+      : input.pricing.shippingFlatRateOntario;
+  const surchargeTotal = input.surcharges.reduce((sum, surcharge) => {
+    const safe = Number.isFinite(surcharge) ? surcharge : 0;
+    return sum + Math.max(0, safe);
+  }, 0);
+
+  const waived =
+    roundMoney(input.subtotal) >= input.pricing.freeShippingThreshold;
+  const rate = waived ? 0 : roundMoney(flatRate + surchargeTotal);
+
+  return { ok: true, band, rate, waived };
+}
+
+export type OrderTotals = {
+  subtotal: number;
+  tax: number;
+  shipping: number;
+  total: number;
+};
+
+/**
+ * HST is shown separately and computed on the subtotal (the Wave invoice is
+ * the authoritative tax document — this storefront total is only an estimate
+ * that accompanies the order).
+ */
+export function computeTotals(subtotal: number, shipping: number): OrderTotals {
+  const safeSubtotal = roundMoney(subtotal);
+  const safeShipping = roundMoney(shipping);
+  const tax = roundMoney(safeSubtotal * HST_RATE);
+  return {
+    subtotal: safeSubtotal,
+    tax,
+    shipping: safeShipping,
+    total: roundMoney(safeSubtotal + tax + safeShipping),
+  };
+}
+
+/** `GP-2026-0001` from a year and a per-year sequence number. */
+export function formatOrderNumber(year: number, sequence: number): string {
+  return `GP-${year}-${String(sequence).padStart(4, "0")}`;
+}
+
+/**
+ * Next per-year sequence: the maximum sequence already used for that year plus
+ * one (malformed or other-year numbers are ignored). The caller retries on a
+ * unique-constraint collision.
+ */
+export function computeNextOrderNumber(
+  existingOrderNumbers: string[],
+  year: number
+): string {
+  const pattern = new RegExp(`^GP-${year}-(\\d+)$`);
+  let maxSequence = 0;
+  for (const number of existingOrderNumbers) {
+    const match = pattern.exec(number);
+    if (!match) continue;
+    const sequence = Number.parseInt(match[1], 10);
+    if (Number.isInteger(sequence) && sequence > maxSequence) {
+      maxSequence = sequence;
+    }
+  }
+  return formatOrderNumber(year, maxSequence + 1);
+}
+
+export const checkoutLineSchema = z.object({
+  productId: z.number().int().positive(),
+  variantId: z.string().trim().min(1).max(200),
+  optionIds: z.array(z.number().int()).max(50),
+  quantity: z.number().int().positive(),
+  printFileId: z.number().int().positive().nullish(),
+  notes: z.string().trim().max(2000).nullish(),
+});
+
+export const checkoutContactSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  email: z.string().trim().email().max(200),
+  phone: z.string().trim().min(1).max(40),
+});
+
+export const checkoutAddressSchema = z.object({
+  recipient: z.string().trim().min(1).max(200),
+  line1: z.string().trim().min(1).max(200),
+  line2: z.string().trim().max(200).optional().default(""),
+  city: z.string().trim().min(1).max(100),
+  province: z.string().trim().min(1).max(100),
+  postalCode: z
+    .string()
+    .trim()
+    .min(1)
+    .max(10)
+    .refine(isValidCanadianPostalCode, {
+      message: "Enter a valid Canadian postal code (e.g. M6G 3Y9).",
+    }),
+  country: z.string().trim().min(1).max(100).default("Canada"),
+});
+
+export const checkoutPayloadSchema = z.object({
+  lines: z.array(checkoutLineSchema).min(1).max(100),
+  contact: checkoutContactSchema,
+  shippingAddress: checkoutAddressSchema,
+});
+
+export type CheckoutLine = z.infer<typeof checkoutLineSchema>;
+export type CheckoutContact = z.infer<typeof checkoutContactSchema>;
+export type CheckoutAddress = z.infer<typeof checkoutAddressSchema>;
+export type CheckoutPayload = z.infer<typeof checkoutPayloadSchema>;

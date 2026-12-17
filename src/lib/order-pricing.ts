@@ -1,0 +1,117 @@
+/**
+ * Server-side order quoting. Checkout never trusts a client-supplied price: it
+ * re-runs the same SinaLite price path as the `/api/storefront/price` endpoint
+ * for every line, using only the product id + variant SKU + chosen option ids +
+ * quantity.
+ */
+
+import type { Product } from "@/payload-types";
+import { getActiveProductById, getPricing } from "./payload-data";
+import { fetchSinaLitePrice } from "./sinalite";
+import {
+  DEFAULT_MARKUP,
+  computeStorefrontPrice,
+  resolveMarkup,
+  validateCombination,
+} from "./storefront";
+
+export type QuoteLineInput = {
+  productId: number;
+  variantId: string;
+  optionIds: number[];
+  quantity: number;
+};
+
+export type QuoteLineResult =
+  | {
+      ok: true;
+      product: Product;
+      unitPrice: number;
+      currency: string;
+      fullOptionIds: number[];
+      optionLabels: string[];
+    }
+  | { ok: false; error: string; status: number };
+
+/** Server-derived labels for the chosen (non-qty) option ids, in selection order. */
+function optionLabelsFor(product: Product, optionIds: number[]): string[] {
+  const idToLabel = new Map<number, string>();
+  for (const group of product.optionGroups ?? []) {
+    if (group.group === "qty") continue;
+    for (const option of group.values ?? []) {
+      idToLabel.set(option.optionId, option.value);
+    }
+  }
+  const labels: string[] = [];
+  for (const id of optionIds) {
+    const label = idToLabel.get(id);
+    if (label != null) labels.push(label);
+  }
+  return labels;
+}
+
+/**
+ * Quotes one checkout line. `unitPrice` is the quoted total for that quantity
+ * break (the SinaLite price is already the total for the quantity — see
+ * `src/lib/cart.ts`).
+ */
+export async function quoteStorefrontLine(
+  input: QuoteLineInput
+): Promise<QuoteLineResult> {
+  const product = await getActiveProductById(input.productId);
+  if (!product || product.active !== true) {
+    return {
+      ok: false,
+      error: "One or more items are no longer available.",
+      status: 404,
+    };
+  }
+  if (product.sinaLiteProductId !== input.variantId) {
+    return {
+      ok: false,
+      error: `"${product.name}" changed since it was added — please review your cart.`,
+      status: 404,
+    };
+  }
+
+  const combination = validateCombination(
+    product,
+    input.optionIds,
+    input.quantity
+  );
+  if (!combination.ok) {
+    return {
+      ok: false,
+      error: `Invalid selection for "${product.name}": ${combination.error}`,
+      status: 400,
+    };
+  }
+
+  const sinaLitePrice = await fetchSinaLitePrice(
+    product.sinaLiteProductId,
+    combination.optionIds
+  );
+  if (sinaLitePrice === null) {
+    return {
+      ok: false,
+      error: `We could not price "${product.name}" right now — please contact us for a quote.`,
+      status: 422,
+    };
+  }
+
+  const pricing = await getPricing();
+  const markup = resolveMarkup(
+    product.markup,
+    pricing?.defaultMarkup ?? DEFAULT_MARKUP
+  );
+  const unitPrice = computeStorefrontPrice(sinaLitePrice, markup);
+
+  return {
+    ok: true,
+    product,
+    unitPrice,
+    currency: "CAD",
+    fullOptionIds: combination.optionIds,
+    optionLabels: optionLabelsFor(product, input.optionIds),
+  };
+}

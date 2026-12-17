@@ -7,6 +7,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { AccountLink } from "../account/account-link";
 import { CartLink } from "../cart/cart-link";
 import { DesktopMenu } from "./menu/desktop-menu";
 import { MobileMenu } from "./menu/mobile-menu";
@@ -62,7 +63,12 @@ export const Header = ({
           ) : (
             <MobileMenu menuItems={menuItems} path={pathname} />
           )}
-          {storefrontEnabled && <CartLink />}
+          {storefrontEnabled && (
+            <>
+              <AccountLink />
+              <CartLink />
+            </>
+          )}
         </div>
       </nav>
     </motion.header>
