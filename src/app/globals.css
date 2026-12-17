@@ -10,7 +10,7 @@
     --card-foreground: 222.2 84% 4.9%;
     --popover: 0 0% 100%;
     --popover-foreground: 222.2 84% 4.9%;
-    --primary: 193 90% 30%;
+    --primary: 193 100% 44%;
     --primary-foreground: 210 40% 98%;
     --secondary: 210 40% 96.1%;
     --secondary-foreground: 222.2 47.4% 11.2%;
@@ -24,7 +24,7 @@
     --success-foreground: 210 40% 98%;
     --border: 214.3 31.8% 91.4%;
     --input: 214.3 31.8% 91.4%;
-    --ring: 193 90% 30%;
+    --ring: 193 100% 44%;
     --radius: 0.5rem;
   }
 
@@ -91,6 +91,6 @@
   }
 
   .gradient-primary {
-    @apply bg-gradient-to-br from-primary/15 via-gray-100 via-50% to-gray-100;
+    @apply bg-gradient-to-br from-primary/50 via-gray-100 via-50% to-gray-100;
   }
 }

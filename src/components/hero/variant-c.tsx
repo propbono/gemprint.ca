@@ -33,7 +33,9 @@ export function HeroVariantC() {
         <div className="text-center mb-12">
           <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl lg:text-5xl/none">
             Everything Your Brand Needs{" "}
-            <span className="text-primary">to Shine</span>
+            <span className="rounded-md bg-foreground px-2 py-0.5 text-primary">
+              to Shine
+            </span>
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-lg text-muted-foreground">
             Explore our print categories
@@ -62,7 +64,7 @@ export function HeroVariantC() {
                 <h2 className="text-xl font-bold text-white sm:text-2xl">
                   {category.name}
                 </h2>
-                <span className="mt-1 inline-flex items-center text-sm font-medium text-primary group-hover:underline">
+                <span className="mt-1 inline-flex items-center text-sm font-medium text-cyan-300 group-hover:underline">
                   Explore &rarr;
                 </span>
               </div>

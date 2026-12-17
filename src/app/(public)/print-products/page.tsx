@@ -77,9 +77,9 @@ export default function PrintProducts() {
               <div className="p-6">
                 <h2 className="text-2xl font-semibold mb-2">{item.name}</h2>
                 <p className="text-muted-foreground mb-4">{item.description}</p>
-                <div className="flex items-center text-sm font-medium text-primary">
+                <div className="flex items-center text-sm font-medium text-foreground">
                   Explore products
-                  <LuArrowRightCircle className="ml-1 h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  <LuArrowRightCircle className="ml-1 h-4 w-4 text-primary transition-transform group-hover:translate-x-1" />
                 </div>
               </div>
             </Link>

@@ -20,9 +20,12 @@ export const DesktopMenu = ({ menuItems, path }: MenuItemsProps) => {
               asChild
               key={menuItem.href}
               variant="default"
-              className={cn("bg-foreground py-6 text-xl font-bold", {
-                "bg-primary text-primary-foreground": isActive,
-              })}
+              className={cn(
+                "bg-foreground py-6 text-xl font-bold text-primary-foreground hover:bg-foreground/90",
+                {
+                  "bg-primary text-foreground hover:bg-primary/90": isActive,
+                }
+              )}
             >
               <Link href={menuItem.href}>{menuItem.title}</Link>
             </Button>
@@ -36,7 +39,8 @@ export const DesktopMenu = ({ menuItems, path }: MenuItemsProps) => {
             className={cn(
               "block text-xl font-bold transition  duration-500 ease-in-out hover:text-primary mr-0",
               {
-                "text-primary": isActive,
+                "underline decoration-primary decoration-4 underline-offset-8":
+                  isActive,
               }
             )}
           >

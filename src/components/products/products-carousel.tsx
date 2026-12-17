@@ -34,7 +34,7 @@ export function ProductsCarousel({ products }: { products: Product[] }) {
                     sizes="(max-width: 768px) 100vw, 50vw"
                   />
                 </AspectRatio>
-                <span className="absolute left-2 top-2 rounded-lg bg-primary px-2 py-1  text-sm font-semibold text-white">
+                <span className="absolute left-2 top-2 rounded-lg bg-primary px-2 py-1  text-sm font-semibold text-foreground">
                   {product.name}
                 </span>
               </div>
