@@ -112,15 +112,15 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
       overrideAccess: true,
       data: {
         name: parsed.data.contact.name,
-        email: parsed.data.contact.email.toLowerCase(),
         phone: parsed.data.contact.phone || undefined,
       },
     });
 
-    const addressId = await findOrCreateAddress(payload, clientId, {
-      ...parsed.data.shippingAddress,
-      recipient: parsed.data.contact.name,
-    });
+    const addressId = await findOrCreateAddress(
+      payload,
+      clientId,
+      parsed.data.shippingAddress
+    );
 
     const notes = quotedLines
       .filter((entry) => entry.line.notes && entry.line.notes.trim().length > 0)

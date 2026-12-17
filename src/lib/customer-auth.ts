@@ -47,6 +47,10 @@ function clientIdOf(customer: Customer): number | null {
     : customer.client.id;
 }
 
+function authUserOf(customer: Customer): Customer {
+  return { ...customer, collection: "customers" };
+}
+
 /**
  * Orders for the customer's own client only. The scope comes from the
  * authenticated customer's `client` link (never from request input), so this
@@ -63,7 +67,8 @@ export async function getMyOrders(customer: Customer): Promise<Order[]> {
       depth: 1,
       sort: "-createdAt",
       limit: 100,
-      overrideAccess: true,
+      overrideAccess: false,
+      user: authUserOf(customer),
     });
     return result.docs;
   } catch {
@@ -84,7 +89,8 @@ export async function getMyOrder(
       collection: "orders",
       id: orderId,
       depth: 1,
-      overrideAccess: true,
+      overrideAccess: false,
+      user: authUserOf(customer),
       disableErrors: true,
     });
     if (!order) return null;
