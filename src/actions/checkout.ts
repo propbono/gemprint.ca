@@ -74,79 +74,96 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   const clientId =
     typeof customer.client === "number" ? customer.client : customer.client.id;
 
-  const payload = await getPayload({ config });
+  try {
+    const payload = await getPayload({ config });
 
-  const quoted = await quoteCheckoutLines(payload, parsed.data.lines);
-  if (!quoted.ok) {
-    return { ok: false, error: quoted.error };
-  }
-  const quotedLines = quoted.lines;
+    const quoted = await quoteCheckoutLines(payload, parsed.data.lines);
+    if (!quoted.ok) {
+      return { ok: false, error: quoted.error };
+    }
+    const quotedLines = quoted.lines;
 
-  const subtotal = roundMoney(
-    quotedLines.reduce((sum, entry) => sum + entry.unitPrice, 0)
-  );
+    const subtotal = roundMoney(
+      quotedLines.reduce((sum, entry) => sum + entry.unitPrice, 0)
+    );
 
-  const pricing = await getPricing();
-  const shipping = computeShipping({
-    pricing: pricing ?? DEFAULT_SHIPPING,
-    subtotal,
-    surcharges: quotedLines.map((entry) => entry.surcharge),
-    postalCode: parsed.data.shippingAddress.postalCode,
-  });
-  if (!shipping.ok) {
+    const pricing = await getPricing();
+    const shipping = computeShipping({
+      pricing: pricing ?? DEFAULT_SHIPPING,
+      subtotal,
+      surcharges: quotedLines.map((entry) => entry.surcharge),
+      postalCode: parsed.data.shippingAddress.postalCode,
+    });
+    if (!shipping.ok) {
+      return {
+        ok: false,
+        error:
+          shipping.reason === "outside-ontario"
+            ? "We do not ship outside Ontario yet — please contact us for a shipping quote."
+            : "Please enter a valid Ontario postal code.",
+      };
+    }
+
+    const totals = computeTotals(subtotal, shipping.rate);
+
+    await payload.update({
+      collection: "customers",
+      id: customer.id,
+      overrideAccess: true,
+      data: {
+        name: parsed.data.contact.name,
+        email: parsed.data.contact.email.toLowerCase(),
+        phone: parsed.data.contact.phone || undefined,
+      },
+    });
+
+    const addressId = await findOrCreateAddress(payload, clientId, {
+      ...parsed.data.shippingAddress,
+      recipient: parsed.data.contact.name,
+    });
+
+    const notes = quotedLines
+      .filter((entry) => entry.line.notes && entry.line.notes.trim().length > 0)
+      .map(
+        (entry) =>
+          `${entry.productName} (x${entry.line.quantity}): ${entry.line.notes?.trim()}`
+      )
+      .join("\n");
+
+    const items: Order["items"] = quotedLines.map((entry) => ({
+      product: entry.productId,
+      quantity: entry.line.quantity,
+      options: { optionIds: entry.line.optionIds, labels: entry.optionLabels },
+      unitPrice: roundMoney(entry.unitPrice / entry.line.quantity),
+      lineTotal: roundMoney(entry.unitPrice),
+      priceSource: "catalog",
+      printFile: entry.printFileId,
+    }));
+
+    const order = await createOrderWithUniqueNumber(payload, {
+      client: clientId,
+      channel: "site",
+      jobStatus: "quote",
+      invoiceStatus: "none",
+      items,
+      billingAddress: addressId,
+      shippingAddress: addressId,
+      totals,
+      notes: notes.length > 0 ? notes : undefined,
+    });
+
+    return {
+      ok: true,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      totals,
+    };
+  } catch {
     return {
       ok: false,
-      error:
-        shipping.reason === "outside-ontario"
-          ? "We do not ship outside Ontario yet — please contact us for a shipping quote."
-          : "Please enter a valid Ontario postal code.",
+      error: "We could not place your order right now — please try again.",
     };
   }
-
-  const totals = computeTotals(subtotal, shipping.rate);
-
-  const addressId = await findOrCreateAddress(
-    payload,
-    clientId,
-    parsed.data.shippingAddress
-  );
-
-  const notes = quotedLines
-    .filter((entry) => entry.line.notes && entry.line.notes.trim().length > 0)
-    .map(
-      (entry) =>
-        `${entry.productName} (x${entry.line.quantity}): ${entry.line.notes?.trim()}`
-    )
-    .join("\n");
-
-  const items: Order["items"] = quotedLines.map((entry) => ({
-    product: entry.productId,
-    quantity: entry.line.quantity,
-    options: { optionIds: entry.line.optionIds, labels: entry.optionLabels },
-    unitPrice: entry.unitPrice,
-    lineTotal: entry.unitPrice,
-    priceSource: "catalog",
-    printFile: entry.printFileId,
-  }));
-
-  const order = await createOrderWithUniqueNumber(payload, {
-    client: clientId,
-    channel: "site",
-    jobStatus: "quote",
-    invoiceStatus: "none",
-    items,
-    billingAddress: addressId,
-    shippingAddress: addressId,
-    totals,
-    notes: notes.length > 0 ? notes : undefined,
-  });
-
-  return {
-    ok: true,
-    orderId: order.id,
-    orderNumber: order.orderNumber,
-    totals,
-  };
 }
 
 async function quoteCheckoutLines(
@@ -210,7 +227,17 @@ async function findOrCreateAddress(
     depth: 0,
     overrideAccess: true,
   });
-  if (existing.docs[0]) return existing.docs[0].id;
+  if (existing.docs[0]) {
+    if (existing.docs[0].recipient !== input.recipient) {
+      await payload.update({
+        collection: "addresses",
+        id: existing.docs[0].id,
+        overrideAccess: true,
+        data: { recipient: input.recipient },
+      });
+    }
+    return existing.docs[0].id;
+  }
 
   const created = await payload.create({
     collection: "addresses",

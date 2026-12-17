@@ -3,7 +3,6 @@
 import { getPayload } from "payload";
 import { z } from "zod";
 import config from "../../payload.config";
-import type { Client } from "@/payload-types";
 
 const signupSchema = z.object({
   name: z.string().trim().min(1).max(200),
@@ -54,10 +53,14 @@ export async function signupCustomer(input: unknown): Promise<SignupResult> {
       };
     }
 
-    const client = await findOrCreateClient(payload, {
-      name: company || name,
-      email,
-      phone,
+    const client = await payload.create({
+      collection: "clients",
+      overrideAccess: true,
+      data: {
+        name: company || name,
+        email: email.toLowerCase(),
+        phone: phone || undefined,
+      },
     });
 
     const customer = await payload.create({
@@ -80,28 +83,4 @@ export async function signupCustomer(input: unknown): Promise<SignupResult> {
       error: "We could not create your account right now — please try again.",
     };
   }
-}
-
-async function findOrCreateClient(
-  payload: Awaited<ReturnType<typeof getPayload>>,
-  input: { name: string; email: string; phone: string }
-): Promise<Client> {
-  const existing = await payload.find({
-    collection: "clients",
-    where: { email: { equals: input.email.toLowerCase() } },
-    limit: 1,
-    depth: 0,
-    overrideAccess: true,
-  });
-  if (existing.docs[0]) return existing.docs[0];
-
-  return payload.create({
-    collection: "clients",
-    overrideAccess: true,
-    data: {
-      name: input.name,
-      email: input.email.toLowerCase(),
-      phone: input.phone || undefined,
-    },
-  });
 }

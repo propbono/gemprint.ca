@@ -129,17 +129,17 @@ describe("computeShipping", () => {
 });
 
 describe("computeTotals", () => {
-  it("computes 13% HST separately and rounds to cents", () => {
+  it("computes 13% HST on subtotal + shipping and rounds to cents", () => {
     const totals = computeTotals(100, 20);
     expect(totals.subtotal).toBe(100);
-    expect(totals.tax).toBe(13);
+    expect(totals.tax).toBe(15.6);
     expect(totals.shipping).toBe(20);
-    expect(totals.total).toBe(133);
+    expect(totals.total).toBe(135.6);
   });
 
   it("rounds HST and totals to the nearest cent", () => {
     expect(computeTotals(33.33, 0).tax).toBe(4.33);
-    expect(computeTotals(19.99, 5.5).total).toBe(28.09);
+    expect(computeTotals(19.99, 5.5).total).toBe(28.8);
   });
 
   it("produces a zero total for a zero subtotal", () => {

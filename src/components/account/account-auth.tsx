@@ -13,7 +13,7 @@ async function login(email: string, password: string): Promise<string | null> {
   const response = await fetch("/api/customers/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
   });
   if (response.ok) return null;
   const data = (await response.json().catch(() => null)) as {

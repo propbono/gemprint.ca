@@ -104,14 +104,14 @@ export type OrderTotals = {
 };
 
 /**
- * HST is shown separately and computed on the subtotal (the Wave invoice is
- * the authoritative tax document — this storefront total is only an estimate
- * that accompanies the order).
+ * HST is shown separately and computed on the taxable base (subtotal +
+ * shipping). The Wave invoice is the authoritative tax document — this
+ * storefront total is only an estimate that accompanies the order.
  */
 export function computeTotals(subtotal: number, shipping: number): OrderTotals {
   const safeSubtotal = roundMoney(subtotal);
   const safeShipping = roundMoney(shipping);
-  const tax = roundMoney(safeSubtotal * HST_RATE);
+  const tax = roundMoney((safeSubtotal + safeShipping) * HST_RATE);
   return {
     subtotal: safeSubtotal,
     tax,
