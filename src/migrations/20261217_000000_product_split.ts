@@ -22,7 +22,8 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   DROP TABLE "products_variants_option_groups" CASCADE;
   DROP TABLE "products_variants" CASCADE;
   DROP TABLE "products_turnaround_options" CASCADE;
-  ALTER TABLE "products" ADD COLUMN "sina_lite_product_id" varchar;
+  DELETE FROM "products";
+  ALTER TABLE "products" ADD COLUMN "sina_lite_product_id" varchar NOT NULL;
   ALTER TABLE "products" ADD COLUMN "base_price" numeric;
   ALTER TABLE "products" ADD COLUMN "image" varchar;
   ALTER TABLE "products" DROP COLUMN "sina_lite_base_price";
