@@ -283,6 +283,22 @@ describe("checkoutPayloadSchema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("accepts a non-Canadian billing postal code", () => {
+    const result = checkoutPayloadSchema.safeParse({
+      ...validPayload,
+      billingSameAsShipping: false,
+      billingAddress: {
+        ...validPayload.shippingAddress,
+        line1: "350 Fifth Avenue",
+        city: "New York",
+        province: "NY",
+        postalCode: "10118",
+        country: "United States",
+      },
+    });
+    expect(result.success).toBe(true);
+  });
+
   it("rejects a missing billing address when billing differs", () => {
     const result = checkoutPayloadSchema.safeParse({
       ...validPayload,

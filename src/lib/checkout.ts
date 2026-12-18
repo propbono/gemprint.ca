@@ -162,12 +162,16 @@ export const checkoutContactSchema = z.object({
   phone: z.string().trim().min(1).max(40),
 });
 
-export const checkoutAddressSchema = z.object({
+const addressBaseSchema = z.object({
   recipient: z.string().trim().min(1).max(200),
   line1: z.string().trim().min(1).max(200),
   line2: z.string().trim().max(200).optional().default(""),
   city: z.string().trim().min(1).max(100),
   province: z.string().trim().min(1).max(100),
+  country: z.string().trim().min(1).max(100).default("Canada"),
+});
+
+export const checkoutAddressSchema = addressBaseSchema.extend({
   postalCode: z
     .string()
     .trim()
@@ -176,7 +180,10 @@ export const checkoutAddressSchema = z.object({
     .refine(isValidCanadianPostalCode, {
       message: "Enter a valid Canadian postal code (e.g. M6G 3Y9).",
     }),
-  country: z.string().trim().min(1).max(100).default("Canada"),
+});
+
+export const billingAddressSchema = addressBaseSchema.extend({
+  postalCode: z.string().trim().min(1).max(20),
 });
 
 export const checkoutPayloadSchema = z
@@ -185,7 +192,7 @@ export const checkoutPayloadSchema = z
     contact: checkoutContactSchema,
     shippingAddress: checkoutAddressSchema,
     billingSameAsShipping: z.boolean().default(true),
-    billingAddress: checkoutAddressSchema.optional(),
+    billingAddress: billingAddressSchema.optional(),
   })
   .superRefine((data, ctx) => {
     if (!(data.billingSameAsShipping || data.billingAddress)) {
