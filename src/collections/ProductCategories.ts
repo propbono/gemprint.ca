@@ -4,9 +4,9 @@ import { isAdminOrOperator } from "../payload/access";
 /**
  * Product categories for the catalog (business cards, flyers, signage, ...).
  *
- * Public read is intentionally closed for now: this task only ships the admin
- * and the data model. The storefront task will open read access on products and
- * categories.
+ * Public read stays closed: `read` is operator-only and the storefront reads
+ * categories server-side with `overrideAccess: true` (see
+ * `src/lib/payload-data.ts`).
  */
 export const ProductCategories: CollectionConfig = {
   slug: "product-categories",

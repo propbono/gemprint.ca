@@ -1,0 +1,110 @@
+import { AccountAuth } from "@/components/account/account-auth";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { mockPush, mockRefresh } = vi.hoisted(() => ({
+  mockPush: vi.fn(),
+  mockRefresh: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
+}));
+
+vi.mock("@/actions/account", () => ({
+  signupCustomer: vi.fn(),
+}));
+
+import { signupCustomer } from "@/actions/account";
+
+function switchToSignup() {
+  fireEvent.click(screen.getByRole("tab", { name: "Create account" }));
+}
+
+function fillPasswordFields(password: string, confirm: string) {
+  fireEvent.change(screen.getByLabelText("Password (min. 8 characters)"), {
+    target: { value: password },
+  });
+  fireEvent.change(screen.getByLabelText("Confirm password"), {
+    target: { value: confirm },
+  });
+}
+
+describe("AccountAuth sign-up", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("shows a confirm-password field on the sign-up form", () => {
+    render(<AccountAuth returnTo="/account" />);
+
+    switchToSignup();
+
+    const confirm = screen.getByLabelText("Confirm password");
+    expect(confirm).toHaveAttribute("type", "password");
+    expect(confirm).toBeRequired();
+  });
+
+  it("rejects mismatched passwords before submitting", async () => {
+    render(<AccountAuth returnTo="/account" />);
+    switchToSignup();
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Test User" },
+    });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "test@example.com" },
+    });
+    fillPasswordFields("password123", "different123");
+
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Passwords do not match."
+    );
+    expect(signupCustomer).not.toHaveBeenCalled();
+  });
+
+  it("submits the sign-up without the confirm-password field when they match", async () => {
+    vi.mocked(signupCustomer).mockResolvedValue({ ok: true, customerId: 7 });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => ({}) }))
+    );
+
+    render(<AccountAuth returnTo="/checkout" />);
+    switchToSignup();
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Test User" },
+    });
+    fireEvent.change(screen.getByLabelText("Company (optional)"), {
+      target: { value: "Acme" },
+    });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "test@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Phone (optional)"), {
+      target: { value: "4165551234" },
+    });
+    fillPasswordFields("password123", "password123");
+
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => {
+      expect(signupCustomer).toHaveBeenCalledWith({
+        name: "Test User",
+        company: "Acme",
+        email: "test@example.com",
+        phone: "4165551234",
+        password: "password123",
+      });
+    });
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/checkout"));
+  });
+});
