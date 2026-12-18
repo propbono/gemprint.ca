@@ -216,12 +216,22 @@ async function findOrCreateAddress(
   clientId: number,
   input: CheckoutAddress
 ): Promise<number> {
+  const line2 = input.line2?.trim() || undefined;
   const existing = await payload.find({
     collection: "addresses",
     where: {
       client: { equals: clientId },
       line1: { equals: input.line1 },
+      city: { equals: input.city },
       postalCode: { equals: input.postalCode },
+      ...(line2
+        ? { line2: { equals: line2 } }
+        : {
+            or: [
+              { line2: { exists: false } },
+              { line2: { equals: "" } },
+            ],
+          }),
     },
     limit: 1,
     depth: 0,
@@ -247,7 +257,7 @@ async function findOrCreateAddress(
       label: "shipping",
       recipient: input.recipient,
       line1: input.line1,
-      line2: input.line2 || undefined,
+      line2,
       city: input.city,
       province: input.province,
       postalCode: input.postalCode,

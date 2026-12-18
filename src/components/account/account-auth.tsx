@@ -43,7 +43,11 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
   });
 
   function finishAuth() {
-    router.push(returnTo);
+    const safePath =
+      returnTo.startsWith("/") && !returnTo.startsWith("//")
+        ? returnTo
+        : "/account";
+    router.push(safePath);
     router.refresh();
   }
 
