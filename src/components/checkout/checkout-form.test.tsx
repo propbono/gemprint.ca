@@ -112,18 +112,12 @@ describe("CheckoutForm billing + pre-fill", () => {
   it("pre-fills the shipping address from the saved shipping row", () => {
     renderForm({ savedShipping: SAVED_SHIPPING, savedBilling: null });
 
-    expect(
-      (document.getElementById("shipping-recipient") as HTMLInputElement).value
-    ).toBe("Jane Doe");
-    expect(
-      (document.getElementById("shipping-line1") as HTMLInputElement).value
-    ).toBe("315 Lambertlodge Ave");
-    expect(
-      (document.getElementById("shipping-city") as HTMLInputElement).value
-    ).toBe("Toronto");
-    expect(
-      (document.getElementById("shipping-postalCode") as HTMLInputElement).value
-    ).toBe("M6G 3Y9");
+    expect(screen.getByLabelText("Recipient *")).toHaveValue("Jane Doe");
+    expect(screen.getByLabelText("Street address *")).toHaveValue(
+      "315 Lambertlodge Ave"
+    );
+    expect(screen.getByLabelText("City *")).toHaveValue("Toronto");
+    expect(screen.getByLabelText("Postal code *")).toHaveValue("M6G 3Y9");
   });
 
   it("keeps billing collapsed and checked when there is no distinct billing row", () => {
@@ -133,7 +127,7 @@ describe("CheckoutForm billing + pre-fill", () => {
       name: /billing address same as shipping/i,
     });
     expect(checkbox).toBeChecked();
-    expect(document.getElementById("billing-line1")).toBeNull();
+    expect(screen.getAllByLabelText("Street address *")).toHaveLength(1);
   });
 
   it("expands a distinct billing section and pre-fills it from the saved billing row", () => {
@@ -147,12 +141,10 @@ describe("CheckoutForm billing + pre-fill", () => {
     });
     expect(checkbox).not.toBeChecked();
 
-    expect(
-      (document.getElementById("billing-line1") as HTMLInputElement).value
-    ).toBe("1 Yonge St");
-    expect(
-      (document.getElementById("billing-postalCode") as HTMLInputElement).value
-    ).toBe("M5E 1W7");
+    expect(screen.getAllByLabelText("Street address *")[1]).toHaveValue(
+      "1 Yonge St"
+    );
+    expect(screen.getAllByLabelText("Postal code *")[1]).toHaveValue("M5E 1W7");
   });
 
   it("toggles the billing fields with the same-as-shipping checkbox", () => {
@@ -163,10 +155,10 @@ describe("CheckoutForm billing + pre-fill", () => {
     });
 
     fireEvent.click(checkbox);
-    expect(document.getElementById("billing-line1")).not.toBeNull();
+    expect(screen.getAllByLabelText("Street address *")).toHaveLength(2);
 
     fireEvent.click(checkbox);
-    expect(document.getElementById("billing-line1")).toBeNull();
+    expect(screen.getAllByLabelText("Street address *")).toHaveLength(1);
   });
 
   it("renders a distinct billing section (HTML artifact when NO_MISTAKES_EVIDENCE_DIR is set)", () => {
@@ -186,6 +178,6 @@ describe("CheckoutForm billing + pre-fill", () => {
         `<!doctype html><html><head><meta charset="utf-8"></head><body>${container.innerHTML}</body></html>`
       );
     }
-    expect(document.getElementById("billing-line1")).not.toBeNull();
+    expect(screen.getAllByLabelText("Street address *")).toHaveLength(2);
   });
 });

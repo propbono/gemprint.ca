@@ -2,10 +2,20 @@
 
 import { signupCustomer } from "@/actions/account";
 import { Button } from "@/components/ui/button";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
 
 type Mode = "signin" | "signup";
 
@@ -27,20 +37,53 @@ async function login(email: string, password: string): Promise<string | null> {
   );
 }
 
+const signinSchema = z.object({
+  email: z.string().trim().email("Enter a valid email."),
+  password: z.string().min(1, "Password is required."),
+});
+
+type SigninValues = z.infer<typeof signinSchema>;
+
+const signupSchema = z
+  .object({
+    name: z.string().trim().min(1, "Name is required.").max(200),
+    company: z.string().trim().max(200).optional().default(""),
+    email: z.string().trim().email("Enter a valid email.").max(200),
+    phone: z.string().trim().max(40).optional().default(""),
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters.")
+      .max(200),
+    confirmPassword: z.string().min(1, "Confirm your password."),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
+type SignupValues = z.infer<typeof signupSchema>;
+
 export function AccountAuth({ returnTo }: { returnTo: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("signin");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [signin, setSignin] = useState({ email: "", password: "" });
-  const [signup, setSignup] = useState({
-    name: "",
-    company: "",
-    email: "",
-    phone: "",
-    password: "",
-    confirmPassword: "",
+  const signinForm = useForm<SigninValues>({
+    resolver: zodResolver(signinSchema),
+    defaultValues: { email: "", password: "" },
+  });
+
+  const signupForm = useForm<SignupValues>({
+    resolver: zodResolver(signupSchema),
+    defaultValues: {
+      name: "",
+      company: "",
+      email: "",
+      phone: "",
+      password: "",
+      confirmPassword: "",
+    },
   });
 
   function finishAuth() {
@@ -54,11 +97,10 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
     router.refresh();
   }
 
-  async function handleSignin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleSignin(values: SigninValues) {
     setBusy(true);
     setError(null);
-    const message = await login(signin.email, signin.password);
+    const message = await login(values.email, values.password);
     if (message) {
       setError(message);
       setBusy(false);
@@ -67,28 +109,22 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
     finishAuth();
   }
 
-  async function handleSignup(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleSignup(values: SignupValues) {
     setBusy(true);
     setError(null);
-    if (signup.password !== signup.confirmPassword) {
-      setError("Passwords do not match.");
-      setBusy(false);
-      return;
-    }
     const result = await signupCustomer({
-      name: signup.name,
-      company: signup.company,
-      email: signup.email,
-      phone: signup.phone,
-      password: signup.password,
+      name: values.name,
+      company: values.company,
+      email: values.email,
+      phone: values.phone,
+      password: values.password,
     });
     if (!result.ok) {
       setError(result.error);
       setBusy(false);
       return;
     }
-    const message = await login(signup.email, signup.password);
+    const message = await login(values.email, values.password);
     if (message) {
       setError(message);
       setBusy(false);
@@ -127,147 +163,163 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
       </div>
 
       {mode === "signin" ? (
-        <form onSubmit={handleSignin} className="grid gap-4" noValidate>
-          <div>
-            <Label htmlFor="signin-email">Email</Label>
-            <Input
-              id="signin-email"
-              type="email"
-              autoComplete="email"
-              required
-              value={signin.email}
-              onChange={(event) =>
-                setSignin((current) => ({
-                  ...current,
-                  email: event.target.value,
-                }))
-              }
+        <Form {...signinForm}>
+          <form
+            onSubmit={signinForm.handleSubmit(handleSignin)}
+            className="grid gap-4"
+            noValidate
+          >
+            <FormField
+              control={signinForm.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Email *</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="email"
+                      autoComplete="email"
+                      aria-required="true"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-          </div>
-          <div>
-            <Label htmlFor="signin-password">Password</Label>
-            <Input
-              id="signin-password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={signin.password}
-              onChange={(event) =>
-                setSignin((current) => ({
-                  ...current,
-                  password: event.target.value,
-                }))
-              }
+            <FormField
+              control={signinForm.control}
+              name="password"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Password *</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="password"
+                      autoComplete="current-password"
+                      aria-required="true"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-          </div>
-          <Button type="submit" disabled={busy}>
-            {busy ? "Signing in…" : "Sign in"}
-          </Button>
-        </form>
+            <Button type="submit" disabled={busy}>
+              {busy ? "Signing in…" : "Sign in"}
+            </Button>
+          </form>
+        </Form>
       ) : (
-        <form onSubmit={handleSignup} className="grid gap-4" noValidate>
-          <div>
-            <Label htmlFor="signup-name">Name</Label>
-            <Input
-              id="signup-name"
-              type="text"
-              autoComplete="name"
-              required
-              value={signup.name}
-              onChange={(event) =>
-                setSignup((current) => ({
-                  ...current,
-                  name: event.target.value,
-                }))
-              }
+        <Form {...signupForm}>
+          <form
+            onSubmit={signupForm.handleSubmit(handleSignup)}
+            className="grid gap-4"
+            noValidate
+          >
+            <FormField
+              control={signupForm.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Name *</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="text"
+                      autoComplete="name"
+                      aria-required="true"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-          </div>
-          <div>
-            <Label htmlFor="signup-company">Company (optional)</Label>
-            <Input
-              id="signup-company"
-              type="text"
-              autoComplete="organization"
-              value={signup.company}
-              onChange={(event) =>
-                setSignup((current) => ({
-                  ...current,
-                  company: event.target.value,
-                }))
-              }
+            <FormField
+              control={signupForm.control}
+              name="company"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Company (optional)</FormLabel>
+                  <FormControl>
+                    <Input type="text" autoComplete="organization" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-          </div>
-          <div>
-            <Label htmlFor="signup-email">Email</Label>
-            <Input
-              id="signup-email"
-              type="email"
-              autoComplete="email"
-              required
-              value={signup.email}
-              onChange={(event) =>
-                setSignup((current) => ({
-                  ...current,
-                  email: event.target.value,
-                }))
-              }
+            <FormField
+              control={signupForm.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Email *</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="email"
+                      autoComplete="email"
+                      aria-required="true"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-          </div>
-          <div>
-            <Label htmlFor="signup-phone">Phone (optional)</Label>
-            <Input
-              id="signup-phone"
-              type="tel"
-              autoComplete="tel"
-              value={signup.phone}
-              onChange={(event) =>
-                setSignup((current) => ({
-                  ...current,
-                  phone: event.target.value,
-                }))
-              }
+            <FormField
+              control={signupForm.control}
+              name="phone"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Phone (optional)</FormLabel>
+                  <FormControl>
+                    <Input type="tel" autoComplete="tel" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-          </div>
-          <div>
-            <Label htmlFor="signup-password">
-              Password (min. 8 characters)
-            </Label>
-            <Input
-              id="signup-password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={8}
-              value={signup.password}
-              onChange={(event) =>
-                setSignup((current) => ({
-                  ...current,
-                  password: event.target.value,
-                }))
-              }
+            <FormField
+              control={signupForm.control}
+              name="password"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Password (min. 8 characters) *</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="password"
+                      autoComplete="new-password"
+                      aria-required="true"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-          </div>
-          <div>
-            <Label htmlFor="signup-confirm-password">Confirm password</Label>
-            <Input
-              id="signup-confirm-password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={8}
-              value={signup.confirmPassword}
-              onChange={(event) =>
-                setSignup((current) => ({
-                  ...current,
-                  confirmPassword: event.target.value,
-                }))
-              }
+            <FormField
+              control={signupForm.control}
+              name="confirmPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Confirm password *</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="password"
+                      autoComplete="new-password"
+                      aria-required="true"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-          </div>
-          <Button type="submit" disabled={busy}>
-            {busy ? "Creating account…" : "Create account"}
-          </Button>
-        </form>
+            <Button type="submit" disabled={busy}>
+              {busy ? "Creating account…" : "Create account"}
+            </Button>
+          </form>
+        </Form>
       )}
 
       {error && (

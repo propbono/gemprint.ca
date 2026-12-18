@@ -44,7 +44,9 @@ beforeEach(() => {
 
 describe("getCurrentCustomer (JWT header auth)", () => {
   it("passes the payload-token cookie as a JWT Authorization header", async () => {
-    const auth = vi.fn(async (_input: { headers: Headers }) => ({ user: CUSTOMER }));
+    const auth = vi.fn(async (_input: { headers: Headers }) => ({
+      user: CUSTOMER,
+    }));
     const findByID = vi.fn(async () => CUSTOMER);
     mocks.getPayload.mockResolvedValue({
       config: { cookiePrefix: "payload" },

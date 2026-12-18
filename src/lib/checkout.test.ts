@@ -283,7 +283,7 @@ describe("checkoutPayloadSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("accepts a non-Canadian billing postal code", () => {
+  it("rejects a non-Canadian billing address (billing is Canada-only)", () => {
     const result = checkoutPayloadSchema.safeParse({
       ...validPayload,
       billingSameAsShipping: false,
@@ -296,7 +296,7 @@ describe("checkoutPayloadSchema", () => {
         country: "United States",
       },
     });
-    expect(result.success).toBe(true);
+    expect(result.success).toBe(false);
   });
 
   it("rejects a missing billing address when billing differs", () => {

@@ -22,10 +22,10 @@ function switchToSignup() {
 }
 
 function fillPasswordFields(password: string, confirm: string) {
-  fireEvent.change(screen.getByLabelText("Password (min. 8 characters)"), {
+  fireEvent.change(screen.getByLabelText("Password (min. 8 characters) *"), {
     target: { value: password },
   });
-  fireEvent.change(screen.getByLabelText("Confirm password"), {
+  fireEvent.change(screen.getByLabelText("Confirm password *"), {
     target: { value: confirm },
   });
 }
@@ -44,28 +44,28 @@ describe("AccountAuth sign-up", () => {
 
     switchToSignup();
 
-    const confirm = screen.getByLabelText("Confirm password");
+    const confirm = screen.getByLabelText("Confirm password *");
     expect(confirm).toHaveAttribute("type", "password");
-    expect(confirm).toBeRequired();
+    expect(confirm).toHaveAttribute("aria-required", "true");
   });
 
   it("rejects mismatched passwords before submitting", async () => {
     render(<AccountAuth returnTo="/account" />);
     switchToSignup();
 
-    fireEvent.change(screen.getByLabelText("Name"), {
+    fireEvent.change(screen.getByLabelText("Name *"), {
       target: { value: "Test User" },
     });
-    fireEvent.change(screen.getByLabelText("Email"), {
+    fireEvent.change(screen.getByLabelText("Email *"), {
       target: { value: "test@example.com" },
     });
     fillPasswordFields("password123", "different123");
 
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Passwords do not match."
-    );
+    expect(
+      await screen.findByText("Passwords do not match.")
+    ).toBeInTheDocument();
     expect(signupCustomer).not.toHaveBeenCalled();
   });
 
@@ -79,13 +79,13 @@ describe("AccountAuth sign-up", () => {
     render(<AccountAuth returnTo="/checkout" />);
     switchToSignup();
 
-    fireEvent.change(screen.getByLabelText("Name"), {
+    fireEvent.change(screen.getByLabelText("Name *"), {
       target: { value: "Test User" },
     });
     fireEvent.change(screen.getByLabelText("Company (optional)"), {
       target: { value: "Acme" },
     });
-    fireEvent.change(screen.getByLabelText("Email"), {
+    fireEvent.change(screen.getByLabelText("Email *"), {
       target: { value: "test@example.com" },
     });
     fireEvent.change(screen.getByLabelText("Phone (optional)"), {

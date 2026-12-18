@@ -162,12 +162,28 @@ export const checkoutContactSchema = z.object({
   phone: z.string().trim().min(1).max(40),
 });
 
+export const CANADIAN_PROVINCES = [
+  "AB",
+  "BC",
+  "MB",
+  "NB",
+  "NL",
+  "NS",
+  "NT",
+  "NU",
+  "ON",
+  "PE",
+  "QC",
+  "SK",
+  "YT",
+] as const;
+
 const addressBaseSchema = z.object({
   recipient: z.string().trim().min(1).max(200),
   line1: z.string().trim().min(1).max(200),
   line2: z.string().trim().max(200).optional().default(""),
   city: z.string().trim().min(1).max(100),
-  province: z.string().trim().min(1).max(100),
+  province: z.enum(CANADIAN_PROVINCES),
   country: z.string().trim().min(1).max(100).default("Canada"),
 });
 
@@ -182,17 +198,13 @@ export const checkoutAddressSchema = addressBaseSchema.extend({
     }),
 });
 
-export const billingAddressSchema = addressBaseSchema.extend({
-  postalCode: z.string().trim().min(1).max(20),
-});
-
 export const checkoutPayloadSchema = z
   .object({
     lines: z.array(checkoutLineSchema).min(1).max(100),
     contact: checkoutContactSchema,
     shippingAddress: checkoutAddressSchema,
     billingSameAsShipping: z.boolean().default(true),
-    billingAddress: billingAddressSchema.optional(),
+    billingAddress: checkoutAddressSchema.optional(),
   })
   .superRefine((data, ctx) => {
     if (!(data.billingSameAsShipping || data.billingAddress)) {
