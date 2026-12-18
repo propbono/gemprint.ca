@@ -155,26 +155,48 @@ export default async function ProductPage({ params }: { params: Params }) {
     <>
       <Section>
         <Container>
-          <nav
-            aria-label="Breadcrumb"
-            className="mb-6 text-sm text-muted-foreground"
-          >
-            <Link className="hover:underline" href="/">
-              Home
-            </Link>
-            {" / "}
-            <Link className="hover:underline" href="/print-products">
-              Print Products
-            </Link>
-            {" / "}
-            <Link
-              className="hover:underline"
-              href={`/print-products/${category}`}
-            >
-              {categoryName}
-            </Link>
-            {" / "}
-            <span className="text-foreground">{product.name}</span>
+          <nav aria-label="Breadcrumb" className="mb-6">
+            <ol className="flex flex-wrap items-center gap-2 text-sm">
+              <li>
+                <Link
+                  className="text-muted-foreground transition-colors hover:text-primary"
+                  href="/"
+                >
+                  Home
+                </Link>
+              </li>
+              <li aria-hidden="true" className="text-muted-foreground/60">
+                /
+              </li>
+              <li>
+                <Link
+                  className="text-muted-foreground transition-colors hover:text-primary"
+                  href="/print-products"
+                >
+                  Print Products
+                </Link>
+              </li>
+              <li aria-hidden="true" className="text-muted-foreground/60">
+                /
+              </li>
+              <li>
+                <Link
+                  className="text-muted-foreground transition-colors hover:text-primary"
+                  href={`/print-products/${category}`}
+                >
+                  {categoryName}
+                </Link>
+              </li>
+              <li aria-hidden="true" className="text-muted-foreground/60">
+                /
+              </li>
+              <li
+                aria-current="page"
+                className="truncate font-medium text-foreground"
+              >
+                {product.name}
+              </li>
+            </ol>
           </nav>
 
           <div className="grid gap-8 lg:grid-cols-2">

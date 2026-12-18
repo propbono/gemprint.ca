@@ -40,6 +40,7 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
     email: "",
     phone: "",
     password: "",
+    confirmPassword: "",
   });
 
   function finishAuth() {
@@ -70,7 +71,18 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const result = await signupCustomer(signup);
+    if (signup.password !== signup.confirmPassword) {
+      setError("Passwords do not match.");
+      setBusy(false);
+      return;
+    }
+    const result = await signupCustomer({
+      name: signup.name,
+      company: signup.company,
+      email: signup.email,
+      phone: signup.phone,
+      password: signup.password,
+    });
     if (!result.ok) {
       setError(result.error);
       setBusy(false);
@@ -231,6 +243,23 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
                 setSignup((current) => ({
                   ...current,
                   password: event.target.value,
+                }))
+              }
+            />
+          </div>
+          <div>
+            <Label htmlFor="signup-confirm-password">Confirm password</Label>
+            <Input
+              id="signup-confirm-password"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={signup.confirmPassword}
+              onChange={(event) =>
+                setSignup((current) => ({
+                  ...current,
+                  confirmPassword: event.target.value,
                 }))
               }
             />
