@@ -2,7 +2,7 @@ import { CheckoutForm } from "@/components/checkout/checkout-form";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
 import { Button } from "@/components/ui/button";
-import { getCurrentCustomer } from "@/lib/customer-auth";
+import { getCurrentCustomer, getSavedAddresses } from "@/lib/customer-auth";
 import { isStorefrontEnabled } from "@/lib/storefront";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -41,6 +41,8 @@ export default async function CheckoutPage() {
     );
   }
 
+  const saved = await getSavedAddresses(customer);
+
   return (
     <Container>
       <Heading as="h1">Checkout</Heading>
@@ -50,6 +52,8 @@ export default async function CheckoutPage() {
           email: customer.email,
           phone: customer.phone ?? "",
         }}
+        savedShipping={saved.shipping}
+        savedBilling={saved.billing}
       />
     </Container>
   );

@@ -3,10 +3,13 @@
 import { placeOrder } from "@/actions/checkout";
 import { useCart } from "@/components/cart/cart-provider";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cartTotal, lineTotal } from "@/lib/cart";
+import type { CheckoutAddress } from "@/lib/checkout";
+import type { Address } from "@/payload-types";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
@@ -17,7 +20,134 @@ type Customer = {
   phone: string;
 };
 
-export function CheckoutForm({ customer }: { customer: Customer }) {
+type CheckoutFormProps = {
+  customer: Customer;
+  savedShipping: Address | null;
+  savedBilling: Address | null;
+};
+
+function emptyAddress(recipient: string): CheckoutAddress {
+  return {
+    recipient,
+    line1: "",
+    line2: "",
+    city: "",
+    province: "ON",
+    postalCode: "",
+    country: "Canada",
+  };
+}
+
+function toFormAddress(
+  address: Address | null,
+  fallbackRecipient: string
+): CheckoutAddress {
+  if (!address) return emptyAddress(fallbackRecipient);
+  return {
+    recipient: address.recipient || fallbackRecipient,
+    line1: address.line1 || "",
+    line2: address.line2 || "",
+    city: address.city || "",
+    province: address.province || "ON",
+    postalCode: address.postalCode || "",
+    country: address.country || "Canada",
+  };
+}
+
+function AddressFields({
+  idPrefix,
+  value,
+  onChange,
+}: {
+  idPrefix: string;
+  value: CheckoutAddress;
+  onChange: (field: keyof CheckoutAddress, next: string) => void;
+}) {
+  return (
+    <div className="mt-4 grid gap-4">
+      <div>
+        <Label htmlFor={`${idPrefix}-recipient`}>Recipient *</Label>
+        <Input
+          id={`${idPrefix}-recipient`}
+          required
+          autoComplete="name"
+          value={value.recipient}
+          onChange={(event) => onChange("recipient", event.target.value)}
+        />
+      </div>
+      <div>
+        <Label htmlFor={`${idPrefix}-line1`}>Street address *</Label>
+        <Input
+          id={`${idPrefix}-line1`}
+          required
+          autoComplete="address-line1"
+          value={value.line1}
+          onChange={(event) => onChange("line1", event.target.value)}
+        />
+      </div>
+      <div>
+        <Label htmlFor={`${idPrefix}-line2`}>Apt / unit (optional)</Label>
+        <Input
+          id={`${idPrefix}-line2`}
+          autoComplete="address-line2"
+          value={value.line2}
+          onChange={(event) => onChange("line2", event.target.value)}
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <Label htmlFor={`${idPrefix}-city`}>City *</Label>
+          <Input
+            id={`${idPrefix}-city`}
+            required
+            autoComplete="address-level2"
+            value={value.city}
+            onChange={(event) => onChange("city", event.target.value)}
+          />
+        </div>
+        <div>
+          <Label htmlFor={`${idPrefix}-province`}>Province *</Label>
+          <Input
+            id={`${idPrefix}-province`}
+            required
+            autoComplete="address-level1"
+            value={value.province}
+            onChange={(event) => onChange("province", event.target.value)}
+          />
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <Label htmlFor={`${idPrefix}-postalCode`}>Postal code *</Label>
+          <Input
+            id={`${idPrefix}-postalCode`}
+            required
+            autoComplete="postal-code"
+            placeholder="M6G 3Y9"
+            value={value.postalCode}
+            onChange={(event) => onChange("postalCode", event.target.value)}
+          />
+        </div>
+        <div>
+          <Label htmlFor={`${idPrefix}-country`}>Country *</Label>
+          <Input
+            id={`${idPrefix}-country`}
+            required
+            autoComplete="country-name"
+            value={value.country}
+            onChange={(event) => onChange("country", event.target.value)}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CheckoutForm({
+  customer,
+  savedShipping,
+  savedBilling,
+}: CheckoutFormProps) {
   const router = useRouter();
   const { state, dispatch } = useCart();
   const [busy, setBusy] = useState(false);
@@ -28,15 +158,13 @@ export function CheckoutForm({ customer }: { customer: Customer }) {
     email: customer.email,
     phone: customer.phone,
   });
-  const [address, setAddress] = useState({
-    recipient: customer.name,
-    line1: "",
-    line2: "",
-    city: "",
-    province: "ON",
-    postalCode: "",
-    country: "Canada",
-  });
+  const [shipping, setShipping] = useState<CheckoutAddress>(() =>
+    toFormAddress(savedShipping, customer.name)
+  );
+  const [billing, setBilling] = useState<CheckoutAddress>(() =>
+    toFormAddress(savedBilling ?? savedShipping, customer.name)
+  );
+  const [billingSameAsShipping, setBillingSameAsShipping] = useState(true);
 
   const lines = state.lines;
   const subtotal = cartTotal(state);
@@ -45,8 +173,12 @@ export function CheckoutForm({ customer }: { customer: Customer }) {
     setContact((current) => ({ ...current, [field]: value }));
   }
 
-  function setAddressField(field: keyof typeof address, value: string) {
-    setAddress((current) => ({ ...current, [field]: value }));
+  function setShippingField(field: keyof CheckoutAddress, value: string) {
+    setShipping((current) => ({ ...current, [field]: value }));
+  }
+
+  function setBillingField(field: keyof CheckoutAddress, value: string) {
+    setBilling((current) => ({ ...current, [field]: value }));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -64,7 +196,9 @@ export function CheckoutForm({ customer }: { customer: Customer }) {
         notes: notes[line.id]?.trim() || null,
       })),
       contact,
-      shippingAddress: address,
+      shippingAddress: shipping,
+      billingSameAsShipping,
+      billingAddress: billingSameAsShipping ? shipping : billing,
     });
 
     if (!result.ok) {
@@ -151,7 +285,7 @@ export function CheckoutForm({ customer }: { customer: Customer }) {
           </h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
-              <Label htmlFor="contact-name">Name</Label>
+              <Label htmlFor="contact-name">Name *</Label>
               <Input
                 id="contact-name"
                 required
@@ -163,7 +297,7 @@ export function CheckoutForm({ customer }: { customer: Customer }) {
               />
             </div>
             <div>
-              <Label htmlFor="contact-phone">Phone</Label>
+              <Label htmlFor="contact-phone">Phone *</Label>
               <Input
                 id="contact-phone"
                 type="tel"
@@ -194,96 +328,38 @@ export function CheckoutForm({ customer }: { customer: Customer }) {
           <h2 className="text-lg font-semibold text-secondary-foreground">
             Shipping address
           </h2>
-          <div className="mt-4 grid gap-4">
-            <div>
-              <Label htmlFor="recipient">Recipient</Label>
-              <Input
-                id="recipient"
-                required
-                autoComplete="name"
-                value={address.recipient}
-                onChange={(event) =>
-                  setAddressField("recipient", event.target.value)
-                }
-              />
-            </div>
-            <div>
-              <Label htmlFor="line1">Street address</Label>
-              <Input
-                id="line1"
-                required
-                autoComplete="address-line1"
-                value={address.line1}
-                onChange={(event) =>
-                  setAddressField("line1", event.target.value)
-                }
-              />
-            </div>
-            <div>
-              <Label htmlFor="line2">Apt / unit (optional)</Label>
-              <Input
-                id="line2"
-                autoComplete="address-line2"
-                value={address.line2}
-                onChange={(event) =>
-                  setAddressField("line2", event.target.value)
-                }
-              />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="city">City</Label>
-                <Input
-                  id="city"
-                  required
-                  autoComplete="address-level2"
-                  value={address.city}
-                  onChange={(event) =>
-                    setAddressField("city", event.target.value)
-                  }
-                />
-              </div>
-              <div>
-                <Label htmlFor="province">Province</Label>
-                <Input
-                  id="province"
-                  required
-                  autoComplete="address-level1"
-                  value={address.province}
-                  onChange={(event) =>
-                    setAddressField("province", event.target.value)
-                  }
-                />
-              </div>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="postalCode">Postal code</Label>
-                <Input
-                  id="postalCode"
-                  required
-                  autoComplete="postal-code"
-                  placeholder="M6G 3Y9"
-                  value={address.postalCode}
-                  onChange={(event) =>
-                    setAddressField("postalCode", event.target.value)
-                  }
-                />
-              </div>
-              <div>
-                <Label htmlFor="country">Country</Label>
-                <Input
-                  id="country"
-                  required
-                  autoComplete="country-name"
-                  value={address.country}
-                  onChange={(event) =>
-                    setAddressField("country", event.target.value)
-                  }
-                />
-              </div>
-            </div>
+          <AddressFields
+            idPrefix="shipping"
+            value={shipping}
+            onChange={setShippingField}
+          />
+        </section>
+
+        <section className="rounded-lg border p-5">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="billing-same"
+              checked={billingSameAsShipping}
+              onCheckedChange={(checked) =>
+                setBillingSameAsShipping(checked === true)
+              }
+            />
+            <Label htmlFor="billing-same" className="font-normal">
+              Billing address same as shipping
+            </Label>
           </div>
+          {!billingSameAsShipping && (
+            <>
+              <h2 className="mt-4 text-lg font-semibold text-secondary-foreground">
+                Billing address
+              </h2>
+              <AddressFields
+                idPrefix="billing"
+                value={billing}
+                onChange={setBillingField}
+              />
+            </>
+          )}
         </section>
       </div>
 

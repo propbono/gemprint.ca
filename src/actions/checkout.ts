@@ -116,11 +116,25 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
       },
     });
 
-    const addressId = await findOrCreateAddress(
+    const shippingAddressId = await findOrCreateAddress(
       payload,
       clientId,
-      parsed.data.shippingAddress
+      parsed.data.shippingAddress,
+      "shipping"
     );
+    let billingAddressId = shippingAddressId;
+    if (!parsed.data.billingSameAsShipping) {
+      const billing = parsed.data.billingAddress;
+      if (!billing) {
+        return { ok: false, error: "Billing address is required." };
+      }
+      billingAddressId = await findOrCreateAddress(
+        payload,
+        clientId,
+        billing,
+        "billing"
+      );
+    }
 
     const notes = quotedLines
       .filter((entry) => entry.line.notes && entry.line.notes.trim().length > 0)
@@ -146,8 +160,8 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
       jobStatus: "quote",
       invoiceStatus: "none",
       items,
-      billingAddress: addressId,
-      shippingAddress: addressId,
+      billingAddress: billingAddressId,
+      shippingAddress: shippingAddressId,
       totals,
       notes: notes.length > 0 ? notes : undefined,
     });
@@ -214,13 +228,15 @@ async function quoteCheckoutLines(
 async function findOrCreateAddress(
   payload: Payload,
   clientId: number,
-  input: CheckoutAddress
+  input: CheckoutAddress,
+  label: "shipping" | "billing"
 ): Promise<number> {
   const line2 = input.line2?.trim() || undefined;
   const existing = await payload.find({
     collection: "addresses",
     where: {
       client: { equals: clientId },
+      label: { equals: label },
       recipient: { equals: input.recipient },
       line1: { equals: input.line1 },
       city: { equals: input.city },
@@ -244,7 +260,7 @@ async function findOrCreateAddress(
     overrideAccess: true,
     data: {
       client: clientId,
-      label: "shipping",
+      label,
       recipient: input.recipient,
       line1: input.line1,
       line2,

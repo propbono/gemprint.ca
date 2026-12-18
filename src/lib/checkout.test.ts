@@ -261,4 +261,33 @@ describe("checkoutPayloadSchema", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it("accepts billing same as shipping without a billing address", () => {
+    const result = checkoutPayloadSchema.safeParse({
+      ...validPayload,
+      billingSameAsShipping: true,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("accepts a separate billing address when billing differs", () => {
+    const result = checkoutPayloadSchema.safeParse({
+      ...validPayload,
+      billingSameAsShipping: false,
+      billingAddress: {
+        ...validPayload.shippingAddress,
+        line1: "1 Yonge St",
+        postalCode: "M5E 1W7",
+      },
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects a missing billing address when billing differs", () => {
+    const result = checkoutPayloadSchema.safeParse({
+      ...validPayload,
+      billingSameAsShipping: false,
+    });
+    expect(result.success).toBe(false);
+  });
 });

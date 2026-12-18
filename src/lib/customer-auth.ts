@@ -9,24 +9,33 @@
  * other storefront server reads in `src/lib/payload-data.ts`.
  */
 
-import type { Customer, Order } from "@/payload-types";
-import { headers as nextHeaders } from "next/headers";
+import type { Address, Customer, Order } from "@/payload-types";
+import { cookies as nextCookies } from "next/headers";
 import { getPayload } from "payload";
 import { cache } from "react";
 import config from "../../payload.config";
 
-async function requestHeaders(): Promise<Headers> {
-  const list = await nextHeaders();
-  const headers = new Headers();
-  list.forEach((value, key) => headers.set(key, value));
-  return headers;
-}
-
-/** The signed-in customer, or `null` when anonymous or the DB is down. */
+/**
+ * The signed-in customer, or `null` when anonymous or the DB is down.
+ *
+ * The Payload token is read straight from the HttpOnly cookie and passed as a
+ * `JWT` Authorization header. Using the cookie extraction strategy would route
+ * through Payload's `Origin`-vs-`csrf` allowlist check, which rejects the
+ * cookie on preview/deploy origins whose `Origin` differs from
+ * `PAYLOAD_SERVER_URL` — the observable symptom is "Please sign in" on a POST
+ * (server action) even though the page rendered signed-in.
+ */
 export const getCurrentCustomer = cache(async (): Promise<Customer | null> => {
   try {
     const payload = await getPayload({ config });
-    const { user } = await payload.auth({ headers: await requestHeaders() });
+    const cookieStore = await nextCookies();
+    const token = cookieStore.get(
+      `${payload.config.cookiePrefix}-token`
+    )?.value;
+    if (!token) return null;
+    const { user } = await payload.auth({
+      headers: new Headers({ Authorization: `JWT ${token}` }),
+    });
     if (!user || user.collection !== "customers") return null;
     return await payload.findByID({
       collection: "customers",
@@ -73,6 +82,49 @@ export async function getMyOrders(customer: Customer): Promise<Order[]> {
     return result.docs;
   } catch {
     return [];
+  }
+}
+
+export type SavedAddresses = {
+  shipping: Address | null;
+  billing: Address | null;
+};
+
+/**
+ * The customer's most recent saved shipping and billing addresses (for their
+ * client), used to pre-fill checkout after the first order.
+ */
+export async function getSavedAddresses(
+  customer: Customer
+): Promise<SavedAddresses> {
+  const clientId = clientIdOf(customer);
+  if (clientId == null) return { shipping: null, billing: null };
+  try {
+    const payload = await getPayload({ config });
+    const [shipping, billing] = await Promise.all([
+      payload.find({
+        collection: "addresses",
+        where: { client: { equals: clientId }, label: { equals: "shipping" } },
+        sort: "-createdAt",
+        limit: 1,
+        depth: 0,
+        overrideAccess: true,
+      }),
+      payload.find({
+        collection: "addresses",
+        where: { client: { equals: clientId }, label: { equals: "billing" } },
+        sort: "-createdAt",
+        limit: 1,
+        depth: 0,
+        overrideAccess: true,
+      }),
+    ]);
+    return {
+      shipping: shipping.docs[0] ?? null,
+      billing: billing.docs[0] ?? null,
+    };
+  } catch {
+    return { shipping: null, billing: null };
   }
 }
 

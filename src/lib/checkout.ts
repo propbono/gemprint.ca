@@ -179,11 +179,23 @@ export const checkoutAddressSchema = z.object({
   country: z.string().trim().min(1).max(100).default("Canada"),
 });
 
-export const checkoutPayloadSchema = z.object({
-  lines: z.array(checkoutLineSchema).min(1).max(100),
-  contact: checkoutContactSchema,
-  shippingAddress: checkoutAddressSchema,
-});
+export const checkoutPayloadSchema = z
+  .object({
+    lines: z.array(checkoutLineSchema).min(1).max(100),
+    contact: checkoutContactSchema,
+    shippingAddress: checkoutAddressSchema,
+    billingSameAsShipping: z.boolean().default(true),
+    billingAddress: checkoutAddressSchema.optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (!(data.billingSameAsShipping || data.billingAddress)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["billingAddress"],
+        message: "Billing address is required when it differs from shipping.",
+      });
+    }
+  });
 
 export type CheckoutLine = z.infer<typeof checkoutLineSchema>;
 export type CheckoutContact = z.infer<typeof checkoutContactSchema>;
