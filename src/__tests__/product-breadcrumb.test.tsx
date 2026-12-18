@@ -36,13 +36,16 @@ describe("ProductPage breadcrumb", () => {
   });
 
   afterEach(() => {
-    delete process.env.STOREFRONT_ENABLED;
+    process.env.STOREFRONT_ENABLED = undefined;
     vi.clearAllMocks();
   });
 
   it("renders a semantic ordered-list breadcrumb with separators and aria-current", async () => {
     const element = await ProductPage({
-      params: Promise.resolve({ category: "business-cards", product: "business-cards" }),
+      params: Promise.resolve({
+        category: "business-cards",
+        product: "business-cards",
+      }),
     });
     render(element);
 
@@ -59,10 +62,14 @@ describe("ProductPage breadcrumb", () => {
     const category = within(nav).getByRole("link", { name: "Stationery" });
     expect(category).toHaveAttribute("href", "/print-products/business-cards");
 
-    const current = within(nav).getByText("Business Cards", { selector: "[aria-current='page']" });
+    const current = within(nav).getByText("Business Cards", {
+      selector: "[aria-current='page']",
+    });
     expect(current).toHaveAttribute("aria-current", "page");
 
-    const separators = within(nav).getAllByText("/", { selector: "[aria-hidden='true']" });
+    const separators = within(nav).getAllByText("/", {
+      selector: "[aria-hidden='true']",
+    });
     expect(separators).toHaveLength(3);
   });
 });
