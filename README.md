@@ -122,8 +122,10 @@ and the existing category pages keep their pre-storefront behaviour.
   (an invoice follows). Accounts live at `/account` and use Payload's own
   `customers` auth (login/logout via `/api/customers/login`); sign-up creates
   the customer plus a `clients` row. Checkout collects a shipping
-  address and a billing address (with a "same as shipping" checkbox),
-  stores each as its own `addresses` row, and pre-fills the form from
+  address and a billing address (with a "same as shipping" checkbox);
+  both are Canada-only (a Canadian postal code and a province/territory
+  picked from a dropdown of the 13 options). It stores each address as
+  its own `addresses` row, and pre-fills the form from
   the customer's most recent saved addresses after their first order. It
   re-quotes every line server-side, computes 13% HST and GTA/Ontario
   flat-rate shipping (with the free-shipping threshold), and dedupes the
