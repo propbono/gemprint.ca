@@ -44,7 +44,9 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
 
   function finishAuth() {
     const safePath =
-      returnTo.startsWith("/") && !returnTo.startsWith("//")
+      returnTo.startsWith("/") &&
+      !returnTo.startsWith("//") &&
+      !returnTo.includes("\\")
         ? returnTo
         : "/account";
     router.push(safePath);
