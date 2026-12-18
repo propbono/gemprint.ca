@@ -284,4 +284,63 @@ describe("placeOrder (signed-in customer -> orders row)", () => {
       error: "Your checkout details are incomplete or invalid.",
     });
   });
+
+  it("stores distinct shipping and billing rows and links them when billing differs", async () => {
+    let nextAddressId = 0;
+    const payload = {
+      create: vi.fn(
+        async (args: { collection: string; data: Record<string, unknown> }) => {
+          if (args.collection === "orders") {
+            return { id: 999, orderNumber: args.data.orderNumber as string };
+          }
+          if (args.collection === "addresses") {
+            nextAddressId += 1;
+            return { id: nextAddressId };
+          }
+          return { id: 1 };
+        }
+      ),
+      update: vi.fn(async () => ({ id: 1 })),
+      find: vi.fn(async (args: { collection: string }) => {
+        if (args.collection === "orders") return { docs: [] };
+        if (args.collection === "addresses") return { docs: [] };
+        return { docs: [] };
+      }),
+      findByID: vi.fn(async () => null),
+    };
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder({
+      ...VALID_PAYLOAD,
+      billingSameAsShipping: false,
+      billingAddress: {
+        recipient: "Jane Doe",
+        line1: "1 Yonge St",
+        city: "Toronto",
+        province: "ON",
+        postalCode: "M5E 1W7",
+        country: "Canada",
+      },
+    });
+
+    expect(result.ok).toBe(true);
+
+    const addressCreates = payload.create.mock.calls
+      .filter((call) => call[0].collection === "addresses")
+      .map((call) => call[0].data as Record<string, unknown>);
+    expect(addressCreates.map((address) => address.label)).toEqual([
+      "shipping",
+      "billing",
+    ]);
+    expect(addressCreates[0].line1).toBe("315 Lambertlodge Ave");
+    expect(addressCreates[1].line1).toBe("1 Yonge St");
+
+    const orderCreate = payload.create.mock.calls.find(
+      (call) => call[0].collection === "orders"
+    );
+    expect(orderCreate?.[0].data).toMatchObject({
+      shippingAddress: 1,
+      billingAddress: 2,
+    });
+  });
 });

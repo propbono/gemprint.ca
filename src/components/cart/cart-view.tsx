@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui";
-import { cartTotal, lineTotal, type CartLine } from "@/lib/cart";
+import { type CartLine, cartTotal, lineTotal } from "@/lib/cart";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArtworkUpload } from "./artwork-upload";

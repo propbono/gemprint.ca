@@ -1,6 +1,6 @@
 import ProductPage from "@/app/(public)/print-products/[category]/[product]/page";
-import type { Product } from "@/payload-types";
 import { getActiveProductBySlug, getPricing } from "@/lib/payload-data";
+import type { Product } from "@/payload-types";
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

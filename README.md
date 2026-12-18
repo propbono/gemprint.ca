@@ -121,9 +121,13 @@ and the existing category pages keep their pre-storefront behaviour.
   `channel: site` row with `jobStatus: quote` — no payment is taken online yet
   (an invoice follows). Accounts live at `/account` and use Payload's own
   `customers` auth (login/logout via `/api/customers/login`); sign-up creates
-  the customer plus a `clients` row. Checkout re-quotes every line server-side,
-  computes 13% HST and GTA/Ontario flat-rate shipping (with the free-shipping
-  threshold), and dedupes the shipping address per client.
+  the customer plus a `clients` row. Checkout collects a shipping
+  address and a billing address (with a "same as shipping" checkbox),
+  stores each as its own `addresses` row, and pre-fills the form from
+  the customer's most recent saved addresses after their first order. It
+  re-quotes every line server-side, computes 13% HST and GTA/Ontario
+  flat-rate shipping (with the free-shipping threshold), and dedupes the
+  shipping and billing addresses per client.
 
 ### Common commands
 
