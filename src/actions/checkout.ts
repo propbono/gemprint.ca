@@ -221,6 +221,7 @@ async function findOrCreateAddress(
     collection: "addresses",
     where: {
       client: { equals: clientId },
+      recipient: { equals: input.recipient },
       line1: { equals: input.line1 },
       city: { equals: input.city },
       postalCode: { equals: input.postalCode },
@@ -238,14 +239,6 @@ async function findOrCreateAddress(
     overrideAccess: true,
   });
   if (existing.docs[0]) {
-    if (existing.docs[0].recipient !== input.recipient) {
-      await payload.update({
-        collection: "addresses",
-        id: existing.docs[0].id,
-        overrideAccess: true,
-        data: { recipient: input.recipient },
-      });
-    }
     return existing.docs[0].id;
   }
 
