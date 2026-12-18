@@ -72,13 +72,19 @@ type OrderCreateCall = {
   data: Record<string, unknown>;
 };
 
-function makePayload(overrides: {
-  existingOrderNumbers?: string[];
-  existingAddresses?: Record<string, unknown>[];
-} = {}) {
+function makePayload(
+  overrides: {
+    existingOrderNumbers?: string[];
+    existingAddresses?: Record<string, unknown>[];
+  } = {}
+) {
   const calls: {
     create: OrderCreateCall[];
-    update: Array<{ collection: string; id: number; data: Record<string, unknown> }>;
+    update: Array<{
+      collection: string;
+      id: number;
+      data: Record<string, unknown>;
+    }>;
     find: Array<{ collection: string; where: Record<string, unknown> }>;
   } = { create: [], update: [], find: [] };
 
@@ -175,7 +181,7 @@ describe("placeOrder (signed-in customer -> orders row)", () => {
       shippingAddress: 500,
       totals: { subtotal: 100, tax: 15.6, shipping: 20, total: 135.6 },
     });
-    const items = orderCreate?.data.items as Array<Record<string, unknown>>;
+    const items = orderCreate?.data.items as Record<string, unknown>[];
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
       product: 1,
@@ -185,7 +191,9 @@ describe("placeOrder (signed-in customer -> orders row)", () => {
       priceSource: "catalog",
     });
 
-    const addressCreate = calls.create.find((c) => c.collection === "addresses");
+    const addressCreate = calls.create.find(
+      (c) => c.collection === "addresses"
+    );
     expect(addressCreate?.data).toMatchObject({
       client: 42,
       label: "shipping",
@@ -225,7 +233,10 @@ describe("placeOrder (signed-in customer -> orders row)", () => {
 
     const result = await placeOrder(VALID_PAYLOAD);
 
-    expect(result).toEqual({ ok: false, error: "Please sign in to place an order." });
+    expect(result).toEqual({
+      ok: false,
+      error: "Please sign in to place an order.",
+    });
     expect(calls.create.find((c) => c.collection === "orders")).toBeUndefined();
   });
 

@@ -1,21 +1,21 @@
 "use server";
 
-import { getPayload } from "payload";
-import config from "../../payload.config";
 import {
+  type CheckoutAddress,
+  type CheckoutLine,
+  type OrderTotals,
   checkoutPayloadSchema,
   computeNextOrderNumber,
   computeShipping,
   computeTotals,
   roundMoney,
-  type CheckoutAddress,
-  type CheckoutLine,
-  type OrderTotals,
 } from "@/lib/checkout";
 import { getCurrentCustomer } from "@/lib/customer-auth";
-import { getPricing } from "@/lib/payload-data";
 import { quoteStorefrontLine } from "@/lib/order-pricing";
+import { getPricing } from "@/lib/payload-data";
 import type { Order } from "@/payload-types";
+import { getPayload } from "payload";
+import config from "../../payload.config";
 
 const ORDER_NUMBER_RETRIES = 5;
 

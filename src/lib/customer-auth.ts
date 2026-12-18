@@ -9,11 +9,11 @@
  * other storefront server reads in `src/lib/payload-data.ts`.
  */
 
-import { cache } from "react";
-import { getPayload } from "payload";
-import { headers as nextHeaders } from "next/headers";
-import config from "../../payload.config";
 import type { Customer, Order } from "@/payload-types";
+import { headers as nextHeaders } from "next/headers";
+import { getPayload } from "payload";
+import { cache } from "react";
+import config from "../../payload.config";
 
 async function requestHeaders(): Promise<Headers> {
   const list = await nextHeaders();

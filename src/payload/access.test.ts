@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
 import type { PayloadRequest } from "payload";
+import { describe, expect, it } from "vitest";
 import { customerOrdersWhere, isAdminOrOperator, isCustomer } from "./access";
 
 function reqWithUser(user: PayloadRequest["user"]): { req: PayloadRequest } {
