@@ -122,19 +122,19 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
       parsed.data.shippingAddress,
       "shipping"
     );
-    let billingAddressId = shippingAddressId;
-    if (!parsed.data.billingSameAsShipping) {
-      const billing = parsed.data.billingAddress;
-      if (!billing) {
-        return { ok: false, error: "Billing address is required." };
-      }
-      billingAddressId = await findOrCreateAddress(
-        payload,
-        clientId,
-        billing,
-        "billing"
-      );
+
+    const billing = parsed.data.billingSameAsShipping
+      ? parsed.data.shippingAddress
+      : parsed.data.billingAddress;
+    if (!billing) {
+      return { ok: false, error: "Billing address is required." };
     }
+    const billingAddressId = await findOrCreateAddress(
+      payload,
+      clientId,
+      billing,
+      "billing"
+    );
 
     const notes = quotedLines
       .filter((entry) => entry.line.notes && entry.line.notes.trim().length > 0)

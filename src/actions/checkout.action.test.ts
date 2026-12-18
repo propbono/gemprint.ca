@@ -205,6 +205,14 @@ describe("placeOrder (signed-in customer -> orders row)", () => {
       country: "Canada",
     });
 
+    const addressCreates = calls.create.filter(
+      (c) => c.collection === "addresses"
+    );
+    expect(addressCreates.map((c) => c.data.label)).toEqual([
+      "shipping",
+      "billing",
+    ]);
+
     // The contact fields are written back to the customer's own row.
     expect(calls.update).toEqual(
       expect.arrayContaining([

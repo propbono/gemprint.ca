@@ -54,6 +54,23 @@ function toFormAddress(
   };
 }
 
+const ADDRESS_COMPARE_FIELDS = [
+  "recipient",
+  "line1",
+  "line2",
+  "city",
+  "province",
+  "postalCode",
+  "country",
+] as const;
+
+function addressesMatch(a: Address | null, b: Address | null): boolean {
+  if (!(a && b)) return a === b;
+  return ADDRESS_COMPARE_FIELDS.every(
+    (field) => (a[field] ?? "") === (b[field] ?? "")
+  );
+}
+
 function AddressFields({
   idPrefix,
   value,
@@ -164,7 +181,9 @@ export function CheckoutForm({
   const [billing, setBilling] = useState<CheckoutAddress>(() =>
     toFormAddress(savedBilling ?? savedShipping, customer.name)
   );
-  const [billingSameAsShipping, setBillingSameAsShipping] = useState(true);
+  const [billingSameAsShipping, setBillingSameAsShipping] = useState(
+    savedBilling == null || addressesMatch(savedBilling, savedShipping)
+  );
 
   const lines = state.lines;
   const subtotal = cartTotal(state);
