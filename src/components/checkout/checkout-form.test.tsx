@@ -66,7 +66,7 @@ const CUSTOMER = {
 
 const SAVED_SHIPPING = {
   id: 1,
-  label: "shipping",
+  label: "shipping" as const,
   recipient: "Jane Doe",
   line1: "315 Lambertlodge Ave",
   line2: null,
@@ -81,7 +81,7 @@ const SAVED_SHIPPING = {
 const SAVED_BILLING = {
   ...SAVED_SHIPPING,
   id: 2,
-  label: "billing",
+  label: "billing" as const,
   line1: "1 Yonge St",
   postalCode: "M5E 1W7",
 };

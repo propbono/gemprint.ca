@@ -36,7 +36,7 @@ vi.mock("react", async (importOriginal) => {
 
 import { getCurrentCustomer, getSavedAddresses } from "./customer-auth";
 
-const CUSTOMER = { id: 10, collection: "customers", client: 42 } as never;
+const CUSTOMER = { id: 10, collection: "customers", client: 42 };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -44,7 +44,7 @@ beforeEach(() => {
 
 describe("getCurrentCustomer (JWT header auth)", () => {
   it("passes the payload-token cookie as a JWT Authorization header", async () => {
-    const auth = vi.fn(async () => ({ user: CUSTOMER }));
+    const auth = vi.fn(async (_input: { headers: Headers }) => ({ user: CUSTOMER }));
     const findByID = vi.fn(async () => CUSTOMER);
     mocks.getPayload.mockResolvedValue({
       config: { cookiePrefix: "payload" },
@@ -58,7 +58,7 @@ describe("getCurrentCustomer (JWT header auth)", () => {
     await getCurrentCustomer();
 
     expect(auth).toHaveBeenCalledTimes(1);
-    const headers = auth.mock.calls[0][0].headers as Headers;
+    const headers = auth.mock.calls[0][0].headers;
     expect(headers.get("Authorization")).toBe("JWT jwt-value");
   });
 
