@@ -228,10 +228,7 @@ async function findOrCreateAddress(
       ...(line2
         ? { line2: { equals: line2 } }
         : {
-            or: [
-              { line2: { exists: false } },
-              { line2: { equals: "" } },
-            ],
+            or: [{ line2: { exists: false } }, { line2: { equals: "" } }],
           }),
     },
     limit: 1,

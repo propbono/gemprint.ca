@@ -5,7 +5,8 @@ import { enforceJobStatusLifecycle } from "../payload/order-lifecycle";
 /**
  * Orders — ONE table for both intake paths.
  *
- * - `channel: site` — created from the future storefront/checkout.
+ * - `channel: site` — created by the storefront checkout (see
+ *   `src/actions/checkout.ts`).
  * - `channel: manual` — an operator enters a phone / walk-in / email order.
  *
  * JOB lifecycle (enforced by a `beforeChange` hook, see

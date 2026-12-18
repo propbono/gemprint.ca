@@ -5,7 +5,8 @@ import type { PayloadRequest, Where } from "payload";
  *
  * There are two auth collections:
  * - `users` — operators who sign in to the admin panel (role: admin | operator)
- * - `customers` — print buyers who sign in to the customer portal (not built yet)
+ * - `customers` — print buyers who sign in to the storefront account (`/account`)
+ *   and place orders at checkout (`/checkout`)
  *
  * The security boundary lives here and in the `orders` read access: an operator
  * sees every order, a customer sees only the orders of their own `clients` row.
