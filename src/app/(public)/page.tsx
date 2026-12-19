@@ -11,8 +11,7 @@ import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import { isStorefrontEnabled } from "@/lib/storefront";
 import { LINK_CARD_ITEMS, TESTIMONIALS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
-
-export const dynamic = "force-dynamic";
+import { unstable_noStore } from "next/cache";
 
 export async function generateMetadata() {
   const title = "Gemprint | Premium Print Solutions for Your Business";
@@ -52,6 +51,9 @@ export default async function Home() {
   // The rebuild hero is gated behind STOREFRONT_ENABLED exactly like the
   // storefront: flag off renders the current hero byte-for-byte as today.
   const storefrontEnabled = isStorefrontEnabled();
+  if (storefrontEnabled) {
+    unstable_noStore();
+  }
   const catalog = storefrontEnabled ? await getStorefrontCatalog() : [];
 
   return (

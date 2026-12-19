@@ -15,6 +15,7 @@ import {
   HEADER_MENU_ITEMS,
 } from "@/utils/constants";
 import type { Metadata } from "next";
+import { unstable_noStore } from "next/cache";
 import { Ubuntu, Ubuntu_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 import "../globals.css";
@@ -38,8 +39,6 @@ const ubuntuMono = Ubuntu_Mono({
 
 export const metadata: Metadata = defaultMetadata;
 
-export const dynamic = "force-dynamic";
-
 function toHeaderCategories(
   catalog: Awaited<ReturnType<typeof getStorefrontCatalog>>
 ): RebuildHeaderCategory[] {
@@ -59,6 +58,9 @@ export default async function RootLayout({
   children: ReactNode;
 }>) {
   const storefrontEnabled = isStorefrontEnabled();
+  if (storefrontEnabled) {
+    unstable_noStore();
+  }
   const headerCategories = storefrontEnabled
     ? toHeaderCategories(await getStorefrontCatalog())
     : [];
