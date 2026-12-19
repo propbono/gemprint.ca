@@ -1,0 +1,264 @@
+import { CategoryNav } from "@/components/rebuild-header/category-nav";
+import { QuickQuote } from "@/components/rebuild-hero/quick-quote";
+import { ShopByProduct } from "@/components/rebuild-hero/shop-by-product";
+import type {
+  CatalogCategory,
+  CatalogProduct,
+  QuickQuoteProduct,
+} from "@/lib/catalog";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+function product(
+  id: number,
+  name: string,
+  slug: string,
+  overrides: Partial<CatalogProduct> = {}
+): CatalogProduct {
+  return {
+    id,
+    name,
+    slug,
+    sinaLiteProductId: `sku-${id}`,
+    basePrice: 10,
+    minQuantity: 100,
+    maxQuantity: 1000,
+    markup: null,
+    image: `/images/products/${slug}.png`,
+    description: null,
+    optionGroups: [
+      {
+        group: "size",
+        label: "Size",
+        values: [
+          { optionId: 4, value: '3.5" x 2"' },
+          { optionId: 542, value: '3.5" x 1.75"' },
+        ],
+      },
+      {
+        group: "qty",
+        values: [
+          { optionId: 9, value: "100" },
+          { optionId: 12, value: "250" },
+          { optionId: 15, value: "500" },
+        ],
+      },
+      {
+        group: "Stock",
+        label: "Sides",
+        values: [{ optionId: 30, value: "Double sided" }],
+      },
+      {
+        group: "Coating",
+        label: "Coating",
+        values: [{ optionId: 40, value: "Gloss UV" }],
+      },
+      {
+        group: "Round Corners",
+        label: "Corners",
+        values: [{ optionId: 50, value: "Rounded" }],
+      },
+      {
+        group: "Bundling",
+        label: "Bundling",
+        values: [{ optionId: 60, value: "Shrink wrap" }],
+      },
+      {
+        group: "Scoring",
+        label: "Scoring",
+        values: [{ optionId: 70, value: "No scoring" }],
+      },
+      {
+        group: "Turnaround",
+        label: "Turnaround",
+        values: [{ optionId: 80, value: "Standard" }],
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function quickQuoteProducts(): QuickQuoteProduct[] {
+  return [
+    {
+      slug: "business-cards-14pt-aq",
+      name: "Business Cards 14pt + AQ",
+      shortName: "Cards",
+      image: "/images/products/business-cards.png",
+      categorySlug: "business-cards",
+      product: product(1, "Business Cards 14pt + AQ", "business-cards-14pt-aq"),
+    },
+    {
+      slug: "flyers-100lb-gloss-text",
+      name: "Flyers 100lb Gloss Text",
+      shortName: "Flyers",
+      image: "/images/products/flyers.png",
+      categorySlug: "flyers",
+      product: product(2, "Flyers 100lb Gloss Text", "flyers-100lb-gloss-text"),
+    },
+    {
+      slug: "postcards-14pt-aq",
+      name: "Postcards 14PT + AQ",
+      shortName: "Postcards",
+      image: "/images/products/postcards.png",
+      categorySlug: "postcards",
+      product: product(3, "Postcards 14PT + AQ", "postcards-14pt-aq"),
+    },
+    {
+      slug: "4mm-coroplast-yard-signs",
+      name: "4mm Coroplast (Yard Signs)",
+      shortName: "Signs",
+      image: "/images/products/lawn-signs.png",
+      categorySlug: "real-estate-signs",
+      product: product(
+        4,
+        "4mm Coroplast (Yard Signs)",
+        "4mm-coroplast-yard-signs"
+      ),
+    },
+  ];
+}
+
+function catalogCategories(): CatalogCategory[] {
+  return [
+    {
+      id: 1,
+      name: "Business Cards",
+      slug: "business-cards",
+      description: null,
+      image: "/images/products/business-cards.png",
+      blurb: "Matte, gloss UV & laminated",
+      fromPrice: 16,
+      featured: true,
+      products: [product(1, "AQ Business Cards", "aq-business-cards")],
+    },
+    {
+      id: 2,
+      name: "Flyers",
+      slug: "flyers",
+      description: null,
+      image: "/images/products/flyers.png",
+      blurb: null,
+      fromPrice: 32,
+      featured: true,
+      products: [product(3, "AQ Flyers", "aq-flyers")],
+    },
+  ];
+}
+
+describe("QuickQuote (instant price widget)", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ price: 49.5 }),
+      }))
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the four fixed product tabs and preselects the first with no empty state", () => {
+    render(<QuickQuote products={quickQuoteProducts()} />);
+
+    for (const tab of ["Cards", "Flyers", "Postcards", "Signs"]) {
+      expect(screen.getByRole("button", { name: tab })).toBeInTheDocument();
+    }
+
+    // First product tab is pre-selected (aria-pressed) and the widget renders a
+    // live order surface, not an empty state.
+    expect(screen.getByRole("button", { name: "Cards" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(
+      screen.getByRole("link", { name: /Start this order/ })
+    ).toBeInTheDocument();
+  });
+
+  it("has no product/SKU selector — one fixed product per tab", () => {
+    render(<QuickQuote products={quickQuoteProducts()} />);
+
+    // The removed "Paper & finish" selector is gone: no fieldset legend for it
+    // and no buttons named after the product (which the old selector rendered).
+    expect(screen.queryByText("Paper & finish")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Business Cards 14pt + AQ" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("exposes every configurable option group, not just size and turnaround", () => {
+    render(<QuickQuote products={quickQuoteProducts()} />);
+
+    for (const label of [
+      "Size",
+      "Sides",
+      "Coating",
+      "Corners",
+      "Bundling",
+      "Scoring",
+      "Turnaround",
+    ]) {
+      expect(
+        screen.getByText(label, { selector: "label, legend" })
+      ).toBeInTheDocument();
+    }
+  });
+
+  it("switches to another fixed product when its tab is clicked", () => {
+    render(<QuickQuote products={quickQuoteProducts()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Flyers" }));
+    expect(screen.getByRole("button", { name: "Flyers" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: "Cards" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+  });
+});
+
+describe("ShopByProduct rail", () => {
+  it("is relabelled 'Shop by category'", () => {
+    render(<ShopByProduct categories={catalogCategories()} />);
+    expect(
+      screen.getByRole("heading", { name: "Shop by category" })
+    ).toBeInTheDocument();
+  });
+});
+
+describe("CategoryNav mega menu", () => {
+  const headerCategories = catalogCategories().map((category) => ({
+    slug: category.slug,
+    name: category.name,
+    image: category.image,
+    fromPrice: category.fromPrice,
+    blurb: category.blurb,
+    featured: category.featured,
+  }));
+
+  it("closes the mega menu when hovering another nav item", () => {
+    render(<CategoryNav categories={headerCategories} />);
+
+    fireEvent.mouseEnter(screen.getByRole("button", { name: /All products/ }));
+    expect(screen.getByText("More products")).toBeInTheDocument();
+
+    fireEvent.mouseEnter(screen.getByRole("link", { name: "Business Cards" }));
+    expect(screen.queryByText("More products")).not.toBeInTheDocument();
+  });
+
+  it("closes the mega menu when a link inside it is clicked", () => {
+    render(<CategoryNav categories={headerCategories} />);
+
+    fireEvent.mouseEnter(screen.getByRole("button", { name: /All products/ }));
+    expect(screen.getByText("More products")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: "View all products" }));
+    expect(screen.queryByText("More products")).not.toBeInTheDocument();
+  });
+});

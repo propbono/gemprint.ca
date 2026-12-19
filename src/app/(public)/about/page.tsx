@@ -5,6 +5,7 @@ import { PostHogButton } from "@/components/posthog-button";
 import { Section } from "@/components/section";
 import { SectionHeader } from "@/components/section-header";
 import aboutImage from "@/images/about.webp";
+import { isStorefrontEnabled } from "@/lib/storefront";
 import { OUR_VALUES, TESTIMONIALS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import Image from "next/image";
@@ -60,10 +61,16 @@ export async function generateMetadata() {
 }
 
 export default function About() {
+  const storefrontEnabled = isStorefrontEnabled();
+
   return (
     <>
       <Section id="about" className="border-bottom">
-        <Container className="flex items-center justify-center gap-8 lg:pb-16 lg:pt-[9rem]">
+        <Container
+          className={`flex items-center justify-center gap-8 lg:pb-16 ${
+            storefrontEnabled ? "lg:pt-[var(--header-offset)]" : "lg:pt-[9rem]"
+          }`}
+        >
           <div className="w-full md:w-1/2">
             <Heading as="h1">Experts in Print</Heading>
             <Heading

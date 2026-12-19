@@ -44,8 +44,10 @@ const QUANTITY_GROUP = "qty";
 export const DEFAULT_MARKUP = 1.6;
 
 /**
- * The storefront is opt-in. With the flag off the new product routes 404 and
- * the existing category pages keep their pre-storefront behaviour.
+ * The storefront (rebuild header, home hero + "Shop by category" rail, product
+ * pages, cart, account and checkout) is opt-in. With the flag off the header
+ * and home hero fall back to their pre-storefront versions and the storefront
+ * routes return 404.
  */
 export function isStorefrontEnabled(
   env: Record<string, string | undefined> = process.env
