@@ -15,6 +15,8 @@ type ProductConfiguratorProps = {
   minQuantity?: number | null;
   maxQuantity?: number | null;
   optionGroups: StorefrontOptionGroup[];
+  initialSelected?: Record<string, number> | null;
+  initialQuantity?: number | null;
 };
 
 type PriceState =
@@ -47,6 +49,33 @@ function defaultSelections(optionGroups: StorefrontOptionGroup[]) {
   }
   const steps = priceBreakSteps({ optionGroups });
   return { selected, quantity: steps[0] ?? null };
+}
+
+function seededSelections(
+  optionGroups: StorefrontOptionGroup[],
+  initial: Record<string, number> | null | undefined
+): Record<string, number> {
+  const selected = defaultSelections(optionGroups).selected;
+  if (!initial) return selected;
+  for (const group of optionGroupsOf(optionGroups)) {
+    const id = initial[group.group];
+    if (
+      id != null &&
+      (group.values ?? []).some((value) => value.optionId === id)
+    ) {
+      selected[group.group] = id;
+    }
+  }
+  return selected;
+}
+
+function seededQuantity(
+  optionGroups: StorefrontOptionGroup[],
+  initial: number | null | undefined
+): number | null {
+  const steps = priceBreakSteps({ optionGroups });
+  if (initial != null && steps.includes(initial)) return initial;
+  return steps[0] ?? null;
 }
 
 function currentOptionIds(
@@ -136,13 +165,15 @@ export function ProductConfigurator({
   minQuantity,
   maxQuantity,
   optionGroups,
+  initialSelected,
+  initialQuantity,
 }: ProductConfiguratorProps) {
   const { dispatch } = useCart();
-  const [selected, setSelected] = useState<Record<string, number>>(
-    () => defaultSelections(optionGroups).selected
+  const [selected, setSelected] = useState<Record<string, number>>(() =>
+    seededSelections(optionGroups, initialSelected)
   );
-  const [quantity, setQuantity] = useState<number | null>(
-    () => defaultSelections(optionGroups).quantity
+  const [quantity, setQuantity] = useState<number | null>(() =>
+    seededQuantity(optionGroups, initialQuantity)
   );
   const [priceState, setPriceState] = useState<PriceState>({
     status: "loading",

@@ -56,6 +56,15 @@ function formatPerUnit(price: number, quantity: number): string {
   return `$${unit < 1 ? unit.toFixed(3) : unit.toFixed(2)}`;
 }
 
+function buildOrderHref(
+  productHref: string,
+  options: Record<string, number>,
+  quantity: number | null
+): string {
+  const config = JSON.stringify({ options, quantity });
+  return `${productHref}?config=${encodeURIComponent(config)}`;
+}
+
 async function fetchQuote(
   product: CatalogProduct,
   optionIds: number[],
@@ -237,12 +246,12 @@ function PriceFooter({
   quantity,
   productName,
   priceState,
-  productHref,
+  orderHref,
 }: {
   quantity: number | null;
   productName: string;
   priceState: PriceState;
-  productHref: string;
+  orderHref: string;
 }) {
   const price = priceState.status === "ready" ? priceState.price : null;
   return (
@@ -268,7 +277,7 @@ function PriceFooter({
       </div>
       <div className="flex flex-col gap-2 sm:items-end">
         <Link
-          href={productHref}
+          href={orderHref}
           className="flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
         >
           Start this order
@@ -326,6 +335,7 @@ export function QuickQuote({
   if (!product) return null;
 
   const productHref = `/print-products/${category.slug}/${product.slug}`;
+  const orderHref = buildOrderHref(productHref, options, quantity);
   const sizeLabel =
     sizeGroup?.values?.find(
       (option) => option.optionId === options[sizeGroup.group]
@@ -463,7 +473,7 @@ export function QuickQuote({
         quantity={quantity}
         productName={product.name}
         priceState={priceState}
-        productHref={productHref}
+        orderHref={orderHref}
       />
     </section>
   );

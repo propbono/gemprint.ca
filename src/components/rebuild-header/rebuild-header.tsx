@@ -20,6 +20,7 @@ import type { RebuildHeaderProps } from "./types";
  */
 export const RebuildHeader = ({
   categories,
+  storefrontEnabled = true,
   className,
 }: RebuildHeaderProps) => {
   return (
@@ -62,7 +63,11 @@ export const RebuildHeader = ({
         className={cn("sticky top-0 z-50 border-b bg-background", className)}
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
-          <MobileMenu categories={categories} className="lg:hidden" />
+          <MobileMenu
+            categories={categories}
+            storefrontEnabled={storefrontEnabled}
+            className="lg:hidden"
+          />
           <Link href="/" aria-label="Gemprint" className="shrink-0">
             <Image
               alt="Logo of Gemprint - experts in print"

@@ -49,6 +49,38 @@ function toStorefrontProduct(product: Product): StorefrontProduct {
 
 type Params = Promise<{ category: string; product: string }>;
 
+type ConfigSeed = {
+  options?: Record<string, number>;
+  quantity?: number | null;
+};
+
+function parseConfigSeed(raw: string | undefined): ConfigSeed {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed !== "object" || parsed == null) return {};
+    const record = parsed as Record<string, unknown>;
+    const options: Record<string, number> = {};
+    const optionsRaw = record.options;
+    if (typeof optionsRaw === "object" && optionsRaw != null) {
+      for (const [key, value] of Object.entries(
+        optionsRaw as Record<string, unknown>
+      )) {
+        if (typeof value === "number" && Number.isFinite(value)) {
+          options[key] = value;
+        }
+      }
+    }
+    const quantity =
+      typeof record.quantity === "number" && Number.isFinite(record.quantity)
+        ? record.quantity
+        : null;
+    return { options, quantity };
+  } catch {
+    return {};
+  }
+}
+
 export async function generateMetadata({ params }: { params: Params }) {
   if (!isStorefrontEnabled()) notFound();
   const { category, product: slug } = await params;
@@ -86,9 +118,17 @@ export async function generateMetadata({ params }: { params: Params }) {
   } satisfies Metadata;
 }
 
-export default async function ProductPage({ params }: { params: Params }) {
+export default async function ProductPage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: Promise<{ config?: string }>;
+}) {
   if (!isStorefrontEnabled()) notFound();
   const { category, product: slug } = await params;
+  const { config: configParam } = await searchParams;
+  const configSeed = parseConfigSeed(configParam);
 
   const product = await getActiveProductBySlug(slug);
   if (!product || categoryOf(product)?.slug !== category) notFound();
@@ -222,6 +262,8 @@ export default async function ProductPage({ params }: { params: Params }) {
                 minQuantity={product.minQuantity}
                 maxQuantity={product.maxQuantity}
                 optionGroups={storefrontProduct.optionGroups ?? []}
+                initialSelected={configSeed.options}
+                initialQuantity={configSeed.quantity}
               />
             </div>
           </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LuLayoutGrid } from "react-icons/lu";
 import { MegaMenu } from "./mega-menu";
 import type { RebuildHeaderCategory } from "./types";
@@ -23,7 +23,29 @@ export function CategoryNav({
   categories: RebuildHeaderCategory[];
 }) {
   const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
   const featured = categories.filter((category) => category.featured);
+
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    function onPointerDown(event: MouseEvent) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [open]);
 
   if (featured.length === 0) {
     return (
@@ -47,6 +69,7 @@ export function CategoryNav({
 
   return (
     <div
+      ref={containerRef}
       className="relative hidden border-t lg:block"
       onMouseLeave={() => setOpen(false)}
     >

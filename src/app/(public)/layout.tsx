@@ -38,6 +38,8 @@ const ubuntuMono = Ubuntu_Mono({
 
 export const metadata: Metadata = defaultMetadata;
 
+export const dynamic = "force-dynamic";
+
 function toHeaderCategories(
   catalog: Awaited<ReturnType<typeof getStorefrontCatalog>>
 ): RebuildHeaderCategory[] {
@@ -75,7 +77,11 @@ export default async function RootLayout({
         <PostHogProvider>
           <CartProvider>
             {storefrontEnabled ? (
-              <RebuildHeader categories={headerCategories} className="header" />
+              <RebuildHeader
+                categories={headerCategories}
+                storefrontEnabled={storefrontEnabled}
+                className="header"
+              />
             ) : (
               <Header
                 menuItems={HEADER_MENU_ITEMS}

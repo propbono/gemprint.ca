@@ -63,7 +63,7 @@ export default function About() {
   return (
     <>
       <Section id="about" className="border-bottom">
-        <Container className="flex items-center justify-center gap-8 lg:pb-16 lg:pt-[9rem]">
+        <Container className="flex items-center justify-center gap-8 lg:pb-16 lg:pt-[var(--header-offset)]">
           <div className="w-full md:w-1/2">
             <Heading as="h1">Experts in Print</Heading>
             <Heading

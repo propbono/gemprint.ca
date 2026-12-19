@@ -12,6 +12,8 @@ import { isStorefrontEnabled } from "@/lib/storefront";
 import { LINK_CARD_ITEMS, TESTIMONIALS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata() {
   const title = "Gemprint | Premium Print Solutions for Your Business";
   const description =
