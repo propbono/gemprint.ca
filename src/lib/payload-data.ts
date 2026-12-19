@@ -1,7 +1,12 @@
-import config from "../../payload.config";
-import { cache } from "react";
+import type {
+  Pricing,
+  PrintFile,
+  Product,
+  ProductCategory,
+} from "@/payload-types";
 import { getPayload } from "payload";
-import type { PrintFile, Product, Pricing } from "@/payload-types";
+import { cache } from "react";
+import config from "../../payload.config";
 
 /**
  * Server-side Payload local API reads for the storefront pages.
@@ -33,6 +38,42 @@ export const getActiveProductBySlug = cache(
     }
   }
 );
+
+export const getActiveCategories = cache(
+  async (): Promise<ProductCategory[]> => {
+    try {
+      const payload = await getPayload({ config });
+      const result = await payload.find({
+        collection: "product-categories",
+        depth: 0,
+        limit: 100,
+        sort: "name",
+        overrideAccess: true,
+      });
+      return result.docs;
+    } catch {
+      return [];
+    }
+  }
+);
+
+/** All active products, depth 0 (category as an id), sorted by name. */
+export const getActiveProducts = cache(async (): Promise<Product[]> => {
+  try {
+    const payload = await getPayload({ config });
+    const result = await payload.find({
+      collection: "products",
+      where: { active: { equals: true } },
+      depth: 0,
+      limit: 1000,
+      sort: "name",
+      overrideAccess: true,
+    });
+    return result.docs;
+  } catch {
+    return [];
+  }
+});
 
 export const getActiveProductsByCategory = cache(
   async (categorySlug: string): Promise<Product[]> => {

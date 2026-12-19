@@ -46,6 +46,7 @@ describe("ProductPage breadcrumb", () => {
         category: "business-cards",
         product: "business-cards",
       }),
+      searchParams: Promise.resolve({}),
     });
     render(element);
 
