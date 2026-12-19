@@ -47,15 +47,14 @@ function defaultSelections(optionGroups: StorefrontOptionGroup[]) {
     const first = group.values?.[0];
     if (first) selected[group.group] = first.optionId;
   }
-  const steps = priceBreakSteps({ optionGroups });
-  return { selected, quantity: steps[0] ?? null };
+  return selected;
 }
 
 function seededSelections(
   optionGroups: StorefrontOptionGroup[],
   initial: Record<string, number> | null | undefined
 ): Record<string, number> {
-  const selected = defaultSelections(optionGroups).selected;
+  const selected = defaultSelections(optionGroups);
   if (!initial) return selected;
   for (const group of optionGroupsOf(optionGroups)) {
     const id = initial[group.group];
