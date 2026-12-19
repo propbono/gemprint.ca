@@ -44,7 +44,21 @@ export async function generateMetadata() {
   };
 }
 
-export default function PrintProducts() {
+export default async function PrintProducts({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const { q } = await searchParams;
+  const query = (q ?? "").trim().toLowerCase();
+  const filteredCategories = query
+    ? CATEGORIES.filter(
+        (item) =>
+          item.name.toLowerCase().includes(query) ||
+          item.description.toLowerCase().includes(query)
+      )
+    : CATEGORIES;
+
   return (
     <Container>
       <Section>
@@ -57,34 +71,59 @@ export default function PrintProducts() {
             stand out.
           </Heading>
         </SectionHeader>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {CATEGORIES.map((item) => (
+        {query && (
+          <p className="mb-6 text-sm text-muted-foreground">
+            Showing results for &ldquo;{q}&rdquo; —{" "}
             <Link
-              href={`/print-products/${item.category}`}
-              key={item.category}
-              className="group relative overflow-hidden rounded-lg border bg-background transition-all hover:shadow-lg"
+              href="/print-products"
+              className="underline decoration-primary decoration-2 underline-offset-4"
             >
-              <AspectRatio ratio={4 / 3}>
-                <Image
-                  src={item.images[0].href || "/placeholder.svg"}
-                  alt={item.images[0].alt}
-                  width={400}
-                  height={300}
-                  sizes="(max-width: 768px) 100vw, 50vw"
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                />
-              </AspectRatio>
-              <div className="p-6">
-                <h2 className="text-2xl font-semibold mb-2">{item.name}</h2>
-                <p className="text-muted-foreground mb-4">{item.description}</p>
-                <div className="flex items-center text-sm font-medium text-foreground">
-                  Explore products
-                  <LuArrowRightCircle className="ml-1 h-4 w-4 text-primary transition-transform group-hover:translate-x-1" />
-                </div>
-              </div>
+              clear search
             </Link>
-          ))}
-        </div>
+          </p>
+        )}
+        {filteredCategories.length === 0 ? (
+          <p className="py-12 text-center text-muted-foreground">
+            No products match &ldquo;{q}&rdquo;.{" "}
+            <Link
+              href="/print-products"
+              className="underline decoration-primary decoration-2 underline-offset-4"
+            >
+              Browse all products
+            </Link>
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {filteredCategories.map((item) => (
+              <Link
+                href={`/print-products/${item.category}`}
+                key={item.category}
+                className="group relative overflow-hidden rounded-lg border bg-background transition-all hover:shadow-lg"
+              >
+                <AspectRatio ratio={4 / 3}>
+                  <Image
+                    src={item.images[0].href || "/placeholder.svg"}
+                    alt={item.images[0].alt}
+                    width={400}
+                    height={300}
+                    sizes="(max-width: 768px) 100vw, 50vw"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                </AspectRatio>
+                <div className="p-6">
+                  <h2 className="text-2xl font-semibold mb-2">{item.name}</h2>
+                  <p className="text-muted-foreground mb-4">
+                    {item.description}
+                  </p>
+                  <div className="flex items-center text-sm font-medium text-foreground">
+                    Explore products
+                    <LuArrowRightCircle className="ml-1 h-4 w-4 text-primary transition-transform group-hover:translate-x-1" />
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </Section>
     </Container>
   );

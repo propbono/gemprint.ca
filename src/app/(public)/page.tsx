@@ -4,8 +4,11 @@ import { Heading } from "@/components/heading";
 import { HeroVariantA } from "@/components/hero/variant-a";
 import { LinkCard } from "@/components/link-card";
 import { PostHogButton } from "@/components/posthog-button";
+import { HomeHero } from "@/components/rebuild-hero";
 import { Section } from "@/components/section";
 import { SectionHeader } from "@/components/section-header";
+import { getStorefrontCatalog } from "@/lib/storefront-catalog";
+import { isStorefrontEnabled } from "@/lib/storefront";
 import { LINK_CARD_ITEMS, TESTIMONIALS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 
@@ -43,10 +46,15 @@ export async function generateMetadata() {
   };
 }
 
-export default function Home() {
+export default async function Home() {
+  // The rebuild hero is gated behind STOREFRONT_ENABLED exactly like the
+  // storefront: flag off renders the current hero byte-for-byte as today.
+  const storefrontEnabled = isStorefrontEnabled();
+  const catalog = storefrontEnabled ? await getStorefrontCatalog() : [];
+
   return (
     <>
-      <HeroVariantA />
+      {storefrontEnabled ? <HomeHero catalog={catalog} /> : <HeroVariantA />}
 
       <Section className="bg-slate-50" id="services">
         <Container className="space-y-6 px-4 py-8 md:py-12 lg:py-12">

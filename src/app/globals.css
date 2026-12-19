@@ -4,6 +4,8 @@
 
 @layer base {
   :root {
+    /* Pre-storefront tokens — unchanged so the current site renders exactly
+       as it does today while STOREFRONT_ENABLED is off. */
     --background: 0 0% 100%;
     --foreground: 222.2 84% 4.9%;
     --card: 0 0% 100%;
@@ -26,6 +28,42 @@
     --input: 214.3 31.8% 91.4%;
     --ring: 193 90% 30%;
     --radius: 0.5rem;
+    /* New process-yellow token ("Save X%" badges only); unused by the old
+       surfaces, safe to declare everywhere. */
+    --highlight: 51.8 100% 64.1%;
+    --highlight-foreground: 214.3 33.3% 8.2%;
+    /* Top offset for the fixed (pre-storefront) header. */
+    --header-offset: 8rem;
+  }
+
+  /* Locked rebuild-kit design system — applied only when the storefront flag
+     is on (the body carries the `rebuild` class). Exactly 5 brand colours,
+     converted from the kit's oklch tokens: paper white, press ink, process
+     cyan (#00AEEF), cool grey and process yellow. White-on-cyan is the
+     captain's approved adjustment. */
+  .rebuild {
+    --background: 180 50% 99.2%;
+    --foreground: 214.3 33.3% 8.2%;
+    --card: 0 0% 100%;
+    --card-foreground: 214.3 33.3% 8.2%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 214.3 33.3% 8.2%;
+    --primary: 196.2 100% 46.5%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 202.5 26.7% 94.1%;
+    --secondary-foreground: 214.3 33.3% 8.2%;
+    --muted: 202.5 26.7% 94.1%;
+    --muted-foreground: 210 7.6% 36.1%;
+    --accent: 200 85.7% 91.8%;
+    --accent-foreground: 214.3 33.3% 8.2%;
+    --destructive: 357.1 100% 45.3%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 204 15.2% 87.1%;
+    --input: 206.7 11.4% 84.5%;
+    --ring: 196.2 100% 46.5%;
+    --radius: 0.625rem;
+    /* The rebuild header is sticky (in-flow), so pages need no fixed offset. */
+    --header-offset: 1.5rem;
   }
 
   .dark {
@@ -62,6 +100,9 @@
   body {
     @apply bg-muted text-foreground;
   }
+  body.rebuild {
+    @apply bg-background;
+  }
 
   .layout-grid {
     display: grid;
@@ -80,6 +121,16 @@
   }
   .footer {
     grid-area: footer;
+  }
+
+  /* The rebuild header is sticky (announcement bar scrolls away), so it needs
+     a flex column where the sticky element is a direct child of the body. */
+  .layout-grid.rebuild {
+    display: flex;
+    flex-direction: column;
+  }
+  .layout-grid.rebuild .main {
+    flex: 1 1 auto;
   }
 
   .border-bottom {

@@ -188,7 +188,7 @@ export default async function Category({
     <>
       {/* Hero */}
       <Section className="gradient-primary flex w-full xl:min-h-[70vh] xl:items-center">
-        <Container className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:pt-32">
+        <Container className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:pt-[var(--header-offset)]">
           <div className="col-span-1 flex flex-col items-start md:col-span-2">
             <Heading as="h1" className="mb-3 lg:mb-3">
               {categoryInfo.name}

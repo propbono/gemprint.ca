@@ -1,9 +1,12 @@
 import { CartProvider } from "@/components/cart";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { RebuildHeader } from "@/components/rebuild-header";
+import type { RebuildHeaderCategory } from "@/components/rebuild-header/types";
 import { JsonLd } from "@/components/json-ld";
 import { PostHogProvider } from "@/components/posthog-provider";
 import { Toaster } from "@/components/ui/toaster";
+import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import { isStorefrontEnabled } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import {
@@ -12,7 +15,7 @@ import {
   HEADER_MENU_ITEMS,
 } from "@/utils/constants";
 import type { Metadata } from "next";
-import { Ubuntu } from "next/font/google";
+import { Ubuntu, Ubuntu_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 import "../globals.css";
 import { defaultMetadata } from "../metadata";
@@ -22,26 +25,64 @@ const ubuntu = Ubuntu({
   display: "swap",
   style: "normal",
   subsets: ["latin"],
+  variable: "--font-ubuntu",
+});
+
+const ubuntuMono = Ubuntu_Mono({
+  weight: ["400", "700"],
+  display: "swap",
+  style: "normal",
+  subsets: ["latin"],
+  variable: "--font-ubuntu-mono",
 });
 
 export const metadata: Metadata = defaultMetadata;
 
-export default function RootLayout({
+function toHeaderCategories(
+  catalog: Awaited<ReturnType<typeof getStorefrontCatalog>>
+): RebuildHeaderCategory[] {
+  return catalog.map((category) => ({
+    slug: category.slug,
+    name: category.name,
+    image: category.image,
+    fromPrice: category.fromPrice,
+    blurb: category.blurb,
+    featured: category.featured,
+  }));
+}
+
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: ReactNode;
 }>) {
   const storefrontEnabled = isStorefrontEnabled();
+  const headerCategories = storefrontEnabled
+    ? toHeaderCategories(await getStorefrontCatalog())
+    : [];
+
   return (
     <html lang="en">
-      <body className={cn("layout-grid", ubuntu.className)}>
+      <body
+        className={cn(
+          "layout-grid",
+          ubuntu.className,
+          storefrontEnabled && "rebuild",
+          storefrontEnabled && ubuntu.variable,
+          storefrontEnabled && ubuntuMono.variable
+        )}
+      >
         <PostHogProvider>
           <CartProvider>
-            <Header
-              menuItems={HEADER_MENU_ITEMS}
-              storefrontEnabled={storefrontEnabled}
-              className="header"
-            />
+            {storefrontEnabled ? (
+              <RebuildHeader categories={headerCategories} className="header" />
+            ) : (
+              <Header
+                menuItems={HEADER_MENU_ITEMS}
+                storefrontEnabled={storefrontEnabled}
+                className="header"
+              />
+            )}
             <main className="main">{children}</main>
             <Footer links={FOOTER_LINKS} className="footer" />
           </CartProvider>
