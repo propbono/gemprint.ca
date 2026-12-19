@@ -1,12 +1,12 @@
-import config from "../../payload.config";
-import { cache } from "react";
-import { getPayload } from "payload";
 import type {
+  Pricing,
   PrintFile,
   Product,
   ProductCategory,
-  Pricing,
 } from "@/payload-types";
+import { getPayload } from "payload";
+import { cache } from "react";
+import config from "../../payload.config";
 
 /**
  * Server-side Payload local API reads for the storefront pages.

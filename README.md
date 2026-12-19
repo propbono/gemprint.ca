@@ -24,7 +24,7 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Ubuntu and Ubuntu Mono, the brand's Google Fonts.
 
 ## Payload CMS (admin panel)
 
@@ -90,12 +90,13 @@ npm run seed:products    # idempotently upsert products + product-categories int
   API's shape changes (new options, new price keys), fix the sync script, re-run it, and
   re-run `seed:products`.
 
-### Storefront (product pages, live pricing, cart, artwork upload, accounts & checkout)
+### Storefront (rebuild header, home hero & shop rail, product pages, live pricing, cart, artwork upload, accounts & checkout)
 
-The public product pages, live price configurator, cart, artwork upload,
-customer accounts and checkout are gated behind the `STOREFRONT_ENABLED` feature
-flag (see `.env.example`). With it off (the default), the new routes return 404
-and the existing category pages keep their pre-storefront behaviour.
+The rebuild header, home hero + "Shop by product" rail, product pages, live
+price configurator, cart, artwork upload, customer accounts and checkout are
+gated behind the `STOREFRONT_ENABLED` feature flag (see `.env.example`). With it
+off (the default), the new routes return 404 and the home page, header and
+existing category pages keep their pre-storefront behaviour.
 
 - Product pages live at `/print-products/<category>/<product>` and read the
   seeded `products` collection (active products only). Category pages list

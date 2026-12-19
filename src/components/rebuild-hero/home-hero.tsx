@@ -1,4 +1,4 @@
-import { buildQuickQuoteCategories, type CatalogCategory } from "@/lib/catalog";
+import { type CatalogCategory, buildQuickQuoteCategories } from "@/lib/catalog";
 import Link from "next/link";
 import { LuClock, LuFileCheck2, LuMapPin, LuTruck } from "react-icons/lu";
 import { QuickQuote } from "./quick-quote";

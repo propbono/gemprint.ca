@@ -1,7 +1,7 @@
 "use client";
 
-import { EMAIL, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import { cn } from "@/utils/cn";
+import { EMAIL, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Image from "next/image";
 import Link from "next/link";
 import { LuMail, LuMessageSquare, LuPhone, LuTruck } from "react-icons/lu";

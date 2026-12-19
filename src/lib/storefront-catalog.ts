@@ -1,5 +1,5 @@
 import { CATEGORIES } from "@/utils/constants";
-import { buildCatalog, type CatalogCategory } from "./catalog";
+import { type CatalogCategory, buildCatalog } from "./catalog";
 import {
   getActiveCategories,
   getActiveProducts,

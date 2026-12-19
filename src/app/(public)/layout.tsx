@@ -1,13 +1,13 @@
 import { CartProvider } from "@/components/cart";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
-import { RebuildHeader } from "@/components/rebuild-header";
-import type { RebuildHeaderCategory } from "@/components/rebuild-header/types";
 import { JsonLd } from "@/components/json-ld";
 import { PostHogProvider } from "@/components/posthog-provider";
+import { RebuildHeader } from "@/components/rebuild-header";
+import type { RebuildHeaderCategory } from "@/components/rebuild-header/types";
 import { Toaster } from "@/components/ui/toaster";
-import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import { isStorefrontEnabled } from "@/lib/storefront";
+import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import { cn } from "@/utils/cn";
 import {
   DEFAULT_LD_SCHEMA,

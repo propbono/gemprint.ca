@@ -1,9 +1,9 @@
 import type { Product, ProductCategory } from "@/payload-types";
 import {
   DEFAULT_MARKUP,
-  productFromPrice,
   type StorefrontOptionGroup,
   type StorefrontProduct,
+  productFromPrice,
 } from "./storefront";
 
 /**
