@@ -17,12 +17,12 @@ import { DEFAULT_MARKUP } from "./storefront";
  * (which renders react-icons at module scope).
  */
 const REBUILD_CATEGORY_IMAGES: Record<string, string> = {
-  "business-cards": "/images/products/business-cards.png",
-  flyers: "/images/products/flyers.png",
-  postcards: "/images/products/postcards.png",
-  brochures: "/images/products/brochures.png",
-  "banners-signage": "/images/products/banners.png",
-  "real-estate-signs": "/images/products/lawn-signs.png",
+  "business-cards": "/images/products/business-cards.webp",
+  flyers: "/images/products/flyers.webp",
+  postcards: "/images/products/postcards.webp",
+  brochures: "/images/products/brochures.webp",
+  "banners-signage": "/images/products/banners.webp",
+  "real-estate-signs": "/images/products/lawn-signs.webp",
 };
 
 const categoryImages = new Map<string, string | null>(

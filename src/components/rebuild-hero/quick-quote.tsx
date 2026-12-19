@@ -176,6 +176,10 @@ function ProductToggles({
                 <img
                   src={entry.image}
                   alt=""
+                  width={1024}
+                  height={1024}
+                  loading="lazy"
+                  decoding="async"
                   className="absolute inset-0 h-full w-full object-cover"
                 />
               )}
@@ -221,6 +225,9 @@ function QuoteImage({
               key={product.slug}
               src={product.image}
               alt={`${product.name} printed by Gemprint`}
+              width={1024}
+              height={1024}
+              fetchPriority="high"
               className="h-full w-full object-cover"
             />
           )}

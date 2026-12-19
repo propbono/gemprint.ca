@@ -45,6 +45,10 @@ export function MegaMenu({
                       <img
                         src={category.image}
                         alt=""
+                        width={1024}
+                        height={1024}
+                        loading="lazy"
+                        decoding="async"
                         className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover/card:scale-105"
                       />
                     )}

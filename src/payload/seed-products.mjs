@@ -55,12 +55,12 @@ const CATEGORY_NAMES = {
 
 /** Category slug -> first placeholder image (operators can replace in admin). */
 const CATEGORY_IMAGES = {
-  "business-cards": "/images/products/business-cards.png",
-  postcards: "/images/products/postcards.png",
-  flyers: "/images/products/flyers.png",
-  brochures: "/images/products/brochures.png",
-  "real-estate-signs": "/images/products/lawn-signs.png",
-  "banners-signage": "/images/products/banners.png",
+  "business-cards": "/images/products/business-cards.webp",
+  postcards: "/images/products/postcards.webp",
+  flyers: "/images/products/flyers.webp",
+  brochures: "/images/products/brochures.webp",
+  "real-estate-signs": "/images/products/lawn-signs.webp",
+  "banners-signage": "/images/products/banners.webp",
   "ncr-forms": "/images/ncr-forms/ncr-invoices_1.webp",
 };
 
