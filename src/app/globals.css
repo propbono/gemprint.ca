@@ -48,7 +48,7 @@
     --card-foreground: 214.3 33.3% 8.2%;
     --popover: 0 0% 100%;
     --popover-foreground: 214.3 33.3% 8.2%;
-    --primary: 196.2 100% 46.5%;
+    --primary: 196.2 100% 46.8%;
     --primary-foreground: 0 0% 100%;
     --secondary: 202.5 26.7% 94.1%;
     --secondary-foreground: 214.3 33.3% 8.2%;
@@ -60,7 +60,7 @@
     --destructive-foreground: 210 40% 98%;
     --border: 204 15.2% 87.1%;
     --input: 206.7 11.4% 84.5%;
-    --ring: 196.2 100% 46.5%;
+    --ring: 196.2 100% 46.8%;
     --radius: 0.625rem;
     /* The rebuild header is sticky (in-flow), so pages need no fixed offset. */
     --header-offset: 1.5rem;
