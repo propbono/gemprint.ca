@@ -1,12 +1,12 @@
 import { CategoryNav } from "@/components/rebuild-header/category-nav";
-import { ShopByProduct } from "@/components/rebuild-hero/shop-by-product";
 import { QuickQuote } from "@/components/rebuild-hero/quick-quote";
+import { ShopByProduct } from "@/components/rebuild-hero/shop-by-product";
 import type {
   CatalogCategory,
   CatalogProduct,
   QuickQuoteProduct,
 } from "@/lib/catalog";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 function product(

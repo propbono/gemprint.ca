@@ -68,9 +68,7 @@ export default function About() {
       <Section id="about" className="border-bottom">
         <Container
           className={`flex items-center justify-center gap-8 lg:pb-16 ${
-            storefrontEnabled
-              ? "lg:pt-[var(--header-offset)]"
-              : "lg:pt-[9rem]"
+            storefrontEnabled ? "lg:pt-[var(--header-offset)]" : "lg:pt-[9rem]"
           }`}
         >
           <div className="w-full md:w-1/2">
