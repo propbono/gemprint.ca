@@ -6,7 +6,7 @@ import { priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { LuArrowRight, LuBadgeCheck, LuZap } from "react-icons/lu";
+import { LuArrowRight, LuBadgeCheck } from "react-icons/lu";
 
 type PriceState =
   | { status: "loading" }
@@ -25,15 +25,6 @@ function findSizeGroup(optionGroups: CatalogProduct["optionGroups"]) {
     groups.find((group) =>
       (group.label ?? "").toLowerCase().includes("size")
     ) ??
-    null
-  );
-}
-
-function findTurnaroundGroup(optionGroups: CatalogProduct["optionGroups"]) {
-  const groups = nonQuantityGroups(optionGroups);
-  return (
-    groups.find((group) => /turnaround|rush/i.test(group.group)) ??
-    groups.find((group) => /turnaround/i.test(group.label ?? "")) ??
     null
   );
 }
@@ -150,6 +141,43 @@ function OptionSelect({
         ))}
       </select>
     </div>
+  );
+}
+
+function ProductSelector({
+  products,
+  selectedIndex,
+  onChange,
+}: {
+  products: CatalogProduct[];
+  selectedIndex: number;
+  onChange: (index: number) => void;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="mb-1.5 text-sm font-medium">Paper &amp; finish</legend>
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {products.map((entry, index) => {
+          const active = index === selectedIndex;
+          return (
+            <button
+              key={entry.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChange(index)}
+              className={cn(
+                "shrink-0 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-medium",
+                active
+                  ? "border-foreground bg-foreground text-background"
+                  : "hover:bg-muted"
+              )}
+            >
+              {entry.name}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
   );
 }
 
@@ -294,7 +322,9 @@ function PriceFooter({
 
 export function QuickQuote({
   categories,
-}: { categories: QuickQuoteCategory[] }) {
+}: {
+  categories: QuickQuoteCategory[];
+}) {
   const [slug, setSlug] = useState(categories[0]?.slug ?? "");
   const [productIndex, setProductIndex] = useState(0);
   const [options, setOptions] = useState<Record<string, number>>({});
@@ -305,12 +335,12 @@ export function QuickQuote({
   const products = category?.products ?? [];
   const product = products[productIndex] ?? products[0];
 
-  const sizeGroup = useMemo(
-    () => (product ? findSizeGroup(product.optionGroups) : null),
+  const optionGroups = useMemo(
+    () => (product ? nonQuantityGroups(product.optionGroups) : []),
     [product]
   );
-  const turnaroundGroup = useMemo(
-    () => (product ? findTurnaroundGroup(product.optionGroups) : null),
+  const sizeGroup = useMemo(
+    () => (product ? findSizeGroup(product.optionGroups) : null),
     [product]
   );
   const quantitySteps = useMemo(
@@ -368,41 +398,30 @@ export function QuickQuote({
         <QuoteImage product={product} sizeLabel={sizeLabel} />
 
         <div className="flex flex-col gap-4 p-4 md:border-l md:p-5">
-          {sizeGroup?.values && sizeGroup.values.length > 0 && (
+          <ProductSelector
+            products={products}
+            selectedIndex={productIndex}
+            onChange={setProductIndex}
+          />
+
+          {optionGroups.map((group, index) => (
             <OptionSelect
-              label="Size"
-              id="quote-size"
-              options={sizeGroup.values.map((option) => ({
+              key={group.group}
+              label={group.label ?? group.group}
+              id={`quote-option-${index}`}
+              options={(group.values ?? []).map((option) => ({
                 value: option.value,
                 optionId: option.optionId,
               }))}
-              value={String(options[sizeGroup.group] ?? "")}
+              value={String(options[group.group] ?? "")}
               onChange={(optionId) =>
                 setOptions((current) => ({
                   ...current,
-                  [sizeGroup.group]: optionId,
+                  [group.group]: optionId,
                 }))
               }
             />
-          )}
-
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="quote-stock" className="text-sm font-medium">
-              Paper &amp; finish
-            </label>
-            <select
-              id="quote-stock"
-              value={productIndex}
-              onChange={(event) => setProductIndex(Number(event.target.value))}
-              className="h-10 w-full appearance-none rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              {products.map((entry, index) => (
-                <option key={entry.id} value={index}>
-                  {entry.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          ))}
 
           {quantitySteps.length > 0 && (
             <fieldset className="flex flex-col gap-1.5">
@@ -424,45 +443,6 @@ export function QuickQuote({
                     {step.toLocaleString("en-CA")}
                   </button>
                 ))}
-              </div>
-            </fieldset>
-          )}
-
-          {turnaroundGroup?.values && turnaroundGroup.values.length > 0 && (
-            <fieldset className="flex flex-col gap-1.5">
-              <legend className="mb-1.5 text-sm font-medium">Turnaround</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {turnaroundGroup.values.map((option) => {
-                  const active =
-                    options[turnaroundGroup.group] === option.optionId;
-                  const isRush = /rush|next/i.test(option.value);
-                  return (
-                    <button
-                      key={option.optionId}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() =>
-                        setOptions((current) => ({
-                          ...current,
-                          [turnaroundGroup.group]: option.optionId,
-                        }))
-                      }
-                      className={cn(
-                        "flex h-auto flex-col items-start gap-0 rounded-lg border px-3 py-2 text-left",
-                        active
-                          ? "border-foreground bg-foreground text-background"
-                          : "hover:bg-muted"
-                      )}
-                    >
-                      <span className="flex items-center gap-1 text-sm font-medium">
-                        {isRush && (
-                          <LuZap className="size-3.5" aria-hidden="true" />
-                        )}
-                        {option.value}
-                      </span>
-                    </button>
-                  );
-                })}
               </div>
             </fieldset>
           )}

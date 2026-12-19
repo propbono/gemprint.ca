@@ -170,7 +170,7 @@ describe("buildQuickQuoteCategories", () => {
       category(1, "business-cards", "Business Cards"),
       category(2, "flyers", "Flyers"),
       category(3, "postcards", "Postcards"),
-      category(4, "election-signs", "Election Signs"),
+      category(4, "real-estate-signs", "Real Estate Signs"),
     ];
     const products = [
       product(10, { category: 1 }),

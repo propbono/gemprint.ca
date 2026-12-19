@@ -20,7 +20,7 @@ export function ShopByProduct({
     <div className="flex flex-col gap-4">
       <div className="flex items-end justify-between gap-4">
         <h2 className="text-xl font-bold tracking-tight md:text-2xl">
-          Shop by product
+          Shop by category
         </h2>
         <Link
           href="/print-products"

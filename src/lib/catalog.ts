@@ -39,7 +39,7 @@ export const QUICK_QUOTE_CATEGORIES = [
   { slug: "business-cards", shortName: "Cards" },
   { slug: "flyers", shortName: "Flyers" },
   { slug: "postcards", shortName: "Postcards" },
-  { slug: "election-signs", shortName: "Signs" },
+  { slug: "real-estate-signs", shortName: "Signs" },
 ] as const;
 
 /** Short, factual blurbs for the mega menu / mobile sheet (descriptive copy, not pricing). */

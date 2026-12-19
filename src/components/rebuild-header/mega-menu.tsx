@@ -34,7 +34,7 @@ export function MegaMenu({
               <li key={category.slug}>
                 <Link
                   href={`/print-products/${category.slug}`}
-                  className="flex flex-col gap-2 rounded-lg p-2 hover:bg-muted"
+                  className="group/card flex flex-col gap-2 rounded-lg p-2 hover:bg-muted"
                 >
                   <span className="relative block aspect-[4/3] overflow-hidden rounded-md bg-muted">
                     {category.image && (
@@ -42,7 +42,7 @@ export function MegaMenu({
                       <img
                         src={category.image}
                         alt=""
-                        className="absolute inset-0 h-full w-full object-cover"
+                        className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover/card:scale-105"
                       />
                     )}
                   </span>
