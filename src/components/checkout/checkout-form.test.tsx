@@ -1,0 +1,183 @@
+/**
+ * Component tests for the checkout form's billing + pre-fill follow-ups.
+ *
+ * These render the real client component (with the cart and router mocked) and
+ * assert the two user-visible behaviours the backend tests cannot see:
+ *   1. Saved shipping/billing addresses pre-fill the form after the first order.
+ *   2. The "billing same as shipping" checkbox collapses/expands a separate
+ *      billing address section.
+ *
+ * The distinct-billing render is also written to the evidence directory as a
+ * rendered-HTML artifact so a reviewer can see the actual checkout surface.
+ */
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  mockPush: vi.fn(),
+  mockRefresh: vi.fn(),
+  mockDispatch: vi.fn(),
+  mockState: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mocks.mockPush, refresh: mocks.mockRefresh }),
+}));
+
+vi.mock("@/components/cart/cart-provider", () => ({
+  useCart: () => ({ state: mocks.mockState(), dispatch: mocks.mockDispatch }),
+}));
+
+vi.mock("@/actions/checkout", () => ({
+  placeOrder: vi.fn(async () => ({ ok: false, error: "unused" })),
+}));
+
+import { CheckoutForm } from "./checkout-form";
+
+// Only used to emit a reviewer-visible HTML artifact during no-mistakes runs;
+// unset everywhere else so CI never writes outside the repository.
+const EVIDENCE_DIR = process.env.NO_MISTAKES_EVIDENCE_DIR;
+
+const CART_LINE = {
+  id: "line-1",
+  productId: 1,
+  productName: "Business Cards 14pt + AQ",
+  productHref: "/print-products/business-cards/business-cards-14pt-aq",
+  variantId: "2",
+  variantName: "14pt + AQ",
+  optionIds: [542, 9, 30, 140, 133, 540],
+  optionLabels: ["3.5 x 1.75", "250", "1 Side", "2-3 days", "Gloss AQ", "NO"],
+  categorySlug: "business-cards",
+  quantity: 250,
+  price: 100,
+  currency: "CAD",
+  quotedAt: "2026-01-01T00:00:00.000Z",
+  quotedQuantity: 250,
+  quantitySteps: [250],
+};
+
+const CUSTOMER = {
+  name: "Jane Doe",
+  email: "jane@example.com",
+  phone: "416-555-1234",
+};
+
+const SAVED_SHIPPING = {
+  id: 1,
+  label: "shipping" as const,
+  recipient: "Jane Doe",
+  line1: "315 Lambertlodge Ave",
+  line2: null,
+  city: "Toronto",
+  province: "ON",
+  postalCode: "M6G 3Y9",
+  country: "Canada",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  createdAt: "2026-01-01T00:00:00.000Z",
+};
+
+const SAVED_BILLING = {
+  ...SAVED_SHIPPING,
+  id: 2,
+  label: "billing" as const,
+  line1: "1 Yonge St",
+  postalCode: "M5E 1W7",
+};
+
+function renderForm(props: {
+  savedShipping?: typeof SAVED_SHIPPING | null;
+  savedBilling?: typeof SAVED_BILLING | null;
+}) {
+  mocks.mockState.mockReturnValue({ lines: [CART_LINE] });
+  render(
+    <CheckoutForm
+      customer={CUSTOMER}
+      savedShipping={props.savedShipping ?? null}
+      savedBilling={props.savedBilling ?? null}
+    />
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("CheckoutForm billing + pre-fill", () => {
+  it("pre-fills the shipping address from the saved shipping row", () => {
+    renderForm({ savedShipping: SAVED_SHIPPING, savedBilling: null });
+
+    expect(screen.getByLabelText("Recipient *")).toHaveValue("Jane Doe");
+    expect(screen.getByLabelText("Street address *")).toHaveValue(
+      "315 Lambertlodge Ave"
+    );
+    expect(screen.getByLabelText("City *")).toHaveValue("Toronto");
+    expect(screen.getByLabelText("Postal code *")).toHaveValue("M6G 3Y9");
+  });
+
+  it("keeps billing collapsed and checked when there is no distinct billing row", () => {
+    renderForm({ savedShipping: SAVED_SHIPPING, savedBilling: null });
+
+    const checkbox = screen.getByRole("checkbox", {
+      name: /billing address same as shipping/i,
+    });
+    expect(checkbox).toBeChecked();
+    expect(screen.getAllByLabelText("Street address *")).toHaveLength(1);
+  });
+
+  it("expands a distinct billing section and pre-fills it from the saved billing row", () => {
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      savedBilling: SAVED_BILLING,
+    });
+
+    const checkbox = screen.getByRole("checkbox", {
+      name: /billing address same as shipping/i,
+    });
+    expect(checkbox).not.toBeChecked();
+
+    expect(screen.getAllByLabelText("Street address *")[1]).toHaveValue(
+      "1 Yonge St"
+    );
+    expect(screen.getAllByLabelText("Postal code *")[1]).toHaveValue("M5E 1W7");
+  });
+
+  it("toggles the billing fields with the same-as-shipping checkbox", () => {
+    renderForm({ savedShipping: SAVED_SHIPPING, savedBilling: null });
+
+    const checkbox = screen.getByRole("checkbox", {
+      name: /billing address same as shipping/i,
+    });
+
+    fireEvent.click(checkbox);
+    expect(screen.getAllByLabelText("Street address *")).toHaveLength(2);
+
+    fireEvent.click(checkbox);
+    expect(screen.getAllByLabelText("Street address *")).toHaveLength(1);
+  });
+
+  it("renders a distinct billing section (HTML artifact when NO_MISTAKES_EVIDENCE_DIR is set)", () => {
+    mocks.mockState.mockReturnValue({ lines: [CART_LINE] });
+    const { container } = render(
+      <CheckoutForm
+        customer={CUSTOMER}
+        savedShipping={SAVED_SHIPPING}
+        savedBilling={SAVED_BILLING}
+      />
+    );
+
+    if (EVIDENCE_DIR) {
+      mkdirSync(EVIDENCE_DIR, { recursive: true });
+      writeFileSync(
+        `${EVIDENCE_DIR}/checkout-form-rendered.html`,
+        `<!doctype html><html><head><meta charset="utf-8"></head><body>${container.innerHTML}</body></html>`
+      );
+    }
+    expect(screen.getAllByLabelText("Street address *")).toHaveLength(2);
+  });
+});

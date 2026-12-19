@@ -1,0 +1,332 @@
+"use client";
+
+import { signupCustomer } from "@/actions/account";
+import { Button } from "@/components/ui/button";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+
+type Mode = "signin" | "signup";
+
+async function login(email: string, password: string): Promise<string | null> {
+  const response = await fetch("/api/customers/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+  });
+  if (response.ok) return null;
+  const data = (await response.json().catch(() => null)) as {
+    errors?: { message?: string }[];
+    message?: string;
+  } | null;
+  return (
+    data?.errors?.[0]?.message ??
+    data?.message ??
+    "Sign in failed — check your email and password."
+  );
+}
+
+const signinSchema = z.object({
+  email: z.string().trim().email("Enter a valid email."),
+  password: z.string().min(1, "Password is required."),
+});
+
+type SigninValues = z.infer<typeof signinSchema>;
+
+const signupSchema = z
+  .object({
+    name: z.string().trim().min(1, "Name is required.").max(200),
+    company: z.string().trim().max(200).optional().default(""),
+    email: z.string().trim().email("Enter a valid email.").max(200),
+    phone: z.string().trim().max(40).optional().default(""),
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters.")
+      .max(200),
+    confirmPassword: z.string().min(1, "Confirm your password."),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
+type SignupValues = z.infer<typeof signupSchema>;
+
+export function AccountAuth({ returnTo }: { returnTo: string }) {
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>("signin");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const signinForm = useForm<SigninValues>({
+    resolver: zodResolver(signinSchema),
+    defaultValues: { email: "", password: "" },
+  });
+
+  const signupForm = useForm<SignupValues>({
+    resolver: zodResolver(signupSchema),
+    defaultValues: {
+      name: "",
+      company: "",
+      email: "",
+      phone: "",
+      password: "",
+      confirmPassword: "",
+    },
+  });
+
+  function finishAuth() {
+    const safePath =
+      returnTo.startsWith("/") &&
+      !returnTo.startsWith("//") &&
+      !returnTo.includes("\\")
+        ? returnTo
+        : "/account";
+    router.push(safePath);
+    router.refresh();
+  }
+
+  async function handleSignin(values: SigninValues) {
+    setBusy(true);
+    setError(null);
+    const message = await login(values.email, values.password);
+    if (message) {
+      setError(message);
+      setBusy(false);
+      return;
+    }
+    finishAuth();
+  }
+
+  async function handleSignup(values: SignupValues) {
+    setBusy(true);
+    setError(null);
+    const result = await signupCustomer({
+      name: values.name,
+      company: values.company,
+      email: values.email,
+      phone: values.phone,
+      password: values.password,
+    });
+    if (!result.ok) {
+      setError(result.error);
+      setBusy(false);
+      return;
+    }
+    const message = await login(values.email, values.password);
+    if (message) {
+      setError(message);
+      setBusy(false);
+      return;
+    }
+    finishAuth();
+  }
+
+  return (
+    <div className="mx-auto max-w-md">
+      <div className="mb-6 flex gap-2" role="tablist" aria-label="Account">
+        <Button
+          type="button"
+          variant={mode === "signin" ? "default" : "outline"}
+          role="tab"
+          aria-selected={mode === "signin"}
+          onClick={() => {
+            setMode("signin");
+            setError(null);
+          }}
+        >
+          Sign in
+        </Button>
+        <Button
+          type="button"
+          variant={mode === "signup" ? "default" : "outline"}
+          role="tab"
+          aria-selected={mode === "signup"}
+          onClick={() => {
+            setMode("signup");
+            setError(null);
+          }}
+        >
+          Create account
+        </Button>
+      </div>
+
+      {mode === "signin" ? (
+        <Form {...signinForm}>
+          <form
+            onSubmit={signinForm.handleSubmit(handleSignin)}
+            className="grid gap-4"
+            noValidate
+          >
+            <FormField
+              control={signinForm.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Email *</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="email"
+                      autoComplete="email"
+                      aria-required="true"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={signinForm.control}
+              name="password"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Password *</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="password"
+                      autoComplete="current-password"
+                      aria-required="true"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <Button type="submit" disabled={busy}>
+              {busy ? "Signing in…" : "Sign in"}
+            </Button>
+          </form>
+        </Form>
+      ) : (
+        <Form {...signupForm}>
+          <form
+            onSubmit={signupForm.handleSubmit(handleSignup)}
+            className="grid gap-4"
+            noValidate
+          >
+            <FormField
+              control={signupForm.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Name *</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="text"
+                      autoComplete="name"
+                      aria-required="true"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={signupForm.control}
+              name="company"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Company (optional)</FormLabel>
+                  <FormControl>
+                    <Input type="text" autoComplete="organization" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={signupForm.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Email *</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="email"
+                      autoComplete="email"
+                      aria-required="true"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={signupForm.control}
+              name="phone"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Phone (optional)</FormLabel>
+                  <FormControl>
+                    <Input type="tel" autoComplete="tel" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={signupForm.control}
+              name="password"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Password (min. 8 characters) *</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="password"
+                      autoComplete="new-password"
+                      aria-required="true"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={signupForm.control}
+              name="confirmPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Confirm password *</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="password"
+                      autoComplete="new-password"
+                      aria-required="true"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <Button type="submit" disabled={busy}>
+              {busy ? "Creating account…" : "Create account"}
+            </Button>
+          </form>
+        </Form>
+      )}
+
+      {error && (
+        <p className="mt-4 text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

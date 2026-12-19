@@ -2,12 +2,13 @@ import type { CollectionConfig } from "payload";
 import { isAdminOrOperator, isCustomer } from "../payload/access";
 
 /**
- * Customer login (the buyer side of the portal).
+ * Customer login (the buyer side of the storefront).
  *
  * A `customers` row is one person; its `client` relationship links the login to
  * the company whose orders they may read (see the scoping function in the
- * `orders` collection access). Self-signup is not enabled yet — the portal is
- * a later task — so `create` is operator-only for now.
+ * `orders` collection access). `create` stays operator-only; storefront
+ * self-signup goes through `src/actions/account.ts`, which uses the local API
+ * with `overrideAccess: true` and links a new `clients` row.
  */
 export const Customers: CollectionConfig = {
   slug: "customers",
@@ -59,7 +60,9 @@ export const Customers: CollectionConfig = {
       type: "relationship",
       relationTo: "clients",
       index: true,
-      // The scoping key is set by an operator, never by the customer signing up.
+      // Customers can never set or change their `client` through the API — it
+      // is assigned by an operator, or by the self-signup action (which creates
+      // a fresh `clients` row) via `overrideAccess`.
       access: {
         create: isAdminOrOperator,
         update: isAdminOrOperator,

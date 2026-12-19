@@ -1,0 +1,346 @@
+/**
+ * Focused integration test for the checkout server action.
+ *
+ * `placeOrder` is the only server-side path that turns a signed-in customer's
+ * cart into a Payload `orders` row. This test drives that action end-to-end at
+ * the logic boundary: the Payload local API and the SinaLite quote are mocked,
+ * but the real `checkout` helpers (shipping bands, HST, order-number
+ * sequencing, input validation) and the action's own wiring run untouched.
+ *
+ * It exists because the full storefront flow needs a Postgres database and a
+ * browser session, which are not available in the local test harness.
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getPayload: vi.fn(),
+  getCurrentCustomer: vi.fn(),
+  getPricing: vi.fn(),
+  quoteStorefrontLine: vi.fn(),
+}));
+
+vi.mock("payload", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("payload")>();
+  return { ...actual, getPayload: mocks.getPayload };
+});
+vi.mock("@/lib/customer-auth", () => ({
+  getCurrentCustomer: mocks.getCurrentCustomer,
+}));
+vi.mock("@/lib/payload-data", () => ({ getPricing: mocks.getPricing }));
+vi.mock("@/lib/order-pricing", () => ({
+  quoteStorefrontLine: mocks.quoteStorefrontLine,
+}));
+
+import { placeOrder } from "./checkout";
+
+const SIGNED_IN_CUSTOMER = {
+  id: 10,
+  name: "Jane Doe",
+  email: "jane@example.com",
+  phone: "416-555-1234",
+  client: 42,
+};
+
+const VALID_PAYLOAD = {
+  lines: [
+    {
+      productId: 1,
+      variantId: "2",
+      optionIds: [542, 9, 30, 140, 133, 540],
+      quantity: 250,
+      notes: "Please call before printing.",
+    },
+  ],
+  contact: {
+    name: "Jane Doe",
+    email: "jane@example.com",
+    phone: "416-555-1234",
+  },
+  shippingAddress: {
+    recipient: "Jane Doe",
+    line1: "315 Lambertlodge Ave",
+    city: "Toronto",
+    province: "ON",
+    postalCode: "M6G 3Y9",
+    country: "Canada",
+  },
+};
+
+type OrderCreateCall = {
+  collection: string;
+  data: Record<string, unknown>;
+};
+
+function makePayload(
+  overrides: {
+    existingOrderNumbers?: string[];
+    existingAddresses?: Record<string, unknown>[];
+  } = {}
+) {
+  const calls: {
+    create: OrderCreateCall[];
+    update: Array<{
+      collection: string;
+      id: number;
+      data: Record<string, unknown>;
+    }>;
+    find: Array<{ collection: string; where: Record<string, unknown> }>;
+  } = { create: [], update: [], find: [] };
+
+  const payload = {
+    create: vi.fn(
+      async (args: { collection: string; data: Record<string, unknown> }) => {
+        calls.create.push(args);
+        if (args.collection === "orders") {
+          return { id: 999, orderNumber: args.data.orderNumber as string };
+        }
+        if (args.collection === "addresses") {
+          return { id: 500 };
+        }
+        return { id: 1 };
+      }
+    ),
+    update: vi.fn(
+      async (args: {
+        collection: string;
+        id: number;
+        data: Record<string, unknown>;
+      }) => {
+        calls.update.push(args);
+        return { id: args.id };
+      }
+    ),
+    find: vi.fn(
+      async (args: { collection: string; where: Record<string, unknown> }) => {
+        calls.find.push(args);
+        if (args.collection === "orders") {
+          return {
+            docs: (overrides.existingOrderNumbers ?? []).map((orderNumber) => ({
+              orderNumber,
+            })),
+          };
+        }
+        if (args.collection === "addresses") {
+          return { docs: overrides.existingAddresses ?? [] };
+        }
+        return { docs: [] };
+      }
+    ),
+    findByID: vi.fn(async () => null),
+  };
+
+  return { payload, calls };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.getCurrentCustomer.mockResolvedValue(SIGNED_IN_CUSTOMER);
+  mocks.getPricing.mockResolvedValue({
+    shippingFlatRateGTA: 20,
+    shippingFlatRateOntario: 25,
+    freeShippingThreshold: 250,
+  });
+  mocks.quoteStorefrontLine.mockResolvedValue({
+    ok: true,
+    product: {
+      id: 1,
+      name: "Business Cards 14pt + AQ",
+      shippingSurcharge: 0,
+    },
+    unitPrice: 100,
+    currency: "CAD",
+    fullOptionIds: [542, 9, 30, 140, 133, 540],
+    optionLabels: ["3.5 x 1.75", "250", "1 Side", "2-3 days", "Gloss AQ", "NO"],
+  });
+});
+
+describe("placeOrder (signed-in customer -> orders row)", () => {
+  it("creates a Payload orders row with server-computed totals for a signed-in customer", async () => {
+    const { payload, calls } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder(VALID_PAYLOAD);
+
+    expect(result).toEqual({
+      ok: true,
+      orderId: 999,
+      orderNumber: "GP-2026-0001",
+      totals: { subtotal: 100, tax: 15.6, shipping: 20, total: 135.6 },
+    });
+
+    const orderCreate = calls.create.find((c) => c.collection === "orders");
+    expect(orderCreate).toBeDefined();
+    expect(orderCreate?.data).toMatchObject({
+      client: 42,
+      channel: "site",
+      jobStatus: "quote",
+      invoiceStatus: "none",
+      orderNumber: "GP-2026-0001",
+      billingAddress: 500,
+      shippingAddress: 500,
+      totals: { subtotal: 100, tax: 15.6, shipping: 20, total: 135.6 },
+    });
+    const items = orderCreate?.data.items as Record<string, unknown>[];
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      product: 1,
+      quantity: 250,
+      unitPrice: 0.4,
+      lineTotal: 100,
+      priceSource: "catalog",
+    });
+
+    const addressCreate = calls.create.find(
+      (c) => c.collection === "addresses"
+    );
+    expect(addressCreate?.data).toMatchObject({
+      client: 42,
+      label: "shipping",
+      recipient: "Jane Doe",
+      line1: "315 Lambertlodge Ave",
+      city: "Toronto",
+      province: "ON",
+      postalCode: "M6G 3Y9",
+      country: "Canada",
+    });
+
+    const addressCreates = calls.create.filter(
+      (c) => c.collection === "addresses"
+    );
+    expect(addressCreates.map((c) => c.data.label)).toEqual([
+      "shipping",
+      "billing",
+    ]);
+
+    // The contact fields are written back to the customer's own row.
+    expect(calls.update).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          collection: "customers",
+          id: 10,
+          data: { name: "Jane Doe", phone: "416-555-1234" },
+        }),
+      ])
+    );
+  });
+
+  it("sequences the next order number after existing orders for the year", async () => {
+    const { payload } = makePayload({ existingOrderNumbers: ["GP-2026-0005"] });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder(VALID_PAYLOAD);
+
+    expect(result).toMatchObject({ ok: true, orderNumber: "GP-2026-0006" });
+  });
+
+  it("refuses anonymous checkout before touching the orders collection", async () => {
+    const { payload, calls } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+    mocks.getCurrentCustomer.mockResolvedValue(null);
+
+    const result = await placeOrder(VALID_PAYLOAD);
+
+    expect(result).toEqual({
+      ok: false,
+      error: "Please sign in to place an order.",
+    });
+    expect(calls.create.find((c) => c.collection === "orders")).toBeUndefined();
+  });
+
+  it("blocks checkout to an address outside Ontario", async () => {
+    const { payload } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder({
+      ...VALID_PAYLOAD,
+      shippingAddress: {
+        ...VALID_PAYLOAD.shippingAddress,
+        postalCode: "V6B 1A1",
+      },
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error:
+        "We do not ship outside Ontario yet — please contact us for a shipping quote.",
+    });
+  });
+
+  it("rejects a malformed postal code at the validation boundary", async () => {
+    const { payload } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder({
+      ...VALID_PAYLOAD,
+      shippingAddress: {
+        ...VALID_PAYLOAD.shippingAddress,
+        postalCode: "90210",
+      },
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: "Your checkout details are incomplete or invalid.",
+    });
+  });
+
+  it("stores distinct shipping and billing rows and links them when billing differs", async () => {
+    let nextAddressId = 0;
+    const payload = {
+      create: vi.fn(
+        async (args: { collection: string; data: Record<string, unknown> }) => {
+          if (args.collection === "orders") {
+            return { id: 999, orderNumber: args.data.orderNumber as string };
+          }
+          if (args.collection === "addresses") {
+            nextAddressId += 1;
+            return { id: nextAddressId };
+          }
+          return { id: 1 };
+        }
+      ),
+      update: vi.fn(async () => ({ id: 1 })),
+      find: vi.fn(async (args: { collection: string }) => {
+        if (args.collection === "orders") return { docs: [] };
+        if (args.collection === "addresses") return { docs: [] };
+        return { docs: [] };
+      }),
+      findByID: vi.fn(async () => null),
+    };
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder({
+      ...VALID_PAYLOAD,
+      billingSameAsShipping: false,
+      billingAddress: {
+        recipient: "Jane Doe",
+        line1: "1 Yonge St",
+        city: "Toronto",
+        province: "ON",
+        postalCode: "M5E 1W7",
+        country: "Canada",
+      },
+    });
+
+    expect(result.ok).toBe(true);
+
+    const addressCreates = payload.create.mock.calls
+      .filter((call) => call[0].collection === "addresses")
+      .map((call) => call[0].data as Record<string, unknown>);
+    expect(addressCreates.map((address) => address.label)).toEqual([
+      "shipping",
+      "billing",
+    ]);
+    expect(addressCreates[0].line1).toBe("315 Lambertlodge Ave");
+    expect(addressCreates[1].line1).toBe("1 Yonge St");
+
+    const orderCreate = payload.create.mock.calls.find(
+      (call) => call[0].collection === "orders"
+    );
+    expect(orderCreate?.[0].data).toMatchObject({
+      shippingAddress: 1,
+      billingAddress: 2,
+    });
+  });
+});

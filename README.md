@@ -90,12 +90,12 @@ npm run seed:products    # idempotently upsert products + product-categories int
   API's shape changes (new options, new price keys), fix the sync script, re-run it, and
   re-run `seed:products`.
 
-### Storefront (product pages, live pricing, cart & artwork upload)
+### Storefront (product pages, live pricing, cart, artwork upload, accounts & checkout)
 
-The public product pages, live price configurator, cart and artwork upload are
-gated behind the `STOREFRONT_ENABLED` feature flag (see `.env.example`). With it
-off (the default), the new routes return 404 and the existing category pages
-keep their pre-storefront behaviour.
+The public product pages, live price configurator, cart, artwork upload,
+customer accounts and checkout are gated behind the `STOREFRONT_ENABLED` feature
+flag (see `.env.example`). With it off (the default), the new routes return 404
+and the existing category pages keep their pre-storefront behaviour.
 
 - Product pages live at `/print-products/<category>/<product>` and read the
   seeded `products` collection (active products only). Category pages list
@@ -117,6 +117,19 @@ keep their pre-storefront behaviour.
 - Artwork (one print-ready PDF per line, ≤ 64 MB) is uploaded directly from the
   browser to storage via the presigned flow in `/api/storefront/uploads/*` —
   see "Print-file storage" below.
+- Signed-in customers check out at `/checkout` and place an order as a
+  `channel: site` row with `jobStatus: quote` — no payment is taken online yet
+  (an invoice follows). Accounts live at `/account` and use Payload's own
+  `customers` auth (login/logout via `/api/customers/login`); sign-up creates
+  the customer plus a `clients` row. Checkout collects a shipping
+  address and a billing address (with a "same as shipping" checkbox);
+  both are Canada-only (a Canadian postal code and a province/territory
+  picked from a dropdown of the 13 options). It stores each address as
+  its own `addresses` row, and pre-fills the form from
+  the customer's most recent saved addresses after their first order. It
+  re-quotes every line server-side, computes 13% HST and GTA/Ontario
+  flat-rate shipping (with the free-shipping threshold), and dedupes the
+  shipping and billing addresses per client.
 
 ### Common commands
 

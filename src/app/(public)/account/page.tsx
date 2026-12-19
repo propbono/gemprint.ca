@@ -1,0 +1,116 @@
+import { AccountAuth } from "@/components/account/account-auth";
+import { LogoutButton } from "@/components/account/logout-button";
+import { Container } from "@/components/container";
+import { Heading } from "@/components/heading";
+import { getCurrentCustomer, getMyOrders } from "@/lib/customer-auth";
+import { isStorefrontEnabled } from "@/lib/storefront";
+import type { Order } from "@/payload-types";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+
+export const dynamic = "force-dynamic";
+
+export function generateMetadata(): Metadata {
+  if (!isStorefrontEnabled()) notFound();
+  return {
+    title: "Account",
+    description: "Sign in to view your orders and account details.",
+    alternates: { canonical: "/account" },
+  };
+}
+
+function statusLabel(status: Order["jobStatus"]): string {
+  const labels: Record<Order["jobStatus"], string> = {
+    quote: "Quote",
+    paid: "Paid",
+    sent_to_sinalite: "Sent to SinaLite",
+    in_production: "In production",
+    shipped: "Shipped",
+    delivered: "Delivered",
+    on_hold: "On hold",
+    cancelled: "Cancelled",
+  };
+  return labels[status] ?? status;
+}
+
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ returnTo?: string }>;
+}) {
+  if (!isStorefrontEnabled()) notFound();
+
+  const { returnTo } = await searchParams;
+  const customer = await getCurrentCustomer();
+
+  if (!customer) {
+    return (
+      <Container>
+        <Heading as="h1">Account</Heading>
+        <p className="mb-8 text-muted-foreground">
+          Sign in to view your orders, or create an account to place your first
+          order.
+        </p>
+        <AccountAuth returnTo={returnTo ?? "/account"} />
+      </Container>
+    );
+  }
+
+  const orders = await getMyOrders(customer);
+
+  return (
+    <Container>
+      <Heading as="h1">My Account</Heading>
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="font-medium">{customer.name}</p>
+          <p className="text-sm text-muted-foreground">{customer.email}</p>
+        </div>
+        <LogoutButton />
+      </div>
+
+      <Heading as="h2">My orders</Heading>
+      {orders.length === 0 ? (
+        <p className="text-muted-foreground">
+          You have no orders yet.{" "}
+          <a className="underline" href="/print-products">
+            Browse print products
+          </a>{" "}
+          to get started.
+        </p>
+      ) : (
+        <ul className="grid gap-4">
+          {orders.map((order) => (
+            <li key={order.id} className="rounded-lg border p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="font-semibold text-secondary-foreground">
+                    {order.orderNumber}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {new Date(order.createdAt).toLocaleDateString("en-CA", {
+                      year: "numeric",
+                      month: "long",
+                      day: "numeric",
+                    })}
+                    {" · "}
+                    {order.items.length}{" "}
+                    {order.items.length === 1 ? "item" : "items"}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold">
+                    ${(order.totals?.total ?? 0).toFixed(2)} CAD
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {statusLabel(order.jobStatus)}
+                  </p>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Container>
+  );
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui";
-import { cartTotal, lineTotal, type CartLine } from "@/lib/cart";
+import { type CartLine, cartTotal, lineTotal } from "@/lib/cart";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArtworkUpload } from "./artwork-upload";
@@ -222,10 +222,9 @@ export function CartView() {
           checkout.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button disabled>Checkout</Button>
-          <span className="text-sm text-muted-foreground">
-            Checkout coming next
-          </span>
+          <Button asChild>
+            <Link href="/checkout">Checkout</Link>
+          </Button>
           <Button asChild variant="outline">
             <Link href="/print-products">Continue shopping</Link>
           </Button>
