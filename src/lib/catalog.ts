@@ -24,12 +24,11 @@ export const FEATURED_CATEGORY_SLUGS = [
   "postcards",
   "brochures",
   "banners-signage",
-  "election-signs",
+  "real-estate-signs",
 ] as const;
 
 /** The remaining catalogue categories, shown in the mega-menu "More products" column. */
 export const MORE_CATEGORY_SLUGS = [
-  "real-estate-signs",
   "ncr-forms",
   "promotional-products",
 ] as const;

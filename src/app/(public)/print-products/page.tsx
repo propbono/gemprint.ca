@@ -3,6 +3,7 @@ import { Heading } from "@/components/heading";
 import { Section } from "@/components/section";
 import { SectionHeader } from "@/components/section-header";
 import { isStorefrontEnabled } from "@/lib/storefront";
+import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import { CATEGORIES } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import { AspectRatio } from "@radix-ui/react-aspect-ratio";
@@ -53,13 +54,28 @@ export default async function PrintProducts({
   const storefrontEnabled = isStorefrontEnabled();
   const q = storefrontEnabled ? (await searchParams).q : undefined;
   const query = (q ?? "").trim().toLowerCase();
+  const categories = storefrontEnabled
+    ? (await getStorefrontCatalog()).map((category) => ({
+        slug: category.slug,
+        name: category.name,
+        description: category.description ?? "",
+        image: category.image ?? "/placeholder.svg",
+        alt: category.name,
+      }))
+    : CATEGORIES.map((item) => ({
+        slug: item.category,
+        name: item.name,
+        description: item.description,
+        image: item.images[0].href || "/placeholder.svg",
+        alt: item.images[0].alt,
+      }));
   const filteredCategories = query
-    ? CATEGORIES.filter(
+    ? categories.filter(
         (item) =>
           item.name.toLowerCase().includes(query) ||
           item.description.toLowerCase().includes(query)
       )
-    : CATEGORIES;
+    : categories;
 
   return (
     <Container>
@@ -98,14 +114,14 @@ export default async function PrintProducts({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {filteredCategories.map((item) => (
               <Link
-                href={`/print-products/${item.category}`}
-                key={item.category}
+                href={`/print-products/${item.slug}`}
+                key={item.slug}
                 className="group relative overflow-hidden rounded-lg border bg-background transition-all hover:shadow-lg"
               >
                 <AspectRatio ratio={4 / 3}>
                   <Image
-                    src={item.images[0].href || "/placeholder.svg"}
-                    alt={item.images[0].alt}
+                    src={item.image}
+                    alt={item.alt}
                     width={400}
                     height={300}
                     sizes="(max-width: 768px) 100vw, 50vw"
