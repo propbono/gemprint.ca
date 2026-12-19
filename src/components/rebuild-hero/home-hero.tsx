@@ -1,4 +1,4 @@
-import { type CatalogCategory, buildQuickQuoteCategories } from "@/lib/catalog";
+import { type CatalogCategory, buildQuickQuoteProducts } from "@/lib/catalog";
 import Link from "next/link";
 import { LuClock, LuFileCheck2, LuMapPin, LuTruck } from "react-icons/lu";
 import { QuickQuote } from "./quick-quote";
@@ -28,7 +28,7 @@ const promises = [
  * price widget (wired to live Payload pricing) and the "Shop by category" rail.
  */
 export function HomeHero({ catalog }: { catalog: CatalogCategory[] }) {
-  const quoteCategories = buildQuickQuoteCategories(catalog);
+  const quoteProducts = buildQuickQuoteProducts(catalog);
 
   return (
     <section aria-labelledby="hero-title" className="bg-muted">
@@ -96,9 +96,7 @@ export function HomeHero({ catalog }: { catalog: CatalogCategory[] }) {
             </ul>
           </div>
 
-          {quoteCategories.length > 0 && (
-            <QuickQuote categories={quoteCategories} />
-          )}
+          {quoteProducts.length > 0 && <QuickQuote products={quoteProducts} />}
         </div>
 
         <ShopByProduct categories={catalog} />

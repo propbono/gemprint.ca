@@ -91,6 +91,7 @@ export function CategoryNav({
               key={category.slug}
               href={`/print-products/${category.slug}`}
               onMouseEnter={() => setOpen(false)}
+              onClick={() => setOpen(false)}
               className="inline-flex h-9 items-center px-3 text-sm font-medium text-foreground/80 hover:text-foreground"
             >
               {category.name}
@@ -103,6 +104,7 @@ export function CategoryNav({
               key={link.href}
               href={link.href}
               onMouseEnter={() => setOpen(false)}
+              onClick={() => setOpen(false)}
               className="rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
             >
               {link.title}
@@ -111,7 +113,11 @@ export function CategoryNav({
         </nav>
       </div>
       {open && (
-        <MegaMenu categories={categories} onMouseEnter={() => setOpen(true)} />
+        <MegaMenu
+          categories={categories}
+          onMouseEnter={() => setOpen(true)}
+          onNavigate={() => setOpen(false)}
+        />
       )}
     </div>
   );

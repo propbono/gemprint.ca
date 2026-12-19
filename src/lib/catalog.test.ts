@@ -2,7 +2,7 @@ import type { Product, ProductCategory } from "@/payload-types";
 import { describe, expect, it } from "vitest";
 import {
   buildCatalog,
-  buildQuickQuoteCategories,
+  buildQuickQuoteProducts,
   categoryFromPrice,
   toCatalogProduct,
   toStorefrontProduct,
@@ -164,8 +164,8 @@ describe("buildCatalog", () => {
   });
 });
 
-describe("buildQuickQuoteCategories", () => {
-  it("keeps only the four quote categories that have products, in kit order", () => {
+describe("buildQuickQuoteProducts", () => {
+  it("returns only the four fixed SKUs that exist, in kit order", () => {
     const categories = [
       category(1, "business-cards", "Business Cards"),
       category(2, "flyers", "Flyers"),
@@ -173,14 +173,69 @@ describe("buildQuickQuoteCategories", () => {
       category(4, "real-estate-signs", "Real Estate Signs"),
     ];
     const products = [
-      product(10, { category: 1 }),
-      product(11, { category: 2 }),
-      // postcards has no products → dropped
-      product(13, { category: 4 }),
+      product(10, {
+        category: 1,
+        slug: "business-cards-14pt-aq",
+        name: "Business Cards 14pt + AQ",
+      }),
+      product(11, {
+        category: 2,
+        slug: "flyers-100lb-gloss-text",
+        name: "Flyers 100lb Gloss Text",
+      }),
+      // postcards fixed SKU missing → dropped
+      product(13, {
+        category: 4,
+        slug: "4mm-coroplast-yard-signs",
+        name: "4mm Coroplast (Yard Signs)",
+      }),
     ];
     const catalog = buildCatalog({ categories, products });
-    const quote = buildQuickQuoteCategories(catalog);
+    const quote = buildQuickQuoteProducts(catalog);
     expect(quote.map((c) => c.shortName)).toEqual(["Cards", "Flyers", "Signs"]);
+    expect(quote[0].product.slug).toBe("business-cards-14pt-aq");
+    expect(quote[0].categorySlug).toBe("business-cards");
+  });
+
+  it("keeps exactly one product per tab (no category→product mapping)", () => {
+    const categories = [
+      category(1, "business-cards", "Business Cards"),
+      category(2, "flyers", "Flyers"),
+      category(3, "postcards", "Postcards"),
+      category(4, "real-estate-signs", "Real Estate Signs"),
+    ];
+    const products = [
+      product(10, {
+        category: 1,
+        slug: "business-cards-14pt-aq",
+        name: "Business Cards 14pt + AQ",
+      }),
+      product(99, {
+        category: 1,
+        slug: "business-cards-14pt-uv",
+        name: "Business Cards 14pt + UV",
+      }),
+      product(11, {
+        category: 2,
+        slug: "flyers-100lb-gloss-text",
+        name: "Flyers 100lb Gloss Text",
+      }),
+      product(12, {
+        category: 3,
+        slug: "postcards-14pt-aq",
+        name: "Postcards 14PT + AQ",
+      }),
+      product(13, {
+        category: 4,
+        slug: "4mm-coroplast-yard-signs",
+        name: "4mm Coroplast (Yard Signs)",
+      }),
+    ];
+    const catalog = buildCatalog({ categories, products });
+    const quote = buildQuickQuoteProducts(catalog);
+    expect(quote).toHaveLength(4);
+    // The non-selected business-card SKU must not leak into the tab.
+    expect(quote[0].product.slug).toBe("business-cards-14pt-aq");
   });
 });
 

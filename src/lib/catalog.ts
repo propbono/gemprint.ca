@@ -33,12 +33,16 @@ export const MORE_CATEGORY_SLUGS = [
   "promotional-products",
 ] as const;
 
-/** The four categories surfaced as toggles in the home instant-price widget. */
-export const QUICK_QUOTE_CATEGORIES = [
-  { slug: "business-cards", shortName: "Cards" },
-  { slug: "flyers", shortName: "Flyers" },
-  { slug: "postcards", shortName: "Postcards" },
-  { slug: "real-estate-signs", shortName: "Signs" },
+/**
+ * The four fixed products surfaced as tabs in the home instant-price widget
+ * (captain-specified): one concrete SKU each — 14pt AQ business cards, 100lb
+ * flyers, 14pt postcards and yard signs — not category→product mapping.
+ */
+export const QUICK_QUOTE_PRODUCTS = [
+  { slug: "business-cards-14pt-aq", shortName: "Cards" },
+  { slug: "flyers-100lb-gloss-text", shortName: "Flyers" },
+  { slug: "postcards-14pt-aq", shortName: "Postcards" },
+  { slug: "4mm-coroplast-yard-signs", shortName: "Signs" },
 ] as const;
 
 /** Short, factual blurbs for the mega menu / mobile sheet (descriptive copy, not pricing). */
@@ -186,32 +190,42 @@ export function buildCatalog(args: {
     });
 }
 
-export type QuickQuoteCategory = {
+export type QuickQuoteProduct = {
   slug: string;
   name: string;
   shortName: string;
   image: string | null;
-  products: CatalogProduct[];
+  categorySlug: string;
+  product: CatalogProduct;
 };
 
 /**
- * The home instant-price widget surface: the four quote categories, in the
- * kit's order, keeping only categories that actually have products to quote.
+ * The home instant-price widget surface: the four fixed quote products, in
+ * the kit's order, keeping only the SKUs that exist in the catalogue.
  */
-export function buildQuickQuoteCategories(
+export function buildQuickQuoteProducts(
   catalog: CatalogCategory[]
-): QuickQuoteCategory[] {
-  const bySlug = new Map(catalog.map((category) => [category.slug, category]));
-  const result: QuickQuoteCategory[] = [];
-  for (const entry of QUICK_QUOTE_CATEGORIES) {
-    const category = bySlug.get(entry.slug);
-    if (!category || category.products.length === 0) continue;
+): QuickQuoteProduct[] {
+  const productBySlug = new Map<
+    string,
+    { product: CatalogProduct; categorySlug: string }
+  >();
+  for (const category of catalog) {
+    for (const product of category.products) {
+      productBySlug.set(product.slug, { product, categorySlug: category.slug });
+    }
+  }
+  const result: QuickQuoteProduct[] = [];
+  for (const entry of QUICK_QUOTE_PRODUCTS) {
+    const match = productBySlug.get(entry.slug);
+    if (!match) continue;
     result.push({
-      slug: category.slug,
-      name: category.name,
+      slug: match.product.slug,
+      name: match.product.name,
       shortName: entry.shortName,
-      image: category.image,
-      products: category.products,
+      image: match.product.image,
+      categorySlug: match.categorySlug,
+      product: match.product,
     });
   }
   return result;

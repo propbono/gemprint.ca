@@ -1,7 +1,7 @@
 "use client";
 
 import { widgetDefaultOptionIds } from "@/lib/catalog";
-import type { CatalogProduct, QuickQuoteCategory } from "@/lib/catalog";
+import type { CatalogProduct, QuickQuoteProduct } from "@/lib/catalog";
 import { priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
@@ -144,55 +144,18 @@ function OptionSelect({
   );
 }
 
-function ProductSelector({
-  products,
-  selectedIndex,
-  onChange,
-}: {
-  products: CatalogProduct[];
-  selectedIndex: number;
-  onChange: (index: number) => void;
-}) {
-  return (
-    <fieldset className="flex flex-col gap-1.5">
-      <legend className="mb-1.5 text-sm font-medium">Paper &amp; finish</legend>
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {products.map((entry, index) => {
-          const active = index === selectedIndex;
-          return (
-            <button
-              key={entry.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onChange(index)}
-              className={cn(
-                "shrink-0 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-medium",
-                active
-                  ? "border-foreground bg-foreground text-background"
-                  : "hover:bg-muted"
-              )}
-            >
-              {entry.name}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
-
 function ProductToggles({
-  categories,
+  products,
   activeSlug,
   onChange,
 }: {
-  categories: QuickQuoteCategory[];
+  products: QuickQuoteProduct[];
   activeSlug: string;
   onChange: (slug: string) => void;
 }) {
   return (
     <div className="grid grid-cols-2 gap-2 border-b px-4 py-3 sm:grid-cols-4 md:px-5">
-      {categories.map((entry) => {
+      {products.map((entry) => {
         const active = entry.slug === activeSlug;
         return (
           <button
@@ -321,24 +284,21 @@ function PriceFooter({
 }
 
 export function QuickQuote({
-  categories,
+  products,
 }: {
-  categories: QuickQuoteCategory[];
+  products: QuickQuoteProduct[];
 }) {
-  const firstProduct = categories[0]?.products?.[0];
-  const [slug, setSlug] = useState(categories[0]?.slug ?? "");
-  const [productIndex, setProductIndex] = useState(0);
+  const first = products[0];
+  const [slug, setSlug] = useState(first?.slug ?? "");
   const [options, setOptions] = useState<Record<string, number>>(() =>
-    firstProduct ? computeDefaults(firstProduct).options : {}
+    first ? computeDefaults(first.product).options : {}
   );
   const [quantity, setQuantity] = useState<number | null>(() =>
-    firstProduct ? computeDefaults(firstProduct).quantity : null
+    first ? computeDefaults(first.product).quantity : null
   );
 
-  const category =
-    categories.find((entry) => entry.slug === slug) ?? categories[0];
-  const products = category?.products ?? [];
-  const product = products[productIndex] ?? products[0];
+  const selected = products.find((entry) => entry.slug === slug) ?? first;
+  const product = selected?.product;
 
   const optionGroups = useMemo(
     () => (product ? nonQuantityGroups(product.optionGroups) : []),
@@ -367,9 +327,9 @@ export function QuickQuote({
 
   const priceState = usePriceQuote(product, optionIds, quantity);
 
-  if (!product) return null;
+  if (!(product && selected)) return null;
 
-  const productHref = `/print-products/${category.slug}/${product.slug}`;
+  const productHref = `/print-products/${selected.categorySlug}/${selected.product.slug}`;
   const orderHref = buildOrderHref(productHref, options, quantity);
   const sizeLabel =
     sizeGroup?.values?.find(
@@ -391,24 +351,15 @@ export function QuickQuote({
       </div>
 
       <ProductToggles
-        categories={categories}
-        activeSlug={category.slug}
-        onChange={(next) => {
-          setSlug(next);
-          setProductIndex(0);
-        }}
+        products={products}
+        activeSlug={selected.slug}
+        onChange={setSlug}
       />
 
       <div className="grid md:grid-cols-[1fr_1.15fr]">
         <QuoteImage product={product} sizeLabel={sizeLabel} />
 
         <div className="flex flex-col gap-4 p-4 md:border-l md:p-5">
-          <ProductSelector
-            products={products}
-            selectedIndex={productIndex}
-            onChange={setProductIndex}
-          />
-
           {optionGroups.map((group, index) => (
             <OptionSelect
               key={group.group}

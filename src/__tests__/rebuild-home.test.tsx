@@ -4,9 +4,9 @@ import { QuickQuote } from "@/components/rebuild-hero/quick-quote";
 import type {
   CatalogCategory,
   CatalogProduct,
-  QuickQuoteCategory,
+  QuickQuoteProduct,
 } from "@/lib/catalog";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 function product(
@@ -78,38 +78,43 @@ function product(
   };
 }
 
-function quickQuoteCategories(): QuickQuoteCategory[] {
+function quickQuoteProducts(): QuickQuoteProduct[] {
   return [
     {
-      slug: "business-cards",
-      name: "Business Cards",
+      slug: "business-cards-14pt-aq",
+      name: "Business Cards 14pt + AQ",
       shortName: "Cards",
       image: "/images/products/business-cards.png",
-      products: [
-        product(1, "AQ Business Cards", "aq-business-cards"),
-        product(2, "Silk Business Cards", "silk-business-cards"),
-      ],
+      categorySlug: "business-cards",
+      product: product(1, "Business Cards 14pt + AQ", "business-cards-14pt-aq"),
     },
     {
-      slug: "flyers",
-      name: "Flyers",
+      slug: "flyers-100lb-gloss-text",
+      name: "Flyers 100lb Gloss Text",
       shortName: "Flyers",
       image: "/images/products/flyers.png",
-      products: [product(3, "AQ Flyers", "aq-flyers")],
+      categorySlug: "flyers",
+      product: product(2, "Flyers 100lb Gloss Text", "flyers-100lb-gloss-text"),
     },
     {
-      slug: "postcards",
-      name: "Postcards",
+      slug: "postcards-14pt-aq",
+      name: "Postcards 14PT + AQ",
       shortName: "Postcards",
       image: "/images/products/postcards.png",
-      products: [product(4, "AQ Postcards", "aq-postcards")],
+      categorySlug: "postcards",
+      product: product(3, "Postcards 14PT + AQ", "postcards-14pt-aq"),
     },
     {
-      slug: "real-estate-signs",
-      name: "Real Estate Signs",
+      slug: "4mm-coroplast-yard-signs",
+      name: "4mm Coroplast (Yard Signs)",
       shortName: "Signs",
       image: "/images/products/lawn-signs.png",
-      products: [product(5, "Coroplast Signs", "coroplast-signs")],
+      categorySlug: "real-estate-signs",
+      product: product(
+        4,
+        "4mm Coroplast (Yard Signs)",
+        "4mm-coroplast-yard-signs"
+      ),
     },
   ];
 }
@@ -156,40 +161,38 @@ describe("QuickQuote (instant price widget)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows the four category tabs and preselects the first product with no empty state", () => {
-    render(<QuickQuote categories={quickQuoteCategories()} />);
+  it("shows the four fixed product tabs and preselects the first with no empty state", () => {
+    render(<QuickQuote products={quickQuoteProducts()} />);
 
     for (const tab of ["Cards", "Flyers", "Postcards", "Signs"]) {
-      expect(
-        screen.getByRole("button", { name: tab })
-      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: tab })).toBeInTheDocument();
     }
 
-    // The first product is selected by default (aria-pressed), and the widget
-    // renders a real order surface rather than an empty state.
-    expect(screen.getByRole("button", { name: "AQ Business Cards" })).toHaveAttribute(
+    // First product tab is pre-selected (aria-pressed) and the widget renders a
+    // live order surface, not an empty state.
+    expect(screen.getByRole("button", { name: "Cards" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
-    expect(screen.getByRole("link", { name: /Start this order/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Start this order/ })
+    ).toBeInTheDocument();
   });
 
-  it("replaces the product dropdown with a visible horizontal product selector", () => {
-    render(<QuickQuote categories={quickQuoteCategories()} />);
+  it("has no product/SKU selector — one fixed product per tab", () => {
+    render(<QuickQuote products={quickQuoteProducts()} />);
 
-    // The product picker is a visible set of buttons, not a <select> dropdown.
-    expect(screen.getByRole("button", { name: "AQ Business Cards" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Silk Business Cards" })).toBeInTheDocument();
-    // Product names must not be hidden inside a combobox <option>.
+    // The removed "Paper & finish" selector is gone: no fieldset legend for it
+    // and no buttons named after the product (which the old selector rendered).
+    expect(screen.queryByText("Paper & finish")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("option", { name: "AQ Business Cards" })
+      screen.queryByRole("button", { name: "Business Cards 14pt + AQ" })
     ).not.toBeInTheDocument();
   });
 
   it("exposes every configurable option group, not just size and turnaround", () => {
-    render(<QuickQuote categories={quickQuoteCategories()} />);
+    render(<QuickQuote products={quickQuoteProducts()} />);
 
-    // All option-group labels are rendered for the chosen product.
     for (const label of [
       "Size",
       "Sides",
@@ -199,17 +202,23 @@ describe("QuickQuote (instant price widget)", () => {
       "Scoring",
       "Turnaround",
     ]) {
-      expect(screen.getByText(label, { selector: "label" })).toBeInTheDocument();
+      expect(
+        screen.getByText(label, { selector: "label, legend" })
+      ).toBeInTheDocument();
     }
   });
 
-  it("reselects the first product when switching category tabs", () => {
-    render(<QuickQuote categories={quickQuoteCategories()} />);
+  it("switches to another fixed product when its tab is clicked", () => {
+    render(<QuickQuote products={quickQuoteProducts()} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Flyers" }));
-    expect(screen.getByRole("button", { name: "AQ Flyers" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Flyers" })).toHaveAttribute(
       "aria-pressed",
       "true"
+    );
+    expect(screen.getByRole("button", { name: "Cards" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
     );
   });
 });
@@ -240,6 +249,16 @@ describe("CategoryNav mega menu", () => {
     expect(screen.getByText("More products")).toBeInTheDocument();
 
     fireEvent.mouseEnter(screen.getByRole("link", { name: "Business Cards" }));
+    expect(screen.queryByText("More products")).not.toBeInTheDocument();
+  });
+
+  it("closes the mega menu when a link inside it is clicked", () => {
+    render(<CategoryNav categories={headerCategories} />);
+
+    fireEvent.mouseEnter(screen.getByRole("button", { name: /All products/ }));
+    expect(screen.getByText("More products")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: "View all products" }));
     expect(screen.queryByText("More products")).not.toBeInTheDocument();
   });
 });

@@ -10,14 +10,16 @@ function fromPriceLabel(value: number | null): string {
 /**
  * The "All products" mega menu: a 3×2 photo grid of featured categories (with
  * honest "from $" prices) plus a grey "More products" column and a
- * "Request a quote" card.
+ * "Request a quote" card. `onNavigate` closes the menu when a link is clicked.
  */
 export function MegaMenu({
   categories,
   onMouseEnter,
+  onNavigate,
 }: {
   categories: RebuildHeaderCategory[];
   onMouseEnter?: () => void;
+  onNavigate?: () => void;
 }) {
   const featured = categories.filter((category) => category.featured);
   const more = categories.filter((category) => !category.featured);
@@ -34,6 +36,7 @@ export function MegaMenu({
               <li key={category.slug}>
                 <Link
                   href={`/print-products/${category.slug}`}
+                  onClick={onNavigate}
                   className="group/card flex flex-col gap-2 rounded-lg p-2 hover:bg-muted"
                 >
                   <span className="relative block aspect-[4/3] overflow-hidden rounded-md bg-muted">
@@ -66,6 +69,7 @@ export function MegaMenu({
                   <li key={category.slug}>
                     <Link
                       href={`/print-products/${category.slug}`}
+                      onClick={onNavigate}
                       className="block rounded-md px-2 py-1.5 hover:bg-background"
                     >
                       <span className="block text-sm font-medium">
@@ -82,6 +86,7 @@ export function MegaMenu({
                 <li>
                   <Link
                     href="/print-products"
+                    onClick={onNavigate}
                     className="flex items-center gap-1 px-2 py-1.5 text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
                   >
                     View all products
@@ -96,6 +101,7 @@ export function MegaMenu({
               </p>
               <Link
                 href="/contact-us"
+                onClick={onNavigate}
                 className="flex w-fit items-center gap-1 text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
               >
                 Request a quote
