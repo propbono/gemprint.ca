@@ -71,9 +71,11 @@ function seededSelections(
 
 function seededQuantity(
   optionGroups: StorefrontOptionGroup[],
-  initial: number | null | undefined
+  initial: number | null | undefined,
+  minQuantity?: number | null,
+  maxQuantity?: number | null
 ): number | null {
-  const steps = priceBreakSteps({ optionGroups });
+  const steps = priceBreakSteps({ optionGroups, minQuantity, maxQuantity });
   if (initial != null && steps.includes(initial)) return initial;
   return steps[0] ?? null;
 }
@@ -173,7 +175,7 @@ export function ProductConfigurator({
     seededSelections(optionGroups, initialSelected)
   );
   const [quantity, setQuantity] = useState<number | null>(() =>
-    seededQuantity(optionGroups, initialQuantity)
+    seededQuantity(optionGroups, initialQuantity, minQuantity, maxQuantity)
   );
   const [priceState, setPriceState] = useState<PriceState>({
     status: "loading",

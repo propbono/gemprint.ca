@@ -83,7 +83,7 @@ export const RebuildHeader = ({
           <div className="ml-auto flex items-center gap-1">
             <Link
               href="/contact-us"
-              className="hidden h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-foreground hover:bg-muted xl:inline-flex"
+              className="hidden h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-foreground hover:bg-muted lg:inline-flex"
             >
               <LuMessageSquare className="size-4" aria-hidden="true" />
               Request quote

@@ -2,6 +2,7 @@ import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
 import { Section } from "@/components/section";
 import { SectionHeader } from "@/components/section-header";
+import { isStorefrontEnabled } from "@/lib/storefront";
 import { CATEGORIES } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import { AspectRatio } from "@radix-ui/react-aspect-ratio";
@@ -49,7 +50,8 @@ export default async function PrintProducts({
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
-  const { q } = await searchParams;
+  const storefrontEnabled = isStorefrontEnabled();
+  const q = storefrontEnabled ? (await searchParams).q : undefined;
   const query = (q ?? "").trim().toLowerCase();
   const filteredCategories = query
     ? CATEGORIES.filter(
