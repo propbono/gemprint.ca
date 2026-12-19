@@ -325,10 +325,15 @@ export function QuickQuote({
 }: {
   categories: QuickQuoteCategory[];
 }) {
+  const firstProduct = categories[0]?.products?.[0];
   const [slug, setSlug] = useState(categories[0]?.slug ?? "");
   const [productIndex, setProductIndex] = useState(0);
-  const [options, setOptions] = useState<Record<string, number>>({});
-  const [quantity, setQuantity] = useState<number | null>(null);
+  const [options, setOptions] = useState<Record<string, number>>(() =>
+    firstProduct ? computeDefaults(firstProduct).options : {}
+  );
+  const [quantity, setQuantity] = useState<number | null>(() =>
+    firstProduct ? computeDefaults(firstProduct).quantity : null
+  );
 
   const category =
     categories.find((entry) => entry.slug === slug) ?? categories[0];

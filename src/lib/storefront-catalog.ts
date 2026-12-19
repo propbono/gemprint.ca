@@ -22,7 +22,7 @@ const REBUILD_CATEGORY_IMAGES: Record<string, string> = {
   postcards: "/images/products/postcards.png",
   brochures: "/images/products/brochures.png",
   "banners-signage": "/images/products/banners.png",
-  "election-signs": "/images/products/lawn-signs.png",
+  "real-estate-signs": "/images/products/lawn-signs.png",
 };
 
 const categoryImages = new Map<string, string | null>(

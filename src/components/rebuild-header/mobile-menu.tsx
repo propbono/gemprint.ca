@@ -4,7 +4,13 @@ import { cn } from "@/utils/cn";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Link from "next/link";
 import { LuChevronRight, LuMenu, LuPhone, LuSearch } from "react-icons/lu";
-import { Drawer, DrawerContent, DrawerTrigger } from "../ui/drawer";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+  DrawerTrigger,
+} from "../ui/drawer";
 import type { RebuildHeaderCategory } from "./types";
 
 /**
@@ -32,10 +38,13 @@ export function MobileMenu({
         <LuMenu className="size-5" aria-hidden="true" />
       </DrawerTrigger>
       <DrawerContent>
+        <DrawerTitle className="flex h-12 items-center border-b px-4 text-base font-medium">
+          Shop Gemprint
+        </DrawerTitle>
+        <DrawerDescription className="sr-only">
+          Browse Gemprint products and services
+        </DrawerDescription>
         <div className="flex flex-col overflow-y-auto">
-          <div className="flex h-12 items-center border-b px-4 text-base font-medium">
-            Shop Gemprint
-          </div>
           <div className="flex flex-col gap-1 p-4">
             <form
               action="/print-products"
