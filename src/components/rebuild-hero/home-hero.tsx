@@ -25,7 +25,7 @@ const promises = [
 /**
  * The rebuild-kit home hero: muted background, mono eyebrow, H1 with the cyan
  * highlighter bar under "tomorrow.", CTAs, three proof promises, the instant
- * price widget (wired to live Payload pricing) and the "Shop by product" rail.
+ * price widget (wired to live Payload pricing) and the "Shop by category" rail.
  */
 export function HomeHero({ catalog }: { catalog: CatalogCategory[] }) {
   const quoteCategories = buildQuickQuoteCategories(catalog);

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { LuArrowRight } from "react-icons/lu";
 
 /**
- * "Shop by product" rail: the featured categories with an honest "from $X"
+ * "Shop by category" rail: the featured categories with an honest "from $X"
  * (computed from real Payload pricing) or "Price on request" when none of the
  * category's products has a live price.
  */

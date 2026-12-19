@@ -92,7 +92,7 @@ npm run seed:products    # idempotently upsert products + product-categories int
 
 ### Storefront (rebuild header, home hero & shop rail, product pages, live pricing, cart, artwork upload, accounts & checkout)
 
-The rebuild header, home hero + "Shop by product" rail, product pages, live
+The rebuild header, home hero + "Shop by category" rail, product pages, live
 price configurator, cart, artwork upload, customer accounts and checkout are
 gated behind the `STOREFRONT_ENABLED` feature flag (see `.env.example`). With it
 off (the default), the new routes return 404 and the home page, header and

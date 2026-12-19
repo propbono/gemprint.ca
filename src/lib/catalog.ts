@@ -8,7 +8,7 @@ import {
 
 /**
  * Pure catalogue assembly for the storefront surfaces (header mega menu, home
- * hero instant-price widget and "Shop by product" rail).
+ * hero instant-price widget and "Shop by category" rail).
  *
  * Everything here is side-effect free: it maps Payload `Product` /
  * `ProductCategory` rows into the shapes the frontend renders, and computes
@@ -219,10 +219,10 @@ export function buildQuickQuoteCategories(
 
 /**
  * The option ids the widget submits for a chosen product: every non-quantity
- * option group contributes its first value, except the size/turnaround groups
- * the widget lets the user override (those are passed explicitly). Excluding
- * the quantity group matches the server contract — quantity is derived
- * server-side from `quantity`, never sent as a client option id.
+ * option group contributes the user's selection when present, otherwise its
+ * first value (the widget now exposes every option group, like the product
+ * page). Excluding the quantity group matches the server contract — quantity
+ * is derived server-side from `quantity`, never sent as a client option id.
  */
 export function widgetDefaultOptionIds(
   optionGroups: StorefrontOptionGroup[] | null | undefined,
