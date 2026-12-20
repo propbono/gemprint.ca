@@ -2,6 +2,7 @@
 
 import { placeOrder } from "@/actions/checkout";
 import { useCart } from "@/components/cart/cart-provider";
+import { StepCircle } from "@/components/rebuild-ui";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -15,13 +16,16 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cartTotal, lineTotal } from "@/lib/cart";
+import { HST_RATE, roundMoney } from "@/lib/checkout";
 import { CANADIAN_PROVINCES, checkoutAddressSchema } from "@/lib/checkout";
 import type { Address } from "@/payload-types";
+import { ADDRESS, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, type Control } from "react-hook-form";
+import { LuFileCheck2, LuLock, LuMapPin, LuTruck } from "react-icons/lu";
 import { z } from "zod";
 
 type Customer = {
@@ -67,6 +71,15 @@ const ADDRESS_COMPARE_FIELDS = [
   "postalCode",
   "country",
 ] as const;
+
+const SHOP_ADDRESS: Omit<AddressValues, "recipient"> = {
+  line1: "315-2 Lambertlodge Ave",
+  line2: "",
+  city: "Toronto",
+  province: "ON",
+  postalCode: "M6G 3Y9",
+  country: "Canada",
+};
 
 function addressesMatch(a: Address | null, b: Address | null): boolean {
   if (!(a && b)) return a === b;
@@ -119,7 +132,7 @@ function AddressFields({
   control: Control<CheckoutFormValues>;
 }) {
   return (
-    <div className="mt-4 grid gap-4">
+    <div className="grid gap-4">
       <FormField
         control={control}
         name={`${prefix}.recipient`}
@@ -127,7 +140,12 @@ function AddressFields({
           <FormItem>
             <FormLabel>Recipient *</FormLabel>
             <FormControl>
-              <Input autoComplete="name" aria-required="true" {...field} />
+              <Input
+                autoComplete="name"
+                aria-required="true"
+                className="h-11 rounded-lg"
+                {...field}
+              />
             </FormControl>
             <FormMessage />
           </FormItem>
@@ -143,6 +161,7 @@ function AddressFields({
               <Input
                 autoComplete="address-line1"
                 aria-required="true"
+                className="h-11 rounded-lg"
                 {...field}
               />
             </FormControl>
@@ -157,7 +176,11 @@ function AddressFields({
           <FormItem>
             <FormLabel>Apt / unit (optional)</FormLabel>
             <FormControl>
-              <Input autoComplete="address-line2" {...field} />
+              <Input
+                autoComplete="address-line2"
+                className="h-11 rounded-lg"
+                {...field}
+              />
             </FormControl>
             <FormMessage />
           </FormItem>
@@ -174,6 +197,7 @@ function AddressFields({
                 <Input
                   autoComplete="address-level2"
                   aria-required="true"
+                  className="h-11 rounded-lg"
                   {...field}
                 />
               </FormControl>
@@ -189,7 +213,7 @@ function AddressFields({
               <FormLabel>Province *</FormLabel>
               <FormControl>
                 <select
-                  className="mb-3 block h-10 w-full appearance-none rounded border border-input bg-gray-200 px-3 py-2 text-sm shadow-sm transition-colors focus-visible:bg-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-destructive"
+                  className="mb-3 block h-11 w-full appearance-none rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors focus-visible:bg-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-destructive"
                   aria-required="true"
                   {...field}
                 >
@@ -216,6 +240,7 @@ function AddressFields({
                 <Input
                   autoComplete="postal-code"
                   placeholder="M6G 3Y9"
+                  className="h-11 rounded-lg uppercase"
                   {...field}
                 />
               </FormControl>
@@ -233,6 +258,7 @@ function AddressFields({
                 <Input
                   autoComplete="country-name"
                   aria-required="true"
+                  className="h-11 rounded-lg"
                   {...field}
                 />
               </FormControl>
@@ -242,6 +268,26 @@ function AddressFields({
         />
       </div>
     </div>
+  );
+}
+
+function RadioDot({ selected }: { selected: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border-2 border-foreground"
+    >
+      {selected && <span className="size-2 rounded-full bg-foreground" />}
+    </span>
+  );
+}
+
+function SectionHeading({ number, title }: { number: number; title: string }) {
+  return (
+    <legend className="mb-4 flex items-center gap-2.5 text-xl font-bold tracking-tight">
+      <StepCircle className="size-7 text-sm">{number}</StepCircle>
+      {title}
+    </legend>
   );
 }
 
@@ -256,6 +302,9 @@ export function CheckoutForm({
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [notesOpen, setNotesOpen] = useState<Record<string, boolean>>({});
+  const [deliveryMethod, setDeliveryMethod] = useState<"shipping" | "pickup">(
+    "shipping"
+  );
 
   const form = useForm<CheckoutFormValues>({
     resolver: zodResolver(checkoutFormSchema),
@@ -274,13 +323,53 @@ export function CheckoutForm({
 
   const lines = state.lines;
   const subtotal = cartTotal(state);
+  const hst = roundMoney(subtotal * HST_RATE);
+  const total = roundMoney(subtotal + hst);
   const billingSameAsShipping = form.watch("billingSameAsShipping");
+
+  // Keep the billing address out of the form values while "same as shipping"
+  // (so the optional schema skips it) and restore it whenever a separate
+  // billing address is needed.
+  useEffect(() => {
+    if (deliveryMethod === "shipping" && billingSameAsShipping) {
+      form.setValue("billingAddress", undefined, { shouldValidate: false });
+    } else if (!form.getValues("billingAddress")) {
+      form.setValue(
+        "billingAddress",
+        toFormAddress(savedBilling ?? savedShipping, customer.name),
+        { shouldValidate: false }
+      );
+    }
+  }, [
+    deliveryMethod,
+    billingSameAsShipping,
+    form,
+    customer.name,
+    savedBilling,
+    savedShipping,
+  ]);
+
+  // Pickup ships nowhere: auto-fill the shop address (the server ignores it
+  // and skips the shipping charge) and hide the address fields.
+  useEffect(() => {
+    if (deliveryMethod === "pickup") {
+      form.setValue(
+        "shippingAddress",
+        { ...SHOP_ADDRESS, recipient: customer.name },
+        { shouldValidate: false }
+      );
+    }
+  }, [deliveryMethod, form, customer.name]);
 
   async function onSubmit(values: CheckoutFormValues) {
     setBusy(true);
     setError(null);
 
-    const billingAddress = values.billingSameAsShipping
+    const isPickup = deliveryMethod === "pickup";
+    const billingSameAsShipping = isPickup
+      ? false
+      : values.billingSameAsShipping;
+    const billingAddress = billingSameAsShipping
       ? values.shippingAddress
       : (values.billingAddress ?? values.shippingAddress);
 
@@ -298,8 +387,9 @@ export function CheckoutForm({
         email: customer.email,
         phone: values.phone,
       },
+      deliveryMethod,
       shippingAddress: values.shippingAddress,
-      billingSameAsShipping: values.billingSameAsShipping,
+      billingSameAsShipping,
       billingAddress,
     });
 
@@ -315,16 +405,19 @@ export function CheckoutForm({
 
   if (lines.length === 0) {
     return (
-      <div className="rounded-lg border p-8 text-center">
-        <h2 className="text-xl font-bold text-secondary-foreground">
+      <div className="rounded-2xl border p-10 text-center">
+        <h2 className="text-xl font-bold text-foreground">
           Your cart is empty
         </h2>
         <p className="mt-2 text-muted-foreground">
           Add a print product before checking out.
         </p>
-        <Button asChild className="mt-4">
-          <Link href="/print-products">Browse print products</Link>
-        </Button>
+        <Link
+          href="/print-products"
+          className="mt-5 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
+        >
+          Browse print products
+        </Link>
       </div>
     );
   }
@@ -334,78 +427,12 @@ export function CheckoutForm({
       <form
         onSubmit={form.handleSubmit(onSubmit)}
         noValidate
-        className="grid gap-8 lg:grid-cols-[1fr_20rem]"
+        className="grid gap-14 lg:grid-cols-[1fr_26rem]"
       >
-        <div className="grid gap-6">
-          <section className="rounded-lg border p-5">
-            <h2 className="text-lg font-semibold text-secondary-foreground">
-              Your items
-            </h2>
-            <ul className="mt-4 divide-y">
-              {lines.map((line) => (
-                <li
-                  key={line.id}
-                  className="grid gap-2 py-4 first:pt-0 last:pb-0"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-medium">{line.productName}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {line.variantName}
-                        {line.optionLabels.length > 0
-                          ? ` · ${line.optionLabels.join(" · ")}`
-                          : ""}
-                        {" · "}Qty {line.quantity}
-                      </p>
-                      {line.printFileName && (
-                        <p className="text-sm text-muted-foreground">
-                          Artwork: {line.printFileName}
-                        </p>
-                      )}
-                    </div>
-                    <span className="shrink-0 font-semibold">
-                      ${lineTotal(line).toFixed(2)}
-                    </span>
-                  </div>
-
-                  {notesOpen[line.id] ? (
-                    <div>
-                      <Textarea
-                        aria-label={`Notes for ${line.productName}`}
-                        placeholder="e.g. special instructions for this item"
-                        value={notes[line.id] ?? ""}
-                        onChange={(event) =>
-                          setNotes((current) => ({
-                            ...current,
-                            [line.id]: event.target.value,
-                          }))
-                        }
-                      />
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="justify-self-start text-sm font-medium text-primary underline-offset-4 hover:underline"
-                      onClick={() =>
-                        setNotesOpen((current) => ({
-                          ...current,
-                          [line.id]: true,
-                        }))
-                      }
-                    >
-                      Add notes
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="rounded-lg border p-5">
-            <h2 className="text-lg font-semibold text-secondary-foreground">
-              Contact
-            </h2>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-10">
+          <fieldset className="flex flex-col gap-4">
+            <SectionHeading number={1} title="Contact" />
+            <div className="grid gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="name"
@@ -416,6 +443,7 @@ export function CheckoutForm({
                       <Input
                         autoComplete="name"
                         aria-required="true"
+                        className="h-11 rounded-lg"
                         {...field}
                       />
                     </FormControl>
@@ -428,12 +456,18 @@ export function CheckoutForm({
                 name="phone"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Phone *</FormLabel>
+                    <FormLabel>
+                      Phone{" "}
+                      <span className="text-xs font-normal text-muted-foreground">
+                        For questions about your files
+                      </span>
+                    </FormLabel>
                     <FormControl>
                       <Input
                         type="tel"
                         autoComplete="tel"
                         aria-required="true"
+                        className="h-11 rounded-lg"
                         {...field}
                       />
                     </FormControl>
@@ -449,75 +483,278 @@ export function CheckoutForm({
                     readOnly
                     autoComplete="email"
                     value={customer.email}
-                    className="cursor-not-allowed text-muted-foreground"
+                    className="h-11 cursor-not-allowed rounded-lg text-muted-foreground"
                   />
                 </FormItem>
               </div>
             </div>
-          </section>
+          </fieldset>
 
-          <section className="rounded-lg border p-5">
-            <h2 className="text-lg font-semibold text-secondary-foreground">
-              Shipping address
-            </h2>
-            <AddressFields prefix="shippingAddress" control={form.control} />
-          </section>
+          <fieldset className="flex flex-col gap-4">
+            <SectionHeading number={2} title="Delivery" />
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                aria-pressed={deliveryMethod === "pickup"}
+                onClick={() => setDeliveryMethod("pickup")}
+                className={
+                  deliveryMethod === "pickup"
+                    ? "flex items-start gap-3 rounded-lg border border-foreground p-4 text-left ring-1 ring-foreground"
+                    : "flex items-start gap-3 rounded-lg border p-4 text-left hover:bg-muted"
+                }
+              >
+                <RadioDot selected={deliveryMethod === "pickup"} />
+                <span className="flex flex-1 flex-col">
+                  <span className="font-medium">Pickup in Toronto</span>
+                  <span className="text-sm text-muted-foreground">
+                    Free · we&apos;ll email you when it&apos;s ready
+                  </span>
+                </span>
+                <span className="font-medium tabular-nums">Free</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={deliveryMethod === "shipping"}
+                onClick={() => setDeliveryMethod("shipping")}
+                className={
+                  deliveryMethod === "shipping"
+                    ? "flex items-start gap-3 rounded-lg border border-foreground p-4 text-left ring-1 ring-foreground"
+                    : "flex items-start gap-3 rounded-lg border p-4 text-left hover:bg-muted"
+                }
+              >
+                <RadioDot selected={deliveryMethod === "shipping"} />
+                <span className="flex flex-1 flex-col">
+                  <span className="font-medium">Standard shipping</span>
+                  <span className="text-sm text-muted-foreground">
+                    Ontario only · calculated at checkout
+                  </span>
+                </span>
+                <LuTruck
+                  className="size-5 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
 
-          <section className="rounded-lg border p-5">
-            <FormField
-              control={form.control}
-              name="billingSameAsShipping"
-              render={({ field }) => (
-                <FormItem className="flex items-center gap-2 space-y-0">
-                  <FormControl>
-                    <Checkbox
-                      checked={field.value}
-                      onCheckedChange={(checked) =>
-                        field.onChange(checked === true)
-                      }
-                    />
-                  </FormControl>
-                  <FormLabel className="font-normal">
-                    Billing address same as shipping
-                  </FormLabel>
-                </FormItem>
-              )}
-            />
-            {!billingSameAsShipping && (
+            {deliveryMethod === "pickup" ? (
+              <div className="flex items-start gap-3 rounded-lg bg-muted p-4 text-sm">
+                <LuMapPin
+                  className="mt-0.5 size-4 shrink-0 text-foreground"
+                  aria-hidden="true"
+                />
+                <span className="flex flex-col gap-1">
+                  <span className="font-medium">Our Toronto shop</span>
+                  <span className="text-muted-foreground">{ADDRESS}</span>
+                  <span className="text-muted-foreground">
+                    Open weekdays 9–5 ·{" "}
+                    <a
+                      href={`tel:${PHONE_TEL}`}
+                      className="font-medium text-foreground hover:underline"
+                    >
+                      {PHONE_DISPLAY}
+                    </a>
+                  </span>
+                </span>
+              </div>
+            ) : (
+              <AddressFields prefix="shippingAddress" control={form.control} />
+            )}
+          </fieldset>
+
+          <fieldset className="flex flex-col gap-4">
+            <SectionHeading number={3} title="Payment" />
+            <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <LuLock className="size-3.5" aria-hidden="true" />
+                No payment is taken now — this order is placed as a quote.
+              </p>
+              <p className="text-sm text-muted-foreground">
+                A real person checks your artwork and follows up with an invoice
+                before anything goes to press.
+              </p>
+              <div className="grid grid-cols-[1fr_6rem_5rem] gap-2">
+                <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
+                  Card details collected later
+                </span>
+                <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
+                  MM / YY
+                </span>
+                <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
+                  CVC
+                </span>
+              </div>
+            </div>
+
+            {deliveryMethod === "shipping" && (
+              <FormField
+                control={form.control}
+                name="billingSameAsShipping"
+                render={({ field }) => (
+                  <FormItem className="flex items-center gap-2 space-y-0">
+                    <FormControl>
+                      <Checkbox
+                        checked={field.value}
+                        onCheckedChange={(checked) =>
+                          field.onChange(checked === true)
+                        }
+                      />
+                    </FormControl>
+                    <FormLabel className="font-normal">
+                      Billing address same as shipping
+                    </FormLabel>
+                  </FormItem>
+                )}
+              />
+            )}
+
+            {((deliveryMethod === "shipping" && !billingSameAsShipping) ||
+              deliveryMethod === "pickup") && (
               <>
-                <h2 className="mt-4 text-lg font-semibold text-secondary-foreground">
+                <h3 className="text-lg font-semibold text-foreground">
                   Billing address
-                </h2>
+                </h3>
                 <AddressFields prefix="billingAddress" control={form.control} />
               </>
             )}
+          </fieldset>
+
+          {/* Item notes. */}
+          <section className="rounded-2xl border p-5">
+            <h2 className="text-lg font-bold">Order notes</h2>
+            <ul className="mt-4 grid gap-4">
+              {lines.map((line) => (
+                <li key={line.id} className="grid gap-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="font-medium">{line.productName}</p>
+                      <p className="font-mono text-xs text-muted-foreground">
+                        Qty {line.quantity}
+                        {line.printFileName
+                          ? ` · Artwork: ${line.printFileName}`
+                          : ""}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-semibold tabular-nums">
+                      ${lineTotal(line).toFixed(2)}
+                    </span>
+                  </div>
+                  {notesOpen[line.id] ? (
+                    <Textarea
+                      aria-label={`Notes for ${line.productName}`}
+                      placeholder="e.g. special instructions for this item"
+                      value={notes[line.id] ?? ""}
+                      onChange={(event) =>
+                        setNotes((current) => ({
+                          ...current,
+                          [line.id]: event.target.value,
+                        }))
+                      }
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className="justify-self-start text-sm font-medium underline decoration-primary decoration-2 underline-offset-4"
+                      onClick={() =>
+                        setNotesOpen((current) => ({
+                          ...current,
+                          [line.id]: true,
+                        }))
+                      }
+                    >
+                      Add notes
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
           </section>
         </div>
 
-        <aside className="h-fit rounded-lg border p-5 lg:sticky lg:top-24">
-          <h2 className="text-lg font-semibold text-secondary-foreground">
-            Summary
-          </h2>
-          <div className="mt-4 flex items-center justify-between">
-            <span className="text-muted-foreground">Subtotal</span>
-            <span className="font-semibold">${subtotal.toFixed(2)} CAD</span>
-          </div>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Prices are re-quoted at checkout. HST (13%) and shipping are added
-            when you place the order.
-          </p>
-          {error && (
-            <p className="mt-4 text-sm text-destructive" role="alert">
-              {error}
+        <aside className="lg:sticky lg:top-8 lg:self-start">
+          <div className="flex flex-col gap-5 rounded-2xl bg-muted p-6">
+            <h2 className="text-lg font-bold">Order summary</h2>
+            <ul className="flex flex-col gap-4">
+              {lines.map((line) => (
+                <li key={line.id} className="flex items-center gap-3">
+                  <span className="relative size-14 shrink-0 overflow-hidden rounded-lg bg-background ring-1 ring-border">
+                    {line.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={line.image}
+                        alt=""
+                        className="absolute inset-0 h-full w-full object-cover"
+                      />
+                    ) : (
+                      <LuFileCheck2
+                        className="absolute inset-0 m-auto size-5 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-sm font-medium">
+                      {line.productName}
+                    </span>
+                    <span className="truncate font-mono text-xs text-muted-foreground">
+                      {line.quantity} ·{" "}
+                      {[line.variantName, ...line.optionLabels]
+                        .filter((part) => part)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                  <span className="text-sm font-medium tabular-nums">
+                    ${lineTotal(line).toFixed(2)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <dl className="flex flex-col gap-2.5 text-sm">
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">Subtotal</dt>
+                <dd className="font-medium tabular-nums">
+                  ${subtotal.toFixed(2)}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">Delivery</dt>
+                <dd className="font-medium tabular-nums">
+                  {deliveryMethod === "pickup" ? "Free pickup" : "At checkout"}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">Estimated HST (13%)</dt>
+                <dd className="font-medium tabular-nums">${hst.toFixed(2)}</dd>
+              </div>
+              <div className="my-1.5 border-t" />
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="font-medium">Total</dt>
+                <dd className="flex items-baseline gap-1.5">
+                  <span className="font-mono text-xs text-muted-foreground">
+                    CAD
+                  </span>
+                  <span className="text-2xl font-bold tracking-tight tabular-nums">
+                    ${total.toFixed(2)}
+                  </span>
+                </dd>
+              </div>
+            </dl>
+            {error && (
+              <p className="text-sm text-destructive" role="alert">
+                {error}
+              </p>
+            )}
+            <Button
+              type="submit"
+              className="h-12 w-full rounded-lg text-base font-bold"
+              disabled={busy}
+            >
+              {busy ? "Placing order…" : "Place order"}
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              By placing this order you agree to be contacted about artwork and
+              production. A separate invoice follows.
             </p>
-          )}
-          <Button type="submit" className="mt-4 w-full" disabled={busy}>
-            {busy ? "Placing order…" : "Place order"}
-          </Button>
-          <p className="mt-3 text-xs text-muted-foreground">
-            By placing this order you agree to be contacted about artwork and
-            production. A separate invoice follows.
-          </p>
+          </div>
         </aside>
       </form>
     </Form>

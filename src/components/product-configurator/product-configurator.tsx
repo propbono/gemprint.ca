@@ -1,10 +1,13 @@
 "use client";
 
 import { useCart } from "@/components/cart/cart-provider";
+import { StepCircle } from "@/components/rebuild-ui";
 import { newLineId } from "@/lib/cart";
 import { type StorefrontOptionGroup, priceBreakSteps } from "@/lib/storefront";
+import { cn } from "@/utils/cn";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { LuBadgeCheck, LuShoppingCart } from "react-icons/lu";
 
 type ProductConfiguratorProps = {
   productId: number;
@@ -17,28 +20,44 @@ type ProductConfiguratorProps = {
   optionGroups: StorefrontOptionGroup[];
   initialSelected?: Record<string, number> | null;
   initialQuantity?: number | null;
+  /** The SKU's finish (e.g. "14pt + AQ"), shown as the "Paper & finish" step. */
+  finishLabel?: string | null;
+  /** Product thumbnail carried onto the cart line item. */
+  productImage?: string | null;
 };
 
-type PriceState =
-  | {
-      status: "loading";
-      price: null;
-      currency: null;
-      quotedAt: null;
-      onRequest: false;
-    }
-  | {
-      status: "ready";
-      price: number | null;
-      currency: string | null;
-      quotedAt: string | null;
-      onRequest: boolean;
-    };
+type TierQuote = {
+  price: number | null;
+  currency: string;
+  quotedAt: string | null;
+  onRequest: boolean;
+};
+
+type PricesState =
+  | { status: "loading"; tiers: Record<number, TierQuote> }
+  | { status: "ready"; tiers: Record<number, TierQuote> };
 
 const QUANTITY_GROUP = "qty";
 
+/**
+ * Canonical display order for the option groups the rebuild design surfaces
+ * first (Size → Sides → Coating → Turnaround). Any other group keys keep their
+ * payload order and follow these.
+ */
+const GROUP_ORDER = ["size", "Stock", "Coating", "Turnaround"];
+
 function optionGroupsOf(optionGroups: StorefrontOptionGroup[]) {
   return optionGroups.filter((group) => group.group !== QUANTITY_GROUP);
+}
+
+function orderedOptionGroups(optionGroups: StorefrontOptionGroup[]) {
+  const nonQty = optionGroupsOf(optionGroups);
+  const known = GROUP_ORDER.map((key) =>
+    nonQty.find((group) => group.group === key)
+  ).filter((group): group is StorefrontOptionGroup => Boolean(group));
+  const knownKeys = new Set(known.map((group) => group.group));
+  const rest = nonQty.filter((group) => !knownKeys.has(group.group));
+  return [...known, ...rest];
 }
 
 function defaultSelections(optionGroups: StorefrontOptionGroup[]) {
@@ -105,17 +124,26 @@ function currentOptionLabels(
   return labels;
 }
 
+function currentTurnaroundLabel(
+  optionGroups: StorefrontOptionGroup[],
+  selected: Record<string, number>
+): string | null {
+  const group = optionGroups.find(
+    (candidate) =>
+      candidate.group === "Turnaround" ||
+      (candidate.label ?? "").toLowerCase().includes("turnaround")
+  );
+  if (!group) return null;
+  const id = selected[group.group];
+  return group.values?.find((value) => value.optionId === id)?.value ?? null;
+}
+
 async function requestPrice(
   productId: number,
   sinaLiteProductId: string,
   optionIds: number[],
   quantity: number
-): Promise<{
-  price: number | null;
-  currency: string;
-  quotedAt: string | null;
-  onRequest: boolean;
-} | null> {
+): Promise<TierQuote | null> {
   try {
     const response = await fetch("/api/storefront/price", {
       method: "POST",
@@ -145,15 +173,324 @@ async function requestPrice(
   }
 }
 
+const ON_REQUEST: TierQuote = {
+  price: null,
+  currency: "CAD",
+  quotedAt: null,
+  onRequest: true,
+};
+
+function formatMoney(value: number): string {
+  return `$${value.toFixed(2)}`;
+}
+
+function formatPerUnit(price: number, quantity: number): string {
+  const unit = price / quantity;
+  return `$${unit < 1 ? unit.toFixed(3) : unit.toFixed(2)}`;
+}
+
+function savePercentFor(
+  steps: number[],
+  step: number,
+  tiers: Record<number, TierQuote>
+): number {
+  const baseStep = steps[0];
+  if (baseStep == null || step === baseStep) return 0;
+  const basePrice = tiers[baseStep]?.price;
+  const stepPrice = tiers[step]?.price;
+  if (basePrice == null || stepPrice == null) return 0;
+  const basePerUnit = basePrice / baseStep;
+  const stepPerUnit = stepPrice / step;
+  if (basePerUnit <= 0) return 0;
+  const save = Math.round((1 - stepPerUnit / basePerUnit) * 100);
+  return save > 0 ? save : 0;
+}
+
+function quoteSummary(prices: PricesState, quantity: number | null) {
+  const tier = quantity != null ? prices.tiers[quantity] : undefined;
+  const price =
+    prices.status === "ready" && tier && tier.price != null ? tier.price : null;
+  const onRequest =
+    prices.status === "ready" && (tier?.onRequest === true || price == null);
+  const perUnit =
+    price != null && quantity != null ? formatPerUnit(price, quantity) : null;
+  const disabled =
+    prices.status !== "ready" || quantity == null || price == null;
+  return { price, onRequest, perUnit, disabled };
+}
+
 function PriceOnRequest() {
   return (
-    <span>
+    <span className="text-background">
       Price on request —{" "}
-      <a className="underline" href="/contact-us">
+      <a
+        className="underline decoration-primary decoration-2 underline-offset-4"
+        href="/contact-us"
+      >
         contact us
       </a>{" "}
       for a quote.
     </span>
+  );
+}
+
+function RadioDot({ selected }: { selected: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border-2 border-foreground"
+    >
+      {selected && <span className="size-2 rounded-full bg-foreground" />}
+    </span>
+  );
+}
+
+function OptionGroupStep({
+  number,
+  group,
+  selectedId,
+  onSelect,
+}: {
+  number: number;
+  group: StorefrontOptionGroup;
+  selectedId: number | undefined;
+  onSelect: (optionId: number) => void;
+}) {
+  const values = group.values ?? [];
+  const cols = values.length <= 2 ? 2 : 3;
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-1 flex items-center gap-2 font-medium">
+        <StepCircle>{number}</StepCircle>
+        {group.label ?? group.group}
+      </legend>
+      <div
+        className={cn(
+          "grid gap-2",
+          cols === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2"
+        )}
+      >
+        {values.map((option) => {
+          const active = selectedId === option.optionId;
+          return (
+            <button
+              key={option.optionId}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onSelect(option.optionId)}
+              className={cn(
+                "flex items-start gap-3 rounded-lg border p-3 text-left",
+                active
+                  ? "border-foreground ring-1 ring-foreground"
+                  : "hover:bg-muted"
+              )}
+            >
+              <RadioDot selected={active} />
+              <span className="text-sm font-medium">{option.value}</span>
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+function FinishStep({
+  number,
+  finishLabel,
+}: { number: number; finishLabel: string }) {
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-1 flex items-center gap-2 font-medium">
+        <StepCircle>{number}</StepCircle>
+        Paper &amp; finish
+      </legend>
+      <div className="flex items-start gap-3 rounded-lg border border-foreground p-3 ring-1 ring-foreground">
+        <RadioDot selected />
+        <span className="flex flex-col">
+          <span className="text-sm font-medium">{finishLabel}</span>
+          <span className="text-xs text-muted-foreground">
+            This product&apos;s stock — included
+          </span>
+        </span>
+      </div>
+    </fieldset>
+  );
+}
+
+function QuantityStep({
+  number,
+  steps,
+  quantity,
+  tiers,
+  onSelect,
+}: {
+  number: number;
+  steps: number[];
+  quantity: number | null;
+  tiers: Record<number, TierQuote>;
+  onSelect: (quantity: number) => void;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-1 flex items-center gap-2 font-medium">
+        <StepCircle>{number}</StepCircle>
+        Quantity
+      </legend>
+      <div className="overflow-hidden rounded-lg border">
+        {steps.map((step) => {
+          const active = quantity === step;
+          const tierPrice = tiers[step]?.price ?? null;
+          const tierPerUnit =
+            tierPrice != null ? formatPerUnit(tierPrice, step) : null;
+          const savePercent = savePercentFor(steps, step, tiers);
+          return (
+            <button
+              key={step}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onSelect(step)}
+              className={cn(
+                "flex w-full items-center gap-3 border-b px-3 py-3 text-left last:border-b-0",
+                active ? "bg-accent" : "bg-card hover:bg-muted"
+              )}
+            >
+              <RadioDot selected={active} />
+              <span className="w-16 font-mono text-sm font-bold tabular-nums">
+                {step.toLocaleString("en-CA")}
+              </span>
+              <span className="flex-1">
+                {savePercent > 0 && (
+                  <span className="rounded-md bg-highlight px-2 py-0.5 font-mono text-xs text-highlight-foreground">
+                    Save {savePercent}%
+                  </span>
+                )}
+              </span>
+              <span className="font-mono text-xs text-muted-foreground">
+                {tierPerUnit != null ? `${tierPerUnit}/ea` : "—"}
+              </span>
+              <span className="w-20 text-right font-medium tabular-nums">
+                {tierPrice != null ? formatMoney(tierPrice) : "—"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+function ArtworkStep({ number }: { number: number }) {
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-1 flex items-center gap-2 font-medium">
+        <StepCircle>{number}</StepCircle>
+        Artwork
+      </legend>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-start gap-3 rounded-lg border border-foreground p-3 ring-1 ring-foreground">
+          <RadioDot selected />
+          <span className="flex flex-1 flex-col">
+            <span className="font-medium">Attach in the cart</span>
+            <span className="text-sm text-muted-foreground">
+              Upload your print-ready PDF before checkout
+            </span>
+          </span>
+          <span className="font-mono text-sm">Free</span>
+        </div>
+        <div className="flex items-start gap-3 rounded-lg border p-3">
+          <RadioDot selected={false} />
+          <span className="flex flex-1 flex-col">
+            <span className="font-medium">Upload after checkout</span>
+            <span className="text-sm text-muted-foreground">
+              We&apos;ll email you a secure link
+            </span>
+          </span>
+          <span className="font-mono text-sm">Free</span>
+        </div>
+        <Link
+          href="/contact-us"
+          className="flex items-start gap-3 rounded-lg border p-3 hover:bg-muted"
+        >
+          <RadioDot selected={false} />
+          <span className="flex flex-1 flex-col">
+            <span className="font-medium">Design it for me</span>
+            <span className="text-sm text-muted-foreground">
+              Our designers will create it — request a quote
+            </span>
+          </span>
+          <span className="font-mono text-sm text-muted-foreground">Quote</span>
+        </Link>
+      </div>
+    </fieldset>
+  );
+}
+
+function PricePanel({
+  summarySpec,
+  status,
+  price,
+  onRequest,
+  perUnit,
+  disabled,
+  onAddToCart,
+}: {
+  summarySpec: string;
+  status: PricesState["status"];
+  price: number | null;
+  onRequest: boolean;
+  perUnit: string | null;
+  disabled: boolean;
+  onAddToCart: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl bg-foreground p-5 text-background">
+      <div className="flex items-end justify-between gap-4">
+        <div className="flex flex-col" aria-live="polite">
+          {summarySpec && (
+            <span className="text-sm text-background/70">{summarySpec}</span>
+          )}
+          {status === "loading" ? (
+            <span className="text-2xl font-bold tracking-tight">
+              Updating price…
+            </span>
+          ) : onRequest ? (
+            <span className="text-xl font-semibold">
+              <PriceOnRequest />
+            </span>
+          ) : price != null ? (
+            <span
+              data-testid="configurator-price"
+              className="text-4xl font-bold tracking-tight tabular-nums"
+            >
+              {formatMoney(price)}{" "}
+              <span className="font-mono text-sm">CAD</span>
+            </span>
+          ) : null}
+        </div>
+        {perUnit != null && (
+          <span className="pb-1 text-right font-mono text-xs text-background/70">
+            {perUnit} each
+            <br />
+            CAD · tax extra
+          </span>
+        )}
+      </div>
+      <button
+        type="button"
+        data-testid="add-to-cart"
+        disabled={disabled}
+        onClick={onAddToCart}
+        className="flex h-12 items-center justify-center gap-2 rounded-lg bg-primary text-base font-bold text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
+      >
+        <LuShoppingCart className="size-5" aria-hidden="true" />
+        Add to cart
+      </button>
+      <p className="flex items-center justify-center gap-1.5 text-sm text-background/80">
+        <LuBadgeCheck className="size-4 text-primary" aria-hidden="true" />
+        Free file check and digital proof before we print
+      </p>
+    </div>
   );
 }
 
@@ -168,6 +505,8 @@ export function ProductConfigurator({
   optionGroups,
   initialSelected,
   initialQuantity,
+  finishLabel = null,
+  productImage = null,
 }: ProductConfiguratorProps) {
   const { dispatch } = useCart();
   const [selected, setSelected] = useState<Record<string, number>>(() =>
@@ -176,12 +515,9 @@ export function ProductConfigurator({
   const [quantity, setQuantity] = useState<number | null>(() =>
     seededQuantity(optionGroups, initialQuantity, minQuantity, maxQuantity)
   );
-  const [priceState, setPriceState] = useState<PriceState>({
+  const [prices, setPrices] = useState<PricesState>({
     status: "loading",
-    price: null,
-    currency: null,
-    quotedAt: null,
-    onRequest: false,
+    tiers: {},
   });
   const [added, setAdded] = useState(false);
 
@@ -189,61 +525,68 @@ export function ProductConfigurator({
     () => currentOptionIds(optionGroups, selected),
     [optionGroups, selected]
   );
-  const config = { optionGroups, minQuantity, maxQuantity };
-  const steps = priceBreakSteps(config);
+  const steps = useMemo(
+    () => priceBreakSteps({ optionGroups, minQuantity, maxQuantity }),
+    [optionGroups, minQuantity, maxQuantity]
+  );
 
+  // Quote every price break for the current option selection so the quantity
+  // list can show per-unit prices and honest "Save X%" badges.
   useEffect(() => {
     setAdded(false);
-    if (quantity == null) {
-      setPriceState({
-        status: "ready",
-        price: null,
-        currency: null,
-        quotedAt: null,
-        onRequest: true,
-      });
+    if (steps.length === 0) {
+      setPrices({ status: "ready", tiers: {} });
       return;
     }
-    setPriceState({
-      status: "loading",
-      price: null,
-      currency: null,
-      quotedAt: null,
-      onRequest: false,
-    });
+    setPrices({ status: "loading", tiers: {} });
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const result = await requestPrice(
-        productId,
-        sinaLiteProductId,
-        optionIds,
-        quantity
+      const tiers: Record<number, TierQuote> = {};
+      await Promise.all(
+        steps.map(async (step) => {
+          const result = await requestPrice(
+            productId,
+            sinaLiteProductId,
+            optionIds,
+            step
+          );
+          tiers[step] = result ?? ON_REQUEST;
+        })
       );
       if (cancelled) return;
-      if (result) {
-        setPriceState({ status: "ready", ...result });
-      } else {
-        setPriceState({
-          status: "ready",
-          price: null,
-          currency: null,
-          quotedAt: null,
-          onRequest: true,
-        });
-      }
+      setPrices({ status: "ready", tiers });
     }, 250);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [productId, sinaLiteProductId, optionIds, quantity]);
+  }, [productId, sinaLiteProductId, optionIds, steps]);
+
+  const optionLabels = useMemo(
+    () => currentOptionLabels(optionGroups, selected),
+    [optionGroups, selected]
+  );
+
+  const { price, onRequest, perUnit, disabled } = quoteSummary(
+    prices,
+    quantity
+  );
+
+  const summarySpec = [
+    quantity != null ? `Qty ${quantity.toLocaleString("en-CA")}` : null,
+    finishLabel,
+    ...optionLabels,
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join(" · ");
+
+  function selectOption(group: string, optionId: number) {
+    setSelected((current) => ({ ...current, [group]: optionId }));
+  }
 
   function addToCart() {
-    if (
-      quantity == null ||
-      priceState.status !== "ready" ||
-      priceState.price == null
-    ) {
+    const tier = quantity != null ? prices.tiers[quantity] : undefined;
+    if (quantity == null || tier == null || tier.price == null) {
       return;
     }
     dispatch({
@@ -254,101 +597,94 @@ export function ProductConfigurator({
         productName,
         productHref,
         variantId: sinaLiteProductId,
-        variantName: "",
+        variantName: finishLabel ?? "",
         optionIds,
-        optionLabels: currentOptionLabels(optionGroups, selected),
+        optionLabels,
         categorySlug,
         quantity,
-        price: priceState.price,
-        currency: priceState.currency ?? "CAD",
-        quotedAt: priceState.quotedAt ?? new Date().toISOString(),
+        price: tier.price,
+        currency: tier.currency ?? "CAD",
+        quotedAt: tier.quotedAt ?? new Date().toISOString(),
         quotedQuantity: quantity,
         quantitySteps: steps,
+        image: productImage,
+        turnaroundLabel: currentTurnaroundLabel(optionGroups, selected),
       },
     });
     setAdded(true);
   }
 
+  const stepItems: {
+    key: string;
+    kind: "group" | "finish" | "quantity" | "artwork";
+    group?: StorefrontOptionGroup;
+  }[] = [];
+  for (const group of orderedOptionGroups(optionGroups)) {
+    stepItems.push({ key: `group-${group.group}`, kind: "group", group });
+    if (group.group === "size" && finishLabel) {
+      stepItems.push({ key: "finish", kind: "finish" });
+    }
+  }
+  stepItems.push({ key: "quantity", kind: "quantity" });
+  stepItems.push({ key: "artwork", kind: "artwork" });
+
   return (
-    <div className="grid gap-8">
-      {optionGroupsOf(optionGroups).map((group) => (
-        <fieldset key={group.group}>
-          <legend className="mb-2 text-sm font-semibold">
-            {group.label ?? group.group}
-          </legend>
-          <div className="flex flex-wrap gap-2">
-            {(group.values ?? []).map((option) => (
-              <button
-                key={option.optionId}
-                type="button"
-                onClick={() =>
-                  setSelected((current) => ({
-                    ...current,
-                    [group.group]: option.optionId,
-                  }))
-                }
-                className={
-                  selected[group.group] === option.optionId
-                    ? "rounded-md border border-primary bg-primary px-3 py-2 text-sm font-medium text-foreground"
-                    : "rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
-                }
-              >
-                {option.value}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      ))}
+    <div className="flex flex-col gap-8">
+      {stepItems.map((item, index) => {
+        const number = index + 1;
+        if (item.kind === "group" && item.group) {
+          const group = item.group;
+          return (
+            <OptionGroupStep
+              key={item.key}
+              number={number}
+              group={group}
+              selectedId={selected[group.group]}
+              onSelect={(optionId) => selectOption(group.group, optionId)}
+            />
+          );
+        }
+        if (item.kind === "finish" && finishLabel) {
+          return (
+            <FinishStep
+              key={item.key}
+              number={number}
+              finishLabel={finishLabel}
+            />
+          );
+        }
+        if (item.kind === "quantity") {
+          return (
+            <QuantityStep
+              key={item.key}
+              number={number}
+              steps={steps}
+              quantity={quantity}
+              tiers={prices.tiers}
+              onSelect={setQuantity}
+            />
+          );
+        }
+        return <ArtworkStep key={item.key} number={number} />;
+      })}
 
-      <fieldset>
-        <legend className="mb-2 text-sm font-semibold">Quantity</legend>
-        <div className="flex flex-wrap gap-2">
-          {steps.map((step) => (
-            <button
-              key={step}
-              type="button"
-              onClick={() => setQuantity(step)}
-              className={
-                quantity === step
-                  ? "rounded-md border border-primary bg-primary px-3 py-2 text-sm font-medium text-foreground"
-                  : "rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
-              }
-            >
-              {step}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      <PricePanel
+        summarySpec={summarySpec}
+        status={prices.status}
+        price={price}
+        onRequest={onRequest}
+        perUnit={perUnit}
+        disabled={disabled}
+        onAddToCart={addToCart}
+      />
 
-      <div className="flex flex-wrap items-stretch gap-3">
-        <div
-          aria-live="polite"
-          className="flex-1 rounded-md border bg-muted/50 p-4 text-lg font-semibold"
-        >
-          {priceState.status === "loading" ? (
-            "Updating price…"
-          ) : priceState.onRequest || priceState.price == null ? (
-            <PriceOnRequest />
-          ) : (
-            <span data-testid="configurator-price">
-              ${priceState.price.toFixed(2)} CAD
-            </span>
-          )}
-        </div>
-        <button
-          type="button"
-          data-testid="add-to-cart"
-          disabled={priceState.status !== "ready" || priceState.price == null}
-          onClick={addToCart}
-          className="rounded-md bg-primary px-5 py-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
-        >
-          Add to cart
-        </button>
-      </div>
       {added && (
         <p className="text-sm font-medium text-primary">
           Added to cart —{" "}
-          <Link className="underline" href="/cart">
+          <Link
+            className="underline decoration-primary decoration-2 underline-offset-4"
+            href="/cart"
+          >
             view cart
           </Link>
         </p>
@@ -358,6 +694,30 @@ export function ProductConfigurator({
         Price excludes shipping and tax. Production time begins after artwork
         approval.
       </p>
+
+      {/* Mobile fixed bottom price bar. */}
+      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-4 border-t bg-background/95 px-4 py-3 backdrop-blur lg:hidden">
+        <div className="flex flex-col">
+          <span className="text-xs text-muted-foreground">Your price</span>
+          <span className="text-xl font-bold tabular-nums">
+            {prices.status === "loading"
+              ? "Updating…"
+              : price != null
+                ? formatMoney(price)
+                : "On request"}
+          </span>
+        </div>
+        <button
+          type="button"
+          data-testid="add-to-cart-mobile"
+          disabled={disabled}
+          onClick={addToCart}
+          className="flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 font-bold text-primary-foreground disabled:pointer-events-none disabled:opacity-50"
+        >
+          <LuShoppingCart className="size-4" aria-hidden="true" />
+          Add to cart
+        </button>
+      </div>
     </div>
   );
 }

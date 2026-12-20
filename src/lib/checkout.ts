@@ -198,15 +198,28 @@ export const checkoutAddressSchema = addressBaseSchema.extend({
     }),
 });
 
+/** Delivery method — free in-shop pickup or Ontario-only shipping. */
+export const DELIVERY_METHODS = ["shipping", "pickup"] as const;
+
+export type DeliveryMethod = (typeof DELIVERY_METHODS)[number];
+
 export const checkoutPayloadSchema = z
   .object({
     lines: z.array(checkoutLineSchema).min(1).max(100),
     contact: checkoutContactSchema,
-    shippingAddress: checkoutAddressSchema,
+    deliveryMethod: z.enum(DELIVERY_METHODS).default("shipping"),
+    shippingAddress: checkoutAddressSchema.optional(),
     billingSameAsShipping: z.boolean().default(true),
     billingAddress: checkoutAddressSchema.optional(),
   })
   .superRefine((data, ctx) => {
+    if (data.deliveryMethod === "shipping" && !data.shippingAddress) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["shippingAddress"],
+        message: "A shipping address is required for delivery.",
+      });
+    }
     if (!(data.billingSameAsShipping || data.billingAddress)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
