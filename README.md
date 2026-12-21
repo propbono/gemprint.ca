@@ -112,10 +112,13 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   returns no price, the configurator shows "Price on request" with a contact
   link — it never fabricates a number.
 - `POST /api/storefront/price` is unauthenticated (flag-gated only), so it is
-  rate limited per client IP (first `x-forwarded-for` address, else
-  `x-real-ip`): 60 requests/minute by default, batch quotes count as one
-  request, and excess requests get **429** with a `Retry-After` header. Override
-  with `STOREFRONT_PRICE_RATE_LIMIT_MAX` / `STOREFRONT_PRICE_RATE_LIMIT_WINDOW_MS`.
+  rate limited per client IP (the last hop of `x-vercel-forwarded-for`, else
+  `x-real-ip`, else the last hop of `x-forwarded-for` — the client-supplied
+  first `x-forwarded-for` hop is never trusted, and only real IPv4/IPv6
+  addresses are accepted): 60 requests/minute by default, batch quotes count as
+  one request, and excess requests get **429** with a `Retry-After` header.
+  Override with
+  `STOREFRONT_PRICE_RATE_LIMIT_MAX` / `STOREFRONT_PRICE_RATE_LIMIT_WINDOW_MS`.
   The limiter and the price cache are **per serverless instance** (in-memory;
   no shared Redis/Upstash store is provisioned), so each warm instance keeps
   its own counters and misses its own cache. Both are bounded — the cache by a

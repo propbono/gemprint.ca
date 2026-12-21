@@ -80,24 +80,34 @@ function isValidClientIp(candidate: string | undefined): candidate is string {
 }
 
 /**
- * The client address for rate-limiting purposes: `x-real-ip` (platform-set and
- * non-spoofable) first, otherwise the last entry of `x-forwarded-for` (the hop
- * appended by the closest proxy, not the client-supplied first entry),
- * otherwise a shared `unknown` bucket. Malformed or oversized values are
- * ignored rather than trusted, so a hostile header cannot create unbounded keys.
+ * The client address for rate-limiting purposes. On Vercel the
+ * platform-controlled `x-vercel-forwarded-for` header is preferred: its last
+ * entry is the hop appended by the closest trusted proxy. `x-real-ip` is used
+ * next (a single platform-set value on nginx-style proxies), then the last
+ * entry of `x-forwarded-for`. The client-supplied first entry of
+ * `x-forwarded-for` is never trusted, and only real IPv4/IPv6 addresses are
+ * accepted, so a hostile header cannot rotate fresh keys or create unbounded
+ * keys — malformed or oversized values fall through to a shared `unknown`
+ * bucket.
  */
 export function extractClientIp(headers: Headers): string {
+  const lastValidHop = (name: string): string | undefined => {
+    const hops = (headers.get(name) ?? "")
+      .split(",")
+      .map((hop) => hop.trim())
+      .filter(Boolean);
+    const lastHop = hops[hops.length - 1];
+    return isValidClientIp(lastHop) ? lastHop : undefined;
+  };
+
   const realIp = headers.get("x-real-ip")?.trim();
-  if (isValidClientIp(realIp)) return realIp;
 
-  const hops = (headers.get("x-forwarded-for") ?? "")
-    .split(",")
-    .map((hop) => hop.trim())
-    .filter(Boolean);
-  const lastHop = hops[hops.length - 1];
-  if (isValidClientIp(lastHop)) return lastHop;
-
-  return UNKNOWN_CLIENT_IP;
+  return (
+    lastValidHop("x-vercel-forwarded-for") ??
+    (isValidClientIp(realIp) ? realIp : undefined) ??
+    lastValidHop("x-forwarded-for") ??
+    UNKNOWN_CLIENT_IP
+  );
 }
 
 export function createRateLimiter(
