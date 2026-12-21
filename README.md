@@ -50,7 +50,10 @@ is untouched.
 
 Local Postgres options: a local `postgres`/Docker container, or a free Neon branch.
 The public site still **builds and serves without `DATABASE_URI`** — only the `/admin`
-and `/api` routes fail at request time when the database is unreachable.
+and `/api` routes fail at request time when the database is unreachable. When
+`DATABASE_URI` **is** set, `npm run build` (and therefore Vercel preview/production
+builds) applies pending Payload migrations and runs a non-destructive bootstrap seed
+before `next build` — see [Migrations](#migrations).
 
 ### Collections
 
@@ -84,7 +87,12 @@ npm run seed:products    # idempotently upsert products + product-categories int
   (`overrideAccess: true`, like `create-first-user`). It needs a reachable `DATABASE_URI`
   and `PAYLOAD_SECRET`. It matches categories and products by `slug` and updates in
   place, so re-running is safe. Run `npm run migrate` **first** so the schema matches
-  the collection (schema changes are never auto-pushed in dev).
+  the collection (schema changes are never auto-pushed in dev). This is the
+  deliberate **full sync**: it overwrites existing rows, so run it after `sync:catalog`
+  changes the catalogue. The build-time bootstrap seed (`npm run db:setup`) shares the
+  same module (`src/payload/product-seed.mjs`) but only creates rows whose `slug` is
+  missing, so deploys never overwrite admin edits (markups, titles, descriptions,
+  images).
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
   existing snapshot untouched — the site keeps serving the last-known prices. If the
   API's shape changes (new options, new price keys), fix the sync script, re-run it, and
@@ -145,6 +153,7 @@ npm run generate:types      # regenerate src/payload-types.ts
 npm run migrate:create      # generate a new migration from schema changes
 npm run migrate             # apply pending migrations
 npm run migrate:status      # show applied/pending migrations
+npm run db:setup            # apply migrations + create-missing bootstrap seed (no-op without DATABASE_URI)
 npm run create-first-user   # bootstrap the first admin operator
 ```
 
@@ -154,17 +163,35 @@ user already exists.
 
 ### Migrations
 
-Migrations live in `src/migrations/` and are applied with `npm run migrate` (locally,
-or in a preview/production deployment once the database exists). Generate a new one
-with `npm run migrate:create` after editing a collection, then apply it:
+Migrations live in `src/migrations/` and are applied with `npm run migrate` (locally)
+or automatically during the build. Generate a new one with `npm run migrate:create`
+after editing a collection, then apply it:
 
 ```bash
 npm run migrate:create    # writes src/migrations/<timestamp>_<name>.ts
 npm run migrate           # applies it against DATABASE_URI
 ```
 
-On first deploy to an environment with a fresh database, run `npm run migrate` once
-before `npm run create-first-user`.
+**Automatic setup during build/deploy.** `npm run build` starts with
+`npm run db:setup` (`scripts/db-setup.mjs`), which is gated on `DATABASE_URI`:
+
+- `DATABASE_URI` **absent** (local/CI builds without a database): it logs a skip line
+  and exits 0, so `next build` runs untouched.
+- `DATABASE_URI` **set** (Vercel preview and production, which both point at their own
+  Neon branch/Postgres — the gate is purely by environment variable): it runs
+  `payload migrate` (applies any pending migrations) and then `payload bootstrap-seed`,
+  which creates only the products/categories from `src/data/sinalite-catalog.json`
+  whose `slug` does not exist yet and skips the rest. Existing rows are never
+  overwritten, so operator edits in admin survive every deploy. Payload records
+  applied migrations, so a second build skips them; if two builds race and hit an
+  "already exists" / duplicate-key error, `db-setup` retries and treats the now-applied
+  migration as success.
+- `npm run seed:products` remains the manual full-upsert "sync catalogue" command —
+  use it deliberately when you want existing rows refreshed from the snapshot.
+
+On first deploy to an environment with a fresh database, `db:setup` migrates and seeds
+it during the build; run `npm run create-first-user` once afterwards to create the first
+admin operator.
 
 ### Print-file storage
 

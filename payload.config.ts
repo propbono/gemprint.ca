@@ -127,5 +127,9 @@ export default buildConfig({
       key: "seed-products",
       scriptPath: path.resolve(dirname, "src/payload/seed-products.mjs"),
     },
+    {
+      key: "bootstrap-seed",
+      scriptPath: path.resolve(dirname, "src/payload/bootstrap-seed.mjs"),
+    },
   ],
 });

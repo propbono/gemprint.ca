@@ -1,0 +1,133 @@
+// @vitest-environment node
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it, vi } from "vitest";
+import { isConcurrentDeployRace, runDbSetup } from "./db-setup.mjs";
+
+const scriptPath = fileURLToPath(new URL("./db-setup.mjs", import.meta.url));
+
+type CommandResult = { status: number; output: string };
+
+function recordsCalls(results: CommandResult[]) {
+  const calls: string[][] = [];
+  let index = 0;
+  const runCommand = async (args: string[]) => {
+    calls.push(args);
+    const result = results[index] ?? { status: 0, output: "" };
+    index += 1;
+    return result;
+  };
+  return { calls, runCommand };
+}
+
+describe("runDbSetup", () => {
+  it("no-ops without DATABASE_URI and runs no commands", async () => {
+    const { calls, runCommand } = recordsCalls([]);
+    const lines: string[] = [];
+    const result = await runDbSetup({
+      env: {},
+      runCommand,
+      log: (line: string) => lines.push(line),
+    });
+
+    expect(result).toEqual({ status: "skipped" });
+    expect(calls).toEqual([]);
+    expect(lines.join("\n")).toContain("DATABASE_URI is not set");
+  });
+
+  it("treats a blank DATABASE_URI as absent", async () => {
+    const { calls, runCommand } = recordsCalls([]);
+    const result = await runDbSetup({
+      env: { DATABASE_URI: "   " },
+      runCommand,
+      log: () => {},
+    });
+
+    expect(result.status).toBe("skipped");
+    expect(calls).toEqual([]);
+  });
+
+  it("runs migrations then the bootstrap seed when DATABASE_URI is set", async () => {
+    const { calls, runCommand } = recordsCalls([
+      { status: 0, output: "" },
+      { status: 0, output: "Bootstrap seed complete: 13 products created" },
+    ]);
+    const lines: string[] = [];
+    const result = await runDbSetup({
+      env: { DATABASE_URI: "postgres://localhost/gemprint" },
+      runCommand,
+      log: (line: string) => lines.push(line),
+    });
+
+    expect(result).toEqual({ status: "ok" });
+    expect(calls).toEqual([["migrate"], ["bootstrap-seed"]]);
+    expect(lines.join("\n")).toContain("13 products created");
+  });
+
+  it("retries after a concurrent-deploy race and treats it as success", async () => {
+    const { calls, runCommand } = recordsCalls([
+      {
+        status: 1,
+        output:
+          'error: duplicate key value violates unique constraint "payload_migrations_name_idx"',
+      },
+      { status: 0, output: "" },
+      { status: 0, output: "" },
+    ]);
+    const result = await runDbSetup({
+      env: { DATABASE_URI: "postgres://localhost/gemprint" },
+      runCommand,
+      log: () => {},
+      sleepFn: async () => {},
+    });
+
+    expect(result.status).toBe("ok");
+    expect(calls.map((args) => args[0])).toEqual([
+      "migrate",
+      "migrate",
+      "bootstrap-seed",
+    ]);
+  });
+
+  it("fails without retrying on a real error and never seeds", async () => {
+    const runCommand = vi.fn(async () => ({
+      status: 1,
+      output: 'syntax error at or near "CREAT"',
+    }));
+
+    await expect(
+      runDbSetup({
+        env: { DATABASE_URI: "postgres://localhost/gemprint" },
+        runCommand,
+        log: () => {},
+        sleepFn: async () => {},
+      })
+    ).rejects.toThrow(/migrations failed/);
+    expect(runCommand).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("isConcurrentDeployRace", () => {
+  it("recognises duplicate / already-exists errors", () => {
+    expect(isConcurrentDeployRace("duplicate key value violates")).toBe(true);
+    expect(isConcurrentDeployRace('relation "products" already exists')).toBe(
+      true
+    );
+    expect(isConcurrentDeployRace("UNIQUE constraint failed")).toBe(true);
+  });
+
+  it("ignores unrelated errors", () => {
+    expect(isConcurrentDeployRace("connection refused")).toBe(false);
+    expect(isConcurrentDeployRace(undefined)).toBe(false);
+  });
+});
+
+describe("db-setup.mjs CLI", () => {
+  it("exits 0 as a no-op when DATABASE_URI is absent", () => {
+    const output = execFileSync(process.execPath, [scriptPath], {
+      env: { ...process.env, DATABASE_URI: "" },
+      encoding: "utf8",
+    });
+    expect(output).toContain("skipping Payload migrations");
+  });
+});

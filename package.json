@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/db-setup.mjs && next build",
     "start": "next start",
     "test": "vitest",
     "test:watch": "vitest watch",
@@ -15,6 +15,7 @@
     "payload": "payload",
     "generate:types": "payload generate:types",
     "sync:catalog": "node scripts/sync-sinalite-catalog.mjs",
+    "db:setup": "node scripts/db-setup.mjs",
     "seed:products": "payload seed-products",
     "generate:importmap": "payload generate:importmap",
     "migrate": "payload migrate",
