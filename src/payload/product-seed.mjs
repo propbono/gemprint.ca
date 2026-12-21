@@ -189,7 +189,14 @@ async function findExistingIds(payload, collection, slugs, req) {
   return ids;
 }
 
-async function ensureCategories(payload, plan, existingIds, toCreate, stats, req) {
+async function ensureCategories(
+  payload,
+  plan,
+  existingIds,
+  toCreate,
+  stats,
+  req
+) {
   const ids = new Map(existingIds);
   for (const category of plan.categories) {
     if (ids.has(category.slug) || !toCreate.has(category.slug)) {
@@ -257,6 +264,35 @@ async function writeProducts(
   }
 }
 
+async function catalogueHasProducts(payload) {
+  const { docs } = await payload.find({
+    collection: "products",
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  });
+  return (docs ?? []).length > 0;
+}
+
+async function beginBootstrapTransaction(payload) {
+  if (
+    typeof payload.db?.beginTransaction !== "function" ||
+    typeof payload.db?.commitTransaction !== "function" ||
+    typeof payload.db?.rollbackTransaction !== "function"
+  ) {
+    throw new Error(
+      "create-missing seed requires database transaction support for an all-or-nothing bootstrap."
+    );
+  }
+  return payload.db.beginTransaction();
+}
+
+function toCreateSlugs(mode, desiredSlugs, existingSlugs) {
+  return mode === "create-missing"
+    ? missingSlugs(desiredSlugs, existingSlugs)
+    : desiredSlugs;
+}
+
 /**
  * Seed the catalogue from the snapshot through Payload's local API.
  *
@@ -280,36 +316,17 @@ export async function runProductSeed(payload, options = {}) {
     productsSkipped: 0,
   };
 
-  if (mode === "create-missing") {
-    const { docs } = await payload.find({
-      collection: "products",
-      limit: 1,
-      depth: 0,
-      overrideAccess: true,
-    });
-    if ((docs ?? []).length > 0) {
-      return {
-        ...stats,
-        skipped: true,
-        categoriesSkipped: plan.categories.length,
-        productsSkipped: plan.products.length,
-      };
-    }
+  if (mode === "create-missing" && (await catalogueHasProducts(payload))) {
+    return {
+      ...stats,
+      skipped: true,
+      categoriesSkipped: plan.categories.length,
+      productsSkipped: plan.products.length,
+    };
   }
 
-  let transactionID = null;
-  if (mode === "create-missing") {
-    if (
-      typeof payload.db?.beginTransaction !== "function" ||
-      typeof payload.db?.commitTransaction !== "function" ||
-      typeof payload.db?.rollbackTransaction !== "function"
-    ) {
-      throw new Error(
-        "create-missing seed requires database transaction support for an all-or-nothing bootstrap."
-      );
-    }
-    transactionID = await payload.db.beginTransaction();
-  }
+  const transactionID =
+    mode === "create-missing" ? await beginBootstrapTransaction(payload) : null;
   const req = transactionID ? { transactionID } : undefined;
 
   try {
@@ -328,14 +345,16 @@ export async function runProductSeed(payload, options = {}) {
 
     const categorySlugs = plan.categories.map((category) => category.slug);
     const productSlugs = plan.products.map((product) => product.slug);
-    const toCreateCategories =
-      mode === "create-missing"
-        ? missingSlugs(categorySlugs, existingCategories.keys())
-        : categorySlugs;
-    const toCreateProducts =
-      mode === "create-missing"
-        ? missingSlugs(productSlugs, existingProducts.keys())
-        : productSlugs;
+    const toCreateCategories = toCreateSlugs(
+      mode,
+      categorySlugs,
+      existingCategories.keys()
+    );
+    const toCreateProducts = toCreateSlugs(
+      mode,
+      productSlugs,
+      existingProducts.keys()
+    );
 
     const categoryIds = await ensureCategories(
       payload,

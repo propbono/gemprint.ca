@@ -173,9 +173,9 @@ describe("isTransientDbError", () => {
     expect(
       isTransientDbError("could not connect to server: Connection timed out")
     ).toBe(true);
-    expect(isTransientDbError("command timed out after 300000ms (ETIMEDOUT)")).toBe(
-      true
-    );
+    expect(
+      isTransientDbError("command timed out after 300000ms (ETIMEDOUT)")
+    ).toBe(true);
     expect(isTransientDbError("the database system is starting up")).toBe(true);
     expect(isTransientDbError("too many connections")).toBe(true);
   });

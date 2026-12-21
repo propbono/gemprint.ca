@@ -172,8 +172,9 @@ npm run migrate:create    # writes src/migrations/<timestamp>_<name>.ts
 npm run migrate           # applies it against DATABASE_URI
 ```
 
-**Automatic setup during build/deploy.** `npm run build` starts with
-`npm run db:setup` (`scripts/db-setup.mjs`), which is gated on `DATABASE_URI`:
+**Automatic setup during build/deploy.** `npm run build` starts by running
+`scripts/db-setup.mjs` (also available as `npm run db:setup`), which is gated on
+`DATABASE_URI`:
 
 - `DATABASE_URI` **absent** (local/CI builds without a database): it logs a skip line
   and exits 0, so `next build` runs untouched.
