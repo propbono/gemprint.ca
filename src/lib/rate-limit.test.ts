@@ -9,30 +9,32 @@ import {
 } from "./rate-limit";
 
 describe("extractClientIp", () => {
-  it("takes the first address from x-forwarded-for", () => {
+  it("prefers x-real-ip over x-forwarded-for", () => {
     const headers = new Headers({
-      "x-forwarded-for": " 203.0.113.7 , 10.0.0.1, 172.16.0.5",
+      "x-forwarded-for": "203.0.113.7, 10.0.0.1",
       "x-real-ip": "198.51.100.9",
     });
-    expect(extractClientIp(headers)).toBe("203.0.113.7");
+    expect(extractClientIp(headers)).toBe("198.51.100.9");
   });
 
-  it("falls back to x-real-ip when x-forwarded-for is absent", () => {
-    const headers = new Headers({ "x-real-ip": "198.51.100.9" });
-    expect(extractClientIp(headers)).toBe("198.51.100.9");
+  it("falls back to the last hop of x-forwarded-for when x-real-ip is absent", () => {
+    const headers = new Headers({
+      "x-forwarded-for": "203.0.113.7, 10.0.0.1, 172.16.0.5",
+    });
+    expect(extractClientIp(headers)).toBe("172.16.0.5");
   });
 
   it("keeps IPv6 addresses intact", () => {
-    const headers = new Headers({ "x-forwarded-for": "2001:db8::1" });
+    const headers = new Headers({ "x-real-ip": "2001:db8::1" });
     expect(extractClientIp(headers)).toBe("2001:db8::1");
   });
 
-  it("ignores an empty first entry and uses the next header", () => {
+  it("falls back to the last hop when x-real-ip is malformed", () => {
     const headers = new Headers({
-      "x-forwarded-for": " , 10.0.0.1",
-      "x-real-ip": "198.51.100.9",
+      "x-forwarded-for": "10.0.0.1, 172.16.0.5",
+      "x-real-ip": "not an ip",
     });
-    expect(extractClientIp(headers)).toBe("198.51.100.9");
+    expect(extractClientIp(headers)).toBe("172.16.0.5");
   });
 
   it("ignores malformed or oversized header values", () => {
@@ -41,6 +43,15 @@ describe("extractClientIp", () => {
 
     const oversized = new Headers({ "x-forwarded-for": "1".repeat(200) });
     expect(extractClientIp(oversized)).toBe(UNKNOWN_CLIENT_IP);
+  });
+
+  it("treats non-IP junk like deadbeef as the unknown bucket", () => {
+    expect(extractClientIp(new Headers({ "x-forwarded-for": "deadbeef" }))).toBe(
+      UNKNOWN_CLIENT_IP
+    );
+    expect(extractClientIp(new Headers({ "x-real-ip": "1" }))).toBe(
+      UNKNOWN_CLIENT_IP
+    );
   });
 
   it("returns the shared unknown bucket when no header is present", () => {

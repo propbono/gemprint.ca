@@ -18,9 +18,12 @@ export const DEFAULT_RATE_LIMIT_MAX_KEYS = 5000;
 export const UNKNOWN_CLIENT_IP = "unknown";
 
 const MAX_CLIENT_KEY_LENGTH = 64;
-// A plausible address (IPv4/IPv6, optionally with a port or zone) — no
-// whitespace, control characters, or arbitrary attacker-supplied padding.
-const CLIENT_IP_PATTERN = /^[0-9a-fA-F:.,%]+$/;
+// Real IPv4/IPv6 addresses only — no ports, zones, or arbitrary hex/numeric
+// strings that could be rotated to dodge the limit.
+const IPV4_PATTERN =
+  /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+const IPV6_PATTERN =
+  /^(?:(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,7}:|(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,5}(?::[0-9a-fA-F]{1,4}){1,2}|(?:[0-9a-fA-F]{1,4}:){1,4}(?::[0-9a-fA-F]{1,4}){1,3}|(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,4}|(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(?:(?::[0-9a-fA-F]{1,4}){1,6})|:(?:(?::[0-9a-fA-F]{1,4}){1,7}|:))$/;
 
 export type RateLimitConfig = {
   limit: number;
@@ -68,27 +71,32 @@ export function resolveRateLimitConfig(
   };
 }
 
+function isValidClientIp(candidate: string | undefined): candidate is string {
+  return (
+    !!candidate &&
+    candidate.length <= MAX_CLIENT_KEY_LENGTH &&
+    (IPV4_PATTERN.test(candidate) || IPV6_PATTERN.test(candidate))
+  );
+}
+
 /**
- * The client address for rate-limiting purposes: the first entry of
- * `x-forwarded-for` when it looks like an address, otherwise `x-real-ip`,
+ * The client address for rate-limiting purposes: `x-real-ip` (platform-set and
+ * non-spoofable) first, otherwise the last entry of `x-forwarded-for` (the hop
+ * appended by the closest proxy, not the client-supplied first entry),
  * otherwise a shared `unknown` bucket. Malformed or oversized values are
  * ignored rather than trusted, so a hostile header cannot create unbounded keys.
  */
 export function extractClientIp(headers: Headers): string {
-  const forwarded = headers.get("x-forwarded-for");
-  const candidates = [
-    forwarded?.split(",")[0]?.trim(),
-    headers.get("x-real-ip")?.trim(),
-  ];
-  for (const candidate of candidates) {
-    if (
-      candidate &&
-      candidate.length <= MAX_CLIENT_KEY_LENGTH &&
-      CLIENT_IP_PATTERN.test(candidate)
-    ) {
-      return candidate;
-    }
-  }
+  const realIp = headers.get("x-real-ip")?.trim();
+  if (isValidClientIp(realIp)) return realIp;
+
+  const hops = (headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((hop) => hop.trim())
+    .filter(Boolean);
+  const lastHop = hops[hops.length - 1];
+  if (isValidClientIp(lastHop)) return lastHop;
+
   return UNKNOWN_CLIENT_IP;
 }
 
