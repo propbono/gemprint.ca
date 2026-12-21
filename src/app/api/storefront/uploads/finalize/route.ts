@@ -120,7 +120,6 @@ export async function POST(request: Request) {
     return error("could not verify the uploaded file", 503);
   }
   if (!verified) {
-    await release();
     return error("uploaded file not found", 404);
   }
 
