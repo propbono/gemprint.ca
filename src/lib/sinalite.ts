@@ -59,25 +59,99 @@ type CacheEntry = {
   expiresAt: number;
 };
 
+/** Cap on cached combinations; oldest-seen entries are evicted first (LRU). */
+export const DEFAULT_PRICE_CACHE_MAX_ENTRIES = 500;
+
 /**
- * A tiny in-memory cache with a TTL. Kept per-instance on purpose — the goal is
- * only to stop the configurator hammering SinaLite on every click, not to be a
- * shared cache across serverless instances.
+ * A tiny in-memory cache with a TTL, a size cap and single-flight loading.
+ *
+ * Kept per-instance on purpose: the goal is to stop the configurator hammering
+ * SinaLite on every click, not to be a shared cache across serverless
+ * instances. No shared store (Upstash/Redis or similar) is provisioned, so on
+ * Vercel every warm instance misses on its own and populates its own copy.
+ *
+ * The cache is bounded (`maxEntries`, least-recently-used eviction) because the
+ * public price endpoint lets a caller choose option combinations, so without a
+ * cap a hostile caller could grow this map without bound.
  */
-export function createPriceCache(ttlMs: number = DEFAULT_CACHE_TTL_MS) {
+export function createPriceCache(
+  ttlMs: number = DEFAULT_CACHE_TTL_MS,
+  maxEntries: number = DEFAULT_PRICE_CACHE_MAX_ENTRIES
+) {
+  const cap = Math.max(1, maxEntries);
   const store = new Map<string, CacheEntry>();
+  const inFlight = new Map<string, Promise<number | null>>();
+
+  function evictIfNeeded(): void {
+    while (store.size > cap) {
+      const oldest = store.keys().next().value;
+      if (oldest === undefined) return;
+      store.delete(oldest);
+    }
+  }
+
+  function get(
+    key: string,
+    now: number = Date.now()
+  ): number | null | undefined {
+    const entry = store.get(key);
+    if (!entry) return undefined;
+    if (entry.expiresAt <= now) {
+      store.delete(key);
+      return undefined;
+    }
+    // Refresh recency so the LRU cap evicts least-recently-used entries first.
+    store.delete(key);
+    store.set(key, entry);
+    return entry.price;
+  }
+
+  function set(
+    key: string,
+    price: number | null,
+    now: number = Date.now()
+  ): void {
+    store.delete(key);
+    store.set(key, { price, expiresAt: now + ttlMs });
+    evictIfNeeded();
+  }
+
   return {
-    get(key: string, now: number = Date.now()): number | null | undefined {
-      const entry = store.get(key);
-      if (!entry) return undefined;
-      if (entry.expiresAt <= now) {
-        store.delete(key);
-        return undefined;
-      }
-      return entry.price;
+    get,
+    set,
+    /**
+     * Return the cached value, or run `load` once for this key even when
+     * several identical requests are in flight at the same time (single-flight),
+     * so a burst costs SinaLite a single call instead of one per request.
+     */
+    async getOrFetch(
+      key: string,
+      load: () => Promise<number | null>,
+      now: number = Date.now()
+    ): Promise<number | null> {
+      const cached = get(key, now);
+      if (cached !== undefined) return cached;
+      const existing = inFlight.get(key);
+      if (existing) return existing;
+      const pending = (async () => {
+        try {
+          const value = await load();
+          set(key, value, now);
+          return value;
+        } finally {
+          inFlight.delete(key);
+        }
+      })();
+      inFlight.set(key, pending);
+      return pending;
     },
-    set(key: string, price: number | null, now: number = Date.now()): void {
-      store.set(key, { price, expiresAt: now + ttlMs });
+    /** Cached entry count (used by tests to assert the bound). */
+    size(): number {
+      return store.size;
+    },
+    /** In-flight load count (used by tests to assert dedupe cleanup). */
+    inFlightSize(): number {
+      return inFlight.size;
     },
   };
 }

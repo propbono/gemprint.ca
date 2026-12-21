@@ -1,5 +1,6 @@
 import { getActiveProductById, getPricing } from "@/lib/payload-data";
 import { fetchSinaLitePrice } from "@/lib/sinalite";
+import { resetStorefrontPriceRateLimit } from "@/lib/storefront-rate-limit";
 import type { Product } from "@/payload-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "./route";
@@ -15,9 +16,29 @@ vi.mock("@/lib/sinalite", () => ({
     `${variantId}:${[...optionIds].sort((a, b) => a - b).join(",")}`,
   createPriceCache: () => {
     const store = new Map<string, number | null>();
+    const inFlight = new Map<string, Promise<number | null>>();
     return {
       get: (key: string) => store.get(key),
       set: (key: string, value: number | null) => store.set(key, value),
+      getOrFetch: async (
+        key: string,
+        load: () => Promise<number | null>
+      ): Promise<number | null> => {
+        if (store.has(key)) return store.get(key) ?? null;
+        const existing = inFlight.get(key);
+        if (existing) return existing;
+        const pending = (async () => {
+          try {
+            const value = await load();
+            store.set(key, value);
+            return value;
+          } finally {
+            inFlight.delete(key);
+          }
+        })();
+        inFlight.set(key, pending);
+        return pending;
+      },
     };
   },
 }));
@@ -43,16 +64,17 @@ const product = {
   ],
 } as unknown as Product;
 
-function request(body: unknown) {
+function request(body: unknown, headers: Record<string, string> = {}) {
   return new Request("http://localhost/api/storefront/price", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 }
 
 beforeEach(() => {
   process.env.STOREFRONT_ENABLED = "true";
+  resetStorefrontPriceRateLimit();
   vi.mocked(getActiveProductById).mockResolvedValue(product);
   vi.mocked(getPricing).mockResolvedValue(null);
   vi.mocked(fetchSinaLitePrice).mockResolvedValue(10);
@@ -60,6 +82,9 @@ beforeEach(() => {
 
 afterEach(() => {
   process.env.STOREFRONT_ENABLED = undefined;
+  process.env.STOREFRONT_PRICE_RATE_LIMIT_MAX = undefined;
+  process.env.STOREFRONT_PRICE_RATE_LIMIT_WINDOW_MS = undefined;
+  resetStorefrontPriceRateLimit();
   vi.clearAllMocks();
 });
 
@@ -119,5 +144,119 @@ describe("storefront price route batch quoting", () => {
       })
     );
     expect(response.status).toBe(404);
+  });
+
+  it("collapses concurrent identical quotes into one SinaLite call", async () => {
+    // A fresh variant id keeps this test off the shared mocked cache.
+    const freshProduct = {
+      ...product,
+      sinaLiteProductId: "77",
+    } as unknown as Product;
+    vi.mocked(getActiveProductById).mockResolvedValue(freshProduct);
+
+    let resolvePrice: ((price: number | null) => void) | undefined;
+    vi.mocked(fetchSinaLitePrice).mockImplementation(
+      () =>
+        new Promise<number | null>((resolve) => {
+          resolvePrice = resolve;
+        })
+    );
+
+    const body = {
+      productId: 1,
+      variantId: "77",
+      optionIds: [4],
+      quantity: 250,
+    };
+    const first = POST(request(body));
+    const second = POST(request(body));
+    // Let both requests reach the single-flight cache before resolving.
+    await vi.waitFor(() => expect(fetchSinaLitePrice).toHaveBeenCalled());
+    resolvePrice?.(10);
+
+    const responses = await Promise.all([first, second]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(fetchSinaLitePrice).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("storefront price route rate limiting", () => {
+  const body = {
+    productId: 1,
+    variantId: "2",
+    optionIds: [4],
+    quantity: 250,
+  };
+
+  it("returns 429 with Retry-After once a client exceeds the limit", async () => {
+    process.env.STOREFRONT_PRICE_RATE_LIMIT_MAX = "1";
+    const headers = { "x-forwarded-for": "203.0.113.10" };
+
+    const first = await POST(request(body, headers));
+    expect(first.status).toBe(200);
+
+    const throttled = await POST(request(body, headers));
+    expect(throttled.status).toBe(429);
+    const retryAfter = throttled.headers.get("Retry-After");
+    expect(retryAfter).not.toBeNull();
+    expect(Number(retryAfter)).toBeGreaterThanOrEqual(1);
+    const payload = (await throttled.json()) as { error: string };
+    expect(payload.error).toBe("too many requests");
+  });
+
+  it("counts a batch quote as a single request", async () => {
+    process.env.STOREFRONT_PRICE_RATE_LIMIT_MAX = "1";
+    const headers = { "x-forwarded-for": "203.0.113.11" };
+    const batch = await POST(
+      request({ ...body, quantity: undefined, quantities: [250, 500] }, headers)
+    );
+    expect(batch.status).toBe(200);
+    const next = await POST(request(body, headers));
+    expect(next.status).toBe(429);
+  });
+
+  it("isolates clients by the first x-forwarded-for hop", async () => {
+    process.env.STOREFRONT_PRICE_RATE_LIMIT_MAX = "1";
+    const first = await POST(
+      request(body, { "x-forwarded-for": "203.0.113.20, 10.0.0.1" })
+    );
+    expect(first.status).toBe(200);
+    expect(
+      (
+        await POST(
+          request(body, { "x-forwarded-for": "203.0.113.21, 10.0.0.1" })
+        )
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await POST(
+          request(body, { "x-forwarded-for": "203.0.113.20, 10.0.0.2" })
+        )
+      ).status
+    ).toBe(429);
+  });
+
+  it("throttles malformed requests too", async () => {
+    process.env.STOREFRONT_PRICE_RATE_LIMIT_MAX = "1";
+    const headers = { "x-real-ip": "203.0.113.30" };
+    const malformed = await POST(
+      new Request("http://localhost/api/storefront/price", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: "not json",
+      })
+    );
+    expect(malformed.status).toBe(400);
+    const next = await POST(request(body, headers));
+    expect(next.status).toBe(429);
+  });
+
+  it("still returns 404 with the flag off before counting a request", async () => {
+    process.env.STOREFRONT_ENABLED = "false";
+    process.env.STOREFRONT_PRICE_RATE_LIMIT_MAX = "1";
+    const headers = { "x-forwarded-for": "203.0.113.40" };
+    expect((await POST(request(body, headers))).status).toBe(404);
+    expect((await POST(request(body, headers))).status).toBe(404);
   });
 });
