@@ -1,4 +1,5 @@
 import { getActiveProductById, getPricing } from "@/lib/payload-data";
+import { extractClientIp } from "@/lib/rate-limit";
 import {
   createPriceCache,
   fetchSinaLitePrice,
@@ -12,8 +13,15 @@ import {
   validateCombination,
   validatePriceRequestShape,
 } from "@/lib/storefront";
+import { checkStorefrontPriceRateLimit } from "@/lib/storefront-rate-limit";
 import { NextResponse } from "next/server";
 
+/**
+ * Per-instance price cache. Bounded + LRU evicted (see `createPriceCache`) so the
+ * public endpoint cannot grow memory without bound, and single-flight per key so
+ * concurrent identical requests cost SinaLite one call. It is not shared across
+ * serverless instances; no shared store is provisioned.
+ */
 const priceCache = createPriceCache();
 
 type PriceTier = {
@@ -170,21 +178,15 @@ async function resolvePrice(input: Exclude<ParsedRequest, { ok: false }>) {
     quantities.map(async (quantity, index) => {
       const combination = combinations[index];
       const cacheKey = priceCacheKey(product.sinaLiteProductId, combination);
-      const cached = priceCache.get(cacheKey);
-      if (cached !== undefined) {
-        return tierResponse(cached, quantity);
-      }
-
-      const sinaLitePrice = await fetchSinaLitePrice(
-        product.sinaLiteProductId,
-        combination
-      );
-      const price =
-        sinaLitePrice === null
+      const price = await priceCache.getOrFetch(cacheKey, async () => {
+        const sinaLitePrice = await fetchSinaLitePrice(
+          product.sinaLiteProductId,
+          combination
+        );
+        return sinaLitePrice === null
           ? null
           : computeStorefrontPrice(sinaLitePrice, markup);
-
-      priceCache.set(cacheKey, price);
+      });
 
       return tierResponse(price, quantity);
     })
@@ -201,6 +203,22 @@ export async function POST(request: Request) {
   // (pages and this endpoint) behaves as if it does not exist.
   if (!isStorefrontEnabled()) {
     return errorResponse("not found", 404);
+  }
+
+  // Unauthenticated public endpoint: throttle per client IP (in-memory, per
+  // instance). One HTTP request counts once, so a batch quote is one request.
+  // Limiting happens before parsing so malformed floods are throttled too.
+  const rateLimit = checkStorefrontPriceRateLimit(
+    extractClientIp(request.headers)
+  );
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "too many requests" },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
+      }
+    );
   }
 
   let body: unknown;

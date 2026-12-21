@@ -111,6 +111,17 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   `defaultMarkup`) and caches results for a short TTL. When SinaLite is down or
   returns no price, the configurator shows "Price on request" with a contact
   link — it never fabricates a number.
+- `POST /api/storefront/price` is unauthenticated (flag-gated only), so it is
+  rate limited per client IP (first `x-forwarded-for` address, else
+  `x-real-ip`): 60 requests/minute by default, batch quotes count as one
+  request, and excess requests get **429** with a `Retry-After` header. Override
+  with `STOREFRONT_PRICE_RATE_LIMIT_MAX` / `STOREFRONT_PRICE_RATE_LIMIT_WINDOW_MS`.
+  The limiter and the price cache are **per serverless instance** (in-memory;
+  no shared Redis/Upstash store is provisioned), so each warm instance keeps
+  its own counters and misses its own cache. Both are bounded — the cache by a
+  500-entry LRU cap plus the 10-minute TTL, the limiter by a 5000-client cap —
+  so a hostile caller cannot grow memory without bound, and concurrent
+  identical quotes are single-flighted so a burst costs SinaLite one call.
 - The cart is client-side (localStorage) and survives reloads. Distinct option
   selections fork a new line; re-adding the same selection increments its
   quantity. `/cart` shows each line's product, thumbnail, variant, options,
