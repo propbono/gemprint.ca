@@ -171,7 +171,7 @@ export function buildSeedPlan(snapshot) {
   return { categories, products: productPlan };
 }
 
-async function findExistingIds(payload, collection, slugs) {
+async function findExistingIds(payload, collection, slugs, req) {
   const ids = new Map();
   const unique = [...new Set(slugs ?? [])];
   for (let i = 0; i < unique.length; i += EXISTING_CHUNK_SIZE) {
@@ -182,13 +182,14 @@ async function findExistingIds(payload, collection, slugs) {
       limit: chunk.length,
       depth: 0,
       overrideAccess: true,
+      req,
     });
     for (const doc of docs ?? []) ids.set(doc.slug, doc.id);
   }
   return ids;
 }
 
-async function ensureCategories(payload, plan, existingIds, toCreate, stats) {
+async function ensureCategories(payload, plan, existingIds, toCreate, stats, req) {
   const ids = new Map(existingIds);
   for (const category of plan.categories) {
     if (ids.has(category.slug) || !toCreate.has(category.slug)) {
@@ -199,6 +200,7 @@ async function ensureCategories(payload, plan, existingIds, toCreate, stats) {
       collection: "product-categories",
       overrideAccess: true,
       data: { name: category.name, slug: category.slug },
+      req,
     });
     ids.set(category.slug, created.id);
     stats.categoriesCreated += 1;
@@ -212,7 +214,8 @@ async function writeProducts(
   categoryIds,
   existingIds,
   { mode, toCreate },
-  stats
+  stats,
+  req
 ) {
   const ids = new Map(existingIds);
   for (const entry of plan.products) {
@@ -232,6 +235,7 @@ async function writeProducts(
         id: existingId,
         overrideAccess: true,
         data,
+        req,
       });
       stats.productsUpdated += 1;
       continue;
@@ -246,6 +250,7 @@ async function writeProducts(
       collection: "products",
       overrideAccess: true,
       data,
+      req,
     });
     ids.set(entry.slug, created.id);
     stats.productsCreated += 1;
@@ -292,43 +297,73 @@ export async function runProductSeed(payload, options = {}) {
     }
   }
 
-  const existingCategories = await findExistingIds(
-    payload,
-    "product-categories",
-    plan.categories.map((category) => category.slug)
-  );
-  const existingProducts = await findExistingIds(
-    payload,
-    "products",
-    plan.products.map((product) => product.slug)
-  );
+  let transactionID = null;
+  if (mode === "create-missing") {
+    if (
+      typeof payload.db?.beginTransaction !== "function" ||
+      typeof payload.db?.commitTransaction !== "function" ||
+      typeof payload.db?.rollbackTransaction !== "function"
+    ) {
+      throw new Error(
+        "create-missing seed requires database transaction support for an all-or-nothing bootstrap."
+      );
+    }
+    transactionID = await payload.db.beginTransaction();
+  }
+  const req = transactionID ? { transactionID } : undefined;
 
-  const categorySlugs = plan.categories.map((category) => category.slug);
-  const productSlugs = plan.products.map((product) => product.slug);
-  const toCreateCategories =
-    mode === "create-missing"
-      ? missingSlugs(categorySlugs, existingCategories.keys())
-      : categorySlugs;
-  const toCreateProducts =
-    mode === "create-missing"
-      ? missingSlugs(productSlugs, existingProducts.keys())
-      : productSlugs;
+  try {
+    const existingCategories = await findExistingIds(
+      payload,
+      "product-categories",
+      plan.categories.map((category) => category.slug),
+      req
+    );
+    const existingProducts = await findExistingIds(
+      payload,
+      "products",
+      plan.products.map((product) => product.slug),
+      req
+    );
 
-  const categoryIds = await ensureCategories(
-    payload,
-    plan,
-    existingCategories,
-    new Set(toCreateCategories),
-    stats
-  );
-  await writeProducts(
-    payload,
-    plan,
-    categoryIds,
-    existingProducts,
-    { mode, toCreate: new Set(toCreateProducts) },
-    stats
-  );
+    const categorySlugs = plan.categories.map((category) => category.slug);
+    const productSlugs = plan.products.map((product) => product.slug);
+    const toCreateCategories =
+      mode === "create-missing"
+        ? missingSlugs(categorySlugs, existingCategories.keys())
+        : categorySlugs;
+    const toCreateProducts =
+      mode === "create-missing"
+        ? missingSlugs(productSlugs, existingProducts.keys())
+        : productSlugs;
+
+    const categoryIds = await ensureCategories(
+      payload,
+      plan,
+      existingCategories,
+      new Set(toCreateCategories),
+      stats,
+      req
+    );
+    await writeProducts(
+      payload,
+      plan,
+      categoryIds,
+      existingProducts,
+      { mode, toCreate: new Set(toCreateProducts) },
+      stats,
+      req
+    );
+
+    if (transactionID) {
+      await payload.db.commitTransaction(transactionID);
+    }
+  } catch (err) {
+    if (transactionID) {
+      await payload.db.rollbackTransaction(transactionID).catch(() => {});
+    }
+    throw err;
+  }
 
   return stats;
 }

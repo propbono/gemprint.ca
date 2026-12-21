@@ -87,6 +87,11 @@ describe("runProductSeed (create-missing)", () => {
       ...data,
     }));
     const payload = {
+      db: {
+        beginTransaction: vi.fn(async () => "tx-1"),
+        commitTransaction: vi.fn(async () => {}),
+        rollbackTransaction: vi.fn(async () => {}),
+      },
       find: async () => ({ docs: [] }),
       create,
     };
@@ -97,5 +102,32 @@ describe("runProductSeed (create-missing)", () => {
     expect(stats.productsCreated).toBe(13);
     expect(stats.categoriesCreated).toBe(7);
     expect(create).toHaveBeenCalledTimes(20);
+    expect(payload.db.commitTransaction).toHaveBeenCalledWith("tx-1");
+    expect(payload.db.rollbackTransaction).not.toHaveBeenCalled();
+  });
+
+  it("rolls back the transaction when a create fails partway", async () => {
+    let creates = 0;
+    const create = vi.fn(async ({ collection, data }) => {
+      creates += 1;
+      if (creates > 3) throw new Error("connection terminated");
+      return { id: `${collection}-${creates}`, ...data };
+    });
+    const payload = {
+      db: {
+        beginTransaction: vi.fn(async () => "tx-1"),
+        commitTransaction: vi.fn(async () => {}),
+        rollbackTransaction: vi.fn(async () => {}),
+      },
+      find: async () => ({ docs: [] }),
+      create,
+    };
+
+    await expect(
+      runProductSeed(payload, { mode: "create-missing" })
+    ).rejects.toThrow("connection terminated");
+
+    expect(payload.db.commitTransaction).not.toHaveBeenCalled();
+    expect(payload.db.rollbackTransaction).toHaveBeenCalledWith("tx-1");
   });
 });
