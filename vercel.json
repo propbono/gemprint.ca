@@ -6,7 +6,7 @@
   "crons": [
     {
       "path": "/api/storefront/uploads/sweep",
-      "schedule": "*/5 * * * *"
+      "schedule": "0 3 * * *"
     }
   ]
 }
