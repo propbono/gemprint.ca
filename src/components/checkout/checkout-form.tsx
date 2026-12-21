@@ -18,11 +18,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { cartTotal, lineTotal } from "@/lib/cart";
 import {
   CANADIAN_PROVINCES,
+  type ShippingPricing,
+  type ShippingResult,
   checkoutAddressSchema,
   computeShipping,
   computeTotals,
-  type ShippingPricing,
-  type ShippingResult,
 } from "@/lib/checkout";
 import type { Address } from "@/payload-types";
 import { ADDRESS, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
@@ -30,7 +30,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { useForm, type Control } from "react-hook-form";
+import { type Control, useForm } from "react-hook-form";
 import { LuFileCheck2, LuLock, LuMapPin, LuTruck } from "react-icons/lu";
 import { z } from "zod";
 

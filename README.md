@@ -110,11 +110,12 @@ existing category pages keep their pre-storefront behaviour.
   link — it never fabricates a number.
 - The cart is client-side (localStorage) and survives reloads. Distinct option
   selections fork a new line; re-adding the same selection increments its
-  quantity. `/cart` shows each line's product, variant, options, quantity, unit
-  price and line total, plus a subtotal and a note that prices are re-quoted at
-  checkout and HST + shipping are added there. The server-returned quote
-  (`unitPrice`, `currency`, `quotedAt`) is stored per line; a client price is
-  never trusted.
+  quantity. `/cart` shows each line's product, thumbnail, variant, options,
+  turnaround, quantity, unit price and line total, plus an order summary with
+  the subtotal, an estimated 13% HST and an estimated total (delivery shows as
+  free pickup until a shipping option is chosen at checkout). The
+  server-returned quote (`unitPrice`, `currency`, `quotedAt`) is stored per
+  line; a client price is never trusted.
 - Artwork (one print-ready PDF per line, ≤ 64 MB) is uploaded directly from the
   browser to storage via the presigned flow in `/api/storefront/uploads/*` —
   see "Print-file storage" below.
@@ -122,15 +123,17 @@ existing category pages keep their pre-storefront behaviour.
   `channel: site` row with `jobStatus: quote` — no payment is taken online yet
   (an invoice follows). Accounts live at `/account` and use Payload's own
   `customers` auth (login/logout via `/api/customers/login`); sign-up creates
-  the customer plus a `clients` row. Checkout collects a shipping
-  address and a billing address (with a "same as shipping" checkbox);
-  both are Canada-only (a Canadian postal code and a province/territory
-  picked from a dropdown of the 13 options). It stores each address as
-  its own `addresses` row, and pre-fills the form from
-  the customer's most recent saved addresses after their first order. It
-  re-quotes every line server-side, computes 13% HST and GTA/Ontario
-  flat-rate shipping (with the free-shipping threshold), and dedupes the
-  shipping and billing addresses per client.
+  the customer plus a `clients` row. Checkout asks for a delivery method —
+  free in-shop pickup in Toronto, or standard Ontario-only shipping — and
+  collects a billing address, plus a shipping address for delivery (with a
+  "same as shipping" checkbox); every address is Canada-only (a Canadian
+  postal code and a province/territory picked from a dropdown of the 13
+  options). It stores each address as its own `addresses` row, and pre-fills
+  the form from the customer's most recent saved addresses after their first
+  order. It re-quotes every line server-side, computes 13% HST and
+  GTA/Ontario flat-rate shipping (with the free-shipping threshold) for
+  delivery — pickup is free — and dedupes the shipping and billing addresses
+  per client.
 
 ### Common commands
 

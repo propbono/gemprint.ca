@@ -1,9 +1,9 @@
 "use server";
 
 import {
-  DEFAULT_SHIPPING_PRICING,
   type CheckoutAddress,
   type CheckoutLine,
+  DEFAULT_SHIPPING_PRICING,
   type OrderTotals,
   type ShippingPricing,
   checkoutPayloadSchema,
