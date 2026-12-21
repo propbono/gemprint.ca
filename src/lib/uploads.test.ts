@@ -104,6 +104,7 @@ describe("validateFinalize", () => {
       key: "print-files/2026/12/abc-123.pdf",
       fileName: "artwork.pdf",
       size: 1024,
+      token: "signed-session-token",
     });
     expect(result.ok).toBe(true);
   });
