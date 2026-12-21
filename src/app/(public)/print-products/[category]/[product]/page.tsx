@@ -485,6 +485,7 @@ export default async function ProductPage({
               initialQuantity={configSeed.quantity}
               finishLabel={finishLabel}
               productImage={product.image ?? galleryImages[0] ?? null}
+              shippingSurcharge={product.shippingSurcharge ?? 0}
             />
           </div>
         </div>

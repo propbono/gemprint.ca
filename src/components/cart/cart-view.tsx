@@ -48,6 +48,14 @@ async function requestQuote(
   }
 }
 
+function editHref(line: CartLine): string {
+  const config = JSON.stringify({
+    options: line.options ?? {},
+    quantity: line.quantity,
+  });
+  return `${line.productHref}?config=${encodeURIComponent(config)}`;
+}
+
 function QuantityPicker({ line }: { line: CartLine }) {
   const { dispatch } = useCart();
   const [updating, setUpdating] = useState(false);
@@ -219,7 +227,7 @@ function CartLineItem({ line }: { line: CartLine }) {
           <QuantityPicker line={line} />
           <div className="flex items-center gap-1">
             <Link
-              href={line.productHref}
+              href={editHref(line)}
               className="flex items-center gap-1.5 px-2 py-1 text-sm text-muted-foreground hover:text-foreground"
             >
               <LuPencil className="size-3.5" aria-hidden="true" />
@@ -325,7 +333,7 @@ export function CartView() {
             </div>
             <div className="my-1.5 border-t" />
             <div className="flex items-baseline justify-between gap-4">
-              <dt className="font-medium">Total</dt>
+              <dt className="font-medium">Estimated total</dt>
               <dd className="flex items-baseline gap-1.5">
                 <span className="font-mono text-xs text-muted-foreground">
                   CAD

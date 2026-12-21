@@ -24,6 +24,8 @@ type ProductConfiguratorProps = {
   finishLabel?: string | null;
   /** Product thumbnail carried onto the cart line item. */
   productImage?: string | null;
+  /** Per-product shipping surcharge (bulky items), added to the flat rate. */
+  shippingSurcharge?: number | null;
 };
 
 type TierQuote = {
@@ -515,6 +517,7 @@ export function ProductConfigurator({
   initialQuantity,
   finishLabel = null,
   productImage = null,
+  shippingSurcharge = null,
 }: ProductConfiguratorProps) {
   const { dispatch } = useCart();
   const [selected, setSelected] = useState<Record<string, number>>(() =>
@@ -606,7 +609,9 @@ export function ProductConfigurator({
         variantName: finishLabel ?? "",
         optionIds,
         optionLabels,
+        options: { ...selected },
         categorySlug,
+        shippingSurcharge: shippingSurcharge ?? 0,
         quantity,
         price: tier.price,
         currency: tier.currency ?? "CAD",

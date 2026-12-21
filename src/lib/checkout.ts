@@ -61,6 +61,12 @@ export type ShippingPricing = {
   freeShippingThreshold: number;
 };
 
+export const DEFAULT_SHIPPING_PRICING: ShippingPricing = {
+  shippingFlatRateGTA: 20,
+  shippingFlatRateOntario: 25,
+  freeShippingThreshold: 250,
+};
+
 export type ShippingResult =
   | { ok: true; band: "gta" | "ontario"; rate: number; waived: boolean }
   | { ok: false; reason: "invalid-postal-code" | "outside-ontario" };

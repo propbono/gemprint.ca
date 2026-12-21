@@ -16,8 +16,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cartTotal, lineTotal } from "@/lib/cart";
-import { HST_RATE, roundMoney } from "@/lib/checkout";
-import { CANADIAN_PROVINCES, checkoutAddressSchema } from "@/lib/checkout";
+import {
+  CANADIAN_PROVINCES,
+  checkoutAddressSchema,
+  computeShipping,
+  computeTotals,
+  type ShippingPricing,
+  type ShippingResult,
+} from "@/lib/checkout";
 import type { Address } from "@/payload-types";
 import { ADDRESS, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -38,6 +44,7 @@ type CheckoutFormProps = {
   customer: Customer;
   savedShipping: Address | null;
   savedBilling: Address | null;
+  shippingPricing: ShippingPricing;
 };
 
 type AddressValues = z.infer<typeof checkoutAddressSchema>;
@@ -291,10 +298,21 @@ function SectionHeading({ number, title }: { number: number; title: string }) {
   );
 }
 
+function deliveryLabel(
+  deliveryMethod: "shipping" | "pickup",
+  shipping: ShippingResult
+): string {
+  if (deliveryMethod === "pickup") return "Free pickup";
+  if (!shipping.ok) return "At checkout";
+  if (shipping.waived) return "Free";
+  return `$${shipping.rate.toFixed(2)}`;
+}
+
 export function CheckoutForm({
   customer,
   savedShipping,
   savedBilling,
+  shippingPricing,
 }: CheckoutFormProps) {
   const router = useRouter();
   const { state, dispatch } = useCart();
@@ -324,9 +342,18 @@ export function CheckoutForm({
 
   const lines = state.lines;
   const subtotal = cartTotal(state);
-  const hst = roundMoney(subtotal * HST_RATE);
-  const total = roundMoney(subtotal + hst);
   const billingSameAsShipping = form.watch("billingSameAsShipping");
+  const shippingAddress = form.watch("shippingAddress");
+  const shipping: ShippingResult =
+    deliveryMethod === "pickup"
+      ? { ok: true, band: "gta", rate: 0, waived: false }
+      : computeShipping({
+          pricing: shippingPricing,
+          subtotal,
+          surcharges: lines.map((line) => line.shippingSurcharge ?? 0),
+          postalCode: shippingAddress.postalCode,
+        });
+  const totals = computeTotals(subtotal, shipping.ok ? shipping.rate : 0);
 
   // Keep the billing address out of the form values while "same as shipping"
   // (so the optional schema skips it) and restore it whenever a separate
@@ -729,12 +756,14 @@ export function CheckoutForm({
               <div className="flex items-baseline justify-between gap-4">
                 <dt className="text-muted-foreground">Delivery</dt>
                 <dd className="font-medium tabular-nums">
-                  {deliveryMethod === "pickup" ? "Free pickup" : "At checkout"}
+                  {deliveryLabel(deliveryMethod, shipping)}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-4">
                 <dt className="text-muted-foreground">Estimated HST (13%)</dt>
-                <dd className="font-medium tabular-nums">${hst.toFixed(2)}</dd>
+                <dd className="font-medium tabular-nums">
+                  ${totals.tax.toFixed(2)}
+                </dd>
               </div>
               <div className="my-1.5 border-t" />
               <div className="flex items-baseline justify-between gap-4">
@@ -744,7 +773,7 @@ export function CheckoutForm({
                     CAD
                   </span>
                   <span className="text-2xl font-bold tracking-tight tabular-nums">
-                    ${total.toFixed(2)}
+                    ${totals.total.toFixed(2)}
                   </span>
                 </dd>
               </div>

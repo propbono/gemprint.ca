@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  DEFAULT_SHIPPING_PRICING,
   type CheckoutAddress,
   type CheckoutLine,
   type OrderTotals,
@@ -48,12 +49,6 @@ export type PlaceOrderResult =
   | { ok: true; orderId: number; orderNumber: string; totals: OrderTotals }
   | { ok: false; error: string };
 
-const DEFAULT_SHIPPING = {
-  shippingFlatRateGTA: 20,
-  shippingFlatRateOntario: 25,
-  freeShippingThreshold: 250,
-};
-
 /**
  * Places an order from the cart. The client sends only ids + quantities +
  * contact/address fields — every price is re-quoted here against SinaLite and
@@ -94,7 +89,7 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     const shipping = resolveShipping({
       deliveryMethod,
       shippingAddress: parsed.data.shippingAddress,
-      pricing: pricing ?? DEFAULT_SHIPPING,
+      pricing: pricing ?? DEFAULT_SHIPPING_PRICING,
       subtotal,
       surcharges: quotedLines.map((entry) => entry.surcharge),
     });

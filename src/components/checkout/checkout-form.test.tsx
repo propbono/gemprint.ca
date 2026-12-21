@@ -34,6 +34,7 @@ vi.mock("@/actions/checkout", () => ({
   placeOrder: vi.fn(async () => ({ ok: false, error: "unused" })),
 }));
 
+import { DEFAULT_SHIPPING_PRICING } from "@/lib/checkout";
 import { CheckoutForm } from "./checkout-form";
 
 // Only used to emit a reviewer-visible HTML artifact during no-mistakes runs;
@@ -96,6 +97,7 @@ function renderForm(props: {
       customer={CUSTOMER}
       savedShipping={props.savedShipping ?? null}
       savedBilling={props.savedBilling ?? null}
+      shippingPricing={DEFAULT_SHIPPING_PRICING}
     />
   );
 }
@@ -179,6 +181,7 @@ describe("CheckoutForm billing + pre-fill", () => {
         customer={CUSTOMER}
         savedShipping={SAVED_SHIPPING}
         savedBilling={SAVED_BILLING}
+        shippingPricing={DEFAULT_SHIPPING_PRICING}
       />
     );
 
