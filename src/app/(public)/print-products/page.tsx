@@ -81,9 +81,11 @@ export default async function PrintProducts({
     <Container>
       <Section>
         <SectionHeader>
-          <p className="mb-2 font-mono text-sm text-muted-foreground">
-            Our catalog
-          </p>
+          {storefrontEnabled && (
+            <p className="mb-2 font-mono text-sm text-muted-foreground">
+              Our catalog
+            </p>
+          )}
           <Heading as="h1">Print Products</Heading>
 
           <Heading as="p">
@@ -119,7 +121,11 @@ export default async function PrintProducts({
               <Link
                 href={`/print-products/${item.slug}`}
                 key={item.slug}
-                className="group relative overflow-hidden rounded-xl border bg-card transition-colors hover:border-primary/40"
+                className={
+                  storefrontEnabled
+                    ? "group relative overflow-hidden rounded-xl border bg-card transition-colors hover:border-primary/40"
+                    : "group relative overflow-hidden rounded-lg border bg-background transition-all hover:shadow-lg"
+                }
               >
                 <AspectRatio ratio={4 / 3}>
                   <Image
@@ -132,7 +138,13 @@ export default async function PrintProducts({
                   />
                 </AspectRatio>
                 <div className="p-6">
-                  <h2 className="mb-2 text-2xl font-bold tracking-tight text-foreground">
+                  <h2
+                    className={
+                      storefrontEnabled
+                        ? "mb-2 text-2xl font-bold tracking-tight text-foreground"
+                        : "text-2xl font-semibold mb-2"
+                    }
+                  >
                     {item.name}
                   </h2>
                   <p className="mb-4 text-muted-foreground">

@@ -167,4 +167,36 @@
   .rebuild .btn-primary {
     color: hsl(var(--primary-foreground));
   }
+
+  .rebuild .gp-button {
+    @apply gap-2 rounded-lg shadow-sm decoration-2;
+  }
+
+  .rebuild .gp-input {
+    @apply rounded-lg bg-muted text-sm;
+  }
+  .rebuild .gp-input:focus-visible {
+    @apply bg-muted;
+  }
+
+  .rebuild .gp-textarea {
+    @apply appearance-none rounded-lg bg-muted text-sm;
+  }
+  .rebuild .gp-textarea:focus-visible {
+    @apply bg-muted;
+  }
+
+  .rebuild .gp-checkbox {
+    @apply rounded;
+  }
+
+  .rebuild .gp-accordion-trigger {
+    @apply text-base;
+  }
+  .rebuild .gp-accordion-trigger:hover {
+    @apply no-underline;
+  }
+  .rebuild .gp-accordion-content {
+    @apply text-base leading-relaxed text-muted-foreground;
+  }
 }

@@ -7,6 +7,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+import { isStorefrontEnabled } from "@/lib/storefront";
 import { FAQ_ITEMS, FAQ_LD_SCHEMA } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 
@@ -43,6 +44,25 @@ export async function generateMetadata() {
 }
 
 export default function Faq() {
+  if (!isStorefrontEnabled()) {
+    return (
+      <Container>
+        <Heading as="h1" className="lg:text-center">
+          Frequently Asked Questions
+        </Heading>
+        <Accordion type="multiple" className="mt-4">
+          {FAQ_ITEMS.map(({ title, text }) => (
+            <AccordionItem key={title} value={title} className="w-full">
+              <AccordionTrigger className="p-4">{title}</AccordionTrigger>
+              <AccordionContent className="px-8 py-4">{text}</AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+        <JsonLd id="schema-faq" data={FAQ_LD_SCHEMA} />
+      </Container>
+    );
+  }
+
   return (
     <Container>
       <div className="mx-auto max-w-3xl">

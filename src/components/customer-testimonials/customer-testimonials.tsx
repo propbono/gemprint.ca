@@ -3,6 +3,7 @@ import { Heading } from "@/components/heading";
 import { JsonLd } from "@/components/json-ld";
 import { Section } from "@/components/section";
 import { SectionHeader } from "@/components/section-header";
+import { isStorefrontEnabled } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import type { CustomerTestimonialProps, Testimonial } from "./types";
 
@@ -10,6 +11,7 @@ export const CustomerTestimonials = ({
   testimonials,
   defaultColumns = 2,
 }: CustomerTestimonialProps) => {
+  const rebuild = isStorefrontEnabled();
   const reviews: Testimonial[] = testimonials.slice(0, defaultColumns);
 
   // No ratingValue: these testimonials are not tied to a rating, so emitting a
@@ -29,7 +31,7 @@ export const CustomerTestimonials = ({
   };
 
   return (
-    <Section className="bg-muted">
+    <Section className={rebuild ? "bg-muted" : "bg-gray-100"}>
       <Container className="grid items-center gap-4 lg:py-6">
         <SectionHeader>
           <Heading as="h2">Customer Testimonials</Heading>
@@ -40,7 +42,9 @@ export const CustomerTestimonials = ({
         </SectionHeader>
         <div
           className={cn(
-            "mx-auto grid w-full max-w-5xl items-start gap-6 grid-cols-1 md:gap-8",
+            rebuild
+              ? "mx-auto grid w-full max-w-5xl items-start gap-6 grid-cols-1 md:gap-8"
+              : "mx-auto grid max-w-5xl items-start gap-6 grid-cols-1 md:gap-12",
             {
               "sm:grid-cols-2": defaultColumns === 2,
               "sm:grid-cols-3": defaultColumns === 3,
@@ -49,10 +53,22 @@ export const CustomerTestimonials = ({
         >
           {reviews.map((testimonial) => (
             <div key={testimonial.name} className="flex flex-col gap-2">
-              <div className="flex-1 rounded-xl border bg-card p-6">
+              <div
+                className={
+                  rebuild
+                    ? "flex-1 rounded-xl border bg-card p-6"
+                    : "flex-1 rounded-lg border bg-gray-50 p-6 dark:border-gray-950 dark:bg-gray-950"
+                }
+              >
                 <p>{testimonial.text}</p>
               </div>
-              <div className="text-sm text-muted-foreground">
+              <div
+                className={
+                  rebuild
+                    ? "text-sm text-muted-foreground"
+                    : "text-sm text-gray-600 dark:text-gray-400"
+                }
+              >
                 {testimonial.role
                   ? `— ${testimonial.name}, ${testimonial.role}`
                   : `— ${testimonial.name}`}

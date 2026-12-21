@@ -187,80 +187,153 @@ export default async function Category({
   return (
     <>
       {/* Hero */}
-      <Section className="bg-muted">
-        <Container className="grid gap-8 lg:grid-cols-2 lg:items-center lg:gap-12 lg:pt-[var(--header-offset)]">
-          <div className="flex flex-col items-start">
-            <p className="mb-3 font-mono text-sm text-muted-foreground">
-              Print products
-            </p>
-            <Heading as="h1" className="mb-3">
-              {categoryInfo.name}
-            </Heading>
-            <p className="mb-8 max-w-[600px] text-muted-foreground md:text-xl/relaxed">
-              {categoryInfo.description}
-            </p>
-            <div className="flex flex-wrap gap-4">
-              <Button variant="default" asChild>
-                <Link href="#products">{cta1}</Link>
-              </Button>
-              <Button variant="secondary" asChild>
-                <Link href="#features">{cta2}</Link>
-              </Button>
-            </div>
-          </div>
-          <div className="relative">
-            <span
-              aria-hidden="true"
-              className="absolute -left-3 -top-3 size-6 border-l-2 border-t-2 border-foreground/40"
-            />
-            <span
-              aria-hidden="true"
-              className="absolute -right-3 -top-3 size-6 border-r-2 border-t-2 border-foreground/40"
-            />
-            <span
-              aria-hidden="true"
-              className="absolute -bottom-3 -left-3 size-6 border-b-2 border-l-2 border-foreground/40"
-            />
-            <span
-              aria-hidden="true"
-              className="absolute -bottom-3 -right-3 size-6 border-b-2 border-r-2 border-foreground/40"
-            />
-            <AspectRatio
-              ratio={4 / 3}
-              className="relative overflow-hidden rounded-2xl"
-            >
-              <Image
-                alt={categoryInfo.images[0].alt}
-                className="h-full w-full object-cover transition duration-500 hover:scale-105"
-                height="310"
-                width="550"
-                src={categoryInfo.images[0].href}
-                sizes="(max-width: 768px) 100vw, 50vw"
-              />
-            </AspectRatio>
-          </div>
-        </Container>
-        {categoryInfo.images.length > 1 && (
-          <Container className="grid grid-cols-2 gap-4 pb-8 pt-0 sm:gap-6">
-            {categoryInfo.images.slice(1).map((image) => (
-              <AspectRatio
-                key={image.href}
-                ratio={16 / 9}
-                className="relative overflow-hidden rounded-xl"
-              >
-                <Image
-                  alt={image.alt}
-                  className="h-full w-full object-cover transition duration-500 hover:scale-105"
-                  height="310"
-                  width="550"
-                  src={image.href}
-                  sizes="(max-width: 768px) 50vw, 25vw"
+      {storefrontEnabled ? (
+        <>
+          <Section className="bg-muted">
+            <Container className="grid gap-8 lg:grid-cols-2 lg:items-center lg:gap-12 lg:pt-[var(--header-offset)]">
+              <div className="flex flex-col items-start">
+                <p className="mb-3 font-mono text-sm text-muted-foreground">
+                  Print products
+                </p>
+                <Heading as="h1" className="mb-3">
+                  {categoryInfo.name}
+                </Heading>
+                <p className="mb-8 max-w-[600px] text-muted-foreground md:text-xl/relaxed">
+                  {categoryInfo.description}
+                </p>
+                <div className="flex flex-wrap gap-4">
+                  <Button variant="default" asChild>
+                    <Link href="#products">{cta1}</Link>
+                  </Button>
+                  <Button variant="secondary" asChild>
+                    <Link href="#features">{cta2}</Link>
+                  </Button>
+                </div>
+              </div>
+              <div className="relative">
+                <span
+                  aria-hidden="true"
+                  className="absolute -left-3 -top-3 size-6 border-l-2 border-t-2 border-foreground/40"
                 />
-              </AspectRatio>
-            ))}
-          </Container>
-        )}
-      </Section>
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-3 -top-3 size-6 border-r-2 border-t-2 border-foreground/40"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute -bottom-3 -left-3 size-6 border-b-2 border-l-2 border-foreground/40"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute -bottom-3 -right-3 size-6 border-b-2 border-r-2 border-foreground/40"
+                />
+                <AspectRatio
+                  ratio={4 / 3}
+                  className="relative overflow-hidden rounded-2xl"
+                >
+                  <Image
+                    alt={categoryInfo.images[0].alt}
+                    className="h-full w-full object-cover transition duration-500 hover:scale-105"
+                    height="310"
+                    width="550"
+                    src={categoryInfo.images[0].href}
+                    sizes="(max-width: 768px) 100vw, 50vw"
+                  />
+                </AspectRatio>
+              </div>
+            </Container>
+            {categoryInfo.images.length > 1 && (
+              <Container className="grid grid-cols-2 gap-4 pb-8 pt-0 sm:gap-6">
+                {categoryInfo.images.slice(1).map((image) => (
+                  <AspectRatio
+                    key={image.href}
+                    ratio={16 / 9}
+                    className="relative overflow-hidden rounded-xl"
+                  >
+                    <Image
+                      alt={image.alt}
+                      className="h-full w-full object-cover transition duration-500 hover:scale-105"
+                      height="310"
+                      width="550"
+                      src={image.href}
+                      sizes="(max-width: 768px) 50vw, 25vw"
+                    />
+                  </AspectRatio>
+                ))}
+              </Container>
+            )}
+          </Section>
+        </>
+      ) : (
+        <>
+          <Section className="gradient-primary flex w-full xl:min-h-[70vh] xl:items-center">
+            <Container className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:pt-[var(--header-offset)]">
+              <div className="col-span-1 flex flex-col items-start md:col-span-2">
+                <Heading as="h1" className="mb-3 lg:mb-3">
+                  {categoryInfo.name}
+                </Heading>
+                <p className="mb-8 max-w-[600px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
+                  {categoryInfo.description}
+                </p>
+                <div className="flex gap-4">
+                  <Button variant="default" asChild>
+                    <Link href="#products">{cta1}</Link>
+                  </Button>
+                  <Button variant="secondary" asChild>
+                    <Link href="#features">{cta2}</Link>
+                  </Button>
+                </div>
+              </div>
+              <div className="col-span-1">
+                <AspectRatio
+                  ratio={16 / 9}
+                  className="relative overflow-hidden rounded-md"
+                >
+                  <Image
+                    alt={categoryInfo.images[0].alt}
+                    className="h-full w-full object-cover transition duration-500 hover:scale-105"
+                    height="310"
+                    width="550"
+                    src={categoryInfo.images[0].href}
+                    sizes="(max-width: 768px) 100vw, 50vw"
+                  />
+                </AspectRatio>
+              </div>
+              <div className="col-span-1 hidden sm:block  md:col-span-2 lg:col-span-1 lg:col-start-2">
+                <AspectRatio
+                  ratio={16 / 9}
+                  className="relative overflow-hidden rounded-md"
+                >
+                  <Image
+                    alt={categoryInfo.images[1].alt}
+                    className="h-full w-full object-cover transition duration-500 hover:scale-105"
+                    height="310"
+                    width="550"
+                    src={categoryInfo.images[1].href}
+                    sizes="(max-width: 768px) 100vw, 50vw"
+                  />
+                </AspectRatio>
+              </div>
+              <div className="col-span-1 hidden sm:block">
+                <AspectRatio
+                  ratio={16 / 9}
+                  className="relative overflow-hidden rounded-md"
+                >
+                  <Image
+                    alt={categoryInfo.images[2].alt}
+                    className="h-full w-full object-cover transition duration-500 hover:scale-105"
+                    height="310"
+                    width="550"
+                    src={categoryInfo.images[2].href}
+                    sizes="(max-width: 768px) 100vw, 50vw"
+                  />
+                </AspectRatio>
+              </div>
+            </Container>
+          </Section>
+          <div className="border-bottom" />
+        </>
+      )}
       {/* Products Features */}
       <Section id="features">
         <Container className="grid items-center gap-4 lg:py-6">
@@ -272,7 +345,11 @@ export default async function Category({
             {categoryInfo.features.items.map((feature) => (
               <div
                 key={feature.title}
-                className="rounded-xl border bg-card p-6 transition-colors hover:border-primary/40"
+                className={
+                  storefrontEnabled
+                    ? "rounded-xl border bg-card p-6 transition-colors hover:border-primary/40"
+                    : "grid gap-1"
+                }
               >
                 <Heading as="h3" className="mb-2">
                   {feature.title}

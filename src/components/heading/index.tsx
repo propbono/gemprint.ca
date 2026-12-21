@@ -1,3 +1,4 @@
+import { isStorefrontEnabled } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import type { ReactNode } from "react";
 
@@ -7,17 +8,15 @@ type HeadingProps = {
   className?: string;
 };
 
-/**
- * Shared heading primitive, restyled to the rebuild-kit language: left-aligned,
- * press-ink (`text-foreground`), tight tracking. Colours re-theme automatically
- * through the dual `:root` / `.rebuild` design tokens.
- */
 export const Heading = ({ as = "h2", children, className }: HeadingProps) => {
+  const rebuild = isStorefrontEnabled();
   if (as === "h1") {
     return (
       <h1
         className={cn(
-          "mb-4 text-pretty text-3xl font-bold tracking-tight text-foreground sm:text-4xl",
+          rebuild
+            ? "mb-4 text-pretty text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
+            : "mb-2 text-pretty text-center text-2xl font-bold text-foreground lg:mb-4 lg:text-left lg:text-4xl",
           className
         )}
       >
@@ -29,7 +28,9 @@ export const Heading = ({ as = "h2", children, className }: HeadingProps) => {
     return (
       <h2
         className={cn(
-          "mb-3 text-pretty text-2xl font-bold tracking-tight text-foreground sm:text-3xl",
+          rebuild
+            ? "mb-3 text-pretty text-2xl font-bold tracking-tight text-foreground sm:text-3xl"
+            : "mb-2 text-pretty text-center text-xl font-bold text-secondary-foreground lg:mb-4 lg:text-left lg:text-3xl",
           className
         )}
       >
@@ -41,7 +42,9 @@ export const Heading = ({ as = "h2", children, className }: HeadingProps) => {
     return (
       <h3
         className={cn(
-          "mb-2 text-pretty text-lg font-bold text-foreground sm:text-xl",
+          rebuild
+            ? "mb-2 text-pretty text-lg font-bold text-foreground sm:text-xl"
+            : "mb-5 text-pretty text-center text-lg font-bold text-secondary-foreground lg:text-left lg:text-2xl",
           className
         )}
       >
@@ -53,7 +56,9 @@ export const Heading = ({ as = "h2", children, className }: HeadingProps) => {
     return (
       <p
         className={cn(
-          "mb-5 max-w-2xl leading-relaxed text-muted-foreground sm:text-lg",
+          rebuild
+            ? "mb-5 max-w-2xl leading-relaxed text-muted-foreground sm:text-lg"
+            : "mb-5 max-w-[85%] leading-normal text-muted-foreground sm:text-lg sm:leading-7",
           className
         )}
       >
