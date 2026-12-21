@@ -90,13 +90,16 @@ npm run seed:products    # idempotently upsert products + product-categories int
   API's shape changes (new options, new price keys), fix the sync script, re-run it, and
   re-run `seed:products`.
 
-### Storefront (rebuild header, home hero & shop rail, product pages, live pricing, cart, artwork upload, accounts & checkout)
+### Storefront & rebuild-kit design system
 
-The rebuild header, home hero + "Shop by category" rail, product pages, live
-price configurator, cart, artwork upload, customer accounts and checkout are
-gated behind the `STOREFRONT_ENABLED` feature flag (see `.env.example`). With it
-off (the default), the new routes return 404 and the home page, header and
-existing category pages keep their pre-storefront behaviour.
+The whole public site's look is gated behind the `STOREFRONT_ENABLED` feature
+flag (see `.env.example`): the rebuild header, home hero + "Shop by category"
+rail, product pages, live price configurator, cart, artwork upload, customer
+accounts and checkout, plus the remaining marketing pages (about, FAQ,
+contact-us, print-products) and the shared primitives. With the flag on, no
+page is left in the pre-storefront look; with it off (the default), the whole
+site keeps its pre-storefront behaviour and the new storefront routes return
+404.
 
 - Product pages live at `/print-products/<category>/<product>` and read the
   seeded `products` collection (active products only). Category pages list
