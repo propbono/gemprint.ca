@@ -12,6 +12,13 @@
 // `bootstrap-seed` bin script from `payload.config.ts`) so the TypeScript
 // config is loaded by Payload rather than by plain Node.
 //
+// Payload's `init` refuses to start without a non-empty `secret`, so both
+// steps also require `PAYLOAD_SECRET`. Migrations and the bootstrap seed never
+// sign JWTs or hash passwords (they write through `overrideAccess: true`), so
+// when `PAYLOAD_SECRET` isn't configured for an environment (e.g. a preview
+// build that only needs the public site) we inject a throwaway build-only
+// secret instead of failing the build.
+//
 // Concurrent deploys: Payload tracks applied migrations in `payload_migrations`,
 // so the second build sees them as applied and skips them. If two builds race
 // and one hits a duplicate/already-exists error, or the database is briefly
@@ -34,6 +41,11 @@ const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 2000;
 const COMMAND_TIMEOUT_MS = 300_000;
 
+// Non-empty and ≥32 chars so it also satisfies the production-time secret
+// length check if `db:setup` is ever run directly (not via `npm run build`).
+const BUILD_SECRET_FALLBACK =
+  "db-setup-build-only-secret-not-for-auth-0123456789abcdef";
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -50,6 +62,20 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** @param {Record<string, string | undefined>} [env] */
 export function hasDatabaseUri(env = process.env) {
   return Boolean(env.DATABASE_URI?.trim());
+}
+
+/**
+ * Payload requires a non-empty `secret` to initialise: `payload migrate` and
+ * every bin script call `init`, which rejects an empty secret. Migrations and
+ * the bootstrap seed never sign tokens or hash passwords, so a build-only
+ * placeholder is safe and lets preview environments that don't set
+ * `PAYLOAD_SECRET` still self-migrate and self-seed. A configured secret is
+ * left untouched.
+ * @param {Record<string, string | undefined>} env
+ */
+export function withBuildSecret(env) {
+  if (env.PAYLOAD_SECRET?.trim()) return env;
+  return { ...env, PAYLOAD_SECRET: BUILD_SECRET_FALLBACK };
 }
 
 /**
@@ -156,9 +182,15 @@ export async function runDbSetup({
     return { status: "skipped" };
   }
 
-  await runStep("migrations", ["migrate"], { env, runCommand, log, sleepFn });
+  const commandEnv = withBuildSecret(env);
+  await runStep("migrations", ["migrate"], {
+    env: commandEnv,
+    runCommand,
+    log,
+    sleepFn,
+  });
   await runStep("bootstrap seed", ["bootstrap-seed"], {
-    env,
+    env: commandEnv,
     runCommand,
     log,
     sleepFn,

@@ -6,6 +6,7 @@ import {
   isConcurrentDeployRace,
   isTransientDbError,
   runDbSetup,
+  withBuildSecret,
 } from "./db-setup.mjs";
 
 const scriptPath = fileURLToPath(new URL("./db-setup.mjs", import.meta.url));
@@ -66,6 +67,29 @@ describe("runDbSetup", () => {
     expect(result).toEqual({ status: "ok" });
     expect(calls).toEqual([["migrate"], ["bootstrap-seed"]]);
     expect(lines.join("\n")).toContain("13 products created");
+  });
+
+  it("injects a build-only PAYLOAD_SECRET for the child commands", async () => {
+    const envs: (Record<string, string | undefined> | undefined)[] = [];
+    const runCommand = async (
+      _args: string[],
+      options?: { env?: Record<string, string | undefined> }
+    ) => {
+      envs.push(options?.env);
+      return { status: 0, output: "" };
+    };
+
+    await runDbSetup({
+      env: { DATABASE_URI: "postgres://localhost/gemprint" },
+      runCommand,
+      log: () => {},
+    });
+
+    expect(envs).toHaveLength(2);
+    for (const env of envs) {
+      expect(env?.PAYLOAD_SECRET).toBeTruthy();
+      expect(env?.DATABASE_URI).toBe("postgres://localhost/gemprint");
+    }
   });
 
   it("retries after a concurrent-deploy race and treats it as success", async () => {
@@ -184,6 +208,29 @@ describe("isTransientDbError", () => {
     expect(isTransientDbError('syntax error at or near "CREAT"')).toBe(false);
     expect(isTransientDbError("password authentication failed")).toBe(false);
     expect(isTransientDbError(undefined)).toBe(false);
+  });
+});
+
+describe("withBuildSecret", () => {
+  it("keeps a configured PAYLOAD_SECRET", () => {
+    const env = { PAYLOAD_SECRET: "a-real-secret-of-32-or-more-chars" };
+    expect(withBuildSecret(env)).toBe(env);
+  });
+
+  it("injects a build-only secret when PAYLOAD_SECRET is absent", () => {
+    const env = { DATABASE_URI: "postgres://localhost/gemprint" };
+    const result = withBuildSecret(env);
+    const secret = result.PAYLOAD_SECRET;
+    expect(secret).toBeTruthy();
+    expect(secret?.length).toBeGreaterThanOrEqual(32);
+    expect(result.DATABASE_URI).toBe(env.DATABASE_URI);
+  });
+
+  it("treats a blank PAYLOAD_SECRET as absent without mutating input", () => {
+    const env = { PAYLOAD_SECRET: "   " };
+    const result = withBuildSecret(env);
+    expect(result.PAYLOAD_SECRET).toBeTruthy();
+    expect(env.PAYLOAD_SECRET).toBe("   ");
   });
 });
 
