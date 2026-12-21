@@ -12,7 +12,7 @@
  * upload was finalized, so its stored object is never swept.
  */
 
-import { getPayload } from "payload";
+import { type Payload, getPayload } from "payload";
 import config from "../../payload.config";
 import { resolvePendingUploadConfig } from "./upload-limits";
 
@@ -27,11 +27,85 @@ function toIso(epochMs: number): string {
   return new Date(epochMs).toISOString();
 }
 
+type AdvisoryPoolClient = {
+  query(
+    queryText: string,
+    values?: unknown[]
+  ): Promise<{ rows: Record<string, unknown>[] }>;
+  release(): void;
+};
+
+type AdvisoryPool = {
+  connect(): Promise<AdvisoryPoolClient>;
+};
+
+function advisoryPoolFrom(payload: Payload): AdvisoryPool | null {
+  const db = payload.db as unknown as { pool?: AdvisoryPool };
+  const pool = db.pool;
+  return pool && typeof pool.connect === "function" ? pool : null;
+}
+
+async function reserveSlotAtomic(
+  pool: AdvisoryPool,
+  clientKey: string,
+  storageKey: string,
+  expiresAt: number,
+  now: number,
+  max: number
+): Promise<ReservePendingUploadResult> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    try {
+      await client.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        [clientKey]
+      );
+      const result = await client.query(
+        `SELECT count(*)::int AS active_count, min(expires_at) AS soonest
+         FROM pending_uploads
+         WHERE client_key = $1 AND status = 'pending' AND expires_at > $2`,
+        [clientKey, toIso(now)]
+      );
+      const row = result.rows[0] ?? { active_count: 0, soonest: null };
+      const activeCount = Number(row.active_count ?? 0);
+      if (activeCount >= max) {
+        const soonest = row.soonest;
+        const soonestMs =
+          soonest instanceof Date || typeof soonest === "string"
+            ? new Date(soonest).getTime()
+            : Number.NaN;
+        const retryAfterSeconds = Number.isFinite(soonestMs)
+          ? Math.max(1, Math.ceil((soonestMs - now) / 1000))
+          : 1;
+        await client.query("COMMIT");
+        return { allowed: false, retryAfterSeconds };
+      }
+      await client.query(
+        `INSERT INTO pending_uploads (storage_key, client_key, expires_at, status)
+         VALUES ($1, $2, $3, 'pending')`,
+        [storageKey, clientKey, toIso(expiresAt)]
+      );
+      await client.query("COMMIT");
+      return { allowed: true };
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw err;
+    }
+  } finally {
+    client.release();
+  }
+}
+
 /**
  * Reserve one pending-upload slot for `clientKey` keyed by `storageKey`,
  * rejecting (with the seconds until the client's earliest active reservation
  * lapses) when the client is already at the configured cap. Throws when the
  * database is unreachable so the caller can fail closed.
+ *
+ * The quota check + insert run in a single transaction guarded by a Postgres
+ * advisory lock keyed on the client, so concurrent `init` requests cannot all
+ * pass the cap before any row commits.
  */
 export async function reservePendingUpload(
   clientKey: string,
@@ -41,41 +115,11 @@ export async function reservePendingUpload(
 ): Promise<ReservePendingUploadResult> {
   const { max } = resolvePendingUploadConfig();
   const payload = await getPayload({ config });
-  const active = await payload.find({
-    collection: "pending-uploads",
-    where: {
-      and: [
-        { clientKey: { equals: clientKey } },
-        { status: { equals: "pending" } },
-        { expiresAt: { greater_than: toIso(now) } },
-      ],
-    },
-    sort: "expiresAt",
-    limit: max,
-    depth: 0,
-    overrideAccess: true,
-  });
-
-  if (active.docs.length >= max) {
-    const soonest = Date.parse(active.docs[0].expiresAt);
-    const retryAfterSeconds = Number.isFinite(soonest)
-      ? Math.max(1, Math.ceil((soonest - now) / 1000))
-      : 1;
-    return { allowed: false, retryAfterSeconds };
+  const pool = advisoryPoolFrom(payload);
+  if (!pool) {
+    throw new Error("pending-upload reservation requires a Postgres pool");
   }
-
-  await payload.create({
-    collection: "pending-uploads",
-    data: {
-      storageKey,
-      clientKey,
-      expiresAt: toIso(expiresAt),
-      status: "pending",
-    },
-    overrideAccess: true,
-  });
-
-  return { allowed: true };
+  return reserveSlotAtomic(pool, clientKey, storageKey, expiresAt, now, max);
 }
 
 /**

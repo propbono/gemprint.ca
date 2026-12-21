@@ -161,6 +161,22 @@ function collectS3ListEntries(contents: unknown) {
   return results;
 }
 
+function isNotFoundS3Error(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const candidate = err as {
+    name?: unknown;
+    Code?: unknown;
+    $metadata?: { httpStatusCode?: unknown };
+  };
+  if (candidate.name === "NotFound" || candidate.name === "NoSuchKey") {
+    return true;
+  }
+  if (candidate.Code === "NotFound" || candidate.Code === "NoSuchKey") {
+    return true;
+  }
+  return candidate.$metadata?.httpStatusCode === 404;
+}
+
 export function createS3UploadDriver(deps: S3DriverDeps): UploadDriver {
   const signPut: Signer =
     deps.signPut ??
@@ -186,23 +202,30 @@ export function createS3UploadDriver(deps: S3DriverDeps): UploadDriver {
       return { url };
     },
     async verify(key) {
-      const head = await deps.client
-        .send(new HeadObjectCommand({ Bucket: deps.bucket, Key: key }))
-        .catch(() => null);
-      if (!head) return null;
+      let head: unknown;
+      try {
+        head = await deps.client.send(
+          new HeadObjectCommand({ Bucket: deps.bucket, Key: key })
+        );
+      } catch (err) {
+        if (isNotFoundS3Error(err)) return null;
+        throw err;
+      }
       const size = (head as { ContentLength?: number }).ContentLength ?? 0;
-      const ranged = await deps.client
-        .send(
+      let ranged: unknown;
+      try {
+        ranged = await deps.client.send(
           new GetObjectCommand({
             Bucket: deps.bucket,
             Key: key,
             Range: "bytes=0-4",
           })
-        )
-        .catch(() => null);
-      const headBytes = ranged
-        ? await bodyToBytes((ranged as { Body?: unknown }).Body)
-        : new Uint8Array();
+        );
+      } catch (err) {
+        if (isNotFoundS3Error(err)) return null;
+        throw err;
+      }
+      const headBytes = await bodyToBytes((ranged as { Body?: unknown }).Body);
       return { size, head: headBytes };
     },
     async delete(key) {
@@ -249,6 +272,14 @@ export function localStorageRoot(): string {
   return path.join(process.cwd(), "media");
 }
 
+function isEnoent(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    (err as { code?: unknown }).code === "ENOENT"
+  );
+}
+
 export function createLocalUploadDriver(deps: LocalDriverDeps): UploadDriver {
   const putPath = deps.basePutPath ?? LOCAL_PUT_PATH;
   return {
@@ -259,7 +290,10 @@ export function createLocalUploadDriver(deps: LocalDriverDeps): UploadDriver {
     async verify(key) {
       if (!isValidStorageKey(key)) return null;
       const filePath = path.join(deps.rootDir, key);
-      const stat = await fs.stat(filePath).catch(() => null);
+      const stat = await fs.stat(filePath).catch((err: unknown) => {
+        if (isEnoent(err)) return null;
+        throw err;
+      });
       if (!stat?.isFile()) return null;
       const head = await readHeadBytes(filePath, 5);
       return { size: stat.size, head };

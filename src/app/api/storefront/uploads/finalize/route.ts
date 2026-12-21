@@ -13,7 +13,10 @@ import {
   resolveUploadSessionSecret,
   verifyUploadSessionToken,
 } from "@/lib/upload-session";
-import { resolveUploadDriver } from "@/lib/upload-storage";
+import {
+  resolveUploadDriver,
+  type UploadVerifyResult,
+} from "@/lib/upload-storage";
 import { generateClaimToken, hashClaimToken } from "@/lib/upload-token";
 import {
   MAX_UPLOAD_BYTES,
@@ -110,7 +113,12 @@ export async function POST(request: Request) {
     return error("upload session expired", 410);
   }
 
-  const verified = await driver.verify(validated.key);
+  let verified: UploadVerifyResult | null;
+  try {
+    verified = await driver.verify(validated.key);
+  } catch {
+    return error("could not verify the uploaded file", 503);
+  }
   if (!verified) {
     await release();
     return error("uploaded file not found", 404);

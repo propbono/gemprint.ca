@@ -89,11 +89,39 @@ describe("createS3UploadDriver", () => {
   it("returns null when the object is missing", async () => {
     const client = {
       send: vi.fn(async () => {
-        throw new Error("NoSuchKey");
+        throw Object.assign(new Error("Not Found"), {
+          name: "NotFound",
+          $metadata: { httpStatusCode: 404 },
+        });
       }),
     };
     const driver = createS3UploadDriver({ client, bucket: "b" });
     expect(await driver.verify("print-files/2026/12/x.pdf")).toBeNull();
+  });
+
+  it("throws on a transient head failure instead of reporting not-found", async () => {
+    const client = {
+      send: vi.fn(async () => {
+        throw new Error("network down");
+      }),
+    };
+    const driver = createS3UploadDriver({ client, bucket: "b" });
+    await expect(driver.verify("print-files/2026/12/x.pdf")).rejects.toThrow(
+      "network down"
+    );
+  });
+
+  it("throws when the ranged magic-byte read fails after a successful head", async () => {
+    const client = {
+      send: vi.fn(async (command: unknown) => {
+        if (command instanceof HeadObjectCommand) return { ContentLength: 8 };
+        throw new Error("transient get failure");
+      }),
+    };
+    const driver = createS3UploadDriver({ client, bucket: "b" });
+    await expect(driver.verify("print-files/2026/12/x.pdf")).rejects.toThrow(
+      "transient get failure"
+    );
   });
 
   it("generates a real presigned URL offline with a stubbed S3 config", async () => {

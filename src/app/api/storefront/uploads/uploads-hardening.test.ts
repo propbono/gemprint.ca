@@ -89,6 +89,7 @@ vi.mock("@/lib/upload-storage", async (importOriginal) => {
 });
 
 import { createPrintFileRecord } from "@/lib/payload-data";
+import { releasePendingUpload } from "@/lib/upload-pending";
 import { resetUploadLimits } from "@/lib/upload-limits";
 import { resolveUploadDriver } from "@/lib/upload-storage";
 
@@ -406,6 +407,28 @@ describe("finalize verification against the stored object", () => {
     );
 
     expect(response.status).toBe(404);
+    expect(createPrintFileRecord).not.toHaveBeenCalled();
+  });
+
+  it("fails closed with 503 and preserves the object + pending row when verification errors", async () => {
+    const driver = makeStubDriver(null);
+    driver.verify = vi.fn(async () => {
+      throw new Error("R2 unavailable");
+    });
+    vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+    seedPendingRow();
+    vi.mocked(releasePendingUpload).mockClear();
+
+    const response = await finalizePost(
+      postJson("/api/storefront/uploads/finalize", finalizeBody)
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      error: "could not verify the uploaded file",
+    });
+    expect(driver.delete).not.toHaveBeenCalled();
+    expect(releasePendingUpload).not.toHaveBeenCalled();
     expect(createPrintFileRecord).not.toHaveBeenCalled();
   });
 
