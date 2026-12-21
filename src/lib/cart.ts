@@ -53,6 +53,12 @@ export type CartLine = {
   printFileId?: number | null;
   /** Display name of the attached artwork (never a key or URL). */
   printFileName?: string | null;
+  /**
+   * Random ownership token from `/uploads/finalize`, kept only in localStorage
+   * like the rest of the cart. Checkout re-verifies it against the print-file
+   * record so a customer cannot attach someone else's artwork by id.
+   */
+  uploadToken?: string | null;
 };
 
 export type CartState = {
@@ -119,6 +125,7 @@ export type CartAction =
       id: string;
       printFileId: number;
       printFileName: string;
+      uploadToken: string;
     }
   | { type: "removePrintFile"; id: string }
   | { type: "clear" };
@@ -218,6 +225,7 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
                 ...line,
                 printFileId: action.printFileId,
                 printFileName: action.printFileName,
+                uploadToken: action.uploadToken,
               }
             : line
         ),
@@ -226,7 +234,12 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       return {
         lines: state.lines.map((line) =>
           line.id === action.id
-            ? { ...line, printFileId: null, printFileName: null }
+            ? {
+                ...line,
+                printFileId: null,
+                printFileName: null,
+                uploadToken: null,
+              }
             : line
         ),
       };
@@ -371,6 +384,8 @@ function toCartLine(entry: unknown): CartLine | null {
       typeof entry.printFileId === "number" ? entry.printFileId : null,
     printFileName:
       typeof entry.printFileName === "string" ? entry.printFileName : null,
+    uploadToken:
+      typeof entry.uploadToken === "string" ? entry.uploadToken : null,
   };
 }
 

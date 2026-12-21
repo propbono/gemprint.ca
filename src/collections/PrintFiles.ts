@@ -11,7 +11,8 @@ import { isAdminOrOperator } from "../payload/access";
  * key; `displayName` is the customer's original file name for operators.
  *
  * Read access stays operator-only — the public API only ever returns the
- * record id (and the display name the customer typed), never the key or URL.
+ * record id, the display name the customer typed, and (from `finalize`) the
+ * uploader's one-time ownership token, never the key or URL.
  */
 export const PrintFiles: CollectionConfig = {
   slug: "print-files",
@@ -75,6 +76,20 @@ export const PrintFiles: CollectionConfig = {
       name: "uploadedBy",
       type: "relationship",
       relationTo: "users",
+    },
+    {
+      // SHA-256 hash of the random ownership token returned to the uploader at
+      // finalize. Checkout verifies a cart line's token against this hash, so a
+      // customer cannot attach someone else's artwork by guessing a record id.
+      // The raw token is never persisted; only the uploader's browser holds it.
+      name: "claimToken",
+      type: "text",
+      admin: {
+        readOnly: true,
+        hidden: true,
+        description:
+          "SHA-256 hash of the uploader's ownership token (verified at checkout).",
+      },
     },
   ],
 };

@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { hashClaimToken, verifyClaimToken } from "@/lib/upload-token";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as finalizePost } from "./finalize/route";
 import { POST as initPost } from "./init/route";
@@ -86,13 +87,37 @@ describe("storefront upload flow (local storage driver)", () => {
       })
     );
     expect(finalize.status).toBe(200);
-    expect(await finalize.json()).toEqual({ id: 123, displayName: "art.pdf" });
-    expect(createPrintFileRecord).toHaveBeenCalledWith({
+    const finalizeBody = (await finalize.json()) as {
+      id: number;
+      displayName: string;
+      uploadToken: string;
+    };
+    expect(finalizeBody.id).toBe(123);
+    expect(finalizeBody.displayName).toBe("art.pdf");
+    expect(finalizeBody.uploadToken).toMatch(/^[0-9a-f]{64}$/);
+
+    // The record stores only the hash of the token, never the token itself,
+    // and the hash verifies against the token returned to the uploader.
+    const recordArg = vi.mocked(createPrintFileRecord).mock.calls[0][0] as {
+      key: string;
+      displayName: string;
+      size: number;
+      provider: string;
+      claimToken: string;
+    };
+    expect(recordArg).toMatchObject({
       key: initBody.key,
       displayName: "art.pdf",
       size: PDF_BYTES.length,
       provider: "local",
     });
+    expect(recordArg.claimToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(recordArg.claimToken).not.toBe(finalizeBody.uploadToken);
+    expect(recordArg.claimToken).toBe(hashClaimToken(finalizeBody.uploadToken));
+    expect(
+      verifyClaimToken(finalizeBody.uploadToken, recordArg.claimToken)
+    ).toBe(true);
+    expect(verifyClaimToken("wrong-token", recordArg.claimToken)).toBe(false);
   });
 
   it("finalize rejects a declared size that does not match the stored file", async () => {

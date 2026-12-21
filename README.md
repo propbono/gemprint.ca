@@ -119,6 +119,21 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   `defaultMarkup`) and caches results for a short TTL. When SinaLite is down or
   returns no price, the configurator shows "Price on request" with a contact
   link — it never fabricates a number.
+- `POST /api/storefront/price` is unauthenticated (flag-gated only), so it is
+  rate limited per client IP (the first hop of `x-vercel-forwarded-for`, else
+  the first hop of `x-forwarded-for`, else `x-real-ip` — Vercel's client-first
+  ordering puts the visitor IP leftmost and the platform edge hop is never
+  chosen, and only real IPv4/IPv6 addresses are accepted): 60 requests/minute
+  by default, batch quotes count as
+  one request, and excess requests get **429** with a `Retry-After` header.
+  Override with
+  `STOREFRONT_PRICE_RATE_LIMIT_MAX` / `STOREFRONT_PRICE_RATE_LIMIT_WINDOW_MS`.
+  The limiter and the price cache are **per serverless instance** (in-memory;
+  no shared Redis/Upstash store is provisioned), so each warm instance keeps
+  its own counters and misses its own cache. Both are bounded — the cache by a
+  500-entry LRU cap plus the 10-minute TTL, the limiter by a 5000-client cap —
+  so a hostile caller cannot grow memory without bound, and concurrent
+  identical quotes are single-flighted so a burst costs SinaLite one call.
 - The cart is client-side (localStorage) and survives reloads. Distinct option
   selections fork a new line; re-adding the same selection increments its
   quantity. `/cart` shows each line's product, thumbnail, variant, options,
@@ -132,7 +147,10 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   see "Print-file storage" below.
 - Signed-in customers check out at `/checkout` and place an order as a
   `channel: site` row with `jobStatus: quote` — no payment is taken online yet
-  (an invoice follows). Accounts live at `/account` and use Payload's own
+  (an invoice follows). Checkout re-verifies each attached artwork's ownership
+  token against the stored `claimToken` hash before linking the file, so a
+  customer cannot attach someone else's artwork by guessing its id. Accounts
+  live at `/account` and use Payload's own
   `customers` auth (login/logout via `/api/customers/login`); sign-up creates
   the customer plus a `clients` row. Checkout asks for a delivery method —
   free in-shop pickup in Toronto, or standard Ontario-only shipping — and
@@ -205,7 +223,8 @@ request bodies at ~4.5 MB). The flow is three steps:
 2. The browser `PUT`s the PDF straight to that URL.
 3. `POST /api/storefront/uploads/finalize` verifies the object exists, checks
    its size and the `%PDF-` magic bytes server-side, then records the metadata
-   in the `print-files` collection and returns its id.
+   in the `print-files` collection and returns its id plus a random ownership
+   token (only the token's hash is stored, as `claimToken`).
 
 The storage driver is S3-compatible (Cloudflare **R2**) via `@aws-sdk/client-s3`
 and `@aws-sdk/s3-request-presigner`, configured by `S3_ENDPOINT`, `S3_BUCKET`,
