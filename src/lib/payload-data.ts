@@ -175,6 +175,33 @@ export async function authenticateOperator(headers: Headers): Promise<boolean> {
   }
 }
 
+/**
+ * Returns the set of `filename` (storage key) values from the supplied keys
+ * that already have a `print-files` record, or `null` when the database is
+ * unreachable so a caller can fail closed instead of treating "no rows" as
+ * "none finalized". Used by the stale-object sweep to avoid deleting artwork
+ * that was successfully finalized.
+ */
+export async function getExistingPrintFileKeys(
+  keys: string[]
+): Promise<Set<string> | null> {
+  if (keys.length === 0) return new Set();
+  try {
+    const payload = await getPayload({ config });
+    const result = await payload.find({
+      collection: "print-files",
+      where: { filename: { in: keys } },
+      limit: keys.length,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    });
+    return new Set(result.docs.map((doc) => doc.filename));
+  } catch {
+    return null;
+  }
+}
+
 /** Operator-only record read for the download route (bypasses access locally). */
 export async function getPrintFileById(id: number): Promise<PrintFile | null> {
   try {

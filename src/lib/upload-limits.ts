@@ -215,26 +215,6 @@ export function releasePendingUpload(storageKey: string): void {
   pendingUploads.delete(storageKey);
 }
 
-export type PendingUploadState = "active" | "expired" | "unknown";
-
-/**
- * Whether a storage key still has a live reservation. An expired reservation is
- * dropped here; `unknown` means the key was never reserved (or was already
- * released after a prior finalize).
- */
-export function checkPendingUpload(
-  storageKey: string,
-  now: number = Date.now()
-): PendingUploadState {
-  const entry = pendingUploads.get(storageKey);
-  if (!entry) return "unknown";
-  if (entry.expiresAt <= now) {
-    pendingUploads.delete(storageKey);
-    return "expired";
-  }
-  return "active";
-}
-
 /** Clear both limiters and all pending reservations (used by tests). */
 export function resetUploadLimits(): void {
   initLimiter.reset();

@@ -20,6 +20,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -58,6 +59,8 @@ export type UploadDriver = {
    * cannot delete still satisfy the interface.
    */
   delete?(key: string): Promise<void>;
+  /** List stored keys under a prefix (for the stale-object sweep). */
+  listKeys(prefix: string): Promise<{ key: string; lastModified: number }[]>;
   createDownloadUrl(key: string): Promise<string | null>;
 };
 
@@ -131,6 +134,33 @@ export type S3DriverDeps = {
   signGet?: Signer;
 };
 
+function s3EpochMs(value: unknown): number {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === "string") return Date.parse(value);
+  return 0;
+}
+
+function nextContinuationToken(listed: unknown): string | undefined {
+  const token = (listed as { NextContinuationToken?: unknown })
+    .NextContinuationToken;
+  return typeof token === "string" ? token : undefined;
+}
+
+function collectS3ListEntries(contents: unknown) {
+  const results: { key: string; lastModified: number }[] = [];
+  for (const entry of (contents ?? []) as {
+    Key?: unknown;
+    LastModified?: unknown;
+  }[]) {
+    if (typeof entry.Key !== "string") continue;
+    results.push({
+      key: entry.Key,
+      lastModified: s3EpochMs(entry.LastModified),
+    });
+  }
+  return results;
+}
+
 export function createS3UploadDriver(deps: S3DriverDeps): UploadDriver {
   const signPut: Signer =
     deps.signPut ??
@@ -180,6 +210,25 @@ export function createS3UploadDriver(deps: S3DriverDeps): UploadDriver {
         new DeleteObjectCommand({ Bucket: deps.bucket, Key: key })
       );
     },
+    async listKeys(prefix) {
+      const results: { key: string; lastModified: number }[] = [];
+      let continuationToken: string | undefined;
+      do {
+        const listed = await deps.client.send(
+          new ListObjectsV2Command({
+            Bucket: deps.bucket,
+            Prefix: prefix,
+            ...(continuationToken
+              ? { ContinuationToken: continuationToken }
+              : {}),
+          })
+        );
+        const contents = (listed as { Contents?: unknown }).Contents;
+        results.push(...collectS3ListEntries(contents));
+        continuationToken = nextContinuationToken(listed);
+      } while (continuationToken);
+      return results;
+    },
     async createDownloadUrl(key) {
       const command = new GetObjectCommand({ Bucket: deps.bucket, Key: key });
       return signGet(deps.client, command, { expiresIn: 900 });
@@ -219,6 +268,30 @@ export function createLocalUploadDriver(deps: LocalDriverDeps): UploadDriver {
       if (!isValidStorageKey(key)) return;
       const filePath = path.join(deps.rootDir, key);
       await fs.unlink(filePath).catch(() => undefined);
+    },
+    async listKeys(prefix) {
+      const base = path.join(deps.rootDir, prefix);
+      const results: { key: string; lastModified: number }[] = [];
+      const walk = async (dir: string): Promise<void> => {
+        const entries = await fs
+          .readdir(dir, { withFileTypes: true })
+          .catch(() => []);
+        for (const entry of entries) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            await walk(full);
+          } else if (entry.isFile()) {
+            const stat = await fs.stat(full).catch(() => null);
+            const relative = path.relative(deps.rootDir, full);
+            results.push({
+              key: relative.split(path.sep).join("/"),
+              lastModified: stat?.mtimeMs ?? 0,
+            });
+          }
+        }
+      };
+      await walk(base);
+      return results;
     },
     async createDownloadUrl() {
       // Local files are streamed by the download route; there is no public URL.

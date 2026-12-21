@@ -57,6 +57,7 @@ describe("storefront upload flow (local storage driver)", () => {
     const initBody = (await init.json()) as {
       url: string;
       key: string;
+      token: string;
       provider: string;
     };
     expect(initBody.provider).toBe("local");
@@ -81,6 +82,7 @@ describe("storefront upload flow (local storage driver)", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           key: initBody.key,
+          token: initBody.token,
           fileName: "art.pdf",
           size: PDF_BYTES.length,
         }),
@@ -132,7 +134,11 @@ describe("storefront upload flow (local storage driver)", () => {
         }),
       })
     );
-    const initBody = (await init.json()) as { url: string; key: string };
+    const initBody = (await init.json()) as {
+      url: string;
+      key: string;
+      token: string;
+    };
     await localPut(
       new Request(`http://localhost${initBody.url}`, {
         method: "PUT",
@@ -148,6 +154,7 @@ describe("storefront upload flow (local storage driver)", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           key: initBody.key,
+          token: initBody.token,
           fileName: "art.pdf",
           size: PDF_BYTES.length + 1,
         }),
@@ -172,7 +179,11 @@ describe("storefront upload flow (local storage driver)", () => {
         }),
       })
     );
-    const initBody = (await init.json()) as { url: string; key: string };
+    const initBody = (await init.json()) as {
+      url: string;
+      key: string;
+      token: string;
+    };
     await localPut(
       new Request(`http://localhost${initBody.url}`, {
         method: "PUT",
@@ -188,6 +199,7 @@ describe("storefront upload flow (local storage driver)", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           key: initBody.key,
+          token: initBody.token,
           fileName: "art.pdf",
           size: notPdf.length,
         }),

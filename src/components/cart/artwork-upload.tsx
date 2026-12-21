@@ -13,6 +13,7 @@ type UploadStatus =
 type InitResponse = {
   url?: string;
   key?: string;
+  token?: string;
   error?: string;
   unavailable?: boolean;
   guidance?: string;
@@ -26,7 +27,7 @@ type FinalizeResponse = {
 };
 
 type InitResult =
-  | { ok: true; url: string; key: string }
+  | { ok: true; url: string; key: string; token: string }
   | { ok: false; message: string; unavailable?: boolean };
 
 type FinalizeResult =
@@ -68,10 +69,10 @@ async function initUpload(file: File): Promise<InitResult> {
         message: data.error ?? "Could not start the upload.",
       };
     }
-    if (!(data.url && data.key)) {
+    if (!(data.url && data.key && data.token)) {
       return { ok: false, message: "Could not start the upload." };
     }
-    return { ok: true, url: data.url, key: data.key };
+    return { ok: true, url: data.url, key: data.key, token: data.token };
   } catch {
     return { ok: false, message: "Upload failed. Please try again." };
   }
@@ -92,13 +93,19 @@ async function putFile(url: string, file: File): Promise<boolean> {
 
 async function finalizeUpload(
   key: string,
+  token: string,
   file: File
 ): Promise<FinalizeResult> {
   try {
     const response = await fetch("/api/storefront/uploads/finalize", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ key, fileName: file.name, size: file.size }),
+      body: JSON.stringify({
+        key,
+        token,
+        fileName: file.name,
+        size: file.size,
+      }),
     });
     const data = (await response.json()) as FinalizeResponse;
     if (!(response.ok && data.id && data.uploadToken)) {
@@ -167,7 +174,7 @@ export function ArtworkUpload({
       return;
     }
 
-    const finalized = await finalizeUpload(init.key, file);
+    const finalized = await finalizeUpload(init.key, init.token, file);
     if (!finalized.ok) {
       setStatus({ phase: "error", message: finalized.message });
       return;

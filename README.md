@@ -219,16 +219,19 @@ through a function body — so 64 MB files work on Vercel (which caps function
 request bodies at ~4.5 MB). The flow is three steps:
 
 1. `POST /api/storefront/uploads/init` validates the declared type/size and
-   returns a presigned `PUT` URL plus a storage key.
+   returns a presigned `PUT` URL, a storage key, and a short-lived HMAC-signed
+   session token.
 2. The browser `PUT`s the PDF straight to that URL.
-3. `POST /api/storefront/uploads/finalize` verifies the object exists, checks
-   its **actual stored size** (the client-declared size is cross-checked, never
-   trusted on its own) against the 64 MB cap and the `%PDF-` magic bytes
-   server-side, then records the metadata in the `print-files` collection and
-   returns its id plus a random ownership token (only the token's hash is
-   stored, as `claimToken`). An object over the cap gets **413**, a size
-   mismatch or non-PDF gets **400**; a rejected object is deleted (when the
-   driver supports delete) and never gets a `print-files` record.
+3. `POST /api/storefront/uploads/finalize` verifies the session token
+   (statelessly, so `init` and `finalize` may land on different serverless
+   instances), then verifies the object exists, checks its **actual stored
+   size** (the client-declared size is cross-checked, never trusted on its own)
+   against the 64 MB cap and the `%PDF-` magic bytes server-side, then records
+   the metadata in the `print-files` collection and returns its id plus a
+   random ownership token (only the token's hash is stored, as `claimToken`).
+   An object over the cap gets **413**, a size mismatch or non-PDF gets **400**;
+   a rejected object is deleted (when the driver supports delete) and never
+   gets a `print-files` record.
 
 Both endpoints are public (flag-gated only), so they carry in-memory,
 per-serverless-instance abuse limits enforced per client IP (the first valid
@@ -247,6 +250,12 @@ same resolution as the price endpoint):
   `STOREFRONT_UPLOAD_PENDING_MAX` / `STOREFRONT_UPLOAD_PENDING_TTL_MS`.
 - The presigned `PUT` URL itself expires after **10 minutes**, so an abandoned
   `init` cannot be used to upload into the bucket indefinitely.
+- **Stale-object sweep** — a scheduled `GET /api/storefront/uploads/sweep`
+  (Vercel cron, see `vercel.json`) deletes stored objects whose upload session
+  lapsed without a `print-files` record, so abandoned uploads cannot park
+  objects in R2 forever. The route is authenticated by Vercel's `CRON_SECRET`
+  bearer header, and finalized artwork (which always has a `print-files`
+  record) is never swept.
 
 The storage driver is S3-compatible (Cloudflare **R2**) via `@aws-sdk/client-s3`
 and `@aws-sdk/s3-request-presigner`, configured by `S3_ENDPOINT`, `S3_BUCKET`,

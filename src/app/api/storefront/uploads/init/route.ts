@@ -3,7 +3,12 @@ import { isStorefrontEnabled } from "@/lib/storefront";
 import {
   checkUploadInitRateLimit,
   reservePendingUpload,
+  resolvePendingUploadConfig,
 } from "@/lib/upload-limits";
+import {
+  createUploadSessionToken,
+  resolveUploadSessionSecret,
+} from "@/lib/upload-session";
 import { resolveUploadDriver } from "@/lib/upload-storage";
 import { generateStorageKey, validateUploadInit } from "@/lib/uploads";
 import { NextResponse } from "next/server";
@@ -96,5 +101,11 @@ export async function POST(request: Request) {
     size: validated.size,
   });
 
-  return NextResponse.json({ url, key, provider: driver.kind });
+  const token = createUploadSessionToken(
+    key,
+    Date.now() + resolvePendingUploadConfig().ttlMs,
+    resolveUploadSessionSecret()
+  );
+
+  return NextResponse.json({ url, key, token, provider: driver.kind });
 }

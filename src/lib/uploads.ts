@@ -75,10 +75,17 @@ export type FinalizeInput = {
   key: string;
   fileName: string;
   size: number;
+  token: string;
 };
 
 export type FinalizeValidation =
-  | { ok: true; key: string; fileName: string; size: number }
+  | {
+      ok: true;
+      key: string;
+      fileName: string;
+      size: number;
+      token: string;
+    }
   | { ok: false; error: string };
 
 /** Storage keys are `print-files/YYYY/MM/<id>.pdf` — never a client path. */
@@ -93,12 +100,12 @@ export function validateFinalize(input: unknown): FinalizeValidation {
     return { ok: false, error: "request body must be a JSON object" };
   }
   const record = input as Record<string, unknown>;
-  const allowed = new Set(["key", "fileName", "size"]);
+  const allowed = new Set(["key", "fileName", "size", "token"]);
   const unknown = Object.keys(record).filter((key) => !allowed.has(key));
   if (unknown.length > 0) {
     return { ok: false, error: `unexpected field(s): ${unknown.join(", ")}` };
   }
-  const { key, fileName, size } = record;
+  const { key, fileName, size, token } = record;
   if (!isValidStorageKey(key)) {
     return { ok: false, error: "invalid storage key" };
   }
@@ -116,7 +123,10 @@ export function validateFinalize(input: unknown): FinalizeValidation {
       error: `size must be an integer between 1 and ${MAX_UPLOAD_BYTES} bytes`,
     };
   }
-  return { ok: true, key, fileName: fileName.trim(), size };
+  if (typeof token !== "string" || token.length === 0 || token.length > 512) {
+    return { ok: false, error: "token must be a non-empty string" };
+  }
+  return { ok: true, key, fileName: fileName.trim(), size, token };
 }
 
 /** Generates a private, unguessable storage key under `print-files/`. */

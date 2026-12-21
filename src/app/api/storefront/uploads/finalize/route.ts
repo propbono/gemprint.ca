@@ -2,10 +2,13 @@ import { createPrintFileRecord } from "@/lib/payload-data";
 import { extractClientIp } from "@/lib/rate-limit";
 import { isStorefrontEnabled } from "@/lib/storefront";
 import {
-  checkPendingUpload,
   checkUploadFinalizeRateLimit,
   releasePendingUpload,
 } from "@/lib/upload-limits";
+import {
+  resolveUploadSessionSecret,
+  verifyUploadSessionToken,
+} from "@/lib/upload-session";
 import { resolveUploadDriver } from "@/lib/upload-storage";
 import { generateClaimToken, hashClaimToken } from "@/lib/upload-token";
 import {
@@ -77,13 +80,18 @@ export async function POST(request: Request) {
     await driver.delete(validated.key).catch(() => undefined);
   };
 
-  const reservation = checkPendingUpload(validated.key);
-  if (reservation === "expired") {
+  const session = verifyUploadSessionToken(
+    validated.token,
+    validated.key,
+    Date.now(),
+    resolveUploadSessionSecret()
+  );
+  if (session === "invalid") {
+    return error("invalid upload token", 401);
+  }
+  if (session === "expired") {
     await cleanup();
     return error("upload session expired", 410);
-  }
-  if (reservation === "unknown") {
-    return error("uploaded file not found", 404);
   }
 
   const verified = await driver.verify(validated.key);

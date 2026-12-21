@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_UPLOAD_FINALIZE_RATE_LIMIT_MAX,
   DEFAULT_UPLOAD_INIT_RATE_LIMIT_MAX,
-  checkPendingUpload,
   checkUploadFinalizeRateLimit,
   checkUploadInitRateLimit,
   releasePendingUpload,
@@ -122,16 +121,6 @@ describe("pending upload quota", () => {
     expect(reservePendingUpload("ip-a", "k1", 0).allowed).toBe(true);
     expect(reservePendingUpload("ip-a", "k2", 30_000).allowed).toBe(false);
     expect(reservePendingUpload("ip-a", "k2", 60_001).allowed).toBe(true);
-  });
-
-  it("reports reservation state and drops expired entries", () => {
-    process.env.STOREFRONT_UPLOAD_PENDING_TTL_MS = "60000";
-    expect(reservePendingUpload("ip-a", "k1", 0).allowed).toBe(true);
-    expect(checkPendingUpload("k1", 0)).toBe("active");
-    expect(checkPendingUpload("k1", 59_999)).toBe("active");
-    expect(checkPendingUpload("k1", 60_000)).toBe("expired");
-    expect(checkPendingUpload("k1", 60_000)).toBe("unknown");
-    expect(checkPendingUpload("never-reserved", 0)).toBe("unknown");
   });
 
   it("deletes the stored object when an expired reservation is pruned", () => {

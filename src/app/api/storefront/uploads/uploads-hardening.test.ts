@@ -1,3 +1,7 @@
+import {
+  createUploadSessionToken,
+  resolveUploadSessionSecret,
+} from "@/lib/upload-session";
 import type { UploadDriver } from "@/lib/upload-storage";
 import { MAX_UPLOAD_BYTES } from "@/lib/uploads";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +21,7 @@ vi.mock("@/lib/upload-storage", async (importOriginal) => {
 });
 
 import { createPrintFileRecord } from "@/lib/payload-data";
-import { reservePendingUpload, resetUploadLimits } from "@/lib/upload-limits";
+import { resetUploadLimits } from "@/lib/upload-limits";
 import { resolveUploadDriver } from "@/lib/upload-storage";
 
 const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e]);
@@ -38,6 +42,7 @@ function makeStubDriver(
     init: vi.fn(async () => ({ url: "https://storage.example/put" })),
     verify: vi.fn(async () => verifyResult),
     delete: vi.fn(async () => undefined),
+    listKeys: vi.fn(async () => []),
     createDownloadUrl: vi.fn(async () => "https://storage.example/get"),
   };
 }
@@ -60,6 +65,13 @@ const INIT_BODY = {
 };
 
 const KEY = "print-files/2026/12/abc-123.pdf";
+
+function sessionToken(
+  key: string = KEY,
+  expiresAt: number = Date.now() + 15 * 60 * 1000
+): string {
+  return createUploadSessionToken(key, expiresAt, resolveUploadSessionSecret());
+}
 
 beforeEach(() => {
   vi.stubEnv("STOREFRONT_ENABLED", "true");
@@ -135,9 +147,15 @@ describe("init rate limit and pending quota", () => {
     );
     expect(response.status).toBe(200);
     const body = (await response.json()) as Record<string, unknown>;
-    expect(Object.keys(body).sort()).toEqual(["key", "provider", "url"]);
+    expect(Object.keys(body).sort()).toEqual([
+      "key",
+      "provider",
+      "token",
+      "url",
+    ]);
     expect(body.url).toBe("https://storage.example/put");
     expect(body.provider).toBe("s3");
+    expect(typeof body.token).toBe("string");
   });
 });
 
@@ -146,9 +164,13 @@ describe("finalize rate limit", () => {
     const driver = makeStubDriver({ size: PDF_BYTES.length, head: PDF_BYTES });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
     process.env.STOREFRONT_UPLOAD_FINALIZE_RATE_LIMIT_MAX = "1";
-    reservePendingUpload("203.0.113.10", KEY);
 
-    const body = { key: KEY, fileName: "art.pdf", size: PDF_BYTES.length };
+    const body = {
+      key: KEY,
+      token: sessionToken(),
+      fileName: "art.pdf",
+      size: PDF_BYTES.length,
+    };
     const first = await finalizePost(
       postJson("/api/storefront/uploads/finalize", body)
     );
@@ -167,6 +189,7 @@ describe("finalize rate limit", () => {
 describe("finalize verification against the stored object", () => {
   const finalizeBody = {
     key: KEY,
+    token: sessionToken(),
     fileName: "art.pdf",
     size: PDF_BYTES.length,
   };
@@ -177,7 +200,6 @@ describe("finalize verification against the stored object", () => {
       head: PDF_BYTES,
     });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
-    reservePendingUpload("203.0.113.10", KEY);
 
     const response = await finalizePost(
       postJson("/api/storefront/uploads/finalize", finalizeBody)
@@ -199,7 +221,6 @@ describe("finalize verification against the stored object", () => {
       head: PDF_BYTES,
     });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
-    reservePendingUpload("203.0.113.10", KEY);
 
     const response = await finalizePost(
       postJson("/api/storefront/uploads/finalize", finalizeBody)
@@ -216,7 +237,6 @@ describe("finalize verification against the stored object", () => {
       head: PDF_BYTES,
     });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
-    reservePendingUpload("203.0.113.10", KEY);
 
     const response = await finalizePost(
       postJson("/api/storefront/uploads/finalize", finalizeBody)
@@ -236,7 +256,6 @@ describe("finalize verification against the stored object", () => {
       head: NOT_PDF,
     });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
-    reservePendingUpload("203.0.113.10", KEY);
 
     const response = await finalizePost(
       postJson("/api/storefront/uploads/finalize", {
@@ -262,11 +281,15 @@ describe("finalize verification against the stored object", () => {
       postJson("/api/storefront/uploads/init", INIT_BODY)
     );
     expect(init.status).toBe(200);
-    const { key } = (await init.json()) as { key: string };
+    const { key, token } = (await init.json()) as {
+      key: string;
+      token: string;
+    };
 
     const finalize = await finalizePost(
       postJson("/api/storefront/uploads/finalize", {
         key,
+        token,
         fileName: "art.pdf",
         size: PDF_BYTES.length,
       })
@@ -298,6 +321,42 @@ describe("finalize verification against the stored object", () => {
     );
 
     expect(response.status).toBe(404);
+    expect(createPrintFileRecord).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid upload token with 401 without verifying or recording", async () => {
+    const driver = makeStubDriver({ size: PDF_BYTES.length, head: PDF_BYTES });
+    vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+
+    const response = await finalizePost(
+      postJson("/api/storefront/uploads/finalize", {
+        ...finalizeBody,
+        token: "not-a-valid-token",
+      })
+    );
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({
+      error: "invalid upload token",
+    });
+    expect(driver.verify).not.toHaveBeenCalled();
+    expect(driver.delete).not.toHaveBeenCalled();
+    expect(createPrintFileRecord).not.toHaveBeenCalled();
+  });
+
+  it("rejects a token signed for a different storage key", async () => {
+    const driver = makeStubDriver({ size: PDF_BYTES.length, head: PDF_BYTES });
+    vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+
+    const response = await finalizePost(
+      postJson("/api/storefront/uploads/finalize", {
+        ...finalizeBody,
+        token: sessionToken("print-files/2026/12/other-key.pdf"),
+      })
+    );
+
+    expect(response.status).toBe(401);
+    expect(driver.verify).not.toHaveBeenCalled();
     expect(createPrintFileRecord).not.toHaveBeenCalled();
   });
 });
@@ -332,7 +391,7 @@ describe("abandoned upload cleanup", () => {
     }
   });
 
-  it("rejects and deletes a finalize whose reservation has expired", async () => {
+  it("rejects and deletes a finalize whose session token has expired", async () => {
     vi.useFakeTimers();
     try {
       const driver = makeStubDriver({
@@ -346,13 +405,17 @@ describe("abandoned upload cleanup", () => {
         postJson("/api/storefront/uploads/init", INIT_BODY)
       );
       expect(init.status).toBe(200);
-      const { key } = (await init.json()) as { key: string };
+      const { key, token } = (await init.json()) as {
+        key: string;
+        token: string;
+      };
 
       vi.setSystemTime(Date.now() + 60_001);
 
       const finalize = await finalizePost(
         postJson("/api/storefront/uploads/finalize", {
           key,
+          token,
           fileName: "art.pdf",
           size: PDF_BYTES.length,
         })
