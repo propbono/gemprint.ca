@@ -46,12 +46,17 @@ export default async function AccountPage({
   if (!customer) {
     return (
       <Container>
-        <Heading as="h1">Account</Heading>
-        <p className="mb-8 text-muted-foreground">
-          Sign in to view your orders, or create an account to place your first
-          order.
-        </p>
-        <AccountAuth returnTo={returnTo ?? "/account"} />
+        <div className="mx-auto max-w-2xl">
+          <p className="mb-2 font-mono text-sm text-muted-foreground">
+            Your account
+          </p>
+          <Heading as="h1">Account</Heading>
+          <p className="mb-8 text-muted-foreground">
+            Sign in to view your orders, or create an account to place your
+            first order.
+          </p>
+          <AccountAuth returnTo={returnTo ?? "/account"} />
+        </div>
       </Container>
     );
   }
@@ -60,57 +65,68 @@ export default async function AccountPage({
 
   return (
     <Container>
-      <Heading as="h1">My Account</Heading>
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="font-medium">{customer.name}</p>
-          <p className="text-sm text-muted-foreground">{customer.email}</p>
-        </div>
-        <LogoutButton />
-      </div>
-
-      <Heading as="h2">My orders</Heading>
-      {orders.length === 0 ? (
-        <p className="text-muted-foreground">
-          You have no orders yet.{" "}
-          <a className="underline" href="/print-products">
-            Browse print products
-          </a>{" "}
-          to get started.
+      <div className="mx-auto max-w-3xl">
+        <p className="mb-2 font-mono text-sm text-muted-foreground">
+          Your account
         </p>
-      ) : (
-        <ul className="grid gap-4">
-          {orders.map((order) => (
-            <li key={order.id} className="rounded-lg border p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="font-semibold text-secondary-foreground">
-                    {order.orderNumber}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {new Date(order.createdAt).toLocaleDateString("en-CA", {
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    })}
-                    {" · "}
-                    {order.items.length}{" "}
-                    {order.items.length === 1 ? "item" : "items"}
-                  </p>
+        <Heading as="h1">My Account</Heading>
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5">
+          <div>
+            <p className="font-medium text-foreground">{customer.name}</p>
+            <p className="text-sm text-muted-foreground">{customer.email}</p>
+          </div>
+          <LogoutButton />
+        </div>
+
+        <Heading as="h2">My orders</Heading>
+        {orders.length === 0 ? (
+          <p className="text-muted-foreground">
+            You have no orders yet.{" "}
+            <a
+              className="underline decoration-primary decoration-2 underline-offset-4"
+              href="/print-products"
+            >
+              Browse print products
+            </a>{" "}
+            to get started.
+          </p>
+        ) : (
+          <ul className="grid gap-4">
+            {orders.map((order) => (
+              <li
+                key={order.id}
+                className="rounded-xl border bg-card p-4 sm:p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-mono font-semibold text-foreground">
+                      {order.orderNumber}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {new Date(order.createdAt).toLocaleDateString("en-CA", {
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      })}
+                      {" · "}
+                      {order.items.length}{" "}
+                      {order.items.length === 1 ? "item" : "items"}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-mono font-semibold text-foreground">
+                      ${(order.totals?.total ?? 0).toFixed(2)} CAD
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {statusLabel(order.jobStatus)}
+                    </p>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <p className="font-semibold">
-                    ${(order.totals?.total ?? 0).toFixed(2)} CAD
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {statusLabel(order.jobStatus)}
-                  </p>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </Container>
   );
 }
