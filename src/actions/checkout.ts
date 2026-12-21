@@ -3,7 +3,9 @@
 import {
   type CheckoutAddress,
   type CheckoutLine,
+  DEFAULT_SHIPPING_PRICING,
   type OrderTotals,
+  type ShippingPricing,
   checkoutPayloadSchema,
   computeNextOrderNumber,
   computeShipping,
@@ -28,7 +30,7 @@ type NewOrderData = {
   invoiceStatus: Order["invoiceStatus"];
   items: Order["items"];
   billingAddress: number;
-  shippingAddress: number;
+  shippingAddress: number | null;
   totals: Order["totals"];
   notes?: string | null;
 };
@@ -46,12 +48,6 @@ type QuotedLine = {
 export type PlaceOrderResult =
   | { ok: true; orderId: number; orderNumber: string; totals: OrderTotals }
   | { ok: false; error: string };
-
-const DEFAULT_SHIPPING = {
-  shippingFlatRateGTA: 20,
-  shippingFlatRateOntario: 25,
-  freeShippingThreshold: 250,
-};
 
 /**
  * Places an order from the cart. The client sends only ids + quantities +
@@ -88,20 +84,17 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     );
 
     const pricing = await getPricing();
-    const shipping = computeShipping({
-      pricing: pricing ?? DEFAULT_SHIPPING,
+    const deliveryMethod = parsed.data.deliveryMethod;
+
+    const shipping = resolveShipping({
+      deliveryMethod,
+      shippingAddress: parsed.data.shippingAddress,
+      pricing: pricing ?? DEFAULT_SHIPPING_PRICING,
       subtotal,
       surcharges: quotedLines.map((entry) => entry.surcharge),
-      postalCode: parsed.data.shippingAddress.postalCode,
     });
     if (!shipping.ok) {
-      return {
-        ok: false,
-        error:
-          shipping.reason === "outside-ontario"
-            ? "We do not ship outside Ontario yet — please contact us for a shipping quote."
-            : "Please enter a valid Ontario postal code.",
-      };
+      return { ok: false, error: shipping.error };
     }
 
     const totals = computeTotals(subtotal, shipping.rate);
@@ -116,12 +109,15 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
       },
     });
 
-    const shippingAddressId = await findOrCreateAddress(
-      payload,
-      clientId,
-      parsed.data.shippingAddress,
-      "shipping"
-    );
+    let shippingAddressId: number | null = null;
+    if (deliveryMethod === "shipping" && parsed.data.shippingAddress) {
+      shippingAddressId = await findOrCreateAddress(
+        payload,
+        clientId,
+        parsed.data.shippingAddress,
+        "shipping"
+      );
+    }
 
     const billing = parsed.data.billingSameAsShipping
       ? parsed.data.shippingAddress
@@ -136,13 +132,7 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
       "billing"
     );
 
-    const notes = quotedLines
-      .filter((entry) => entry.line.notes && entry.line.notes.trim().length > 0)
-      .map(
-        (entry) =>
-          `${entry.productName} (x${entry.line.quantity}): ${entry.line.notes?.trim()}`
-      )
-      .join("\n");
+    const notes = buildOrderNotes(deliveryMethod, quotedLines);
 
     const items: Order["items"] = quotedLines.map((entry) => ({
       product: entry.productId,
@@ -163,7 +153,7 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
       billingAddress: billingAddressId,
       shippingAddress: shippingAddressId,
       totals,
-      notes: notes.length > 0 ? notes : undefined,
+      notes,
     });
 
     return {
@@ -178,6 +168,58 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
       error: "We could not place your order right now — please try again.",
     };
   }
+}
+
+/** Pickup is free; shipping is computed from the address's postal band. */
+function resolveShipping(input: {
+  deliveryMethod: "shipping" | "pickup";
+  shippingAddress?: CheckoutAddress;
+  pricing: ShippingPricing;
+  subtotal: number;
+  surcharges: number[];
+}): { ok: true; rate: number } | { ok: false; error: string } {
+  if (input.deliveryMethod === "pickup") {
+    return { ok: true, rate: 0 };
+  }
+  if (!input.shippingAddress) {
+    return { ok: false, error: "Please enter a shipping address." };
+  }
+  const shipping = computeShipping({
+    pricing: input.pricing,
+    subtotal: input.subtotal,
+    surcharges: input.surcharges,
+    postalCode: input.shippingAddress.postalCode,
+  });
+  if (!shipping.ok) {
+    return {
+      ok: false,
+      error:
+        shipping.reason === "outside-ontario"
+          ? "We do not ship outside Ontario yet — please contact us for a shipping quote."
+          : "Please enter a valid Ontario postal code.",
+    };
+  }
+  return { ok: true, rate: shipping.rate };
+}
+
+/** Per-item notes plus a pickup marker, when present. */
+function buildOrderNotes(
+  deliveryMethod: "shipping" | "pickup",
+  quotedLines: QuotedLine[]
+): string | undefined {
+  const pickupNote = deliveryMethod === "pickup" ? "Pickup in Toronto." : null;
+  const notes = [
+    pickupNote,
+    ...quotedLines
+      .filter((entry) => entry.line.notes && entry.line.notes.trim().length > 0)
+      .map(
+        (entry) =>
+          `${entry.productName} (x${entry.line.quantity}): ${entry.line.notes?.trim()}`
+      ),
+  ]
+    .filter((entry): entry is string => Boolean(entry))
+    .join("\n");
+  return notes.length > 0 ? notes : undefined;
 }
 
 async function quoteCheckoutLines(

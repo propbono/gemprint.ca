@@ -1,6 +1,4 @@
 import { CartView } from "@/components/cart";
-import { Container } from "@/components/container";
-import { Heading } from "@/components/heading";
 import { isStorefrontEnabled } from "@/lib/storefront";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import type { Metadata } from "next";
@@ -36,9 +34,9 @@ export default function CartPage() {
   if (!isStorefrontEnabled()) notFound();
 
   return (
-    <Container>
-      <Heading as="h1">Your Cart</Heading>
+    <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-8 md:px-6 md:py-12">
+      <h1 className="text-4xl font-bold tracking-tight">Your cart</h1>
       <CartView />
-    </Container>
+    </div>
   );
 }

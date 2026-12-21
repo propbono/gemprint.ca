@@ -1,9 +1,22 @@
 "use client";
 
-import { Button } from "@/components/ui";
 import { type CartLine, cartTotal, lineTotal } from "@/lib/cart";
+import { HST_RATE, roundMoney } from "@/lib/checkout";
+import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import {
+  LuArrowRight,
+  LuBadgeCheck,
+  LuChevronDown,
+  LuClock,
+  LuFileCheck2,
+  LuLock,
+  LuMapPin,
+  LuPencil,
+  LuPhone,
+  LuTrash2,
+} from "react-icons/lu";
 import { ArtworkUpload } from "./artwork-upload";
 import { useCart } from "./cart-provider";
 
@@ -33,6 +46,14 @@ async function requestQuote(
   } catch {
     return null;
   }
+}
+
+function editHref(line: CartLine): string {
+  const config = JSON.stringify({
+    options: line.options ?? {},
+    quantity: line.quantity,
+  });
+  return `${line.productHref}?config=${encodeURIComponent(config)}`;
 }
 
 function QuantityPicker({ line }: { line: CartLine }) {
@@ -110,24 +131,29 @@ function QuantityPicker({ line }: { line: CartLine }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      {steps.map((step) => (
-        <button
-          key={step}
-          type="button"
-          aria-label={`Quantity ${step}`}
-          aria-pressed={line.quantity === step}
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="relative">
+        <select
+          aria-label={`Quantity for ${line.productName}`}
+          value={line.quantity}
           disabled={updating}
-          onClick={() => selectQuantity(step)}
-          className={
-            line.quantity === step
-              ? "rounded-md border border-primary bg-primary px-3 py-1 text-sm font-medium text-primary-foreground"
-              : "rounded-md border border-input bg-background px-3 py-1 text-sm font-medium hover:bg-accent disabled:opacity-50"
-          }
+          onChange={(event) => selectQuantity(Number(event.target.value))}
+          className="h-9 appearance-none rounded-lg border bg-background pl-3 pr-8 font-mono text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
         >
-          {step}
-        </button>
-      ))}
+          {steps.map((step) => (
+            <option key={step} value={step}>
+              {step.toLocaleString("en-CA")}
+            </option>
+          ))}
+        </select>
+        <LuChevronDown
+          className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 opacity-50"
+          aria-hidden="true"
+        />
+      </div>
+      <span className="font-mono text-xs text-muted-foreground">
+        {line.price > 0 ? `$${(line.price / line.quantity).toFixed(2)}/ea` : ""}
+      </span>
       {updating && (
         <span className="text-sm text-muted-foreground">Updating price…</span>
       )}
@@ -138,98 +164,217 @@ function QuantityPicker({ line }: { line: CartLine }) {
   );
 }
 
+function CartLineItem({ line }: { line: CartLine }) {
+  const { dispatch } = useCart();
+  const spec = [line.variantName, ...line.optionLabels]
+    .filter((part) => part && part.trim().length > 0)
+    .join(" · ");
+
+  return (
+    <li className="flex gap-5 py-6 first:pt-0" data-testid="cart-line">
+      <Link
+        href={line.productHref}
+        className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-muted ring-1 ring-border sm:size-28"
+      >
+        {line.image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={line.image}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        ) : (
+          <span className="absolute inset-0 flex items-center justify-center text-muted-foreground">
+            <LuMapPin className="size-5" aria-hidden="true" />
+          </span>
+        )}
+      </Link>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-col gap-1">
+            <h3 className="font-medium leading-snug">
+              <Link href={line.productHref} className="hover:text-primary">
+                {line.productName}
+              </Link>
+            </h3>
+            {spec && (
+              <p className="font-mono text-xs text-muted-foreground">{spec}</p>
+            )}
+          </div>
+          <p className="text-right font-bold tabular-nums">
+            ${lineTotal(line).toFixed(2)}
+          </p>
+        </div>
+
+        <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+          <li className="flex items-center gap-1.5">
+            <LuClock className="size-3.5 text-foreground" aria-hidden="true" />
+            {line.turnaroundLabel ?? "Production time after approval"}
+          </li>
+          <li className="flex items-center gap-1.5">
+            <LuFileCheck2
+              className="size-3.5 text-foreground"
+              aria-hidden="true"
+            />
+            {line.printFileName
+              ? `File attached · ${line.printFileName}`
+              : "Artwork not attached yet"}
+          </li>
+        </ul>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <QuantityPicker line={line} />
+          <div className="flex items-center gap-1">
+            <Link
+              href={editHref(line)}
+              className="flex items-center gap-1.5 px-2 py-1 text-sm text-muted-foreground hover:text-foreground"
+            >
+              <LuPencil className="size-3.5" aria-hidden="true" />
+              Edit
+            </Link>
+            <button
+              type="button"
+              className="flex items-center gap-1.5 px-2 py-1 text-sm text-muted-foreground hover:text-foreground"
+              onClick={() => dispatch({ type: "remove", id: line.id })}
+            >
+              <LuTrash2 className="size-3.5" aria-hidden="true" />
+              Remove
+            </button>
+          </div>
+        </div>
+
+        <ArtworkUpload lineId={line.id} categorySlug={line.categorySlug} />
+      </div>
+    </li>
+  );
+}
+
 export function CartView() {
-  const { state, dispatch } = useCart();
+  const { state } = useCart();
   const lines = state.lines;
   const subtotal = cartTotal(state);
+  const hst = roundMoney(subtotal * HST_RATE);
+  const total = roundMoney(subtotal + hst);
 
   if (lines.length === 0) {
     return (
-      <div className="rounded-lg border p-8 text-center">
-        <h2 className="text-xl font-bold text-secondary-foreground">
+      <div className="rounded-2xl border p-10 text-center">
+        <h2 className="text-xl font-bold text-foreground">
           Your cart is empty
         </h2>
         <p className="mt-2 text-muted-foreground">
           Configure a print product to see your live price and add it here.
         </p>
-        <Button asChild className="mt-4">
-          <Link href="/print-products">Browse print products</Link>
-        </Button>
+        <Link
+          href="/print-products"
+          className="mt-5 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
+        >
+          Browse print products
+        </Link>
       </div>
     );
   }
 
   return (
-    <div className="grid gap-6">
-      <ul className="grid gap-4">
-        {lines.map((line) => (
-          <li
-            key={line.id}
-            className="rounded-lg border p-4 sm:p-5"
-            data-testid="cart-line"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-lg font-bold text-secondary-foreground">
-                  <Link className="hover:text-primary" href={line.productHref}>
-                    {line.productName}
-                  </Link>
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  {line.variantName}
-                </p>
-                {line.optionLabels.length > 0 && (
-                  <p className="text-sm text-muted-foreground">
-                    {line.optionLabels.join(" · ")}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                className="text-sm font-medium text-destructive underline-offset-4 hover:underline"
-                onClick={() => dispatch({ type: "remove", id: line.id })}
-              >
-                Remove
-              </button>
-            </div>
+    <div className="grid gap-14 lg:grid-cols-[1fr_24rem]">
+      <section className="flex flex-col gap-6">
+        <ul className="flex flex-col divide-y">
+          {lines.map((line) => (
+            <CartLineItem key={line.id} line={line} />
+          ))}
+        </ul>
 
-            <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-              <QuantityPicker line={line} />
-              <div className="text-sm">
-                <span className="text-muted-foreground">Total: </span>
-                <span className="font-semibold">
-                  ${lineTotal(line).toFixed(2)} {line.currency}
+        <div className="flex flex-col gap-4 rounded-2xl bg-muted p-5 sm:flex-row sm:items-center">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary">
+            <LuBadgeCheck
+              className="size-5 text-primary-foreground"
+              aria-hidden="true"
+            />
+          </span>
+          <p className="flex-1 text-sm leading-relaxed">
+            <span className="font-medium">
+              Every order is checked by a real person.
+            </span>{" "}
+            <span className="text-muted-foreground">
+              We&apos;ll email a digital proof before printing — nothing goes to
+              press until you approve it.
+            </span>
+          </p>
+        </div>
+
+        <Link
+          href="/print-products"
+          className="w-fit text-sm font-medium underline decoration-primary decoration-2 underline-offset-4"
+        >
+          Continue shopping
+        </Link>
+      </section>
+
+      <aside className="lg:sticky lg:top-32 lg:self-start">
+        <div className="flex flex-col gap-5 rounded-2xl bg-card p-6 ring-1 ring-border">
+          <h2 className="text-lg font-bold">Order summary</h2>
+          <dl className="flex flex-col gap-2.5 text-sm">
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="text-muted-foreground">Subtotal</dt>
+              <dd className="font-medium tabular-nums">
+                ${subtotal.toFixed(2)}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="text-muted-foreground">Delivery</dt>
+              <dd className="text-right text-muted-foreground">
+                Free pickup · ship at checkout
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="text-muted-foreground">Estimated HST (13%)</dt>
+              <dd className="font-medium tabular-nums">${hst.toFixed(2)}</dd>
+            </div>
+            <div className="my-1.5 border-t" />
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="font-medium">Estimated total</dt>
+              <dd className="flex items-baseline gap-1.5">
+                <span className="font-mono text-xs text-muted-foreground">
+                  CAD
                 </span>
-              </div>
+                <span className="text-2xl font-bold tracking-tight tabular-nums">
+                  ${total.toFixed(2)}
+                </span>
+              </dd>
             </div>
+          </dl>
+          <Link
+            href="/checkout"
+            aria-label="Checkout"
+            className="flex h-12 items-center justify-center gap-2 rounded-lg bg-primary text-base font-bold text-primary-foreground hover:bg-primary/90"
+          >
+            <LuLock className="size-4" aria-hidden="true" />
+            Secure checkout
+            <LuArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+          <p className="text-center text-xs text-muted-foreground">
+            Pay by card via PayPal or e-transfer
+          </p>
+        </div>
 
-            <ArtworkUpload lineId={line.id} categorySlug={line.categorySlug} />
+        <ul className="mt-4 flex flex-col gap-3 px-1 text-sm text-muted-foreground">
+          <li className="flex items-center gap-2">
+            <LuMapPin className="size-4 text-foreground" aria-hidden="true" />
+            Free pickup from our Toronto shop
           </li>
-        ))}
-      </ul>
-
-      <div className="rounded-lg border p-4 sm:p-5">
-        <div className="flex items-center justify-between">
-          <span className="text-lg font-semibold text-secondary-foreground">
-            Subtotal
-          </span>
-          <span className="text-lg font-bold" data-testid="cart-subtotal">
-            ${subtotal.toFixed(2)} CAD
-          </span>
-        </div>
-        <p className="mt-3 text-sm text-muted-foreground">
-          Prices are re-quoted at checkout. HST and shipping are added at
-          checkout.
-        </p>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button asChild>
-            <Link href="/checkout">Checkout</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/print-products">Continue shopping</Link>
-          </Button>
-        </div>
-      </div>
+          <li className="flex items-center gap-2">
+            <LuPhone className="size-4 text-foreground" aria-hidden="true" />
+            Questions?{" "}
+            <a
+              href={`tel:${PHONE_TEL}`}
+              className="font-medium text-foreground hover:underline"
+            >
+              {PHONE_DISPLAY}
+            </a>
+          </li>
+        </ul>
+      </aside>
     </div>
   );
 }

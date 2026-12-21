@@ -34,6 +34,7 @@ vi.mock("@/actions/checkout", () => ({
   placeOrder: vi.fn(async () => ({ ok: false, error: "unused" })),
 }));
 
+import { DEFAULT_SHIPPING_PRICING } from "@/lib/checkout";
 import { CheckoutForm } from "./checkout-form";
 
 // Only used to emit a reviewer-visible HTML artifact during no-mistakes runs;
@@ -96,6 +97,7 @@ function renderForm(props: {
       customer={CUSTOMER}
       savedShipping={props.savedShipping ?? null}
       savedBilling={props.savedBilling ?? null}
+      shippingPricing={DEFAULT_SHIPPING_PRICING}
     />
   );
 }
@@ -118,6 +120,17 @@ describe("CheckoutForm billing + pre-fill", () => {
     );
     expect(screen.getByLabelText("City *")).toHaveValue("Toronto");
     expect(screen.getByLabelText("Postal code *")).toHaveValue("M6G 3Y9");
+  });
+
+  it("restores the saved shipping address after switching back from pickup", () => {
+    renderForm({ savedShipping: SAVED_SHIPPING, savedBilling: null });
+
+    fireEvent.click(screen.getByRole("button", { name: /pickup in toronto/i }));
+    fireEvent.click(screen.getByRole("button", { name: /standard shipping/i }));
+
+    expect(screen.getByLabelText("Street address *")).toHaveValue(
+      "315 Lambertlodge Ave"
+    );
   });
 
   it("keeps billing collapsed and checked when there is no distinct billing row", () => {
@@ -168,6 +181,7 @@ describe("CheckoutForm billing + pre-fill", () => {
         customer={CUSTOMER}
         savedShipping={SAVED_SHIPPING}
         savedBilling={SAVED_BILLING}
+        shippingPricing={DEFAULT_SHIPPING_PRICING}
       />
     );
 

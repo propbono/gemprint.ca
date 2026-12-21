@@ -16,7 +16,7 @@ import { NextResponse } from "next/server";
 
 const priceCache = createPriceCache();
 
-type PriceResponse = {
+type PriceTier = {
   price: number | null;
   currency: string;
   quantity: number;
@@ -28,10 +28,19 @@ type PriceResponse = {
 type ParsedRequest =
   | {
       ok: true;
+      kind: "single";
       productId: number;
       variantId: string;
       optionIds: number[];
       quantity: number;
+    }
+  | {
+      ok: true;
+      kind: "batch";
+      productId: number;
+      variantId: string;
+      optionIds: number[];
+      quantities: number[];
     }
   | { ok: false; error: string };
 
@@ -39,19 +48,57 @@ function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
 }
 
-function priceResponse(price: number | null, quantity: number) {
-  return NextResponse.json({
+function tierResponse(price: number | null, quantity: number): PriceTier {
+  return {
     price,
     currency: "CAD",
     quantity,
     quotedAt: new Date().toISOString(),
     onRequest: price === null,
     source: price === null ? "on-request" : "sinalite",
-  } satisfies PriceResponse);
+  };
+}
+
+function parseQuantities(
+  record: Record<string, unknown>
+): { ok: true; values: number[] } | { ok: false; error: string } {
+  const hasSingle = "quantity" in record;
+  const hasBatch = "quantities" in record;
+  if (hasSingle && hasBatch) {
+    return { ok: false, error: "send either quantity or quantities, not both" };
+  }
+  if (hasBatch) {
+    const raw = record.quantities;
+    if (
+      !Array.isArray(raw) ||
+      raw.length === 0 ||
+      !raw.every(
+        (quantity) =>
+          typeof quantity === "number" &&
+          Number.isFinite(quantity) &&
+          quantity > 0
+      )
+    ) {
+      return {
+        ok: false,
+        error: "quantities must be a non-empty array of positive numbers",
+      };
+    }
+    return { ok: true, values: [...new Set(raw)] };
+  }
+  const quantity = record.quantity;
+  if (
+    typeof quantity !== "number" ||
+    !Number.isFinite(quantity) ||
+    quantity <= 0
+  ) {
+    return { ok: false, error: "quantity must be a positive number" };
+  }
+  return { ok: true, values: [quantity] };
 }
 
 function parsePriceRequest(record: Record<string, unknown>): ParsedRequest {
-  const { productId, variantId, optionIds, quantity } = record;
+  const { productId, variantId, optionIds } = record;
   if (typeof productId !== "number" || !Number.isInteger(productId)) {
     return { ok: false, error: "productId must be an integer" };
   }
@@ -66,28 +113,31 @@ function parsePriceRequest(record: Record<string, unknown>): ParsedRequest {
   ) {
     return { ok: false, error: "optionIds must be an array of integers" };
   }
-  if (
-    typeof quantity !== "number" ||
-    !Number.isFinite(quantity) ||
-    quantity <= 0
-  ) {
-    return { ok: false, error: "quantity must be a positive number" };
+  const quantities = parseQuantities(record);
+  if (!quantities.ok) {
+    return { ok: false, error: quantities.error };
+  }
+  if ("quantities" in record) {
+    return {
+      ok: true,
+      kind: "batch",
+      productId,
+      variantId,
+      optionIds,
+      quantities: quantities.values,
+    };
   }
   return {
     ok: true,
+    kind: "single",
     productId,
     variantId,
     optionIds,
-    quantity,
+    quantity: quantities.values[0],
   };
 }
 
-async function resolvePrice(input: {
-  productId: number;
-  variantId: string;
-  optionIds: number[];
-  quantity: number;
-}) {
+async function resolvePrice(input: Exclude<ParsedRequest, { ok: false }>) {
   const product = await getActiveProductById(input.productId);
   if (!product || product.active !== true) {
     return errorResponse("product not found", 404);
@@ -98,42 +148,52 @@ async function resolvePrice(input: {
     return errorResponse("variant not found", 404);
   }
 
-  const combination = validateCombination(
-    product,
-    input.optionIds,
-    input.quantity
-  );
-  if (!combination.ok) {
-    return errorResponse(combination.error, 400);
-  }
+  const quantities =
+    input.kind === "batch" ? input.quantities : [input.quantity];
 
-  const cacheKey = priceCacheKey(
-    product.sinaLiteProductId,
-    combination.optionIds
-  );
-  const cached = priceCache.get(cacheKey);
-  if (cached !== undefined) {
-    return priceResponse(cached, input.quantity);
+  const combinations: number[][] = [];
+  for (const quantity of quantities) {
+    const combination = validateCombination(product, input.optionIds, quantity);
+    if (!combination.ok) {
+      return errorResponse(combination.error, 400);
+    }
+    combinations.push(combination.optionIds);
   }
-
-  const sinaLitePrice = await fetchSinaLitePrice(
-    product.sinaLiteProductId,
-    combination.optionIds
-  );
 
   const pricing = await getPricing();
   const markup = resolveMarkup(
     product.markup,
     pricing?.defaultMarkup ?? DEFAULT_MARKUP
   );
-  const price =
-    sinaLitePrice === null
-      ? null
-      : computeStorefrontPrice(sinaLitePrice, markup);
 
-  priceCache.set(cacheKey, price);
+  const tiers = await Promise.all(
+    quantities.map(async (quantity, index) => {
+      const combination = combinations[index];
+      const cacheKey = priceCacheKey(product.sinaLiteProductId, combination);
+      const cached = priceCache.get(cacheKey);
+      if (cached !== undefined) {
+        return tierResponse(cached, quantity);
+      }
 
-  return priceResponse(price, input.quantity);
+      const sinaLitePrice = await fetchSinaLitePrice(
+        product.sinaLiteProductId,
+        combination
+      );
+      const price =
+        sinaLitePrice === null
+          ? null
+          : computeStorefrontPrice(sinaLitePrice, markup);
+
+      priceCache.set(cacheKey, price);
+
+      return tierResponse(price, quantity);
+    })
+  );
+
+  if (input.kind === "single") {
+    return NextResponse.json(tiers[0]);
+  }
+  return NextResponse.json({ tiers });
 }
 
 export async function POST(request: Request) {

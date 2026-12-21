@@ -29,8 +29,16 @@ export type CartLine = {
   optionIds: number[];
   /** Human-readable labels for the chosen options, in selection order. */
   optionLabels: string[];
+  /** Option-group -> chosen option id mapping (for the product `?config=` seed). */
+  options?: Record<string, number>;
+  /** Per-product shipping surcharge (bulky items), added to the flat rate. */
+  shippingSurcharge?: number | null;
   /** Product category slug, used for per-product artwork guidance. */
   categorySlug: string | null;
+  /** Product thumbnail (from the product page), for the cart line item. */
+  image?: string | null;
+  /** Human-readable turnaround selection (e.g. "2 - 3 Business Days"). */
+  turnaroundLabel?: string | null;
   quantity: number;
   /** Total price for this line's quantity, as quoted by the server. */
   price: number;
@@ -255,6 +263,15 @@ function isStringArray(value: unknown): value is string[] {
   );
 }
 
+function parseOptionsMap(value: unknown): Record<string, number> {
+  if (!isRecord(value)) return {};
+  const options: Record<string, number> = {};
+  for (const [key, id] of Object.entries(value)) {
+    if (typeof id === "number" && Number.isFinite(id)) options[key] = id;
+  }
+  return options;
+}
+
 function parseLineBase(entry: Record<string, unknown>): {
   id: string;
   productId: number;
@@ -339,8 +356,17 @@ function toCartLine(entry: unknown): CartLine | null {
     ...pricing,
     quantitySteps,
     quotedQuantity,
+    options: parseOptionsMap(entry.options),
+    shippingSurcharge:
+      typeof entry.shippingSurcharge === "number" &&
+      Number.isFinite(entry.shippingSurcharge)
+        ? entry.shippingSurcharge
+        : null,
     categorySlug:
       typeof entry.categorySlug === "string" ? entry.categorySlug : null,
+    image: typeof entry.image === "string" ? entry.image : null,
+    turnaroundLabel:
+      typeof entry.turnaroundLabel === "string" ? entry.turnaroundLabel : null,
     printFileId:
       typeof entry.printFileId === "number" ? entry.printFileId : null,
     printFileName:
