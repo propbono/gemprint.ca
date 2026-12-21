@@ -17,7 +17,7 @@ vi.mock("@/lib/upload-storage", async (importOriginal) => {
 });
 
 import { createPrintFileRecord } from "@/lib/payload-data";
-import { resetUploadLimits } from "@/lib/upload-limits";
+import { reservePendingUpload, resetUploadLimits } from "@/lib/upload-limits";
 import { resolveUploadDriver } from "@/lib/upload-storage";
 
 const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e]);
@@ -146,6 +146,7 @@ describe("finalize rate limit", () => {
     const driver = makeStubDriver({ size: PDF_BYTES.length, head: PDF_BYTES });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
     process.env.STOREFRONT_UPLOAD_FINALIZE_RATE_LIMIT_MAX = "1";
+    reservePendingUpload("203.0.113.10", KEY);
 
     const body = { key: KEY, fileName: "art.pdf", size: PDF_BYTES.length };
     const first = await finalizePost(
@@ -176,6 +177,7 @@ describe("finalize verification against the stored object", () => {
       head: PDF_BYTES,
     });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+    reservePendingUpload("203.0.113.10", KEY);
 
     const response = await finalizePost(
       postJson("/api/storefront/uploads/finalize", finalizeBody)
@@ -197,6 +199,7 @@ describe("finalize verification against the stored object", () => {
       head: PDF_BYTES,
     });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+    reservePendingUpload("203.0.113.10", KEY);
 
     const response = await finalizePost(
       postJson("/api/storefront/uploads/finalize", finalizeBody)
@@ -213,6 +216,7 @@ describe("finalize verification against the stored object", () => {
       head: PDF_BYTES,
     });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+    reservePendingUpload("203.0.113.10", KEY);
 
     const response = await finalizePost(
       postJson("/api/storefront/uploads/finalize", finalizeBody)
@@ -232,6 +236,7 @@ describe("finalize verification against the stored object", () => {
       head: NOT_PDF,
     });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+    reservePendingUpload("203.0.113.10", KEY);
 
     const response = await finalizePost(
       postJson("/api/storefront/uploads/finalize", {
@@ -294,5 +299,73 @@ describe("finalize verification against the stored object", () => {
 
     expect(response.status).toBe(404);
     expect(createPrintFileRecord).not.toHaveBeenCalled();
+  });
+});
+
+describe("abandoned upload cleanup", () => {
+  it("deletes the stored object when an init's reservation lapses", async () => {
+    vi.useFakeTimers();
+    try {
+      const driver = makeStubDriver({
+        size: PDF_BYTES.length,
+        head: PDF_BYTES,
+      });
+      vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+      process.env.STOREFRONT_UPLOAD_PENDING_TTL_MS = "60000";
+
+      const first = await initPost(
+        postJson("/api/storefront/uploads/init", INIT_BODY)
+      );
+      expect(first.status).toBe(200);
+      const { key } = (await first.json()) as { key: string };
+      expect(driver.delete).not.toHaveBeenCalled();
+
+      vi.setSystemTime(Date.now() + 60_001);
+
+      const second = await initPost(
+        postJson("/api/storefront/uploads/init", INIT_BODY)
+      );
+      expect(second.status).toBe(200);
+      expect(driver.delete).toHaveBeenCalledWith(key);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects and deletes a finalize whose reservation has expired", async () => {
+    vi.useFakeTimers();
+    try {
+      const driver = makeStubDriver({
+        size: PDF_BYTES.length,
+        head: PDF_BYTES,
+      });
+      vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+      process.env.STOREFRONT_UPLOAD_PENDING_TTL_MS = "60000";
+
+      const init = await initPost(
+        postJson("/api/storefront/uploads/init", INIT_BODY)
+      );
+      expect(init.status).toBe(200);
+      const { key } = (await init.json()) as { key: string };
+
+      vi.setSystemTime(Date.now() + 60_001);
+
+      const finalize = await finalizePost(
+        postJson("/api/storefront/uploads/finalize", {
+          key,
+          fileName: "art.pdf",
+          size: PDF_BYTES.length,
+        })
+      );
+      expect(finalize.status).toBe(410);
+      expect(await finalize.json()).toMatchObject({
+        error: "upload session expired",
+      });
+      expect(driver.delete).toHaveBeenCalledWith(key);
+      expect(driver.verify).not.toHaveBeenCalled();
+      expect(createPrintFileRecord).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

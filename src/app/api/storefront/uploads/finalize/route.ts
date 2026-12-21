@@ -2,6 +2,7 @@ import { createPrintFileRecord } from "@/lib/payload-data";
 import { extractClientIp } from "@/lib/rate-limit";
 import { isStorefrontEnabled } from "@/lib/storefront";
 import {
+  checkPendingUpload,
   checkUploadFinalizeRateLimit,
   releasePendingUpload,
 } from "@/lib/upload-limits";
@@ -76,6 +77,15 @@ export async function POST(request: Request) {
     await driver.delete(validated.key).catch(() => undefined);
   };
 
+  const reservation = checkPendingUpload(validated.key);
+  if (reservation === "expired") {
+    await cleanup();
+    return error("upload session expired", 410);
+  }
+  if (reservation === "unknown") {
+    return error("uploaded file not found", 404);
+  }
+
   const verified = await driver.verify(validated.key);
   if (!verified) {
     releasePendingUpload(validated.key);
@@ -109,10 +119,10 @@ export async function POST(request: Request) {
     provider: driver.kind === "s3" ? "s3" : "local",
     claimToken: hashClaimToken(uploadToken),
   });
-  releasePendingUpload(validated.key);
   if (!record) {
     return error("could not record the uploaded file", 503);
   }
+  releasePendingUpload(validated.key);
 
   return NextResponse.json({
     id: record.id,

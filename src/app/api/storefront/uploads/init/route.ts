@@ -74,7 +74,16 @@ export async function POST(request: Request) {
   }
 
   const key = generateStorageKey();
-  const reservation = reservePendingUpload(clientKey, key);
+  const deleteStored = (storageKey: string): void => {
+    if (!driver.delete) return;
+    driver.delete(storageKey).catch(() => undefined);
+  };
+  const reservation = reservePendingUpload(
+    clientKey,
+    key,
+    Date.now(),
+    deleteStored
+  );
   if (!reservation.allowed) {
     return tooManyRequests(
       reservation.retryAfterSeconds,

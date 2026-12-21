@@ -24,6 +24,7 @@
 import {
   type RateLimitResult,
   createConfiguredLimiter,
+  parsePositiveInt,
   resolveEndpointRateLimitConfig,
 } from "./rate-limit";
 
@@ -86,15 +87,12 @@ export function resolveUploadFinalizeRateLimitConfig(
 export function resolvePendingUploadConfig(
   env: Record<string, string | undefined> = process.env
 ): { max: number; ttlMs: number } {
-  const parse = (raw: string | undefined, fallback: number): number => {
-    if (raw === undefined) return fallback;
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
-    return Math.floor(parsed);
-  };
   return {
-    max: parse(env.STOREFRONT_UPLOAD_PENDING_MAX, DEFAULT_PENDING_UPLOAD_MAX),
-    ttlMs: parse(
+    max: parsePositiveInt(
+      env.STOREFRONT_UPLOAD_PENDING_MAX,
+      DEFAULT_PENDING_UPLOAD_MAX
+    ),
+    ttlMs: parsePositiveInt(
       env.STOREFRONT_UPLOAD_PENDING_TTL_MS,
       DEFAULT_PENDING_UPLOAD_TTL_MS
     ),
@@ -129,22 +127,42 @@ type PendingEntry = {
   expiresAt: number;
 };
 
+/** Best-effort removal of a stored object for an abandoned reservation. */
+export type PendingUploadDeleter = (storageKey: string) => void;
+
 /** Storage key → reservation. Map insertion order is used for oldest eviction. */
 const pendingUploads = new Map<string, PendingEntry>();
 
-function prunePending(now: number): void {
+function dropReservation(
+  storageKey: string,
+  deleter?: PendingUploadDeleter
+): void {
+  pendingUploads.delete(storageKey);
+  if (!deleter) return;
+  try {
+    deleter(storageKey);
+  } catch {
+    // noop
+  }
+}
+
+function prunePending(now: number, deleter?: PendingUploadDeleter): void {
   for (const [storageKey, entry] of pendingUploads) {
     if (entry.expiresAt <= now) {
-      pendingUploads.delete(storageKey);
+      dropReservation(storageKey, deleter);
     }
   }
 }
 
-function expirePendingForClient(clientKey: string, now: number): number[] {
+function expirePendingForClient(
+  clientKey: string,
+  now: number,
+  deleter?: PendingUploadDeleter
+): number[] {
   const expiries: number[] = [];
   for (const [storageKey, entry] of pendingUploads) {
     if (entry.expiresAt <= now) {
-      pendingUploads.delete(storageKey);
+      dropReservation(storageKey, deleter);
     } else if (entry.clientKey === clientKey) {
       expiries.push(entry.expiresAt);
     }
@@ -156,14 +174,17 @@ function expirePendingForClient(clientKey: string, now: number): number[] {
  * Reserve one pending-upload slot for `clientKey` (the client IP) keyed by the
  * storage key the pending `init` minted. Rejects with the seconds until the
  * client's earliest reservation lapses when the client is already at the cap.
+ * `deleteStored` runs (best-effort) for reservations dropped by expiry or the
+ * key-cap eviction so abandoned objects do not leak into storage.
  */
 export function reservePendingUpload(
   clientKey: string,
   storageKey: string,
-  now: number = Date.now()
+  now: number = Date.now(),
+  deleteStored?: PendingUploadDeleter
 ): PendingUploadResult {
   const { max, ttlMs } = resolvePendingUploadConfig();
-  const expiries = expirePendingForClient(clientKey, now);
+  const expiries = expirePendingForClient(clientKey, now, deleteStored);
 
   if (expiries.length >= max) {
     const soonest = Math.min(...expiries);
@@ -178,11 +199,11 @@ export function reservePendingUpload(
   pendingUploads.set(storageKey, { clientKey, expiresAt: now + ttlMs });
 
   if (pendingUploads.size > DEFAULT_PENDING_UPLOAD_MAX_KEYS) {
-    prunePending(now);
+    prunePending(now, deleteStored);
     while (pendingUploads.size > DEFAULT_PENDING_UPLOAD_MAX_KEYS) {
       const oldest = pendingUploads.keys().next().value;
       if (oldest === undefined) break;
-      pendingUploads.delete(oldest);
+      dropReservation(oldest, deleteStored);
     }
   }
 
@@ -192,6 +213,26 @@ export function reservePendingUpload(
 /** Release the reservation for `storageKey` once a finalize attempt resolves. */
 export function releasePendingUpload(storageKey: string): void {
   pendingUploads.delete(storageKey);
+}
+
+export type PendingUploadState = "active" | "expired" | "unknown";
+
+/**
+ * Whether a storage key still has a live reservation. An expired reservation is
+ * dropped here; `unknown` means the key was never reserved (or was already
+ * released after a prior finalize).
+ */
+export function checkPendingUpload(
+  storageKey: string,
+  now: number = Date.now()
+): PendingUploadState {
+  const entry = pendingUploads.get(storageKey);
+  if (!entry) return "unknown";
+  if (entry.expiresAt <= now) {
+    pendingUploads.delete(storageKey);
+    return "expired";
+  }
+  return "active";
 }
 
 /** Clear both limiters and all pending reservations (used by tests). */
