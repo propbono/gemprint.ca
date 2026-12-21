@@ -5,6 +5,7 @@
  * body — so 64 MB PDFs work on Vercel. Each driver exposes:
  *  - `init(key, meta)`       → the URL the browser PUTs the PDF to
  *  - `verify(key)`           → the stored object's size + first bytes
+ *  - `delete(key)`           → removes a rejected/abandoned object (best effort)
  *  - `createDownloadUrl(key)`→ a short-lived operator download URL
  *
  * Driver selection:
@@ -13,15 +14,16 @@
  *  - otherwise (production without S3) → unavailable (the UI says to email)
  */
 
+import fs from "node:fs/promises";
+import path from "node:path";
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import fs from "node:fs/promises";
-import path from "node:path";
 import { isValidStorageKey } from "./uploads";
 
 export type UploadStorageMode = "s3" | "local" | "unavailable";
@@ -50,8 +52,18 @@ export type UploadDriver = {
     meta: { contentType: string; size: number }
   ): Promise<UploadInitResult>;
   verify(key: string): Promise<UploadVerifyResult | null>;
+  /**
+   * Best-effort removal of a stored object that failed finalize verification
+   * (oversize, size mismatch, not a PDF). Optional so older/stub drivers that
+   * cannot delete still satisfy the interface.
+   */
+  delete?(key: string): Promise<void>;
   createDownloadUrl(key: string): Promise<string | null>;
 };
+
+/** The presigned PUT URL expires after 10 minutes — short enough that an
+ * abandoned init cannot be used to upload to the bucket indefinitely. */
+export const PRESIGNED_PUT_EXPIRY_SECONDS = 600;
 
 /** S3 is configured only when every credential is present. */
 export function resolveS3Config(
@@ -138,7 +150,9 @@ export function createS3UploadDriver(deps: S3DriverDeps): UploadDriver {
         ContentType: meta.contentType,
         ContentLength: meta.size,
       });
-      const url = await signPut(deps.client, command, { expiresIn: 600 });
+      const url = await signPut(deps.client, command, {
+        expiresIn: PRESIGNED_PUT_EXPIRY_SECONDS,
+      });
       return { url };
     },
     async verify(key) {
@@ -160,6 +174,11 @@ export function createS3UploadDriver(deps: S3DriverDeps): UploadDriver {
         ? await bodyToBytes((ranged as { Body?: unknown }).Body)
         : new Uint8Array();
       return { size, head: headBytes };
+    },
+    async delete(key) {
+      await deps.client.send(
+        new DeleteObjectCommand({ Bucket: deps.bucket, Key: key })
+      );
     },
     async createDownloadUrl(key) {
       const command = new GetObjectCommand({ Bucket: deps.bucket, Key: key });
@@ -195,6 +214,11 @@ export function createLocalUploadDriver(deps: LocalDriverDeps): UploadDriver {
       if (!stat?.isFile()) return null;
       const head = await readHeadBytes(filePath, 5);
       return { size: stat.size, head };
+    },
+    async delete(key) {
+      if (!isValidStorageKey(key)) return;
+      const filePath = path.join(deps.rootDir, key);
+      await fs.unlink(filePath).catch(() => undefined);
     },
     async createDownloadUrl() {
       // Local files are streamed by the download route; there is no public URL.

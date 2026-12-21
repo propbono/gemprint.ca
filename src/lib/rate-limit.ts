@@ -44,11 +44,29 @@ type WindowEntry = {
   count: number;
 };
 
-function parsePositiveInt(raw: string | undefined, fallback: number): number {
+export function parsePositiveInt(
+  raw: string | undefined,
+  fallback: number
+): number {
   if (raw === undefined) return fallback;
   const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
   return Math.floor(parsed);
+}
+
+/**
+ * Reads a `{limit, windowMs}` pair from two env vars, falling back to the given
+ * defaults when a var is absent or not a positive number.
+ */
+export function resolveEndpointRateLimitConfig(
+  env: Record<string, string | undefined>,
+  names: { maxVar: string; windowVar: string },
+  defaults: RateLimitConfig
+): RateLimitConfig {
+  return {
+    limit: parsePositiveInt(env[names.maxVar], defaults.limit),
+    windowMs: parsePositiveInt(env[names.windowVar], defaults.windowMs),
+  };
 }
 
 /**
@@ -59,16 +77,17 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
 export function resolveRateLimitConfig(
   env: Record<string, string | undefined> = process.env
 ): RateLimitConfig {
-  return {
-    limit: parsePositiveInt(
-      env.STOREFRONT_PRICE_RATE_LIMIT_MAX,
-      DEFAULT_RATE_LIMIT_MAX
-    ),
-    windowMs: parsePositiveInt(
-      env.STOREFRONT_PRICE_RATE_LIMIT_WINDOW_MS,
-      DEFAULT_RATE_LIMIT_WINDOW_MS
-    ),
-  };
+  return resolveEndpointRateLimitConfig(
+    env,
+    {
+      maxVar: "STOREFRONT_PRICE_RATE_LIMIT_MAX",
+      windowVar: "STOREFRONT_PRICE_RATE_LIMIT_WINDOW_MS",
+    },
+    {
+      limit: DEFAULT_RATE_LIMIT_MAX,
+      windowMs: DEFAULT_RATE_LIMIT_WINDOW_MS,
+    }
+  );
 }
 
 function isValidClientIp(candidate: string | undefined): candidate is string {
@@ -183,3 +202,32 @@ export function createRateLimiter(
 }
 
 export type RateLimiter = ReturnType<typeof createRateLimiter>;
+
+/**
+ * A module-scope limiter bound to a config resolver. Counters survive across
+ * requests handled by the same serverless instance, and the config is re-read
+ * on each call so an env override (or a test changing the limit) takes effect
+ * without restarting — the limiter is rebuilt when the config changes.
+ */
+export function createConfiguredLimiter(resolveConfig: () => RateLimitConfig) {
+  let limiter: RateLimiter | null = null;
+  let signature = "";
+  return {
+    check(clientKey: string, now: number = Date.now()): RateLimitResult {
+      const config = resolveConfig();
+      const nextSignature = `${config.limit}:${config.windowMs}`;
+      if (!limiter || signature !== nextSignature) {
+        limiter = createRateLimiter(config);
+        signature = nextSignature;
+      }
+      return limiter.check(clientKey, now);
+    },
+    /** Drop the limiter so each test starts with empty windows. */
+    reset(): void {
+      limiter = null;
+      signature = "";
+    },
+  };
+}
+
+export type ConfiguredLimiter = ReturnType<typeof createConfiguredLimiter>;

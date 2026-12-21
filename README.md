@@ -222,9 +222,31 @@ request bodies at ~4.5 MB). The flow is three steps:
    returns a presigned `PUT` URL plus a storage key.
 2. The browser `PUT`s the PDF straight to that URL.
 3. `POST /api/storefront/uploads/finalize` verifies the object exists, checks
-   its size and the `%PDF-` magic bytes server-side, then records the metadata
-   in the `print-files` collection and returns its id plus a random ownership
-   token (only the token's hash is stored, as `claimToken`).
+   its **actual stored size** (the client-declared size is cross-checked, never
+   trusted on its own) against the 64 MB cap and the `%PDF-` magic bytes
+   server-side, then records the metadata in the `print-files` collection and
+   returns its id plus a random ownership token (only the token's hash is
+   stored, as `claimToken`). An object over the cap gets **413**, a size
+   mismatch or non-PDF gets **400**; a rejected object is deleted (when the
+   driver supports delete) and never gets a `print-files` record.
+
+Both endpoints are public (flag-gated only), so they carry in-memory,
+per-serverless-instance abuse limits enforced per client IP (the first valid
+hop of `x-vercel-forwarded-for`, else `x-forwarded-for`, else `x-real-ip` —
+same resolution as the price endpoint):
+
+- **Rate limits** — `init` ≤ **20 requests/hour/IP**, `finalize` ≤ **40
+  requests/hour/IP** by default; over the limit returns **429** with a
+  `Retry-After` header. Override with `STOREFRONT_UPLOAD_INIT_RATE_LIMIT_MAX` /
+  `..._WINDOW_MS` and `STOREFRONT_UPLOAD_FINALIZE_RATE_LIMIT_MAX` /
+  `..._WINDOW_MS`.
+- **Pending-upload quota** — at most **10** never-finalized uploads per IP
+  (each `init` reserves a slot until its key is finalized or the reservation
+  TTL lapses, 15 minutes by default). Over the quota is also **429** +
+  `Retry-After`, and no presigned URL is minted. Override with
+  `STOREFRONT_UPLOAD_PENDING_MAX` / `STOREFRONT_UPLOAD_PENDING_TTL_MS`.
+- The presigned `PUT` URL itself expires after **10 minutes**, so an abandoned
+  `init` cannot be used to upload into the bucket indefinitely.
 
 The storage driver is S3-compatible (Cloudflare **R2**) via `@aws-sdk/client-s3`
 and `@aws-sdk/s3-request-presigner`, configured by `S3_ENDPOINT`, `S3_BUCKET`,
