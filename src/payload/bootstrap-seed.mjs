@@ -1,8 +1,9 @@
 // Non-destructive bootstrap seed for build/deploy.
 //
-// Creates any `product-categories` / `products` row from the SinaLite snapshot
-// whose `slug` does not exist yet, and never overwrites existing rows — so a
-// deploy cannot clobber operator edits made in admin (markups, titles,
+// Runs only when the catalogue is empty (no `products` rows) and then creates
+// every `product-categories` / `products` row from the SinaLite snapshot. It
+// never overwrites existing rows or resurrects rows an operator deleted in
+// admin, so a deploy cannot clobber operator edits (markups, titles,
 // descriptions, images). The deliberate full upsert stays available as
 // `npm run seed:products`.
 //
@@ -19,12 +20,18 @@ export async function script(config) {
   try {
     payload = await getPayload({ config });
     const stats = await runProductSeed(payload, { mode: "create-missing" });
-    process.stdout.write(
-      `Bootstrap seed complete: ${stats.productsCreated} products created, ` +
-        `${stats.productsSkipped} skipped, ` +
-        `${stats.categoriesCreated} categories created, ` +
-        `${stats.categoriesSkipped} skipped.\n`
-    );
+    if (stats.skipped) {
+      process.stdout.write(
+        "Bootstrap seed skipped: catalogue already has products.\n"
+      );
+    } else {
+      process.stdout.write(
+        `Bootstrap seed complete: ${stats.productsCreated} products created, ` +
+          `${stats.productsSkipped} skipped, ` +
+          `${stats.categoriesCreated} categories created, ` +
+          `${stats.categoriesSkipped} skipped.\n`
+      );
+    }
   } catch (err) {
     failed = true;
     process.stderr.write(

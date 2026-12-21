@@ -1,6 +1,11 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
-import { buildSeedPlan, loadSnapshot, missingSlugs } from "./product-seed.mjs";
+import { describe, expect, it, vi } from "vitest";
+import {
+  buildSeedPlan,
+  loadSnapshot,
+  missingSlugs,
+  runProductSeed,
+} from "./product-seed.mjs";
 
 describe("missingSlugs", () => {
   it("returns only the slugs absent from the existing set", () => {
@@ -57,5 +62,40 @@ describe("buildSeedPlan", () => {
         ],
       })
     ).toThrow(/missing SinaLite SKU 999999/);
+  });
+});
+
+describe("runProductSeed (create-missing)", () => {
+  it("skips entirely when the catalogue already has products", async () => {
+    const create = vi.fn();
+    const payload = {
+      find: async () => ({ docs: [{ id: "p1", slug: "existing" }] }),
+      create,
+    };
+
+    const stats = await runProductSeed(payload, { mode: "create-missing" });
+
+    expect(stats.skipped).toBe(true);
+    expect(stats.productsCreated).toBe(0);
+    expect(stats.categoriesCreated).toBe(0);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("creates products when the catalogue is empty", async () => {
+    const create = vi.fn(async ({ collection, data }) => ({
+      id: `${collection}-created`,
+      ...data,
+    }));
+    const payload = {
+      find: async () => ({ docs: [] }),
+      create,
+    };
+
+    const stats = await runProductSeed(payload, { mode: "create-missing" });
+
+    expect(stats.skipped).toBe(false);
+    expect(stats.productsCreated).toBe(13);
+    expect(stats.categoriesCreated).toBe(7);
+    expect(create).toHaveBeenCalledTimes(20);
   });
 });

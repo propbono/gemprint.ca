@@ -45,6 +45,7 @@ describe("bootstrap-seed script", () => {
     const destroy = vi.fn();
     getPayloadMock.mockResolvedValue({ destroy } as never);
     runProductSeedMock.mockResolvedValue({
+      skipped: false,
       productsCreated: 13,
       productsSkipped: 0,
       categoriesCreated: 7,
@@ -57,6 +58,32 @@ describe("bootstrap-seed script", () => {
     await script({} as never);
 
     expect(destroy).toHaveBeenCalledTimes(1);
+    expect(exit).not.toHaveBeenCalled();
+  });
+
+  it("logs a skip message when the catalogue is already populated", async () => {
+    const destroy = vi.fn();
+    getPayloadMock.mockResolvedValue({ destroy } as never);
+    runProductSeedMock.mockResolvedValue({
+      skipped: true,
+      productsCreated: 0,
+      productsSkipped: 13,
+      categoriesCreated: 0,
+      categoriesSkipped: 7,
+    } as never);
+    const exit = vi
+      .spyOn(process, "exit")
+      .mockImplementation((() => {}) as never);
+    const out = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation(() => true);
+
+    await script({} as never);
+
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(out).toHaveBeenCalledWith(
+      expect.stringContaining("catalogue already has products")
+    );
     expect(exit).not.toHaveBeenCalled();
   });
 });

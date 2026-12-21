@@ -90,9 +90,9 @@ npm run seed:products    # idempotently upsert products + product-categories int
   the collection (schema changes are never auto-pushed in dev). This is the
   deliberate **full sync**: it overwrites existing rows, so run it after `sync:catalog`
   changes the catalogue. The build-time bootstrap seed (`npm run db:setup`) shares the
-  same module (`src/payload/product-seed.mjs`) but only creates rows whose `slug` is
-  missing, so deploys never overwrite admin edits (markups, titles, descriptions,
-  images).
+  same module (`src/payload/product-seed.mjs`) but runs only when the catalogue is
+  empty, so deploys never overwrite admin edits (markups, titles, descriptions,
+  images) or resurrect rows an operator deleted in admin.
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
   existing snapshot untouched — the site keeps serving the last-known prices. If the
   API's shape changes (new options, new price keys), fix the sync script, re-run it, and
@@ -153,7 +153,7 @@ npm run generate:types      # regenerate src/payload-types.ts
 npm run migrate:create      # generate a new migration from schema changes
 npm run migrate             # apply pending migrations
 npm run migrate:status      # show applied/pending migrations
-npm run db:setup            # apply migrations + create-missing bootstrap seed (no-op without DATABASE_URI)
+npm run db:setup            # apply migrations + bootstrap seed when catalogue empty (no-op without DATABASE_URI)
 npm run create-first-user   # bootstrap the first admin operator
 ```
 
@@ -180,9 +180,9 @@ npm run migrate           # applies it against DATABASE_URI
 - `DATABASE_URI` **set** (Vercel preview and production, which both point at their own
   Neon branch/Postgres — the gate is purely by environment variable): it runs
   `payload migrate` (applies any pending migrations) and then `payload bootstrap-seed`,
-  which creates only the products/categories from `src/data/sinalite-catalog.json`
-  whose `slug` does not exist yet and skips the rest. Existing rows are never
-  overwritten, so operator edits in admin survive every deploy. Payload records
+  which runs only when the catalogue is empty, then creates the products/categories
+  from `src/data/sinalite-catalog.json`. Existing rows are never overwritten, so
+  operator edits in admin survive every deploy. Payload records
   applied migrations, so a second build skips them; if two builds race and hit an
   "already exists" / duplicate-key error, `db-setup` retries and treats the now-applied
   migration as success.

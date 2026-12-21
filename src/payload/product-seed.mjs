@@ -6,10 +6,11 @@
 //     manual full sync. Categories/products are matched by their unique `slug`
 //     and existing rows are updated in place ("upsert").
 //   - `npm run db:setup` (`src/payload/bootstrap-seed.mjs`, invoked from
-//     `scripts/db-setup.mjs` during the build): the bootstrap seed. It only
-//     creates rows whose `slug` does not exist yet ("create-missing") so a
-//     deploy never overwrites operator edits made in admin (markups, titles,
-//     descriptions, images).
+//     `scripts/db-setup.mjs` during the build): the bootstrap seed. It runs
+//     only when the catalogue is empty, then creates every snapshot row
+//     ("create-missing"), so a deploy never overwrites operator edits
+//     (markups, titles, descriptions, images) or resurrects rows an operator
+//     deleted in admin.
 //
 // One `products` row is created per SinaLite SKU (one substrate/finish), so
 // each finish gets its own URL (`slug` derived from the SKU name). The SKU's
@@ -255,8 +256,9 @@ async function writeProducts(
  * Seed the catalogue from the snapshot through Payload's local API.
  *
  * `mode: "upsert"` updates existing categories/products in place (manual
- * `seed:products` full sync). `mode: "create-missing"` inserts only rows whose
- * slug does not exist yet and leaves every existing row untouched.
+ * `seed:products` full sync). `mode: "create-missing"` runs only when the
+ * catalogue is empty and then inserts every snapshot row, leaving an existing
+ * catalogue untouched.
  */
 export async function runProductSeed(payload, options = {}) {
   const mode = options.mode === "create-missing" ? "create-missing" : "upsert";
@@ -265,12 +267,30 @@ export async function runProductSeed(payload, options = {}) {
 
   const stats = {
     mode,
+    skipped: false,
     categoriesCreated: 0,
     categoriesSkipped: 0,
     productsCreated: 0,
     productsUpdated: 0,
     productsSkipped: 0,
   };
+
+  if (mode === "create-missing") {
+    const { docs } = await payload.find({
+      collection: "products",
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    });
+    if ((docs ?? []).length > 0) {
+      return {
+        ...stats,
+        skipped: true,
+        categoriesSkipped: plan.categories.length,
+        productsSkipped: plan.products.length,
+      };
+    }
+  }
 
   const existingCategories = await findExistingIds(
     payload,

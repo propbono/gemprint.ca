@@ -108,6 +108,7 @@ export default buildConfig({
   db: postgresAdapter({
     pool: {
       connectionString: process.env.DATABASE_URI || "",
+      connectionTimeoutMillis: 15_000,
     },
     // Schema changes are applied via `npm run migrate`, never by an implicit
     // dev-mode push (which cannot handle NOT NULL columns on populated

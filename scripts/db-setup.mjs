@@ -1,6 +1,6 @@
 // Build-time database setup: applies pending Payload migrations, then runs the
-// non-destructive bootstrap seed (create-missing only) from the SinaLite
-// snapshot.
+// non-destructive bootstrap seed (only when the catalogue is empty) from the
+// SinaLite snapshot.
 //
 // Gated on DATABASE_URI. When it is absent (local or CI builds of the public
 // site, preview deploys without a database) this is a no-op that exits 0, so
@@ -32,6 +32,7 @@ const TRANSIENT_PATTERN =
   /connection refused|connection timed out|connection reset|connection terminated|terminating connection|could not connect|server closed the connection|too many connections|no route to host|getaddrinfo|ECONNREFUSED|ECONNRESET|ETIMEDOUT|timeout exceeded when trying to connect|database system is starting up|database is starting up/i;
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 2000;
+const COMMAND_TIMEOUT_MS = 300_000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -83,7 +84,18 @@ export function runPayloadCommand(args, { env = process.env } = {}) {
     cwd: REPO_ROOT,
     env,
     encoding: "utf8",
+    timeout: COMMAND_TIMEOUT_MS,
   });
+
+  if (result.error && result.error.code === "ETIMEDOUT") {
+    return {
+      status: 1,
+      output:
+        `${result.stdout ?? ""}${result.stderr ?? ""}` +
+        `db:setup: command timed out after ${COMMAND_TIMEOUT_MS}ms (ETIMEDOUT).`,
+    };
+  }
+
   return {
     status: result.status ?? 1,
     output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
