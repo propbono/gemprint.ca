@@ -144,19 +144,22 @@ describe("cartReducer", () => {
     expect(next.lines[0].price).toBe(15);
   });
 
-  it("attaches and removes a print file", () => {
+  it("attaches and removes a print file with its ownership token", () => {
     const state = addLine(EMPTY_CART, line({ id: "a" }));
     const attached = cartReducer(state, {
       type: "setPrintFile",
       id: "a",
       printFileId: 42,
       printFileName: "art.pdf",
+      uploadToken: "token-abc",
     });
     expect(attached.lines[0].printFileId).toBe(42);
     expect(attached.lines[0].printFileName).toBe("art.pdf");
+    expect(attached.lines[0].uploadToken).toBe("token-abc");
     const removed = cartReducer(attached, { type: "removePrintFile", id: "a" });
     expect(removed.lines[0].printFileId).toBeNull();
     expect(removed.lines[0].printFileName).toBeNull();
+    expect(removed.lines[0].uploadToken).toBeNull();
   });
 
   it("clears the cart", () => {
@@ -204,6 +207,22 @@ describe("parseStoredCart", () => {
     expect(parsed).toHaveLength(1);
     expect(parsed[0].quantitySteps).toEqual([250]);
     expect(parsed[0].quotedQuantity).toBe(250);
+  });
+
+  it("round-trips the print-file id, name and ownership token", () => {
+    const parsed = parseStoredCart({
+      lines: [
+        line({
+          printFileId: 42,
+          printFileName: "art.pdf",
+          uploadToken: "token-abc",
+        }),
+      ],
+    });
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].printFileId).toBe(42);
+    expect(parsed[0].printFileName).toBe("art.pdf");
+    expect(parsed[0].uploadToken).toBe("token-abc");
   });
 
   it("drops malformed entries instead of crashing", () => {

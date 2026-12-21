@@ -76,5 +76,19 @@ export const PrintFiles: CollectionConfig = {
       type: "relationship",
       relationTo: "users",
     },
+    {
+      // SHA-256 hash of the random ownership token returned to the uploader at
+      // finalize. Checkout verifies a cart line's token against this hash, so a
+      // customer cannot attach someone else's artwork by guessing a record id.
+      // The raw token is never persisted; only the uploader's browser holds it.
+      name: "claimToken",
+      type: "text",
+      admin: {
+        readOnly: true,
+        hidden: true,
+        description:
+          "SHA-256 hash of the uploader's ownership token (verified at checkout).",
+      },
+    },
   ],
 };

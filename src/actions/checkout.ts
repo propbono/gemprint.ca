@@ -15,6 +15,7 @@ import {
 import { getCurrentCustomer } from "@/lib/customer-auth";
 import { quoteStorefrontLine } from "@/lib/order-pricing";
 import { getPricing } from "@/lib/payload-data";
+import { verifyClaimToken } from "@/lib/upload-token";
 import type { Order } from "@/payload-types";
 import { getPayload } from "payload";
 import config from "../../payload.config";
@@ -235,23 +236,15 @@ async function quoteCheckoutLines(
 
     let printFileId: number | null = null;
     if (line.printFileId != null) {
-      const printFile = await payload
-        .findByID({
-          collection: "print-files",
-          id: line.printFileId,
-          depth: 0,
-          overrideAccess: true,
-          disableErrors: true,
-        })
-        .catch(() => null);
-      if (!printFile) {
-        return {
-          ok: false,
-          error:
-            "An attached artwork file could not be found — please re-upload it.",
-        };
+      const claim = await verifyPrintFileClaim(
+        payload,
+        line.printFileId,
+        line.uploadToken
+      );
+      if (!claim.ok) {
+        return { ok: false, error: claim.error };
       }
-      printFileId = printFile.id;
+      printFileId = claim.printFileId;
     }
 
     quoted.push({
@@ -265,6 +258,51 @@ async function quoteCheckoutLines(
     });
   }
   return { ok: true, lines: quoted };
+}
+
+/**
+ * Looks up a print-file by id and verifies the cart line's ownership token
+ * against the stored claim hash. Returns a clear error (never a silent drop)
+ * when the file is missing, the token is absent, or the token does not match.
+ */
+async function verifyPrintFileClaim(
+  payload: Payload,
+  printFileId: number,
+  uploadToken: string | null | undefined
+): Promise<{ ok: true; printFileId: number } | { ok: false; error: string }> {
+  const printFile = await payload
+    .findByID({
+      collection: "print-files",
+      id: printFileId,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    })
+    .catch(() => null);
+  if (!printFile) {
+    return {
+      ok: false,
+      error:
+        "An attached artwork file could not be found — please re-upload it.",
+    };
+  }
+
+  const storedClaim =
+    typeof printFile.claimToken === "string" ? printFile.claimToken : null;
+  const suppliedToken = typeof uploadToken === "string" ? uploadToken : null;
+  const tokenMatches =
+    storedClaim !== null &&
+    suppliedToken !== null &&
+    verifyClaimToken(suppliedToken, storedClaim);
+  if (!tokenMatches) {
+    return {
+      ok: false,
+      error:
+        "An attached artwork file could not be verified — please re-upload it.",
+    };
+  }
+
+  return { ok: true, printFileId: printFile.id };
 }
 
 async function findOrCreateAddress(

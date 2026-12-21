@@ -418,6 +418,7 @@ export function CheckoutForm({
         optionIds: line.optionIds,
         quantity: line.quantity,
         printFileId: line.printFileId ?? null,
+        uploadToken: line.uploadToken ?? null,
         notes: notes[line.id]?.trim() || null,
       })),
       contact: {

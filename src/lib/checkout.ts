@@ -159,6 +159,7 @@ export const checkoutLineSchema = z.object({
   optionIds: z.array(z.number().int()).max(50),
   quantity: z.number().int().positive(),
   printFileId: z.number().int().positive().nullish(),
+  uploadToken: z.string().trim().min(1).max(256).nullish(),
   notes: z.string().trim().max(2000).nullish(),
 });
 
