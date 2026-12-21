@@ -2,7 +2,11 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { isConcurrentDeployRace, runDbSetup } from "./db-setup.mjs";
+import {
+  isConcurrentDeployRace,
+  isTransientDbError,
+  runDbSetup,
+} from "./db-setup.mjs";
 
 const scriptPath = fileURLToPath(new URL("./db-setup.mjs", import.meta.url));
 
@@ -105,6 +109,44 @@ describe("runDbSetup", () => {
     ).rejects.toThrow(/migrations failed/);
     expect(runCommand).toHaveBeenCalledTimes(1);
   });
+
+  it("retries after a transient database error and treats it as success", async () => {
+    const { calls, runCommand } = recordsCalls([
+      { status: 1, output: "connect ECONNREFUSED 127.0.0.1:5432" },
+      { status: 0, output: "" },
+      { status: 0, output: "" },
+    ]);
+    const result = await runDbSetup({
+      env: { DATABASE_URI: "postgres://localhost/gemprint" },
+      runCommand,
+      log: () => {},
+      sleepFn: async () => {},
+    });
+
+    expect(result.status).toBe("ok");
+    expect(calls.map((args) => args[0])).toEqual([
+      "migrate",
+      "migrate",
+      "bootstrap-seed",
+    ]);
+  });
+
+  it("fails after exhausting retries on a persistent transient error", async () => {
+    const runCommand = vi.fn(async () => ({
+      status: 1,
+      output: "Connection terminated unexpectedly",
+    }));
+
+    await expect(
+      runDbSetup({
+        env: { DATABASE_URI: "postgres://localhost/gemprint" },
+        runCommand,
+        log: () => {},
+        sleepFn: async () => {},
+      })
+    ).rejects.toThrow(/migrations failed/);
+    expect(runCommand).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe("isConcurrentDeployRace", () => {
@@ -119,6 +161,26 @@ describe("isConcurrentDeployRace", () => {
   it("ignores unrelated errors", () => {
     expect(isConcurrentDeployRace("connection refused")).toBe(false);
     expect(isConcurrentDeployRace(undefined)).toBe(false);
+  });
+});
+
+describe("isTransientDbError", () => {
+  it("recognises transient connection errors", () => {
+    expect(isTransientDbError("connect ECONNREFUSED 127.0.0.1:5432")).toBe(
+      true
+    );
+    expect(isTransientDbError("Connection terminated unexpectedly")).toBe(true);
+    expect(
+      isTransientDbError("could not connect to server: Connection timed out")
+    ).toBe(true);
+    expect(isTransientDbError("the database system is starting up")).toBe(true);
+    expect(isTransientDbError("too many connections")).toBe(true);
+  });
+
+  it("ignores non-transient errors", () => {
+    expect(isTransientDbError('syntax error at or near "CREAT"')).toBe(false);
+    expect(isTransientDbError("password authentication failed")).toBe(false);
+    expect(isTransientDbError(undefined)).toBe(false);
   });
 });
 

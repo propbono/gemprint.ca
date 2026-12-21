@@ -14,8 +14,9 @@
 //
 // Concurrent deploys: Payload tracks applied migrations in `payload_migrations`,
 // so the second build sees them as applied and skips them. If two builds race
-// and one hits a duplicate/already-exists error, we retry; the retry re-reads
-// the migration table and treats the now-applied migration as success.
+// and one hits a duplicate/already-exists error, or the database is briefly
+// unreachable (e.g. a Neon branch cold-starting after auto-suspend), we retry
+// with backoff before failing the build.
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import path from "node:path";
@@ -27,6 +28,8 @@ const REPO_ROOT = path.resolve(
 );
 
 const RACE_PATTERN = /duplicate key|already exists|unique constraint/i;
+const TRANSIENT_PATTERN =
+  /connection refused|connection timed out|connection reset|connection terminated|terminating connection|could not connect|server closed the connection|too many connections|no route to host|getaddrinfo|ECONNREFUSED|ECONNRESET|ETIMEDOUT|timeout exceeded when trying to connect|database system is starting up|database is starting up/i;
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 2000;
 
@@ -54,6 +57,15 @@ export function hasDatabaseUri(env = process.env) {
  */
 export function isConcurrentDeployRace(output) {
   return RACE_PATTERN.test(output ?? "");
+}
+
+/**
+ * True when a failed command looks like a transient database connection error
+ * (e.g. a Neon branch cold-starting after auto-suspend).
+ * @param {string | undefined} output
+ */
+export function isTransientDbError(output) {
+  return TRANSIENT_PATTERN.test(output ?? "");
 }
 
 function payloadBinPath() {
@@ -96,15 +108,16 @@ async function runStep(label, args, { env, runCommand, log, sleepFn }) {
     if (result.output) log(result.output.replace(/\n$/, ""));
     if (result.status === 0) return;
 
-    const raced =
-      attempt < MAX_ATTEMPTS && isConcurrentDeployRace(result.output);
-    if (!raced) {
+    const raced = isConcurrentDeployRace(result.output);
+    const transient = isTransientDbError(result.output);
+    const retryable = attempt < MAX_ATTEMPTS && (raced || transient);
+    if (!retryable) {
       throw new Error(
         `db:setup: ${label} failed (exit ${result.status}).\n${result.output}`
       );
     }
     log(
-      `db:setup: ${label} hit a concurrent-deploy race (attempt ${attempt}); retrying.`
+      `db:setup: ${label} hit a ${transient ? "transient database error" : "concurrent-deploy race"} (attempt ${attempt}); retrying.`
     );
     await sleepFn(RETRY_DELAY_MS);
   }

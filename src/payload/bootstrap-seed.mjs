@@ -14,9 +14,10 @@ import { runProductSeed } from "./product-seed.mjs";
 
 /** @param {import("payload").SanitizedConfig} config */
 export async function script(config) {
-  const payload = await getPayload({ config });
-
+  let payload;
+  let failed = false;
   try {
+    payload = await getPayload({ config });
     const stats = await runProductSeed(payload, { mode: "create-missing" });
     process.stdout.write(
       `Bootstrap seed complete: ${stats.productsCreated} products created, ` +
@@ -24,7 +25,18 @@ export async function script(config) {
         `${stats.categoriesCreated} categories created, ` +
         `${stats.categoriesSkipped} skipped.\n`
     );
+  } catch (err) {
+    failed = true;
+    process.stderr.write(
+      `Bootstrap seed failed: ${err instanceof Error ? err.message : String(err)}\n`
+    );
   } finally {
-    await payload.destroy();
+    if (payload) {
+      await payload.destroy();
+    }
+  }
+
+  if (failed) {
+    process.exit(1);
   }
 }
