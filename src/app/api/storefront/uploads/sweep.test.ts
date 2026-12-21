@@ -73,6 +73,29 @@ describe("storefront upload sweep", () => {
     expect(deletePendingUploadRows).toHaveBeenCalledWith(keys);
   });
 
+  it("keeps the pending-upload row when the object delete fails", async () => {
+    const keys = [
+      "print-files/2026/12/stale-a.pdf",
+      "print-files/2026/12/stale-b.pdf",
+    ];
+    const { driver, deleted } = makeDriver();
+    driver.delete = vi.fn(async (key: string) => {
+      if (key === keys[0]) throw new Error("R2 unavailable");
+      deleted.push(key);
+    });
+    vi.mocked(resolveUploadDriver).mockReturnValue(
+      driver as unknown as UploadDriver
+    );
+    vi.mocked(findExpiredPendingUploadKeys).mockResolvedValue(keys);
+
+    const response = await sweepGet(sweepRequest());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ deleted: 1, scanned: 2 });
+    expect(deleted).toEqual([keys[1]]);
+    expect(deletePendingUploadRows).toHaveBeenCalledWith([keys[1]]);
+  });
+
   it("deletes no objects when there are no expired pending records", async () => {
     const { driver, deleted } = makeDriver();
     vi.mocked(resolveUploadDriver).mockReturnValue(

@@ -64,16 +64,20 @@ export async function GET(request: Request) {
   }
 
   let deleted = 0;
+  const confirmedKeys: string[] = [];
   for (const key of expiredKeys) {
-    if (deleted >= MAX_SWEEP_DELETIONS) break;
-    if (driver.delete) {
-      await driver.delete(key).catch(() => undefined);
+    if (!driver.delete) continue;
+    try {
+      await driver.delete(key);
+      confirmedKeys.push(key);
       deleted += 1;
+    } catch {
+      continue;
     }
   }
 
   try {
-    await deletePendingUploadRows(expiredKeys);
+    await deletePendingUploadRows(confirmedKeys);
   } catch {
     return error("could not clean up pending uploads", 503);
   }
