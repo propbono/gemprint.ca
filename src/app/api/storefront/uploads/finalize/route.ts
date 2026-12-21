@@ -1,10 +1,11 @@
 import { createPrintFileRecord } from "@/lib/payload-data";
 import { extractClientIp } from "@/lib/rate-limit";
 import { isStorefrontEnabled } from "@/lib/storefront";
+import { checkUploadFinalizeRateLimit } from "@/lib/upload-limits";
 import {
-  checkUploadFinalizeRateLimit,
+  promotePendingUpload,
   releasePendingUpload,
-} from "@/lib/upload-limits";
+} from "@/lib/upload-pending";
 import {
   resolveUploadSessionSecret,
   verifyUploadSessionToken,
@@ -80,6 +81,10 @@ export async function POST(request: Request) {
     await driver.delete(validated.key).catch(() => undefined);
   };
 
+  const release = async (): Promise<void> => {
+    await releasePendingUpload(validated.key).catch(() => undefined);
+  };
+
   const session = verifyUploadSessionToken(
     validated.token,
     validated.key,
@@ -91,12 +96,13 @@ export async function POST(request: Request) {
   }
   if (session === "expired") {
     await cleanup();
+    await release();
     return error("upload session expired", 410);
   }
 
   const verified = await driver.verify(validated.key);
   if (!verified) {
-    releasePendingUpload(validated.key);
+    await release();
     return error("uploaded file not found", 404);
   }
 
@@ -105,18 +111,27 @@ export async function POST(request: Request) {
   // backend), so an oversize object is rejected and cleaned up here.
   if (verified.size > MAX_UPLOAD_BYTES) {
     await cleanup();
-    releasePendingUpload(validated.key);
+    await release();
     return error("uploaded file exceeds the 64 MB limit", 413);
   }
   if (verified.size !== validated.size) {
     await cleanup();
-    releasePendingUpload(validated.key);
+    await release();
     return error("uploaded file size does not match", 400);
   }
   if (!isPdfMagicBytes(verified.head)) {
     await cleanup();
-    releasePendingUpload(validated.key);
+    await release();
     return error("uploaded file is not a valid PDF", 400);
+  }
+
+  // Promote the pending record to `ready` before writing the print-file record
+  // so the sweep can never delete a finalized object on a failed/partial
+  // finalize. If this fails, leave the object in place for a retry within TTL.
+  try {
+    await promotePendingUpload(validated.key);
+  } catch {
+    return error("could not finalize the uploaded file", 503);
   }
 
   const uploadToken = generateClaimToken();
@@ -130,7 +145,6 @@ export async function POST(request: Request) {
   if (!record) {
     return error("could not record the uploaded file", 503);
   }
-  releasePendingUpload(validated.key);
 
   return NextResponse.json({
     id: record.id,

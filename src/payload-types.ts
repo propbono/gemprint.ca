@@ -76,6 +76,7 @@ export interface Config {
     products: Product;
     orders: Order;
     'print-files': PrintFile;
+    'pending-uploads': PendingUpload;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -91,6 +92,7 @@ export interface Config {
     products: ProductsSelect<false> | ProductsSelect<true>;
     orders: OrdersSelect<false> | OrdersSelect<true>;
     'print-files': PrintFilesSelect<false> | PrintFilesSelect<true>;
+    'pending-uploads': PendingUploadsSelect<false> | PendingUploadsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -422,6 +424,31 @@ export interface PrintFile {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "pending-uploads".
+ */
+export interface PendingUpload {
+  id: number;
+  /**
+   * Private storage key minted by the upload init endpoint.
+   */
+  storageKey: string;
+  /**
+   * Client IP (or 'unknown') that reserved the pending slot.
+   */
+  clientKey: string;
+  /**
+   * When the pending reservation lapses.
+   */
+  expiresAt: string;
+  /**
+   * Pending counts against the quota and is sweepable; ready is not.
+   */
+  status: 'pending' | 'ready';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -475,6 +502,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'print-files';
         value: number | PrintFile;
+      } | null)
+    | ({
+        relationTo: 'pending-uploads';
+        value: number | PendingUpload;
       } | null);
   globalSlug?: string | null;
   user:
@@ -715,6 +746,18 @@ export interface PrintFilesSelect<T extends boolean = true> {
   storageProvider?: T;
   uploadedBy?: T;
   claimToken?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "pending-uploads_select".
+ */
+export interface PendingUploadsSelect<T extends boolean = true> {
+  storageKey?: T;
+  clientKey?: T;
+  expiresAt?: T;
+  status?: T;
   updatedAt?: T;
   createdAt?: T;
 }

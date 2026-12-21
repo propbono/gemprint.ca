@@ -8,6 +8,65 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as finalizePost } from "./finalize/route";
 import { POST as initPost } from "./init/route";
 
+type PendingRow = {
+  clientKey: string;
+  expiresAt: number;
+  status: "pending" | "ready";
+};
+
+const pendingState = vi.hoisted(() => {
+  const rows = new Map<string, PendingRow>();
+  return {
+    rows,
+    reset() {
+      rows.clear();
+    },
+  };
+});
+
+vi.mock("@/lib/upload-pending", () => ({
+  MAX_SWEEP_DELETIONS: 1000,
+  reservePendingUpload: vi.fn(
+    async (
+      clientKey: string,
+      storageKey: string,
+      expiresAt: number,
+      now: number = Date.now()
+    ) => {
+      const rawMax = Number(process.env.STOREFRONT_UPLOAD_PENDING_MAX);
+      const max = Number.isInteger(rawMax) && rawMax > 0 ? rawMax : 10;
+      const active = [...pendingState.rows.values()].filter(
+        (row) =>
+          row.clientKey === clientKey &&
+          row.status === "pending" &&
+          row.expiresAt > now
+      );
+      if (active.length >= max) {
+        const soonest = Math.min(...active.map((row) => row.expiresAt));
+        return {
+          allowed: false,
+          retryAfterSeconds: Math.max(1, Math.ceil((soonest - now) / 1000)),
+        };
+      }
+      pendingState.rows.set(storageKey, {
+        clientKey,
+        expiresAt,
+        status: "pending",
+      });
+      return { allowed: true };
+    }
+  ),
+  promotePendingUpload: vi.fn(async (storageKey: string) => {
+    const row = pendingState.rows.get(storageKey);
+    if (row) row.status = "ready";
+  }),
+  releasePendingUpload: vi.fn(async (storageKey: string) => {
+    pendingState.rows.delete(storageKey);
+  }),
+  findExpiredPendingUploadKeys: vi.fn(async () => []),
+  deletePendingUploadRows: vi.fn(async () => undefined),
+}));
+
 vi.mock("@/lib/payload-data", () => ({
   createPrintFileRecord: vi.fn(async () => ({
     id: 123,
@@ -76,6 +135,7 @@ function sessionToken(
 beforeEach(() => {
   vi.stubEnv("STOREFRONT_ENABLED", "true");
   vi.mocked(createPrintFileRecord).mockClear();
+  pendingState.reset();
   resetUploadLimits();
 });
 
@@ -88,6 +148,7 @@ afterEach(() => {
   process.env.STOREFRONT_UPLOAD_FINALIZE_RATE_LIMIT_WINDOW_MS = undefined;
   process.env.STOREFRONT_UPLOAD_PENDING_MAX = undefined;
   process.env.STOREFRONT_UPLOAD_PENDING_TTL_MS = undefined;
+  pendingState.reset();
   resetUploadLimits();
 });
 
@@ -362,35 +423,6 @@ describe("finalize verification against the stored object", () => {
 });
 
 describe("abandoned upload cleanup", () => {
-  it("deletes the stored object when an init's reservation lapses", async () => {
-    vi.useFakeTimers();
-    try {
-      const driver = makeStubDriver({
-        size: PDF_BYTES.length,
-        head: PDF_BYTES,
-      });
-      vi.mocked(resolveUploadDriver).mockReturnValue(driver);
-      process.env.STOREFRONT_UPLOAD_PENDING_TTL_MS = "60000";
-
-      const first = await initPost(
-        postJson("/api/storefront/uploads/init", INIT_BODY)
-      );
-      expect(first.status).toBe(200);
-      const { key } = (await first.json()) as { key: string };
-      expect(driver.delete).not.toHaveBeenCalled();
-
-      vi.setSystemTime(Date.now() + 60_001);
-
-      const second = await initPost(
-        postJson("/api/storefront/uploads/init", INIT_BODY)
-      );
-      expect(second.status).toBe(200);
-      expect(driver.delete).toHaveBeenCalledWith(key);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it("rejects and deletes a finalize whose session token has expired", async () => {
     vi.useFakeTimers();
     try {

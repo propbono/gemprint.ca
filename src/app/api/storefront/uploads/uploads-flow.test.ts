@@ -14,6 +14,15 @@ vi.mock("@/lib/payload-data", () => ({
   })),
 }));
 
+vi.mock("@/lib/upload-pending", () => ({
+  MAX_SWEEP_DELETIONS: 1000,
+  reservePendingUpload: vi.fn(async () => ({ allowed: true })),
+  promotePendingUpload: vi.fn(async () => undefined),
+  releasePendingUpload: vi.fn(async () => undefined),
+  findExpiredPendingUploadKeys: vi.fn(async () => []),
+  deletePendingUploadRows: vi.fn(async () => undefined),
+}));
+
 import { createPrintFileRecord } from "@/lib/payload-data";
 
 const PDF_BYTES = new Uint8Array([

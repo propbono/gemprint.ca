@@ -1,11 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_UPLOAD_FINALIZE_RATE_LIMIT_MAX,
   DEFAULT_UPLOAD_INIT_RATE_LIMIT_MAX,
   checkUploadFinalizeRateLimit,
   checkUploadInitRateLimit,
-  releasePendingUpload,
-  reservePendingUpload,
   resetUploadLimits,
   resolvePendingUploadConfig,
   resolveUploadFinalizeRateLimitConfig,
@@ -90,59 +88,5 @@ describe("upload rate limiters", () => {
     expect(checkUploadFinalizeRateLimit("ip", 0).allowed).toBe(true);
     process.env.STOREFRONT_UPLOAD_FINALIZE_RATE_LIMIT_MAX = "5";
     expect(checkUploadFinalizeRateLimit("ip", 0).remaining).toBe(4);
-  });
-});
-
-describe("pending upload quota", () => {
-  it("rejects once a client has too many unfinalized uploads", () => {
-    process.env.STOREFRONT_UPLOAD_PENDING_MAX = "2";
-    expect(reservePendingUpload("ip-a", "k1", 0).allowed).toBe(true);
-    expect(reservePendingUpload("ip-a", "k2", 0).allowed).toBe(true);
-    const blocked = reservePendingUpload("ip-a", "k3", 0);
-    expect(blocked.allowed).toBe(false);
-    if (!blocked.allowed) {
-      expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
-    }
-    // Another IP has its own quota.
-    expect(reservePendingUpload("ip-b", "k4", 0).allowed).toBe(true);
-  });
-
-  it("frees a slot when the upload is finalized", () => {
-    process.env.STOREFRONT_UPLOAD_PENDING_MAX = "1";
-    expect(reservePendingUpload("ip-a", "k1", 0).allowed).toBe(true);
-    expect(reservePendingUpload("ip-a", "k2", 0).allowed).toBe(false);
-    releasePendingUpload("k1");
-    expect(reservePendingUpload("ip-a", "k2", 0).allowed).toBe(true);
-  });
-
-  it("expires reservations after the pending TTL", () => {
-    process.env.STOREFRONT_UPLOAD_PENDING_MAX = "1";
-    process.env.STOREFRONT_UPLOAD_PENDING_TTL_MS = "60000";
-    expect(reservePendingUpload("ip-a", "k1", 0).allowed).toBe(true);
-    expect(reservePendingUpload("ip-a", "k2", 30_000).allowed).toBe(false);
-    expect(reservePendingUpload("ip-a", "k2", 60_001).allowed).toBe(true);
-  });
-
-  it("deletes the stored object when an expired reservation is pruned", () => {
-    process.env.STOREFRONT_UPLOAD_PENDING_TTL_MS = "60000";
-    const deleted: string[] = [];
-    const deleter = (key: string) => deleted.push(key);
-    expect(reservePendingUpload("ip-a", "k1", 0, deleter).allowed).toBe(true);
-    expect(deleted).toEqual([]);
-    expect(reservePendingUpload("ip-a", "k2", 60_001, deleter).allowed).toBe(
-      true
-    );
-    expect(deleted).toEqual(["k1"]);
-  });
-
-  it("tolerates a throwing deleter without breaking quota accounting", () => {
-    process.env.STOREFRONT_UPLOAD_PENDING_TTL_MS = "60000";
-    const deleter = vi.fn(() => {
-      throw new Error("boom");
-    });
-    expect(reservePendingUpload("ip-a", "k1", 0, deleter).allowed).toBe(true);
-    expect(reservePendingUpload("ip-a", "k2", 60_001, deleter).allowed).toBe(
-      true
-    );
   });
 });

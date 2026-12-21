@@ -2,9 +2,13 @@ import { extractClientIp } from "@/lib/rate-limit";
 import { isStorefrontEnabled } from "@/lib/storefront";
 import {
   checkUploadInitRateLimit,
-  reservePendingUpload,
   resolvePendingUploadConfig,
 } from "@/lib/upload-limits";
+import {
+  type ReservePendingUploadResult,
+  releasePendingUpload,
+  reservePendingUpload,
+} from "@/lib/upload-pending";
 import {
   createUploadSessionToken,
   resolveUploadSessionSecret,
@@ -38,8 +42,9 @@ function tooManyRequests(retryAfterSeconds: number, message: string) {
  *
  * This endpoint is public (flag-gated only), so it is throttled per client IP
  * and capped per IP on outstanding never-finalized uploads — otherwise a caller
- * could loop on `init` and park unlimited 64 MB objects in storage. See
- * `src/lib/upload-limits.ts`.
+ * could loop on `init` and park unlimited 64 MB objects in storage. The quota
+ * is DB-backed (`upload-pending.ts`) so it holds across serverless instances;
+ * see `src/lib/upload-limits.ts` for the rate limit.
  */
 export async function POST(request: Request) {
   if (!isStorefrontEnabled()) {
@@ -79,16 +84,14 @@ export async function POST(request: Request) {
   }
 
   const key = generateStorageKey();
-  const deleteStored = (storageKey: string): void => {
-    if (!driver.delete) return;
-    driver.delete(storageKey).catch(() => undefined);
-  };
-  const reservation = reservePendingUpload(
-    clientKey,
-    key,
-    Date.now(),
-    deleteStored
-  );
+  const expiresAt = Date.now() + resolvePendingUploadConfig().ttlMs;
+
+  let reservation: ReservePendingUploadResult;
+  try {
+    reservation = await reservePendingUpload(clientKey, key, expiresAt);
+  } catch {
+    return error("artwork upload is currently unavailable", 503);
+  }
   if (!reservation.allowed) {
     return tooManyRequests(
       reservation.retryAfterSeconds,
@@ -96,14 +99,20 @@ export async function POST(request: Request) {
     );
   }
 
-  const { url } = await driver.init(key, {
-    contentType: validated.contentType,
-    size: validated.size,
-  });
+  let url: string;
+  try {
+    ({ url } = await driver.init(key, {
+      contentType: validated.contentType,
+      size: validated.size,
+    }));
+  } catch {
+    await releasePendingUpload(key).catch(() => undefined);
+    return error("artwork upload is currently unavailable", 503);
+  }
 
   const token = createUploadSessionToken(
     key,
-    Date.now() + resolvePendingUploadConfig().ttlMs,
+    expiresAt,
     resolveUploadSessionSecret()
   );
 

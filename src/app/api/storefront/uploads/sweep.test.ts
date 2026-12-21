@@ -2,8 +2,10 @@ import type { UploadDriver } from "@/lib/upload-storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as sweepGet } from "./sweep/route";
 
-vi.mock("@/lib/payload-data", () => ({
-  getExistingPrintFileKeys: vi.fn(async () => new Set<string>()),
+vi.mock("@/lib/upload-pending", () => ({
+  MAX_SWEEP_DELETIONS: 1000,
+  findExpiredPendingUploadKeys: vi.fn(async () => []),
+  deletePendingUploadRows: vi.fn(async () => undefined),
 }));
 
 vi.mock("@/lib/upload-storage", async (importOriginal) => {
@@ -11,10 +13,13 @@ vi.mock("@/lib/upload-storage", async (importOriginal) => {
   return { ...actual, resolveUploadDriver: vi.fn() };
 });
 
-import { getExistingPrintFileKeys } from "@/lib/payload-data";
+import {
+  deletePendingUploadRows,
+  findExpiredPendingUploadKeys,
+} from "@/lib/upload-pending";
 import { resolveUploadDriver } from "@/lib/upload-storage";
 
-function makeDriver(keys: { key: string; lastModified: number }[]) {
+function makeDriver() {
   const deleted: string[] = [];
   const driver = {
     kind: "s3",
@@ -23,7 +28,7 @@ function makeDriver(keys: { key: string; lastModified: number }[]) {
     delete: vi.fn(async (key: string) => {
       deleted.push(key);
     }),
-    listKeys: vi.fn(async () => keys),
+    listKeys: vi.fn(async () => []),
     createDownloadUrl: vi.fn(async () => null),
   };
   return { driver, deleted };
@@ -44,35 +49,43 @@ afterEach(() => {
   vi.unstubAllEnvs();
   process.env.CRON_SECRET = undefined;
   vi.mocked(resolveUploadDriver).mockReset();
-  vi.mocked(getExistingPrintFileKeys).mockReset();
+  vi.mocked(findExpiredPendingUploadKeys).mockReset();
+  vi.mocked(deletePendingUploadRows).mockReset();
 });
 
 describe("storefront upload sweep", () => {
-  it("deletes stale unfinalized objects and skips finalized/fresh ones", async () => {
-    const now = Date.now();
-    const stale = now - 20 * 60 * 1000;
+  it("deletes the stored object for every expired pending record", async () => {
     const keys = [
-      { key: "print-files/2026/12/stale.pdf", lastModified: stale },
-      {
-        key: "print-files/2026/12/finalized.pdf",
-        lastModified: stale,
-      },
-      { key: "print-files/2026/12/fresh.pdf", lastModified: now - 60_000 },
-      { key: "print-files/2026/12/invalid..pdf", lastModified: stale },
+      "print-files/2026/12/stale-a.pdf",
+      "print-files/2026/12/stale-b.pdf",
     ];
-    const { driver, deleted } = makeDriver(keys);
+    const { driver, deleted } = makeDriver();
     vi.mocked(resolveUploadDriver).mockReturnValue(
       driver as unknown as UploadDriver
     );
-    vi.mocked(getExistingPrintFileKeys).mockResolvedValue(
-      new Set(["print-files/2026/12/finalized.pdf"])
-    );
+    vi.mocked(findExpiredPendingUploadKeys).mockResolvedValue(keys);
 
     const response = await sweepGet(sweepRequest());
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ deleted: 1, scanned: 4 });
-    expect(deleted).toEqual(["print-files/2026/12/stale.pdf"]);
+    expect(await response.json()).toEqual({ deleted: 2, scanned: 2 });
+    expect(deleted).toEqual(keys);
+    expect(deletePendingUploadRows).toHaveBeenCalledWith(keys);
+  });
+
+  it("deletes no objects when there are no expired pending records", async () => {
+    const { driver, deleted } = makeDriver();
+    vi.mocked(resolveUploadDriver).mockReturnValue(
+      driver as unknown as UploadDriver
+    );
+    vi.mocked(findExpiredPendingUploadKeys).mockResolvedValue([]);
+
+    const response = await sweepGet(sweepRequest());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ deleted: 0, scanned: 0 });
+    expect(deleted).toEqual([]);
+    expect(deletePendingUploadRows).toHaveBeenCalledWith([]);
   });
 
   it("rejects a missing or wrong cron secret", async () => {
@@ -80,21 +93,19 @@ describe("storefront upload sweep", () => {
     expect((await sweepGet(sweepRequest(""))).status).toBe(401);
   });
 
-  it("fails closed when the database is unreachable", async () => {
-    const { driver } = makeDriver([
-      {
-        key: "print-files/2026/12/stale.pdf",
-        lastModified: Date.now() - 20 * 60 * 1000,
-      },
-    ]);
+  it("fails closed when the pending-upload query is unreachable", async () => {
+    const { driver } = makeDriver();
     vi.mocked(resolveUploadDriver).mockReturnValue(
       driver as unknown as UploadDriver
     );
-    vi.mocked(getExistingPrintFileKeys).mockResolvedValue(null);
+    vi.mocked(findExpiredPendingUploadKeys).mockRejectedValue(
+      new Error("db down")
+    );
 
     const response = await sweepGet(sweepRequest());
 
     expect(response.status).toBe(503);
     expect(driver.delete).not.toHaveBeenCalled();
+    expect(deletePendingUploadRows).not.toHaveBeenCalled();
   });
 });
