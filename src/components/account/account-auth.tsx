@@ -134,13 +134,18 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
   }
 
   return (
-    <div className="mx-auto max-w-md">
-      <div className="mb-6 flex gap-2" role="tablist" aria-label="Account">
+    <div className="mx-auto max-w-md rounded-xl border bg-card p-6 sm:p-8">
+      <div
+        className="mb-6 flex gap-1 rounded-lg bg-muted p-1"
+        role="tablist"
+        aria-label="Account"
+      >
         <Button
           type="button"
-          variant={mode === "signin" ? "default" : "outline"}
+          variant={mode === "signin" ? "default" : "ghost"}
           role="tab"
           aria-selected={mode === "signin"}
+          className="flex-1"
           onClick={() => {
             setMode("signin");
             setError(null);
@@ -150,9 +155,10 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
         </Button>
         <Button
           type="button"
-          variant={mode === "signup" ? "default" : "outline"}
+          variant={mode === "signup" ? "default" : "ghost"}
           role="tab"
           aria-selected={mode === "signup"}
+          className="flex-1"
           onClick={() => {
             setMode("signup");
             setError(null);

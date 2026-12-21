@@ -18,7 +18,7 @@ export const Footer = ({ links, className }: FooterProps) => {
 
   return (
     <footer className={cn("bg-foreground text-primary-foreground", className)}>
-      <div className="mx-auto w-full max-w-6xl px-4 py-12 lg:py-16">
+      <div className="mx-auto w-full max-w-[var(--container-max)] px-[var(--container-px)] py-12 lg:py-16">
         <div className="flex flex-col items-center gap-10 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
           <div className="flex flex-col items-center gap-6 lg:items-start">
             <Image

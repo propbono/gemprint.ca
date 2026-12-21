@@ -187,16 +187,19 @@ export default async function Category({
   return (
     <>
       {/* Hero */}
-      <Section className="gradient-primary flex w-full xl:min-h-[70vh] xl:items-center">
-        <Container className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:pt-[var(--header-offset)]">
-          <div className="col-span-1 flex flex-col items-start md:col-span-2">
-            <Heading as="h1" className="mb-3 lg:mb-3">
+      <Section className="bg-muted">
+        <Container className="grid gap-8 lg:grid-cols-2 lg:items-center lg:gap-12 lg:pt-[var(--header-offset)]">
+          <div className="flex flex-col items-start">
+            <p className="mb-3 font-mono text-sm text-muted-foreground">
+              Print products
+            </p>
+            <Heading as="h1" className="mb-3">
               {categoryInfo.name}
             </Heading>
-            <p className="mb-8 max-w-[600px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
+            <p className="mb-8 max-w-[600px] text-muted-foreground md:text-xl/relaxed">
               {categoryInfo.description}
             </p>
-            <div className="flex gap-4">
+            <div className="flex flex-wrap gap-4">
               <Button variant="default" asChild>
                 <Link href="#products">{cta1}</Link>
               </Button>
@@ -205,10 +208,26 @@ export default async function Category({
               </Button>
             </div>
           </div>
-          <div className="col-span-1">
+          <div className="relative">
+            <span
+              aria-hidden="true"
+              className="absolute -left-3 -top-3 size-6 border-l-2 border-t-2 border-foreground/40"
+            />
+            <span
+              aria-hidden="true"
+              className="absolute -right-3 -top-3 size-6 border-r-2 border-t-2 border-foreground/40"
+            />
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-3 -left-3 size-6 border-b-2 border-l-2 border-foreground/40"
+            />
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-3 -right-3 size-6 border-b-2 border-r-2 border-foreground/40"
+            />
             <AspectRatio
-              ratio={16 / 9}
-              className="relative overflow-hidden rounded-md"
+              ratio={4 / 3}
+              className="relative overflow-hidden rounded-2xl"
             >
               <Image
                 alt={categoryInfo.images[0].alt}
@@ -220,39 +239,28 @@ export default async function Category({
               />
             </AspectRatio>
           </div>
-          <div className="col-span-1 hidden sm:block  md:col-span-2 lg:col-span-1 lg:col-start-2">
-            <AspectRatio
-              ratio={16 / 9}
-              className="relative overflow-hidden rounded-md"
-            >
-              <Image
-                alt={categoryInfo.images[1].alt}
-                className="h-full w-full object-cover transition duration-500 hover:scale-105"
-                height="310"
-                width="550"
-                src={categoryInfo.images[1].href}
-                sizes="(max-width: 768px) 100vw, 50vw"
-              />
-            </AspectRatio>
-          </div>
-          <div className="col-span-1 hidden sm:block">
-            <AspectRatio
-              ratio={16 / 9}
-              className="relative overflow-hidden rounded-md"
-            >
-              <Image
-                alt={categoryInfo.images[2].alt}
-                className="h-full w-full object-cover transition duration-500 hover:scale-105"
-                height="310"
-                width="550"
-                src={categoryInfo.images[2].href}
-                sizes="(max-width: 768px) 100vw, 50vw"
-              />
-            </AspectRatio>
-          </div>
         </Container>
+        {categoryInfo.images.length > 1 && (
+          <Container className="grid grid-cols-2 gap-4 pb-8 pt-0 sm:gap-6">
+            {categoryInfo.images.slice(1).map((image) => (
+              <AspectRatio
+                key={image.href}
+                ratio={16 / 9}
+                className="relative overflow-hidden rounded-xl"
+              >
+                <Image
+                  alt={image.alt}
+                  className="h-full w-full object-cover transition duration-500 hover:scale-105"
+                  height="310"
+                  width="550"
+                  src={image.href}
+                  sizes="(max-width: 768px) 50vw, 25vw"
+                />
+              </AspectRatio>
+            ))}
+          </Container>
+        )}
       </Section>
-      <div className="border-bottom" />
       {/* Products Features */}
       <Section id="features">
         <Container className="grid items-center gap-4 lg:py-6">
@@ -262,7 +270,10 @@ export default async function Category({
           </SectionHeader>
           <div className="mx-auto grid w-full max-w-3xl items-start gap-4 sm:grid-cols-2 md:gap-6 lg:max-w-5xl lg:grid-cols-3">
             {categoryInfo.features.items.map((feature) => (
-              <div key={feature.title} className="grid gap-1">
+              <div
+                key={feature.title}
+                className="rounded-xl border bg-card p-6 transition-colors hover:border-primary/40"
+              >
                 <Heading as="h3" className="mb-2">
                   {feature.title}
                 </Heading>
@@ -288,21 +299,21 @@ export default async function Category({
                   <Link
                     key={product.key}
                     href={product.href}
-                    className="overflow-hidden rounded-lg border bg-background transition-all hover:shadow-lg"
+                    className="group overflow-hidden rounded-xl border bg-card transition-colors hover:border-primary/40"
                   >
                     {product.image && (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={product.image}
                         alt={product.name}
-                        className="aspect-[4/3] w-full object-cover"
+                        className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     )}
                     <div className="p-6">
-                      <h3 className="mb-2 text-lg font-semibold">
+                      <h3 className="mb-2 text-lg font-bold tracking-tight text-foreground">
                         {product.name}
                       </h3>
-                      <p className="text-sm text-muted-foreground">
+                      <p className="font-mono text-sm text-muted-foreground">
                         {product.fromPrice != null
                           ? `From $${product.fromPrice.toFixed(2)}`
                           : "Price on request"}
