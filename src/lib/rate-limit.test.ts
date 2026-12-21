@@ -67,9 +67,9 @@ describe("extractClientIp", () => {
   });
 
   it("treats non-IP junk like deadbeef as the unknown bucket", () => {
-    expect(extractClientIp(new Headers({ "x-forwarded-for": "deadbeef" }))).toBe(
-      UNKNOWN_CLIENT_IP
-    );
+    expect(
+      extractClientIp(new Headers({ "x-forwarded-for": "deadbeef" }))
+    ).toBe(UNKNOWN_CLIENT_IP);
     expect(extractClientIp(new Headers({ "x-real-ip": "1" }))).toBe(
       UNKNOWN_CLIENT_IP
     );
