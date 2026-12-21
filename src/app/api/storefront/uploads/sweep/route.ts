@@ -72,7 +72,7 @@ export async function GET(request: Request) {
       confirmedKeys.push(key);
       deleted += 1;
     } catch {
-      continue;
+      // Leave the record in place so a later sweep retries the deletion.
     }
   }
 

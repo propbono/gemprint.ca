@@ -6,6 +6,7 @@
  *  - `init(key, meta)`       → the URL the browser PUTs the PDF to
  *  - `verify(key)`           → the stored object's size + first bytes
  *  - `delete(key)`           → removes a rejected/abandoned object (best effort)
+ *  - `listKeys(prefix)`      → lists stored keys under a prefix (for the sweep)
  *  - `createDownloadUrl(key)`→ a short-lived operator download URL
  *
  * Driver selection:

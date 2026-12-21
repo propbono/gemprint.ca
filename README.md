@@ -60,8 +60,9 @@ before `next build` — see [Migrations](#migrations).
 `users` (operators, `role: admin | operator`), `customers` (buyer login, scoped to a
 `clients` row), `clients`, `addresses`, `product-categories`, `products`,
 `orders` (one table for site + manual intake, with `jobStatus`/`invoiceStatus` axes and
-an enforced lifecycle in `src/payload/order-lifecycle.ts`), and `print-files` (artwork
-uploads). A `pricing` global stores the default markup and the GTA/Ontario flat-rate
+an enforced lifecycle in `src/payload/order-lifecycle.ts`), `print-files` (artwork
+uploads), and `pending-uploads` (hidden, DB-backed quota/sweep state for the
+upload flow — see "Print-file storage" below). A `pricing` global stores the default markup and the GTA/Ontario flat-rate
 shipping numbers. Access control is in `src/payload/access.ts` — operators see
 everything; customers may only read their own client's orders.
 
