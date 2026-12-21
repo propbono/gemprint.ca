@@ -23,7 +23,7 @@ import { ADDRESS, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, type Control } from "react-hook-form";
 import { LuFileCheck2, LuLock, LuMapPin, LuTruck } from "react-icons/lu";
 import { z } from "zod";
@@ -305,6 +305,7 @@ export function CheckoutForm({
   const [deliveryMethod, setDeliveryMethod] = useState<"shipping" | "pickup">(
     "shipping"
   );
+  const shippingAddressBeforePickup = useRef<AddressValues | null>(null);
 
   const form = useForm<CheckoutFormValues>({
     resolver: zodResolver(checkoutFormSchema),
@@ -350,14 +351,24 @@ export function CheckoutForm({
   ]);
 
   // Pickup ships nowhere: auto-fill the shop address (the server ignores it
-  // and skips the shipping charge) and hide the address fields.
+  // and skips the shipping charge) and hide the address fields. Remember the
+  // customer's address so returning to shipping restores it instead of keeping
+  // the shop address in the form.
   useEffect(() => {
     if (deliveryMethod === "pickup") {
+      if (shippingAddressBeforePickup.current == null) {
+        shippingAddressBeforePickup.current = form.getValues("shippingAddress");
+      }
       form.setValue(
         "shippingAddress",
         { ...SHOP_ADDRESS, recipient: customer.name },
         { shouldValidate: false }
       );
+    } else if (shippingAddressBeforePickup.current) {
+      form.setValue("shippingAddress", shippingAddressBeforePickup.current, {
+        shouldValidate: false,
+      });
+      shippingAddressBeforePickup.current = null;
     }
   }, [deliveryMethod, form, customer.name]);
 

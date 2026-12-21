@@ -120,6 +120,17 @@ describe("CheckoutForm billing + pre-fill", () => {
     expect(screen.getByLabelText("Postal code *")).toHaveValue("M6G 3Y9");
   });
 
+  it("restores the saved shipping address after switching back from pickup", () => {
+    renderForm({ savedShipping: SAVED_SHIPPING, savedBilling: null });
+
+    fireEvent.click(screen.getByRole("button", { name: /pickup in toronto/i }));
+    fireEvent.click(screen.getByRole("button", { name: /standard shipping/i }));
+
+    expect(screen.getByLabelText("Street address *")).toHaveValue(
+      "315 Lambertlodge Ave"
+    );
+  });
+
   it("keeps billing collapsed and checked when there is no distinct billing row", () => {
     renderForm({ savedShipping: SAVED_SHIPPING, savedBilling: null });
 

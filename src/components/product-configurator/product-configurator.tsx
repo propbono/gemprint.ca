@@ -138,12 +138,12 @@ function currentTurnaroundLabel(
   return group.values?.find((value) => value.optionId === id)?.value ?? null;
 }
 
-async function requestPrice(
+async function requestPrices(
   productId: number,
   sinaLiteProductId: string,
   optionIds: number[],
-  quantity: number
-): Promise<TierQuote | null> {
+  quantities: number[]
+): Promise<Record<number, TierQuote>> {
   try {
     const response = await fetch("/api/storefront/price", {
       method: "POST",
@@ -152,24 +152,32 @@ async function requestPrice(
         productId,
         variantId: sinaLiteProductId,
         optionIds,
-        quantity,
+        quantities,
       }),
     });
     const data = (await response.json()) as {
-      price?: number | null;
-      onRequest?: boolean;
-      currency?: string | null;
-      quotedAt?: string | null;
+      tiers?: Array<{
+        quantity?: number;
+        price?: number | null;
+        onRequest?: boolean;
+        currency?: string | null;
+        quotedAt?: string | null;
+      }>;
     };
-    if (!response.ok) return null;
-    return {
-      price: data.price ?? null,
-      currency: data.currency ?? "CAD",
-      quotedAt: data.quotedAt ?? null,
-      onRequest: data.onRequest === true || data.price == null,
-    };
+    if (!(response.ok && Array.isArray(data.tiers))) return {};
+    const tiers: Record<number, TierQuote> = {};
+    for (const tier of data.tiers) {
+      if (tier.quantity == null) continue;
+      tiers[tier.quantity] = {
+        price: tier.price ?? null,
+        currency: tier.currency ?? "CAD",
+        quotedAt: tier.quotedAt ?? null,
+        onRequest: tier.onRequest === true || tier.price == null,
+      };
+    }
+    return tiers;
   } catch {
-    return null;
+    return {};
   }
 }
 
@@ -541,19 +549,17 @@ export function ProductConfigurator({
     setPrices({ status: "loading", tiers: {} });
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const tiers: Record<number, TierQuote> = {};
-      await Promise.all(
-        steps.map(async (step) => {
-          const result = await requestPrice(
-            productId,
-            sinaLiteProductId,
-            optionIds,
-            step
-          );
-          tiers[step] = result ?? ON_REQUEST;
-        })
+      const quoted = await requestPrices(
+        productId,
+        sinaLiteProductId,
+        optionIds,
+        steps
       );
       if (cancelled) return;
+      const tiers: Record<number, TierQuote> = {};
+      for (const step of steps) {
+        tiers[step] = quoted[step] ?? ON_REQUEST;
+      }
       setPrices({ status: "ready", tiers });
     }, 250);
     return () => {

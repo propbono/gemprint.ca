@@ -204,6 +204,7 @@ export const PRICE_REQUEST_FIELDS = [
   "variantId",
   "optionIds",
   "quantity",
+  "quantities",
 ] as const;
 
 export type PriceRequestValidation =

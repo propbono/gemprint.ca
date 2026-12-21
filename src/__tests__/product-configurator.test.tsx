@@ -56,11 +56,20 @@ describe("ProductConfigurator", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_input: unknown, init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body)) as { optionIds: number[] };
+        const body = JSON.parse(String(init?.body)) as {
+          optionIds: number[];
+          quantities: number[];
+        };
         const price = body.optionIds.includes(542) ? 25 : 19;
+        const tiers = (body.quantities ?? []).map((quantity) => ({
+          quantity,
+          price,
+          onRequest: false,
+          currency: "CAD",
+        }));
         return {
           ok: true,
-          json: async () => ({ price, onRequest: false, currency: "CAD" }),
+          json: async () => ({ tiers }),
         };
       })
     );
@@ -88,10 +97,18 @@ describe("ProductConfigurator", () => {
   it("shows price-on-request and disables add-to-cart when there is no price", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({
-        ok: true,
-        json: async () => ({ price: null, onRequest: true, currency: "CAD" }),
-      }))
+      vi.fn(async (_input: unknown, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as {
+          quantities: number[];
+        };
+        const tiers = (body.quantities ?? []).map((quantity) => ({
+          quantity,
+          price: null,
+          onRequest: true,
+          currency: "CAD",
+        }));
+        return { ok: true, json: async () => ({ tiers }) };
+      })
     );
 
     renderConfigurator();
