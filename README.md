@@ -124,7 +124,10 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   see "Print-file storage" below.
 - Signed-in customers check out at `/checkout` and place an order as a
   `channel: site` row with `jobStatus: quote` — no payment is taken online yet
-  (an invoice follows). Accounts live at `/account` and use Payload's own
+  (an invoice follows). Checkout re-verifies each attached artwork's ownership
+  token against the stored `claimToken` hash before linking the file, so a
+  customer cannot attach someone else's artwork by guessing its id. Accounts
+  live at `/account` and use Payload's own
   `customers` auth (login/logout via `/api/customers/login`); sign-up creates
   the customer plus a `clients` row. Checkout asks for a delivery method —
   free in-shop pickup in Toronto, or standard Ontario-only shipping — and
@@ -177,7 +180,8 @@ request bodies at ~4.5 MB). The flow is three steps:
 2. The browser `PUT`s the PDF straight to that URL.
 3. `POST /api/storefront/uploads/finalize` verifies the object exists, checks
    its size and the `%PDF-` magic bytes server-side, then records the metadata
-   in the `print-files` collection and returns its id.
+   in the `print-files` collection and returns its id plus a random ownership
+   token (only the token's hash is stored, as `claimToken`).
 
 The storage driver is S3-compatible (Cloudflare **R2**) via `@aws-sdk/client-s3`
 and `@aws-sdk/s3-request-presigner`, configured by `S3_ENDPOINT`, `S3_BUCKET`,

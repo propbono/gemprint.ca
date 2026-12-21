@@ -133,14 +133,17 @@ export async function getActiveProductById(
 /**
  * Records metadata for an artwork PDF that was already uploaded straight to
  * storage. `filename` is the private storage key; `displayName` is the
- * customer's original file name. Returns `null` when the database is
- * unreachable, so finalize can report that instead of failing silently.
+ * customer's original file name; `claimToken` is the SHA-256 hash of the
+ * random ownership token returned to the uploader. Returns `null` when the
+ * database is unreachable, so finalize can report that instead of failing
+ * silently.
  */
 export async function createPrintFileRecord(input: {
   key: string;
   displayName: string;
   size: number;
   provider: "local" | "s3";
+  claimToken: string;
 }): Promise<PrintFile | null> {
   try {
     const payload = await getPayload({ config });
@@ -152,6 +155,7 @@ export async function createPrintFileRecord(input: {
         filesize: input.size,
         mimeType: "application/pdf",
         storageProvider: input.provider,
+        claimToken: input.claimToken,
       },
       overrideAccess: true,
     });

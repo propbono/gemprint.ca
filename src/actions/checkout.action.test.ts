@@ -11,6 +11,7 @@
  * browser session, which are not available in the local test harness.
  */
 
+import { hashClaimToken } from "@/lib/upload-token";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -76,6 +77,7 @@ function makePayload(
   overrides: {
     existingOrderNumbers?: string[];
     existingAddresses?: Record<string, unknown>[];
+    printFile?: Record<string, unknown> | null;
   } = {}
 ) {
   const calls: {
@@ -127,7 +129,7 @@ function makePayload(
         return { docs: [] };
       }
     ),
-    findByID: vi.fn(async () => null),
+    findByID: vi.fn(async () => overrides.printFile ?? null),
   };
 
   return { payload, calls };
@@ -342,5 +344,90 @@ describe("placeOrder (signed-in customer -> orders row)", () => {
       shippingAddress: 1,
       billingAddress: 2,
     });
+  });
+});
+
+describe("placeOrder (artwork ownership token verification)", () => {
+  const token = "the-uploader-token";
+  const printFile = { id: 42, claimToken: hashClaimToken(token) };
+
+  function payloadWithPrintFile(
+    overrides: {
+      printFileId?: number | null;
+      uploadToken?: string | null;
+    } = {}
+  ) {
+    return {
+      ...VALID_PAYLOAD,
+      lines: [
+        {
+          productId: 1,
+          variantId: "2",
+          optionIds: [542, 9, 30, 140, 133, 540],
+          quantity: 250,
+          printFileId: "printFileId" in overrides ? overrides.printFileId : 42,
+          uploadToken:
+            "uploadToken" in overrides ? overrides.uploadToken : token,
+        },
+      ],
+    };
+  }
+
+  it("attaches the file when the supplied token matches the stored hash", async () => {
+    const { payload, calls } = makePayload({ printFile });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder(payloadWithPrintFile({}));
+
+    expect(result.ok).toBe(true);
+    const orderCreate = calls.create.find((c) => c.collection === "orders");
+    const items = orderCreate?.data.items as Record<string, unknown>[];
+    expect(items[0]).toMatchObject({ printFile: 42 });
+  });
+
+  it("rejects a wrong token and does not create an order", async () => {
+    const { payload, calls } = makePayload({ printFile });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder(
+      payloadWithPrintFile({ uploadToken: "someone-elses-token" })
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      error:
+        "An attached artwork file could not be verified — please re-upload it.",
+    });
+    expect(calls.create.find((c) => c.collection === "orders")).toBeUndefined();
+  });
+
+  it("rejects a missing token and does not create an order", async () => {
+    const { payload, calls } = makePayload({ printFile });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder(
+      payloadWithPrintFile({ uploadToken: null })
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      error:
+        "An attached artwork file could not be verified — please re-upload it.",
+    });
+    expect(calls.create.find((c) => c.collection === "orders")).toBeUndefined();
+  });
+
+  it("rejects an unknown file id and does not create an order", async () => {
+    const { payload, calls } = makePayload({ printFile: null });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder(payloadWithPrintFile({}));
+
+    expect(result).toEqual({
+      ok: false,
+      error:
+        "An attached artwork file could not be found — please re-upload it.",
+    });
+    expect(calls.create.find((c) => c.collection === "orders")).toBeUndefined();
   });
 });

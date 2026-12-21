@@ -21,6 +21,7 @@ type InitResponse = {
 type FinalizeResponse = {
   id?: number;
   displayName?: string;
+  uploadToken?: string;
   error?: string;
 };
 
@@ -29,7 +30,7 @@ type InitResult =
   | { ok: false; message: string; unavailable?: boolean };
 
 type FinalizeResult =
-  | { ok: true; id: number; displayName: string }
+  | { ok: true; id: number; displayName: string; uploadToken: string }
   | { ok: false; message: string };
 
 function validateFile(file: File): string | null {
@@ -100,7 +101,7 @@ async function finalizeUpload(
       body: JSON.stringify({ key, fileName: file.name, size: file.size }),
     });
     const data = (await response.json()) as FinalizeResponse;
-    if (!(response.ok && data.id)) {
+    if (!(response.ok && data.id && data.uploadToken)) {
       return {
         ok: false,
         message: data.error ?? "Could not finalize the upload.",
@@ -110,6 +111,7 @@ async function finalizeUpload(
       ok: true,
       id: data.id,
       displayName: data.displayName ?? file.name,
+      uploadToken: data.uploadToken,
     };
   } catch {
     return { ok: false, message: "Upload failed. Please try again." };
@@ -176,6 +178,7 @@ export function ArtworkUpload({
       id: lineId,
       printFileId: finalized.id,
       printFileName: finalized.displayName,
+      uploadToken: finalized.uploadToken,
     });
     setStatus({ phase: "idle" });
   }

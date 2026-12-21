@@ -413,6 +413,10 @@ export interface PrintFile {
    */
   storageProvider: 'local' | 's3';
   uploadedBy?: (number | null) | User;
+  /**
+   * SHA-256 hash of the uploader's ownership token (verified at checkout).
+   */
+  claimToken?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -710,6 +714,7 @@ export interface PrintFilesSelect<T extends boolean = true> {
   filesize?: T;
   storageProvider?: T;
   uploadedBy?: T;
+  claimToken?: T;
   updatedAt?: T;
   createdAt?: T;
 }
