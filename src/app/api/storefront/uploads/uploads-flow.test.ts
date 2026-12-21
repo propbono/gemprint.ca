@@ -19,6 +19,8 @@ vi.mock("@/lib/upload-pending", () => ({
   reservePendingUpload: vi.fn(async () => ({ allowed: true })),
   promotePendingUpload: vi.fn(async () => undefined),
   releasePendingUpload: vi.fn(async () => undefined),
+  getPendingUploadStatus: vi.fn(async () => "pending"),
+  demotePendingUpload: vi.fn(async () => undefined),
   findExpiredPendingUploadKeys: vi.fn(async () => []),
   deletePendingUploadRows: vi.fn(async () => undefined),
 }));

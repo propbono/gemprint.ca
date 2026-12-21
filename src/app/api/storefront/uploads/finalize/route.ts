@@ -3,8 +3,11 @@ import { extractClientIp } from "@/lib/rate-limit";
 import { isStorefrontEnabled } from "@/lib/storefront";
 import { checkUploadFinalizeRateLimit } from "@/lib/upload-limits";
 import {
+  demotePendingUpload,
+  getPendingUploadStatus,
   promotePendingUpload,
   releasePendingUpload,
+  type PendingUploadStatus,
 } from "@/lib/upload-pending";
 import {
   resolveUploadSessionSecret,
@@ -78,6 +81,13 @@ export async function POST(request: Request) {
 
   const cleanup = async (): Promise<void> => {
     if (!driver.delete) return;
+    let status: PendingUploadStatus;
+    try {
+      status = await getPendingUploadStatus(validated.key);
+    } catch {
+      return;
+    }
+    if (status !== "pending") return;
     await driver.delete(validated.key).catch(() => undefined);
   };
 
@@ -143,8 +153,11 @@ export async function POST(request: Request) {
     claimToken: hashClaimToken(uploadToken),
   });
   if (!record) {
+    await demotePendingUpload(validated.key).catch(() => undefined);
     return error("could not record the uploaded file", 503);
   }
+
+  await release();
 
   return NextResponse.json({
     id: record.id,

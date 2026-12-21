@@ -63,6 +63,15 @@ vi.mock("@/lib/upload-pending", () => ({
   releasePendingUpload: vi.fn(async (storageKey: string) => {
     pendingState.rows.delete(storageKey);
   }),
+  getPendingUploadStatus: vi.fn(async (storageKey: string) => {
+    const row = pendingState.rows.get(storageKey);
+    if (!row) return "absent";
+    return row.status;
+  }),
+  demotePendingUpload: vi.fn(async (storageKey: string) => {
+    const row = pendingState.rows.get(storageKey);
+    if (row) row.status = "pending";
+  }),
   findExpiredPendingUploadKeys: vi.fn(async () => []),
   deletePendingUploadRows: vi.fn(async () => undefined),
 }));
@@ -130,6 +139,17 @@ function sessionToken(
   expiresAt: number = Date.now() + 15 * 60 * 1000
 ): string {
   return createUploadSessionToken(key, expiresAt, resolveUploadSessionSecret());
+}
+
+function seedPendingRow(
+  key: string = KEY,
+  status: "pending" | "ready" = "pending"
+): void {
+  pendingState.rows.set(key, {
+    clientKey: "203.0.113.10",
+    expiresAt: Date.now() + 15 * 60 * 1000,
+    status,
+  });
 }
 
 beforeEach(() => {
@@ -261,6 +281,7 @@ describe("finalize verification against the stored object", () => {
       head: PDF_BYTES,
     });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+    seedPendingRow();
 
     const response = await finalizePost(
       postJson("/api/storefront/uploads/finalize", finalizeBody)
@@ -282,6 +303,7 @@ describe("finalize verification against the stored object", () => {
       head: PDF_BYTES,
     });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+    seedPendingRow();
 
     const response = await finalizePost(
       postJson("/api/storefront/uploads/finalize", finalizeBody)
@@ -298,6 +320,7 @@ describe("finalize verification against the stored object", () => {
       head: PDF_BYTES,
     });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+    seedPendingRow();
 
     const response = await finalizePost(
       postJson("/api/storefront/uploads/finalize", finalizeBody)
@@ -317,6 +340,7 @@ describe("finalize verification against the stored object", () => {
       head: NOT_PDF,
     });
     vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+    seedPendingRow();
 
     const response = await finalizePost(
       postJson("/api/storefront/uploads/finalize", {
@@ -459,6 +483,55 @@ describe("abandoned upload cleanup", () => {
       expect(driver.delete).toHaveBeenCalledWith(key);
       expect(driver.verify).not.toHaveBeenCalled();
       expect(createPrintFileRecord).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not delete a finalized object when the same token is replayed after expiry", async () => {
+    vi.useFakeTimers();
+    try {
+      const driver = makeStubDriver({
+        size: PDF_BYTES.length,
+        head: PDF_BYTES,
+      });
+      vi.mocked(resolveUploadDriver).mockReturnValue(driver);
+      process.env.STOREFRONT_UPLOAD_PENDING_TTL_MS = "60000";
+
+      const init = await initPost(
+        postJson("/api/storefront/uploads/init", INIT_BODY)
+      );
+      expect(init.status).toBe(200);
+      const { key, token } = (await init.json()) as {
+        key: string;
+        token: string;
+      };
+
+      const finalized = await finalizePost(
+        postJson("/api/storefront/uploads/finalize", {
+          key,
+          token,
+          fileName: "art.pdf",
+          size: PDF_BYTES.length,
+        })
+      );
+      expect(finalized.status).toBe(200);
+
+      vi.setSystemTime(Date.now() + 60_001);
+
+      const replay = await finalizePost(
+        postJson("/api/storefront/uploads/finalize", {
+          key,
+          token,
+          fileName: "art.pdf",
+          size: PDF_BYTES.length,
+        })
+      );
+      expect(replay.status).toBe(410);
+      expect(await replay.json()).toMatchObject({
+        error: "upload session expired",
+      });
+      expect(driver.delete).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

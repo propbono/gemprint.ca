@@ -93,6 +93,36 @@ export async function promotePendingUpload(storageKey: string): Promise<void> {
   });
 }
 
+export type PendingUploadStatus = "pending" | "ready" | "absent";
+
+/** Current status of a pending-upload record, or "absent" when none exists. */
+export async function getPendingUploadStatus(
+  storageKey: string
+): Promise<PendingUploadStatus> {
+  const payload = await getPayload({ config });
+  const found = await payload.find({
+    collection: "pending-uploads",
+    where: { storageKey: { equals: storageKey } },
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  });
+  const doc = found.docs[0];
+  if (!doc) return "absent";
+  return doc.status === "ready" ? "ready" : "pending";
+}
+
+/** Roll a promoted upload back to `pending` so the sweep can reclaim it. */
+export async function demotePendingUpload(storageKey: string): Promise<void> {
+  const payload = await getPayload({ config });
+  await payload.update({
+    collection: "pending-uploads",
+    where: { storageKey: { equals: storageKey } },
+    data: { status: "pending" },
+    overrideAccess: true,
+  });
+}
+
 /** Remove a pending-upload record (used by finalize's rejection paths). */
 export async function releasePendingUpload(storageKey: string): Promise<void> {
   const payload = await getPayload({ config });
