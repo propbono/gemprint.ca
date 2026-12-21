@@ -9,28 +9,40 @@ import {
 } from "./rate-limit";
 
 describe("extractClientIp", () => {
-  it("prefers the last hop of x-vercel-forwarded-for over x-real-ip", () => {
+  it("prefers the first hop of x-vercel-forwarded-for over other headers", () => {
     const headers = new Headers({
       "x-vercel-forwarded-for": "203.0.113.7, 10.0.0.1",
       "x-real-ip": "198.51.100.9",
       "x-forwarded-for": "203.0.113.99, 10.0.0.2",
     });
-    expect(extractClientIp(headers)).toBe("10.0.0.1");
+    expect(extractClientIp(headers)).toBe("203.0.113.7");
   });
 
-  it("falls back to x-real-ip when x-vercel-forwarded-for is absent", () => {
+  it("does not choose the last (edge) hop of x-vercel-forwarded-for", () => {
+    const headers = new Headers({
+      "x-vercel-forwarded-for": "203.0.113.7, 10.0.0.1",
+    });
+    expect(extractClientIp(headers)).toBe("203.0.113.7");
+  });
+
+  it("falls back to the first hop of x-forwarded-for when x-vercel-forwarded-for is absent", () => {
     const headers = new Headers({
       "x-real-ip": "198.51.100.9",
       "x-forwarded-for": "203.0.113.7, 10.0.0.1",
     });
+    expect(extractClientIp(headers)).toBe("203.0.113.7");
+  });
+
+  it("falls back to x-real-ip when both forwarded headers are absent", () => {
+    const headers = new Headers({ "x-real-ip": "198.51.100.9" });
     expect(extractClientIp(headers)).toBe("198.51.100.9");
   });
 
-  it("falls back to the last hop of x-forwarded-for when both platform headers are absent", () => {
+  it("walks to the next valid hop when the leftmost hop is malformed", () => {
     const headers = new Headers({
-      "x-forwarded-for": "203.0.113.7, 10.0.0.1, 172.16.0.5",
+      "x-forwarded-for": "deadbeef, 203.0.113.7, 10.0.0.1",
     });
-    expect(extractClientIp(headers)).toBe("172.16.0.5");
+    expect(extractClientIp(headers)).toBe("203.0.113.7");
   });
 
   it("keeps IPv6 addresses intact", () => {

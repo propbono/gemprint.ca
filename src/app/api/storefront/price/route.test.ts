@@ -215,7 +215,7 @@ describe("storefront price route rate limiting", () => {
     expect(next.status).toBe(429);
   });
 
-  it("isolates clients by the last x-forwarded-for hop", async () => {
+  it("isolates clients by the first x-forwarded-for hop", async () => {
     process.env.STOREFRONT_PRICE_RATE_LIMIT_MAX = "1";
     const first = await POST(
       request(body, { "x-forwarded-for": "203.0.113.20, 10.0.0.1" })
@@ -227,14 +227,14 @@ describe("storefront price route rate limiting", () => {
           request(body, { "x-forwarded-for": "203.0.113.21, 10.0.0.1" })
         )
       ).status
-    ).toBe(429);
+    ).toBe(200);
     expect(
       (
         await POST(
           request(body, { "x-forwarded-for": "203.0.113.20, 10.0.0.2" })
         )
       ).status
-    ).toBe(200);
+    ).toBe(429);
   });
 
   it("throttles malformed requests too", async () => {

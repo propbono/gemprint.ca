@@ -81,31 +81,30 @@ function isValidClientIp(candidate: string | undefined): candidate is string {
 
 /**
  * The client address for rate-limiting purposes. On Vercel the
- * platform-controlled `x-vercel-forwarded-for` header is preferred: its last
- * entry is the hop appended by the closest trusted proxy. `x-real-ip` is used
- * next (a single platform-set value on nginx-style proxies), then the last
- * entry of `x-forwarded-for`. The client-supplied first entry of
- * `x-forwarded-for` is never trusted, and only real IPv4/IPv6 addresses are
- * accepted, so a hostile header cannot rotate fresh keys or create unbounded
- * keys — malformed or oversized values fall through to a shared `unknown`
- * bucket.
+ * platform-controlled `x-vercel-forwarded-for` header is preferred: its first
+ * (leftmost) entry is the visitor's real IP (client-first ordering), and the
+ * same leftmost hop is used for `x-forwarded-for` as the fallback. `x-real-ip`
+ * is only a last resort (a single platform-set value on nginx-style proxies).
+ * Only real IPv4/IPv6 addresses are accepted, and the hops are walked
+ * left-to-right so the first valid one wins — a malformed leftmost hop cannot
+ * rotate fresh keys or create unbounded keys, and values that never validate
+ * fall through to a shared `unknown` bucket.
  */
 export function extractClientIp(headers: Headers): string {
-  const lastValidHop = (name: string): string | undefined => {
+  const firstValidHop = (name: string): string | undefined => {
     const hops = (headers.get(name) ?? "")
       .split(",")
       .map((hop) => hop.trim())
       .filter(Boolean);
-    const lastHop = hops[hops.length - 1];
-    return isValidClientIp(lastHop) ? lastHop : undefined;
+    return hops.find(isValidClientIp);
   };
 
   const realIp = headers.get("x-real-ip")?.trim();
 
   return (
-    lastValidHop("x-vercel-forwarded-for") ??
+    firstValidHop("x-vercel-forwarded-for") ??
+    firstValidHop("x-forwarded-for") ??
     (isValidClientIp(realIp) ? realIp : undefined) ??
-    lastValidHop("x-forwarded-for") ??
     UNKNOWN_CLIENT_IP
   );
 }
