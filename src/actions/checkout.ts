@@ -51,9 +51,10 @@ export type PlaceOrderResult =
   | { ok: false; error: string };
 
 /**
- * Places an order from the cart. The client sends only ids + quantities +
- * contact/address fields — every price is re-quoted here against SinaLite and
- * the shipping/HST totals are computed server-side.
+ * Places an order from the cart. The client sends only ids, quantities,
+ * per-line ownership tokens and contact/address fields — every price is
+ * re-quoted here against SinaLite, each artwork token is re-verified against
+ * its stored hash, and the shipping/HST totals are computed server-side.
  */
 export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   const parsed = checkoutPayloadSchema.safeParse(input);

@@ -11,7 +11,8 @@ import { isAdminOrOperator } from "../payload/access";
  * key; `displayName` is the customer's original file name for operators.
  *
  * Read access stays operator-only — the public API only ever returns the
- * record id (and the display name the customer typed), never the key or URL.
+ * record id, the display name the customer typed, and (from `finalize`) the
+ * uploader's one-time ownership token, never the key or URL.
  */
 export const PrintFiles: CollectionConfig = {
   slug: "print-files",

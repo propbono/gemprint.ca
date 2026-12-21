@@ -11,8 +11,8 @@
  * browser session, which are not available in the local test harness.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hashClaimToken } from "@/lib/upload-token";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getPayload: vi.fn(),

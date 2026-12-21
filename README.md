@@ -126,7 +126,8 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   `channel: site` row with `jobStatus: quote` — no payment is taken online yet
   (an invoice follows). Checkout re-verifies each attached artwork's ownership
   token against the stored `claimToken` hash before linking the file, so a
-  customer cannot attach someone else's artwork by guessing its id. Accounts live at `/account` and use Payload's own
+  customer cannot attach someone else's artwork by guessing its id. Accounts
+  live at `/account` and use Payload's own
   `customers` auth (login/logout via `/api/customers/login`); sign-up creates
   the customer plus a `clients` row. Checkout asks for a delivery method —
   free in-shop pickup in Toronto, or standard Ontario-only shipping — and

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type CartLine,
   EMPTY_CART,
   addLine,
   cartCount,
@@ -9,7 +10,6 @@ import {
   newLineId,
   parseStoredCart,
   selectionKey,
-  type CartLine,
 } from "./cart";
 
 function line(overrides: Partial<CartLine> = {}): CartLine {
