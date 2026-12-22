@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SESSION_KEY } from "./attribution";
+import { SESSION_KEY, SESSION_TTL_MS } from "./attribution";
 
 const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
@@ -33,7 +33,10 @@ describe("captureEvent", () => {
     vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "phc_test");
     localStorage.setItem(
       SESSION_KEY,
-      JSON.stringify({ utm_source: "instagram", utm_campaign: "launch" })
+      JSON.stringify({
+        v: { utm_source: "instagram", utm_campaign: "launch" },
+        exp: Date.now() + SESSION_TTL_MS,
+      })
     );
 
     captureEvent("add_to_cart", { product_id: 1, quantity: 250 });

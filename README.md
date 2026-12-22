@@ -190,10 +190,11 @@ names, emails, phones, addresses or artwork file names.
 URL's `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` and
 `gclid` and persists them in `localStorage`:
 
-- `gemprint:attribution:first` — first-touch record, written once and never
-  overwritten.
+- `gemprint:attribution:first` — first-touch record, written once, never
+  overwritten, and kept for a 90-day attribution window.
 - `gemprint:attribution:session` — the current session's most recent tagged
-  touch, updated whenever a newer tagged URL is opened.
+  touch, updated whenever a newer tagged URL is opened and kept for 30
+  minutes before falling back to the first-touch record.
 
 Absent/empty params are omitted. Every funnel event above, each `$pageview`, and
 the `posthog.register` call at init carry the stored values as top-level

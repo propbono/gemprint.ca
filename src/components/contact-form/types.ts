@@ -26,10 +26,7 @@ export const formSchema = z.object({
       message: "Please enter a valid phone number",
     }),
   inquiryType: z.string().optional(),
-  referralSource: z
-    .string()
-    .max(200, { message: "Referral source is too long" })
-    .optional(),
+  referralSource: z.enum([...REFERRAL_SOURCES, ""] as const).optional(),
   message: z
     .string({ required_error: "Message is required" })
     .min(1, { message: "Message is required" })

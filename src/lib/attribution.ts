@@ -3,10 +3,11 @@
  *
  * Marketing links carry `utm_source`, `utm_medium`, `utm_campaign`,
  * `utm_content`, `utm_term` and/or `gclid`. On the first page load that has
- * any of them we persist a first-touch record in localStorage and keep the
- * current session's touch alongside it. Later events read the stored values
- * and attach them as PostHog properties, which is what makes posts, campaigns
- * and paid traffic measurable end to end.
+ * any of them we persist a first-touch record in localStorage (90-day window)
+ * and keep the current session's most recent tagged touch alongside it
+ * (30-minute window). Later events read the stored values and attach them as
+ * PostHog properties, which is what makes posts, campaigns and paid traffic
+ * measurable end to end.
  *
  * Everything here is side-effect free except the small `captureAttribution` /
  * `readAttribution` storage helpers, which accept an injected storage so they
@@ -41,6 +42,16 @@ export const SESSION_KEY = "gemprint:attribution:session";
 
 /** Campaign values longer than this are truncated (keeps event payloads sane). */
 const MAX_VALUE_LENGTH = 200;
+
+/** Session last-touch window before it falls back to first-touch. */
+export const SESSION_TTL_MS = 30 * 60 * 1000;
+/** First-touch attribution window. */
+export const FIRST_TOUCH_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+
+type StoredAttribution = {
+  v: Attribution;
+  exp: number;
+};
 
 function sanitizeValue(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -94,12 +105,33 @@ function resolveLocalStorage(): StorageLike | null {
   }
 }
 
+function isStoredAttribution(value: unknown): value is StoredAttribution {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "v" in value &&
+    "exp" in value &&
+    typeof (value as StoredAttribution).exp === "number" &&
+    typeof (value as StoredAttribution).v === "object" &&
+    (value as StoredAttribution).v !== null
+  );
+}
+
 function readRecord(storage: StorageLike | null, key: string): Attribution {
   if (!storage) return {};
   try {
     const raw = storage.getItem(key);
     if (!raw) return {};
-    return sanitizeAttribution(JSON.parse(raw));
+    const parsed: unknown = JSON.parse(raw);
+    if (!isStoredAttribution(parsed)) {
+      storage.removeItem(key);
+      return {};
+    }
+    if (parsed.exp <= Date.now()) {
+      storage.removeItem(key);
+      return {};
+    }
+    return sanitizeAttribution(parsed.v);
   } catch {
     return {};
   }
@@ -108,11 +140,13 @@ function readRecord(storage: StorageLike | null, key: string): Attribution {
 function writeRecord(
   storage: StorageLike | null,
   key: string,
-  value: Attribution
+  value: Attribution,
+  ttlMs: number
 ): void {
   if (!storage) return;
   try {
-    storage.setItem(key, JSON.stringify(value));
+    const record: StoredAttribution = { v: value, exp: Date.now() + ttlMs };
+    storage.setItem(key, JSON.stringify(record));
   } catch {
     // Storage may be full or disabled (private mode); attribution just won't persist.
   }
@@ -139,9 +173,9 @@ export function captureAttribution(
   const session = readRecord(storage, SESSION_KEY);
 
   if (Object.keys(incoming).length > 0) {
-    writeRecord(storage, SESSION_KEY, incoming);
+    writeRecord(storage, SESSION_KEY, incoming, SESSION_TTL_MS);
     if (Object.keys(firstTouch).length === 0) {
-      writeRecord(storage, FIRST_TOUCH_KEY, incoming);
+      writeRecord(storage, FIRST_TOUCH_KEY, incoming, FIRST_TOUCH_TTL_MS);
     }
     return incoming;
   }

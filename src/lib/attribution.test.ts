@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   FIRST_TOUCH_KEY,
   SESSION_KEY,
@@ -38,6 +38,10 @@ function throwingStorage(): StorageLike {
     },
   };
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("parseAttribution", () => {
   it("extracts every utm_* param and gclid from a query string", () => {
@@ -120,14 +124,12 @@ describe("captureAttribution / readAttribution", () => {
       storage
     );
     expect(incoming).toEqual({ utm_source: "google", utm_medium: "cpc" });
-    expect(JSON.parse(storage.data.get(FIRST_TOUCH_KEY) ?? "{}")).toEqual({
-      utm_source: "google",
-      utm_medium: "cpc",
-    });
-    expect(JSON.parse(storage.data.get(SESSION_KEY) ?? "{}")).toEqual({
-      utm_source: "google",
-      utm_medium: "cpc",
-    });
+    const first = JSON.parse(storage.data.get(FIRST_TOUCH_KEY) ?? "{}");
+    expect(first.v).toEqual({ utm_source: "google", utm_medium: "cpc" });
+    expect(typeof first.exp).toBe("number");
+    const session = JSON.parse(storage.data.get(SESSION_KEY) ?? "{}");
+    expect(session.v).toEqual({ utm_source: "google", utm_medium: "cpc" });
+    expect(typeof session.exp).toBe("number");
     expect(readAttribution(storage)).toEqual({
       utm_source: "google",
       utm_medium: "cpc",
@@ -143,7 +145,7 @@ describe("captureAttribution / readAttribution", () => {
       utm_source: "facebook",
       utm_campaign: "fall",
     });
-    expect(JSON.parse(storage.data.get(FIRST_TOUCH_KEY) ?? "{}")).toEqual({
+    expect(JSON.parse(storage.data.get(FIRST_TOUCH_KEY) ?? "{}").v).toEqual({
       utm_source: "google",
       utm_medium: "cpc",
     });
@@ -186,6 +188,32 @@ describe("captureAttribution / readAttribution", () => {
     const storage = memoryStorage();
     captureAttribution("?utm_source=google", storage);
     clearAttribution(storage);
+    expect(readAttribution(storage)).toEqual({});
+    expect(storage.data.size).toBe(0);
+  });
+
+  it("expires the session last-touch after 30 minutes", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2025-01-01T00:00:00Z"));
+    const storage = memoryStorage();
+    captureAttribution("?utm_source=google", storage);
+    vi.setSystemTime(new Date("2025-01-01T00:10:00Z"));
+    captureAttribution("?utm_source=facebook", storage);
+
+    expect(readAttribution(storage)).toEqual({ utm_source: "facebook" });
+
+    vi.setSystemTime(new Date("2025-01-01T00:40:01Z"));
+    expect(readAttribution(storage)).toEqual({ utm_source: "google" });
+    expect(storage.data.get(SESSION_KEY)).toBeUndefined();
+  });
+
+  it("expires the first-touch record after 90 days", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2025-01-01T00:00:00Z"));
+    const storage = memoryStorage();
+    captureAttribution("?utm_source=google", storage);
+
+    vi.setSystemTime(new Date("2025-04-01T00:00:01Z"));
     expect(readAttribution(storage)).toEqual({});
     expect(storage.data.size).toBe(0);
   });
