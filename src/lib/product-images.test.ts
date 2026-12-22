@@ -59,6 +59,17 @@ describe("galleryImagesFor", () => {
         categorySlug: "banners-signage",
       })
     ).toEqual(["/images/categories/category-banners.webp"]);
+    // The yard-sign SKU keeps the lawn-signs photo as its primary, even
+    // though the real-estate category gallery leads with the category tile.
+    expect(
+      galleryImagesFor({
+        slug: "4mm-coroplast-yard-signs",
+        categorySlug: "real-estate-signs",
+      })
+    ).toEqual([
+      "/images/products/lawn-signs.webp",
+      "/images/categories/category-real-estate-signs.webp",
+    ]);
   });
 
   it("falls back to the product image for categories the kit has no photo for", () => {

@@ -20,7 +20,11 @@
     ]
   },
   "products": {
-    "banners-13oz-matte-vinyl": ["/images/products/vinyl-banners.webp"]
+    "banners-13oz-matte-vinyl": ["/images/products/vinyl-banners.webp"],
+    "4mm-coroplast-yard-signs": [
+      "/images/products/lawn-signs.webp",
+      "/images/categories/category-real-estate-signs.webp"
+    ]
   },
   "categoryCards": {
     "business-cards": "/images/categories/category-business-cards.webp",
