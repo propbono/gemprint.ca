@@ -161,6 +161,40 @@
   }
 }
 
+/* Rebuild-kit v2 category nav disclosure: CSS hover/focus-within open with a
+   short fade + translate, matching `.category-nav-menu` from the kit. */
+.category-nav-menu {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(0.5rem);
+  transition: opacity 150ms ease, transform 150ms ease, visibility 150ms ease;
+}
+
+.category-nav-group:hover .category-nav-menu,
+.category-nav-group:focus-within .category-nav-menu {
+  visibility: visible;
+  pointer-events: auto;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.category-nav-group:hover .category-nav-chevron,
+.category-nav-group:focus-within .category-nav-chevron {
+  transform: rotate(180deg);
+}
+
+.category-nav-group[data-dismissed="true"] .category-nav-menu {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(0.5rem);
+}
+
+.category-nav-group[data-dismissed="true"] .category-nav-chevron {
+  transform: none;
+}
+
 @layer utilities {
   /* White-on-cyan primary buttons only under the rebuild flag (captain's
      adjustment #3); the pre-storefront primary button keeps its ink label. */

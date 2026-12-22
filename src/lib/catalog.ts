@@ -8,14 +8,16 @@ import {
 } from "./storefront";
 
 /**
- * Pure catalogue assembly for the storefront surfaces (header mega menu, home
- * hero instant-price widget and "Shop by category" rail).
+ * Pure catalogue assembly for the storefront surfaces (header mega menu and
+ * category dropdowns, home hero instant-price widget and "Shop by category"
+ * rail).
  *
  * Everything here is side-effect free: it maps Payload `Product` /
  * `ProductCategory` rows into the shapes the frontend renders, and computes
- * the honest "from $X" (the cheapest live price across a category) from the
- * same `productFromPrice` formula the rest of the storefront uses. No Payload,
- * no SinaLite, no database — so it is unit-testable in isolation.
+ * the honest "from $X" (per product, and the cheapest live price across a
+ * category) from the same `productFromPrice` formula the rest of the
+ * storefront uses. No Payload, no SinaLite, no database — so it is
+ * unit-testable in isolation.
  */
 
 /** Canonical display order for the six featured categories (matches the kit). */
@@ -111,6 +113,8 @@ export const CATEGORY_BLURBS: Record<string, string> = {
 export type CatalogProduct = StorefrontProduct & {
   image: string | null;
   description: string | null;
+  /** The cheapest live price for this product (same formula as the product page). */
+  fromPrice?: number | null;
 };
 
 export type CatalogCategory = {
@@ -148,11 +152,15 @@ export function toStorefrontProduct(product: Product): StorefrontProduct {
 }
 
 /** Maps a Payload product row into the catalogue product shape the surfaces render. */
-export function toCatalogProduct(product: Product): CatalogProduct {
+export function toCatalogProduct(
+  product: Product,
+  defaultMarkup: number = DEFAULT_MARKUP
+): CatalogProduct {
   return {
     ...toStorefrontProduct(product),
     image: product.image ?? null,
     description: product.description ?? null,
+    fromPrice: productFromPrice(product, defaultMarkup),
   };
 }
 
@@ -213,7 +221,7 @@ export function buildCatalog(args: {
     .map((category) => {
       const products = args.products
         .filter((product) => categoryIdOf(product) === category.id)
-        .map(toCatalogProduct)
+        .map((product) => toCatalogProduct(product, markup))
         .sort((a, b) => a.name.localeCompare(b.name));
       const resolvedImage =
         imageFor(category.slug) ??
