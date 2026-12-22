@@ -151,4 +151,28 @@ describe("markOrderPaid", () => {
     });
     expect(payload.update).not.toHaveBeenCalled();
   });
+
+  it("returns a typed error when the order update throws", async () => {
+    const { payload } = makePayload(
+      fakeOrder({
+        jobStatus: "quote",
+        totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
+      })
+    );
+    payload.update.mockImplementation(async () => {
+      throw new Error("beforeChange: invalid jobStatus transition");
+    });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_123",
+      gross: 100,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: "beforeChange: invalid jobStatus transition",
+    });
+  });
 });

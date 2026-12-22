@@ -78,22 +78,30 @@ export async function markOrderPaid(
 
   const paidAt = input.paidAt ? new Date(input.paidAt) : new Date();
 
-  const updated = await payload.update({
-    collection: "orders",
-    id: orderId,
-    overrideAccess: true,
-    data: {
-      jobStatus: "paid",
-      paymentProvider: input.provider,
-      paymentStatus: "paid",
-      paymentReference: input.reference,
-      paymentGross: input.gross,
-      paymentFee: input.fee,
-      paidAt: paidAt.toISOString(),
-    },
-  });
+  try {
+    const updated = await payload.update({
+      collection: "orders",
+      id: orderId,
+      overrideAccess: true,
+      data: {
+        jobStatus: "paid",
+        paymentProvider: input.provider,
+        paymentStatus: "paid",
+        paymentReference: input.reference,
+        paymentGross: input.gross,
+        paymentFee: input.fee,
+        paidAt: paidAt.toISOString(),
+      },
+    });
 
-  return { ok: true, order: updated, alreadyPaid: false };
+    return { ok: true, order: updated, alreadyPaid: false };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error ? error.message : "failed to mark order paid",
+    };
+  }
 }
 
 function isAlreadyPaid(order: Order): boolean {

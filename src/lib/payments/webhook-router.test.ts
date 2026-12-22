@@ -98,7 +98,7 @@ describe("handlePaymentWebhook", () => {
       }
     );
 
-    registerPaymentProvider(makeProvider(async () => paidEvent()));
+    registerPaymentProvider(makeProvider(async () => paidEvent({ gross: 100 })));
 
     const first = await handlePaymentWebhook("fake", request);
     const second = await handlePaymentWebhook("fake", request);
@@ -122,7 +122,7 @@ describe("handlePaymentWebhook", () => {
   });
 
   it("marks the order paid for a paid outcome", async () => {
-    registerPaymentProvider(makeProvider(async () => paidEvent()));
+    registerPaymentProvider(makeProvider(async () => paidEvent({ gross: 100 })));
 
     const result = await handlePaymentWebhook("fake", request);
 
@@ -138,7 +138,9 @@ describe("handlePaymentWebhook", () => {
       ok: false,
       error: "order not found",
     });
-    registerPaymentProvider(makeProvider(async () => paidEvent()));
+    registerPaymentProvider(
+      makeProvider(async () => paidEvent({ gross: 100 }))
+    );
 
     const result = await handlePaymentWebhook("fake", request);
 
@@ -156,5 +158,33 @@ describe("handlePaymentWebhook", () => {
     const input = mocks.markOrderPaid.mock.calls[0][1];
     expect(input.gross).toBe(100);
     expect(input.fee).toBe(2.9);
+  });
+
+  it("returns 500 and does not record when a paid event is missing an order id", async () => {
+    registerPaymentProvider(
+      makeProvider(async () => paidEvent({ orderId: null, gross: 100 }))
+    );
+
+    const result = await handlePaymentWebhook("fake", request);
+
+    expect(result).toEqual({
+      status: 500,
+      error: "paid event is missing an order id",
+    });
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+    expect(mocks.recordPaymentEvent).not.toHaveBeenCalled();
+  });
+
+  it("returns 500 and does not record when a paid event is missing a reconcilable gross", async () => {
+    registerPaymentProvider(makeProvider(async () => paidEvent()));
+
+    const result = await handlePaymentWebhook("fake", request);
+
+    expect(result).toEqual({
+      status: 500,
+      error: "paid event is missing a reconcilable gross amount",
+    });
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+    expect(mocks.recordPaymentEvent).not.toHaveBeenCalled();
   });
 });

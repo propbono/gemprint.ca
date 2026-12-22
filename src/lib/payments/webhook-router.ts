@@ -44,22 +44,29 @@ export async function handlePaymentWebhook(
     return { status: 400, error: "invalid webhook signature" };
   }
 
-  // Only a confirmed payment with a matched order advances the order. A paid
-  // event without an order id is recorded below but takes no action.
+  // A paid event must carry both an order id and a reconcilable gross amount;
+  // anything else returns 500 so the provider retries rather than silently
+  // dropping a payment we could not apply.
   if (event.outcome === "paid") {
-    if (event.orderId != null && event.orderId !== "") {
-      const result = await markOrderPaid(event.orderId, {
-        provider: event.provider,
-        reference: event.reference,
-        gross: event.gross,
-        fee: event.fee,
-      });
+    if (event.orderId == null || event.orderId === "") {
+      return { status: 500, error: "paid event is missing an order id" };
+    }
+    if (typeof event.gross !== "number" || !Number.isFinite(event.gross)) {
+      return {
+        status: 500,
+        error: "paid event is missing a reconcilable gross amount",
+      };
+    }
 
-      if (!result.ok) {
-        // Missing/unmatched order: 500 so the provider retries rather than
-        // silently dropping a payment we could not apply.
-        return { status: 500, error: result.error };
-      }
+    const result = await markOrderPaid(event.orderId, {
+      provider: event.provider,
+      reference: event.reference,
+      gross: event.gross,
+      fee: event.fee,
+    });
+
+    if (!result.ok) {
+      return { status: 500, error: result.error };
     }
   }
 
