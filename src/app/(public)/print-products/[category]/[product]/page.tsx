@@ -1,11 +1,9 @@
 import { JsonLd } from "@/components/json-ld";
 import { ProductConfigurator } from "@/components/product-configurator/product-configurator";
+import { ProductDetails } from "@/components/product-details";
 import { ProductGallery } from "@/components/rebuild-ui";
-import {
-  getActiveProductBySlug,
-  getActiveProductsByCategory,
-  getPricing,
-} from "@/lib/payload-data";
+import { ShopByProduct } from "@/components/rebuild-hero/shop-by-product";
+import { getActiveProductBySlug, getPricing } from "@/lib/payload-data";
 import { galleryImagesFor, primaryImageFor } from "@/lib/product-images";
 import {
   DEFAULT_MARKUP,
@@ -13,6 +11,7 @@ import {
   isStorefrontEnabled,
   productFromPrice,
 } from "@/lib/storefront";
+import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import type { Product } from "@/payload-types";
 import { FAQ_ITEMS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
@@ -27,7 +26,7 @@ const BASE_URL = "https://gemprint.ca";
 
 const TRUST_CHIPS = [
   { icon: LuFileCheck2, label: "Free file check" },
-  { icon: LuClock, label: "Next-day rush" },
+  { icon: LuClock, label: "Rush options available" },
   { icon: LuMapPin, label: "Free Toronto pickup" },
 ];
 
@@ -102,63 +101,6 @@ function finishLabelFor(product: Product, categoryName: string): string | null {
   return null;
 }
 
-/** Related products degrade to an empty list when the data layer is missing. */
-async function relatedProducts(categorySlug: string): Promise<Product[]> {
-  try {
-    return await getActiveProductsByCategory(categorySlug);
-  } catch {
-    return [];
-  }
-}
-
-function SpecsSection({ product }: { product: StorefrontProduct }) {
-  const groups = (product.optionGroups ?? []).filter(
-    (group) => group.group !== "qty"
-  );
-  return (
-    <section aria-labelledby="product-specs-title">
-      <h2 id="product-specs-title" className="text-xl font-bold tracking-tight">
-        Specifications
-      </h2>
-      <dl className="mt-4 grid gap-3 text-sm">
-        {groups.map((group) => (
-          <div
-            key={group.group}
-            className="flex flex-col gap-1 border-b border-foreground/10 pb-3"
-          >
-            <dt className="font-mono text-xs uppercase tracking-wide text-muted-foreground">
-              {group.label ?? group.group}
-            </dt>
-            <dd className="text-foreground">
-              {(group.values ?? []).map((option) => option.value).join(" · ")}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
-function FaqSection() {
-  return (
-    <section aria-labelledby="product-faq-title">
-      <h2 id="product-faq-title" className="text-xl font-bold tracking-tight">
-        FAQ
-      </h2>
-      <dl className="mt-4 grid gap-4">
-        {FAQ_ITEMS.slice(0, 3).map((item) => (
-          <div key={item.title} className="flex flex-col gap-1">
-            <dt className="font-medium text-foreground">{item.title}</dt>
-            <dd className="text-sm leading-relaxed text-muted-foreground">
-              {item.text}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
 function ProductHeader({
   product,
   categoryName,
@@ -172,11 +114,15 @@ function ProductHeader({
 }) {
   return (
     <header className="flex flex-col gap-3">
-      <h1 className="max-w-[22ch] text-balance text-3xl font-bold leading-[1.15] tracking-tight md:text-4xl">
-        {product.name} — Printing in Toronto
+      <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">
+        {categoryName}
+      </p>
+      <h1 className="text-4xl font-bold tracking-tight text-balance md:text-5xl">
+        {product.name}{" "}
+        <span className="whitespace-nowrap">— Printing in Toronto</span>
       </h1>
       {product.description && (
-        <p className="max-w-[36rem] text-lg leading-relaxed text-muted-foreground text-pretty">
+        <p className="text-lg leading-relaxed text-muted-foreground text-pretty">
           {product.description}
         </p>
       )}
@@ -211,81 +157,64 @@ function ProductHeader({
   );
 }
 
-function RelatedProducts({
-  products,
-  categorySlug,
-  defaultMarkup,
-  fallbackImage,
-}: {
-  products: Product[];
-  categorySlug: string;
-  defaultMarkup: number;
-  fallbackImage: string | null;
+function breadcrumbLd(args: {
+  category: string;
+  categoryName: string;
+  productName: string;
+  productUrl: string;
 }) {
-  if (products.length === 0) return null;
-  return (
-    <section
-      aria-labelledby="related-products-title"
-      className="flex flex-col gap-4 border-t pt-10"
-    >
-      <h2
-        id="related-products-title"
-        className="text-xl font-bold tracking-tight"
-      >
-        Customers also order
-      </h2>
-      <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 lg:grid-cols-4">
-        {products.slice(0, 4).map((relatedProduct) => {
-          const relatedPrice = productFromPrice(relatedProduct, defaultMarkup);
-          const relatedImage =
-            primaryImageFor({
-              slug: relatedProduct.slug,
-              categorySlug,
-              image: relatedProduct.image,
-            }) ?? fallbackImage;
-          return (
-            <li
-              key={relatedProduct.id}
-              className="w-48 shrink-0 snap-start md:w-auto"
-            >
-              <Link
-                href={`/print-products/${categorySlug}/${relatedProduct.slug}`}
-                className="group flex flex-col gap-2"
-              >
-                <span className="relative block aspect-square overflow-hidden rounded-xl bg-muted ring-1 ring-border">
-                  {relatedImage && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={relatedImage}
-                      alt=""
-                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                  )}
-                </span>
-                <span className="flex flex-col">
-                  <span className="font-medium leading-snug">
-                    {relatedProduct.name}
-                  </span>
-                  {relatedPrice != null ? (
-                    <span className="text-sm text-muted-foreground">
-                      from{" "}
-                      <span className="font-medium text-foreground">
-                        ${relatedPrice.toLocaleString("en-CA")}
-                      </span>
-                    </span>
-                  ) : (
-                    <span className="text-sm text-muted-foreground">
-                      Price on request
-                    </span>
-                  )}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: BASE_URL },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Print Products",
+        item: `${BASE_URL}/print-products`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: args.categoryName,
+        item: `${BASE_URL}/print-products/${args.category}`,
+      },
+      {
+        "@type": "ListItem",
+        position: 4,
+        name: args.productName,
+        item: args.productUrl,
+      },
+    ],
+  };
+}
+
+function productLd(args: {
+  name: string;
+  description: string;
+  image: string | null;
+  fromPrice: number | null;
+  productUrl: string;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: args.name,
+    description: args.description,
+    image: args.image ?? undefined,
+    brand: { "@type": "Brand", name: "Gemprint" },
+    offers:
+      args.fromPrice != null
+        ? {
+            "@type": "Offer",
+            price: args.fromPrice,
+            priceCurrency: "CAD",
+            availability: "https://schema.org/InStock",
+            url: args.productUrl,
+          }
+        : undefined,
+  };
 }
 
 export async function generateMetadata({ params }: { params: Params }) {
@@ -348,7 +277,10 @@ export default async function ProductPage({
   const product = await getActiveProductBySlug(slug);
   if (!product || categoryOf(product)?.slug !== category) notFound();
 
-  const pricing = await getPricing();
+  const [pricing, catalog] = await Promise.all([
+    getPricing(),
+    getStorefrontCatalog(),
+  ]);
   const defaultMarkup = pricing?.defaultMarkup ?? DEFAULT_MARKUP;
   const fromPrice = productFromPrice(product, defaultMarkup);
   const storefrontProduct = toStorefrontProduct(product);
@@ -366,60 +298,26 @@ export default async function ProductPage({
     image: product.image,
   });
   const primaryImage = galleryImages[0] ?? product.image ?? null;
-  const related = (await relatedProducts(category)).filter(
-    (candidate) => candidate.id !== product.id
-  );
   const minQuantity = product.minQuantity ?? null;
 
-  const BREADCRUMB_LD = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: BASE_URL },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: "Print Products",
-        item: `${BASE_URL}/print-products`,
-      },
-      {
-        "@type": "ListItem",
-        position: 3,
-        name: categoryName,
-        item: `${BASE_URL}/print-products/${category}`,
-      },
-      {
-        "@type": "ListItem",
-        position: 4,
-        name: product.name,
-        item: productUrl,
-      },
-    ],
-  };
-
-  const PRODUCT_LD = {
-    "@context": "https://schema.org",
-    "@type": "Product",
+  const BREADCRUMB_LD = breadcrumbLd({
+    category,
+    categoryName,
+    productName: product.name,
+    productUrl,
+  });
+  const PRODUCT_LD = productLd({
     name: product.name,
     description,
-    image: primaryImage ?? undefined,
-    brand: { "@type": "Brand", name: "Gemprint" },
-    offers:
-      fromPrice != null
-        ? {
-            "@type": "Offer",
-            price: fromPrice,
-            priceCurrency: "CAD",
-            availability: "https://schema.org/InStock",
-            url: productUrl,
-          }
-        : undefined,
-  };
+    image: primaryImage,
+    fromPrice,
+    productUrl,
+  });
 
   return (
     <>
-      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 pb-28 md:px-6 lg:pb-12">
-        <nav aria-label="Breadcrumb" className="mb-2">
+      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 pb-28 md:px-6 md:py-8 lg:pb-12">
+        <nav aria-label="Breadcrumb">
           <ol className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
             <li>
               <Link className="hover:text-foreground" href="/">
@@ -457,7 +355,7 @@ export default async function ProductPage({
           </ol>
         </nav>
 
-        <div className="grid gap-14 lg:grid-cols-[1.1fr_1fr]">
+        <div className="grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-14">
           <div className="lg:sticky lg:top-32 lg:self-start">
             {galleryImages.length > 0 && (
               <ProductGallery images={galleryImages} alt={product.name} />
@@ -490,19 +388,26 @@ export default async function ProductPage({
             />
           </div>
         </div>
+      </div>
 
-        <div className="grid gap-10 border-t pt-10 lg:grid-cols-2">
-          <SpecsSection product={storefrontProduct} />
-          <FaqSection />
-        </div>
-
-        <RelatedProducts
-          products={related}
-          categorySlug={category}
-          defaultMarkup={defaultMarkup}
-          fallbackImage={primaryImage}
+      <div className="mx-auto max-w-7xl px-4 py-12 md:px-6 md:py-16">
+        <ProductDetails
+          productName={product.name}
+          description={product.description ?? null}
+          optionGroups={storefrontProduct.optionGroups ?? []}
+          faqs={FAQ_ITEMS.slice(0, 3)}
         />
       </div>
+
+      <section className="bg-muted">
+        <div className="mx-auto max-w-7xl px-4 py-12 md:px-6">
+          <ShopByProduct
+            categories={catalog}
+            title="More print categories"
+            excludeSlug={category}
+          />
+        </div>
+      </section>
 
       <JsonLd id="schema-breadcrumb" data={BREADCRUMB_LD} />
       <JsonLd id="schema-product" data={PRODUCT_LD} />

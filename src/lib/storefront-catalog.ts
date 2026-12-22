@@ -5,12 +5,12 @@ import {
   getActiveProducts,
   getPricing,
 } from "./payload-data";
-import { CATEGORY_IMAGES } from "./product-images";
+import { categoryCardImageFor } from "./product-images";
 import { DEFAULT_MARKUP } from "./storefront";
 
 /**
  * Server-side catalogue assembly for the storefront surfaces. Resolves category
- * display images from the rebuild-kit product photography (`product-images.ts`,
+ * display images from the rebuild-kit category photography (`product-images.ts`,
  * which reads the shared `product-images.data.json` map the product pages and
  * the seed use), falling back to the static
  * `CATEGORIES` map (the existing repo imagery) for the remaining categories.
@@ -21,7 +21,7 @@ import { DEFAULT_MARKUP } from "./storefront";
 const categoryImages = new Map<string, string | null>(
   CATEGORIES.map((category) => [
     category.category,
-    CATEGORY_IMAGES[category.category] ?? category.images[0]?.href ?? null,
+    categoryCardImageFor(category.category) ?? category.images[0]?.href ?? null,
   ])
 );
 

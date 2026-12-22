@@ -5,10 +5,11 @@ import { StepCircle } from "@/components/rebuild-ui";
 import { FUNNEL_EVENTS, buildAddToCartProps } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
 import { newLineId } from "@/lib/cart";
+import { STEP_TITLES, configuratorSteps } from "@/lib/configurator-steps";
 import { type StorefrontOptionGroup, priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { LuBadgeCheck, LuChevronDown, LuShoppingCart } from "react-icons/lu";
 
 type ProductConfiguratorProps = {
@@ -45,25 +46,8 @@ type PricesState =
 
 const QUANTITY_GROUP = "qty";
 
-/**
- * Canonical display order for the option groups the rebuild design surfaces
- * first (Size → Sides → Coating → Turnaround). Any other group keys keep their
- * payload order and follow these.
- */
-const GROUP_ORDER = ["size", "Stock", "Coating", "Turnaround"];
-
 function optionGroupsOf(optionGroups: StorefrontOptionGroup[]) {
   return optionGroups.filter((group) => group.group !== QUANTITY_GROUP);
-}
-
-function orderedOptionGroups(optionGroups: StorefrontOptionGroup[]) {
-  const nonQty = optionGroupsOf(optionGroups);
-  const known = GROUP_ORDER.map((key) =>
-    nonQty.find((group) => group.group === key)
-  ).filter((group): group is StorefrontOptionGroup => Boolean(group));
-  const knownKeys = new Set(known.map((group) => group.group));
-  const rest = nonQty.filter((group) => !knownKeys.has(group.group));
-  return [...known, ...rest];
 }
 
 function defaultSelections(optionGroups: StorefrontOptionGroup[]) {
@@ -259,13 +243,33 @@ function RadioDot({ selected }: { selected: boolean }) {
   );
 }
 
-function OptionGroupStep({
+/** Kit v2 step shell: numbered size-6 circle, legend mb-3, fieldset gap-3. */
+function Step({
   number,
+  title,
+  children,
+}: {
+  number: number;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-3 flex items-center gap-2 font-medium">
+        <StepCircle className="size-6">{number}</StepCircle>
+        {title}
+      </legend>
+      {children}
+    </fieldset>
+  );
+}
+
+/** Radio-card grid for one option group (shared by every step). */
+function OptionCards({
   group,
   selectedId,
   onSelect,
 }: {
-  number: number;
   group: StorefrontOptionGroup;
   selectedId: number | undefined;
   onSelect: (optionId: number) => void;
@@ -273,62 +277,93 @@ function OptionGroupStep({
   const values = group.values ?? [];
   const cols = values.length <= 2 ? 2 : 3;
   return (
-    <fieldset className="flex flex-col gap-5">
-      <legend className="flex items-center gap-2 font-medium">
-        <StepCircle>{number}</StepCircle>
+    <div
+      className={cn(
+        "grid gap-2",
+        cols === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2"
+      )}
+    >
+      {values.map((option) => {
+        const active = selectedId === option.optionId;
+        return (
+          <button
+            key={option.optionId}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onSelect(option.optionId)}
+            className={cn(
+              "flex items-start gap-3 rounded-lg border bg-card p-3 text-left transition-colors",
+              active
+                ? "border-foreground ring-1 ring-foreground"
+                : "hover:bg-muted"
+            )}
+          >
+            <RadioDot selected={active} />
+            <span className="text-sm font-medium">{option.value}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** One SKU-specific finishing group inside the "Paper & finish" step. */
+function FinishGroup({
+  group,
+  selectedId,
+  onSelect,
+}: {
+  group: StorefrontOptionGroup;
+  selectedId: number | undefined;
+  onSelect: (optionId: number) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="font-mono text-xs uppercase tracking-wide text-muted-foreground">
         {group.label ?? group.group}
-      </legend>
-      <div
-        className={cn(
-          "grid gap-2",
-          cols === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2"
-        )}
-      >
-        {values.map((option) => {
-          const active = selectedId === option.optionId;
-          return (
-            <button
-              key={option.optionId}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onSelect(option.optionId)}
-              className={cn(
-                "flex items-start gap-3 rounded-lg border p-3 text-left",
-                active
-                  ? "border-foreground ring-1 ring-foreground"
-                  : "hover:bg-muted"
-              )}
-            >
-              <RadioDot selected={active} />
-              <span className="text-sm font-medium">{option.value}</span>
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
+      </p>
+      <OptionCards group={group} selectedId={selectedId} onSelect={onSelect} />
+    </div>
   );
 }
 
 function FinishStep({
   number,
   finishLabel,
-}: { number: number; finishLabel: string }) {
+  groups,
+  selected,
+  onSelect,
+}: {
+  number: number;
+  finishLabel: string | null;
+  groups: StorefrontOptionGroup[];
+  selected: Record<string, number>;
+  onSelect: (group: string, optionId: number) => void;
+}) {
   return (
-    <fieldset className="flex flex-col gap-5">
-      <legend className="flex items-center gap-2 font-medium">
-        <StepCircle>{number}</StepCircle>
-        Paper &amp; finish
-      </legend>
-      <div className="flex items-start gap-3 rounded-lg border border-foreground p-3 ring-1 ring-foreground">
-        <RadioDot selected />
-        <span className="flex flex-col">
-          <span className="text-sm font-medium">{finishLabel}</span>
-          <span className="text-xs text-muted-foreground">
-            This product&apos;s stock — included
-          </span>
-        </span>
+    <Step number={number} title={STEP_TITLES.finish}>
+      <div className="flex flex-col gap-4">
+        {finishLabel && (
+          <div className="flex items-start gap-3 rounded-lg border border-foreground bg-card p-3 ring-1 ring-foreground">
+            <RadioDot selected />
+            <span className="flex flex-col">
+              <span className="text-sm font-medium">{finishLabel}</span>
+              <span className="text-xs text-muted-foreground">
+                This product&apos;s stock — included
+              </span>
+            </span>
+          </div>
+        )}
+        {groups.map((group) => (
+          <FinishGroup
+            key={group.group}
+            group={group}
+            selectedId={selected[group.group]}
+            onSelect={(optionId) => onSelect(group.group, optionId)}
+          />
+        ))}
       </div>
-    </fieldset>
+    </Step>
   );
 }
 
@@ -352,11 +387,7 @@ function QuantityStep({
   const savePercent =
     quantity != null ? savePercentFor(steps, quantity, tiers) : 0;
   return (
-    <fieldset className="flex flex-col gap-5">
-      <legend className="flex items-center gap-2 font-medium">
-        <StepCircle>{number}</StepCircle>
-        Quantity
-      </legend>
+    <Step number={number} title={STEP_TITLES.quantity}>
       <div className="flex flex-col gap-3">
         {/* Compact picker: the full price-break list would push Add to cart
             far below the fold on products with 10+ quantities. */}
@@ -442,17 +473,13 @@ function QuantityStep({
           </details>
         )}
       </div>
-    </fieldset>
+    </Step>
   );
 }
 
 function ArtworkStep({ number }: { number: number }) {
   return (
-    <fieldset className="flex flex-col gap-5">
-      <legend className="flex items-center gap-2 font-medium">
-        <StepCircle>{number}</StepCircle>
-        Artwork
-      </legend>
+    <Step number={number} title={STEP_TITLES.artwork}>
       <div className="flex flex-col gap-2">
         <div className="flex items-start gap-3 rounded-lg border border-foreground p-3 ring-1 ring-foreground">
           <RadioDot selected />
@@ -488,7 +515,7 @@ function ArtworkStep({ number }: { number: number }) {
           <span className="font-mono text-sm text-muted-foreground">Quote</span>
         </Link>
       </div>
-    </fieldset>
+    </Step>
   );
 }
 
@@ -696,49 +723,58 @@ export function ProductConfigurator({
     setAdded(true);
   }
 
-  const stepItems: {
-    key: string;
-    kind: "group" | "finish" | "quantity" | "artwork";
-    group?: StorefrontOptionGroup;
-  }[] = [];
-  for (const group of orderedOptionGroups(optionGroups)) {
-    stepItems.push({ key: `group-${group.group}`, kind: "group", group });
-    if (group.group === "size" && finishLabel) {
-      stepItems.push({ key: "finish", kind: "finish" });
-    }
-  }
-  stepItems.push({ key: "quantity", kind: "quantity" });
-  stepItems.push({ key: "artwork", kind: "artwork" });
+  const stepItems = configuratorSteps(optionGroups, finishLabel);
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-7">
       {stepItems.map((item, index) => {
         const number = index + 1;
-        if (item.kind === "group" && item.group) {
-          const group = item.group;
+        if (item.kind === "size") {
           return (
-            <OptionGroupStep
-              key={item.key}
+            <Step
+              key="size"
               number={number}
-              group={group}
-              selectedId={selected[group.group]}
-              onSelect={(optionId) => selectOption(group.group, optionId)}
+              title={item.group.label ?? STEP_TITLES.size}
+            >
+              <OptionCards
+                group={item.group}
+                selectedId={selected[item.group.group]}
+                onSelect={(optionId) =>
+                  selectOption(item.group.group, optionId)
+                }
+              />
+            </Step>
+          );
+        }
+        if (item.kind === "finish") {
+          return (
+            <FinishStep
+              key="finish"
+              number={number}
+              finishLabel={item.finishLabel}
+              groups={item.groups}
+              selected={selected}
+              onSelect={selectOption}
             />
           );
         }
-        if (item.kind === "finish" && finishLabel) {
+        if (item.kind === "sides") {
           return (
-            <FinishStep
-              key={item.key}
-              number={number}
-              finishLabel={finishLabel}
-            />
+            <Step key="sides" number={number} title={STEP_TITLES.sides}>
+              <OptionCards
+                group={item.group}
+                selectedId={selected[item.group.group]}
+                onSelect={(optionId) =>
+                  selectOption(item.group.group, optionId)
+                }
+              />
+            </Step>
           );
         }
         if (item.kind === "quantity") {
           return (
             <QuantityStep
-              key={item.key}
+              key="quantity"
               number={number}
               steps={steps}
               quantity={quantity}
@@ -747,7 +783,24 @@ export function ProductConfigurator({
             />
           );
         }
-        return <ArtworkStep key={item.key} number={number} />;
+        if (item.kind === "turnaround") {
+          return (
+            <Step
+              key="turnaround"
+              number={number}
+              title={item.group.label ?? STEP_TITLES.turnaround}
+            >
+              <OptionCards
+                group={item.group}
+                selectedId={selected[item.group.group]}
+                onSelect={(optionId) =>
+                  selectOption(item.group.group, optionId)
+                }
+              />
+            </Step>
+          );
+        }
+        return <ArtworkStep key="artwork" number={number} />;
       })}
 
       <PricePanel

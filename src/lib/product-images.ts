@@ -29,6 +29,12 @@ const CATEGORY_GALLERIES: Record<string, readonly string[]> =
  */
 const PRODUCT_GALLERIES: Record<string, readonly string[]> = galleries.products;
 
+/**
+ * Category slug -> category tile photography (kit v2 category shots), used by
+ * the category rail / shop-by-category surfaces.
+ */
+const CATEGORY_CARDS: Record<string, string> = galleries.categoryCards;
+
 /** Category slug -> primary image (the seed's `product.image` fallback). */
 export const CATEGORY_IMAGES: Record<string, string> = Object.fromEntries(
   Object.entries(CATEGORY_GALLERIES).map(([category, images]) => [
@@ -83,6 +89,17 @@ export function primaryImageFor(product: {
   image?: string | null;
 }): string | null {
   return galleryImagesFor(product)[0] ?? product.image ?? null;
+}
+
+/**
+ * Category tile photo (kit v2 category shot), falling back to the category's
+ * product photography when the kit has no category shot for it.
+ */
+export function categoryCardImageFor(
+  categorySlug: string | null | undefined
+): string | null {
+  if (!categorySlug) return null;
+  return CATEGORY_CARDS[categorySlug] ?? CATEGORY_IMAGES[categorySlug] ?? null;
 }
 
 /**

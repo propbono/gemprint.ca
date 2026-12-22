@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   CATEGORY_IMAGES,
   PRODUCT_IMAGES,
+  categoryCardImageFor,
   galleryImagesFor,
   primaryImageFor,
   seedImageFor,
@@ -23,6 +24,7 @@ describe("galleryImagesFor", () => {
       "/images/products/business-cards.webp",
       "/images/products/business-cards-flatlay.webp",
       "/images/products/business-cards-hand.webp",
+      "/images/products/business-cards-detail.webp",
     ]);
   });
 
@@ -49,13 +51,13 @@ describe("galleryImagesFor", () => {
         categorySlug: "banners-signage",
       })
     ).toEqual(["/images/products/vinyl-banners.webp"]);
-    // The pull-up banner SKU keeps the kit's pull-up photo.
+    // The pull-up banner SKU keeps the kit v2 banner photo (a pull-up).
     expect(
       galleryImagesFor({
         slug: "pull-up-banners-13oz-matte-vinyl-silverbase",
         categorySlug: "banners-signage",
       })
-    ).toEqual(["/images/products/banners.webp"]);
+    ).toEqual(["/images/categories/category-banners.webp"]);
   });
 
   it("falls back to the product image for categories the kit has no photo for", () => {
@@ -81,6 +83,22 @@ describe("galleryImagesFor", () => {
   });
 });
 
+describe("categoryCardImageFor", () => {
+  it("uses the kit v2 category tile photography", () => {
+    expect(categoryCardImageFor("business-cards")).toBe(
+      "/images/categories/category-business-cards.webp"
+    );
+    expect(categoryCardImageFor("ncr-forms")).toBe(
+      "/images/products/ncr-forms.webp"
+    );
+  });
+
+  it("falls back to null for an unknown category", () => {
+    expect(categoryCardImageFor("nope")).toBeNull();
+    expect(categoryCardImageFor(null)).toBeNull();
+  });
+});
+
 describe("primaryImageFor / seedImageFor", () => {
   it("resolves the first gallery image as the primary image", () => {
     expect(
@@ -100,7 +118,7 @@ describe("primaryImageFor / seedImageFor", () => {
       "/images/products/vinyl-banners.webp"
     );
     expect(seedImageFor("banners-signage", "unknown-sku")).toBe(
-      "/images/products/banners.webp"
+      "/images/categories/category-banners.webp"
     );
     expect(seedImageFor("nope", "unknown-sku", "/existing.webp")).toBe(
       "/existing.webp"
@@ -118,7 +136,7 @@ describe("kit photography coverage", () => {
       expect(
         seedImageFor(categorySlug, product.slug),
         `no kit image for ${product.slug}`
-      ).toMatch(/^\/images\/products\//);
+      ).toMatch(/^\/images\/(products|categories)\//);
       expect(product.data.image).toBe(seedImageFor(categorySlug, product.slug));
     }
   });
@@ -127,6 +145,9 @@ describe("kit photography coverage", () => {
     const mapped = new Set([
       ...Object.values(CATEGORY_IMAGES),
       ...Object.values(PRODUCT_IMAGES),
+      ...plan.categories.map(
+        (category) => categoryCardImageFor(category.slug) ?? ""
+      ),
       ...plan.products.flatMap((product) =>
         galleryImagesFor({
           slug: product.slug,
