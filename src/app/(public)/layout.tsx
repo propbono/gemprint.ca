@@ -52,7 +52,7 @@ function toHeaderCategories(
     products: category.products.map((product) => ({
       slug: product.slug,
       name: product.name,
-      fromPrice: product.fromPrice,
+      fromPrice: product.fromPrice ?? null,
     })),
   }));
 }

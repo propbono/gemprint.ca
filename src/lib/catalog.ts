@@ -114,7 +114,7 @@ export type CatalogProduct = StorefrontProduct & {
   image: string | null;
   description: string | null;
   /** The cheapest live price for this product (same formula as the product page). */
-  fromPrice: number | null;
+  fromPrice?: number | null;
 };
 
 export type CatalogCategory = {
