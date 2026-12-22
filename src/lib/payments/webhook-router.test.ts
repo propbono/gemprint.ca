@@ -98,7 +98,9 @@ describe("handlePaymentWebhook", () => {
       }
     );
 
-    registerPaymentProvider(makeProvider(async () => paidEvent({ gross: 100 })));
+    registerPaymentProvider(
+      makeProvider(async () => paidEvent({ gross: 100 }))
+    );
 
     const first = await handlePaymentWebhook("fake", request);
     const second = await handlePaymentWebhook("fake", request);
@@ -122,7 +124,9 @@ describe("handlePaymentWebhook", () => {
   });
 
   it("marks the order paid for a paid outcome", async () => {
-    registerPaymentProvider(makeProvider(async () => paidEvent({ gross: 100 })));
+    registerPaymentProvider(
+      makeProvider(async () => paidEvent({ gross: 100 }))
+    );
 
     const result = await handlePaymentWebhook("fake", request);
 
@@ -139,7 +143,9 @@ describe("handlePaymentWebhook", () => {
       order: {},
       alreadyPaid: true,
     });
-    registerPaymentProvider(makeProvider(async () => paidEvent({ gross: 100 })));
+    registerPaymentProvider(
+      makeProvider(async () => paidEvent({ gross: 100 }))
+    );
 
     const result = await handlePaymentWebhook("fake", request);
 

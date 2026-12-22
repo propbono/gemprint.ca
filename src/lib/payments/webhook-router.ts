@@ -50,28 +50,11 @@ export async function handlePaymentWebhook(
   // anything else returns 500 so the provider retries rather than silently
   // dropping a payment we could not apply.
   if (event.outcome === "paid") {
-    if (event.orderId == null || event.orderId === "") {
-      return { status: 500, error: "paid event is missing an order id" };
+    const applied = await applyPaidOutcome(event);
+    if (!applied.ok) {
+      return { status: 500, error: applied.error };
     }
-    if (typeof event.gross !== "number" || !Number.isFinite(event.gross)) {
-      return {
-        status: 500,
-        error: "paid event is missing a reconcilable gross amount",
-      };
-    }
-
-    const result = await markOrderPaid(event.orderId, {
-      provider: event.provider,
-      reference: event.reference,
-      gross: event.gross,
-      fee: event.fee,
-    });
-
-    if (!result.ok) {
-      return { status: 500, error: result.error };
-    }
-
-    alreadyPaid = result.alreadyPaid;
+    alreadyPaid = applied.alreadyPaid;
   }
 
   // Dedupe by (provider, eventId). A replay hits the composite unique index
@@ -81,7 +64,7 @@ export async function handlePaymentWebhook(
     eventId: event.eventId,
     type: alreadyPaid
       ? `${event.rawType ?? event.outcome} (duplicate)`
-      : event.rawType ?? event.outcome,
+      : (event.rawType ?? event.outcome),
     orderId: event.orderId ?? null,
   });
   if (!recorded.isNew) {
@@ -89,4 +72,35 @@ export async function handlePaymentWebhook(
   }
 
   return { status: 200 };
+}
+
+/**
+ * Validate and apply a `paid` webhook outcome, returning 500-able errors rather
+ * than the router's full response shape.
+ */
+async function applyPaidOutcome(
+  event: NormalizedPaymentEvent
+): Promise<{ ok: true; alreadyPaid: boolean } | { ok: false; error: string }> {
+  if (event.orderId == null || event.orderId === "") {
+    return { ok: false, error: "paid event is missing an order id" };
+  }
+  if (typeof event.gross !== "number" || !Number.isFinite(event.gross)) {
+    return {
+      ok: false,
+      error: "paid event is missing a reconcilable gross amount",
+    };
+  }
+
+  const result = await markOrderPaid(event.orderId, {
+    provider: event.provider,
+    reference: event.reference,
+    gross: event.gross,
+    fee: event.fee,
+  });
+
+  if (!result.ok) {
+    return { ok: false, error: result.error };
+  }
+
+  return { ok: true, alreadyPaid: result.alreadyPaid };
 }

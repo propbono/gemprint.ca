@@ -76,7 +76,9 @@ export async function markOrderPaid(
       id: orderId,
       overrideAccess: true,
       data: {
-        ...(existing.jobStatus === "quote" ? { jobStatus: "paid" as const } : {}),
+        ...(existing.jobStatus === "quote"
+          ? { jobStatus: "paid" as const }
+          : {}),
         paymentProvider: input.provider,
         paymentStatus: "paid",
         paymentReference: input.reference,
