@@ -1,4 +1,10 @@
 /** A category as the rebuild header needs it (serializable, built from Payload data). */
+export type RebuildHeaderProduct = {
+  slug: string;
+  name: string;
+  fromPrice: number | null;
+};
+
 export type RebuildHeaderCategory = {
   slug: string;
   name: string;
@@ -6,6 +12,7 @@ export type RebuildHeaderCategory = {
   fromPrice: number | null;
   blurb: string | null;
   featured: boolean;
+  products: RebuildHeaderProduct[];
 };
 
 export type RebuildHeaderProps = {

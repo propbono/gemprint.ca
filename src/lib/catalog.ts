@@ -111,6 +111,8 @@ export const CATEGORY_BLURBS: Record<string, string> = {
 export type CatalogProduct = StorefrontProduct & {
   image: string | null;
   description: string | null;
+  /** The cheapest live price for this product (same formula as the product page). */
+  fromPrice: number | null;
 };
 
 export type CatalogCategory = {
@@ -148,11 +150,15 @@ export function toStorefrontProduct(product: Product): StorefrontProduct {
 }
 
 /** Maps a Payload product row into the catalogue product shape the surfaces render. */
-export function toCatalogProduct(product: Product): CatalogProduct {
+export function toCatalogProduct(
+  product: Product,
+  defaultMarkup: number = DEFAULT_MARKUP
+): CatalogProduct {
   return {
     ...toStorefrontProduct(product),
     image: product.image ?? null,
     description: product.description ?? null,
+    fromPrice: productFromPrice(product, defaultMarkup),
   };
 }
 
@@ -213,7 +219,7 @@ export function buildCatalog(args: {
     .map((category) => {
       const products = args.products
         .filter((product) => categoryIdOf(product) === category.id)
-        .map(toCatalogProduct)
+        .map((product) => toCatalogProduct(product, markup))
         .sort((a, b) => a.name.localeCompare(b.name));
       const resolvedImage =
         imageFor(category.slug) ??

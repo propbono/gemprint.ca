@@ -6,7 +6,7 @@ import type {
   CatalogProduct,
   QuickQuoteProduct,
 } from "@/lib/catalog";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 function product(
@@ -26,6 +26,7 @@ function product(
     markup: null,
     image: `/images/products/${slug}.png`,
     description: null,
+    fromPrice: 16,
     optionGroups: [
       {
         group: "size",
@@ -321,7 +322,7 @@ describe("ShopByProduct rail", () => {
   });
 });
 
-describe("CategoryNav mega menu", () => {
+describe("CategoryNav mega menu and category dropdowns", () => {
   const headerCategories = catalogCategories().map((category) => ({
     slug: category.slug,
     name: category.name,
@@ -329,9 +330,14 @@ describe("CategoryNav mega menu", () => {
     fromPrice: category.fromPrice,
     blurb: category.blurb,
     featured: category.featured,
+    products: category.products.map((product) => ({
+      slug: product.slug,
+      name: product.name,
+      fromPrice: product.fromPrice,
+    })),
   }));
 
-  it("closes the mega menu when hovering another nav item", () => {
+  it("closes the mega menu when hovering a category and opens its dropdown", () => {
     render(<CategoryNav categories={headerCategories} />);
 
     fireEvent.mouseEnter(screen.getByRole("button", { name: /All products/ }));
@@ -339,6 +345,9 @@ describe("CategoryNav mega menu", () => {
 
     fireEvent.mouseEnter(screen.getByRole("link", { name: "Business Cards" }));
     expect(screen.queryByText("More products")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /AQ Business Cards/ })
+    ).toBeInTheDocument();
   });
 
   it("closes the mega menu when a link inside it is clicked", () => {
@@ -349,5 +358,110 @@ describe("CategoryNav mega menu", () => {
 
     fireEvent.click(screen.getByRole("link", { name: "View all products" }));
     expect(screen.queryByText("More products")).not.toBeInTheDocument();
+  });
+
+  it("opens a category dropdown on hover with product links and aria state", () => {
+    render(<CategoryNav categories={headerCategories} />);
+
+    const trigger = screen.getByRole("link", { name: "Business Cards" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveAttribute("aria-haspopup", "true");
+    expect(trigger).toHaveAttribute(
+      "aria-controls",
+      "header-category-panel-business-cards"
+    );
+    expect(trigger).toHaveAttribute("href", "/print-products/business-cards");
+    expect(
+      screen.queryByRole("list", { name: "Business Cards products" })
+    ).not.toBeInTheDocument();
+
+    fireEvent.mouseEnter(trigger);
+
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("list", { name: "Business Cards products" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /AQ Business Cards/ })
+    ).toHaveAttribute(
+      "href",
+      "/print-products/business-cards/aq-business-cards"
+    );
+    expect(
+      screen.getByRole("link", { name: "View all Business Cards" })
+    ).toHaveAttribute("href", "/print-products/business-cards");
+  });
+
+  it("switches the open dropdown when hovering another category", () => {
+    render(<CategoryNav categories={headerCategories} />);
+
+    fireEvent.mouseEnter(screen.getByRole("link", { name: "Business Cards" }));
+    expect(
+      screen.getByRole("link", { name: /AQ Business Cards/ })
+    ).toBeInTheDocument();
+
+    fireEvent.mouseEnter(screen.getByRole("link", { name: "Flyers" }));
+    expect(
+      screen.queryByRole("link", { name: /AQ Business Cards/ })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /AQ Flyers/ })).toBeInTheDocument();
+  });
+
+  it("opens a category dropdown on keyboard focus and closes on Escape", () => {
+    render(<CategoryNav categories={headerCategories} />);
+
+    const trigger = screen.getByRole("link", { name: "Business Cards" });
+    fireEvent.focus(trigger);
+    expect(
+      screen.getByRole("list", { name: "Business Cards products" })
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByRole("list", { name: "Business Cards products" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("closes an open category dropdown on click outside and after mouse leave", () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = render(
+        <CategoryNav categories={headerCategories} />
+      );
+      const trigger = screen.getByRole("link", { name: "Business Cards" });
+
+      fireEvent.mouseEnter(trigger);
+      expect(
+        screen.getByRole("list", { name: "Business Cards products" })
+      ).toBeInTheDocument();
+      fireEvent.mouseLeave(container.firstElementChild as HTMLElement);
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(
+        screen.queryByRole("list", { name: "Business Cards products" })
+      ).not.toBeInTheDocument();
+
+      fireEvent.mouseEnter(trigger);
+      expect(
+        screen.getByRole("list", { name: "Business Cards products" })
+      ).toBeInTheDocument();
+      fireEvent.mouseDown(document.body);
+      expect(
+        screen.queryByRole("list", { name: "Business Cards products" })
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("closes a category dropdown when a product link inside it is clicked", () => {
+    render(<CategoryNav categories={headerCategories} />);
+
+    fireEvent.mouseEnter(screen.getByRole("link", { name: "Business Cards" }));
+    fireEvent.click(screen.getByRole("link", { name: /AQ Business Cards/ }));
+    expect(
+      screen.queryByRole("list", { name: "Business Cards products" })
+    ).not.toBeInTheDocument();
   });
 });
