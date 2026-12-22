@@ -125,3 +125,32 @@ it("renders the rebuild product page surfaces and design primitives", async () =
     document.querySelectorAll("span[aria-hidden='true'].border-r-2")
   ).toHaveLength(2);
 });
+
+it("always shows the rebuild-kit gallery, even when the product image is stale", async () => {
+  vi.mocked(getActiveProductBySlug).mockResolvedValue({
+    ...product,
+    image: "/images/business-cards/old-photo.webp",
+  } as unknown as Product);
+
+  const element = await ProductPage({
+    params: Promise.resolve({
+      category: "business-cards",
+      product: "business-cards-14pt-aq",
+    }),
+    searchParams: Promise.resolve({}),
+  });
+  render(<CartProvider>{element}</CartProvider>);
+
+  const mainImage = document.querySelector("img[fetchpriority='high']");
+  expect(mainImage?.getAttribute("src")).toBe(
+    "/images/products/business-cards.webp"
+  );
+  // The rail carries the other kit angles.
+  expect(
+    screen.getByRole("button", { name: "View image 2" })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "View image 3" })
+  ).toBeInTheDocument();
+  expect(document.body.innerHTML).not.toContain("old-photo.webp");
+});

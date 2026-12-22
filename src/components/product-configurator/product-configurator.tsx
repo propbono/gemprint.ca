@@ -9,7 +9,7 @@ import { type StorefrontOptionGroup, priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { LuBadgeCheck, LuShoppingCart } from "react-icons/lu";
+import { LuBadgeCheck, LuChevronDown, LuShoppingCart } from "react-icons/lu";
 
 type ProductConfiguratorProps = {
   productId: number;
@@ -273,8 +273,8 @@ function OptionGroupStep({
   const values = group.values ?? [];
   const cols = values.length <= 2 ? 2 : 3;
   return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-1 flex items-center gap-2 font-medium">
+    <fieldset className="flex flex-col gap-5">
+      <legend className="flex items-center gap-2 font-medium">
         <StepCircle>{number}</StepCircle>
         {group.label ?? group.group}
       </legend>
@@ -314,8 +314,8 @@ function FinishStep({
   finishLabel,
 }: { number: number; finishLabel: string }) {
   return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-1 flex items-center gap-2 font-medium">
+    <fieldset className="flex flex-col gap-5">
+      <legend className="flex items-center gap-2 font-medium">
         <StepCircle>{number}</StepCircle>
         Paper &amp; finish
       </legend>
@@ -345,50 +345,102 @@ function QuantityStep({
   tiers: Record<number, TierQuote>;
   onSelect: (quantity: number) => void;
 }) {
+  const selectedTier = quantity != null ? tiers[quantity] : undefined;
+  const price = selectedTier?.price ?? null;
+  const perUnit =
+    price != null && quantity != null ? formatPerUnit(price, quantity) : null;
+  const savePercent =
+    quantity != null ? savePercentFor(steps, quantity, tiers) : 0;
   return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-1 flex items-center gap-2 font-medium">
+    <fieldset className="flex flex-col gap-5">
+      <legend className="flex items-center gap-2 font-medium">
         <StepCircle>{number}</StepCircle>
         Quantity
       </legend>
-      <div className="overflow-hidden rounded-lg border">
-        {steps.map((step) => {
-          const active = quantity === step;
-          const tierPrice = tiers[step]?.price ?? null;
-          const tierPerUnit =
-            tierPrice != null ? formatPerUnit(tierPrice, step) : null;
-          const savePercent = savePercentFor(steps, step, tiers);
-          return (
-            <button
-              key={step}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onSelect(step)}
-              className={cn(
-                "flex w-full items-center gap-3 border-b px-3 py-3 text-left last:border-b-0",
-                active ? "bg-accent" : "bg-card hover:bg-muted"
-              )}
-            >
-              <RadioDot selected={active} />
-              <span className="w-16 font-mono text-sm font-bold tabular-nums">
+      <div className="flex flex-col gap-3">
+        {/* Compact picker: the full price-break list would push Add to cart
+            far below the fold on products with 10+ quantities. */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <label htmlFor="configurator-quantity" className="sr-only">
+            Quantity
+          </label>
+          <select
+            id="configurator-quantity"
+            value={quantity ?? ""}
+            onChange={(event) => onSelect(Number(event.target.value))}
+            className="h-11 min-w-32 rounded-lg border bg-background px-3 font-mono text-sm font-bold tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            {steps.map((step) => (
+              <option key={step} value={step}>
                 {step.toLocaleString("en-CA")}
+              </option>
+            ))}
+          </select>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {savePercent > 0 && (
+              <span className="rounded-md bg-highlight px-2 py-0.5 font-mono text-xs text-highlight-foreground">
+                Save {savePercent}%
               </span>
-              <span className="flex-1">
-                {savePercent > 0 && (
-                  <span className="rounded-md bg-highlight px-2 py-0.5 font-mono text-xs text-highlight-foreground">
-                    Save {savePercent}%
-                  </span>
-                )}
-              </span>
-              <span className="font-mono text-xs text-muted-foreground">
-                {tierPerUnit != null ? `${tierPerUnit}/ea` : "—"}
-              </span>
-              <span className="w-20 text-right font-medium tabular-nums">
-                {tierPrice != null ? formatMoney(tierPrice) : "—"}
-              </span>
-            </button>
-          );
-        })}
+            )}
+            <span className="font-mono text-xs text-muted-foreground">
+              {perUnit != null ? `${perUnit}/ea` : "—"}
+            </span>
+            <span className="font-medium tabular-nums">
+              {price != null ? formatMoney(price) : "—"}
+            </span>
+          </div>
+        </div>
+        {steps.length > 1 && (
+          <details className="group">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-mono text-xs text-muted-foreground hover:text-foreground">
+              <LuChevronDown
+                className="size-3.5 transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
+              See all prices ({steps.length})
+            </summary>
+            <ul className="mt-2 overflow-hidden rounded-lg border">
+              {steps.map((step) => {
+                const active = quantity === step;
+                const tierPrice = tiers[step]?.price ?? null;
+                const tierPerUnit =
+                  tierPrice != null ? formatPerUnit(tierPrice, step) : null;
+                const stepSave = savePercentFor(steps, step, tiers);
+                return (
+                  <li key={step} className="border-b last:border-b-0">
+                    <button
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onSelect(step)}
+                      className={cn(
+                        "flex w-full items-center gap-3 px-3 py-2.5 text-left",
+                        active ? "bg-accent" : "bg-card hover:bg-muted"
+                      )}
+                    >
+                      <RadioDot selected={active} />
+                      <span className="w-16 font-mono text-sm font-bold tabular-nums">
+                        {step.toLocaleString("en-CA")}
+                      </span>
+                      <span className="flex-1">
+                        {stepSave > 0 && (
+                          <span className="rounded-md bg-highlight px-2 py-0.5 font-mono text-xs text-highlight-foreground">
+                            Save {stepSave}%
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {tierPerUnit != null ? `${tierPerUnit}/ea` : "—"}
+                      </span>
+                      <span className="w-20 text-right font-medium tabular-nums">
+                        {tierPrice != null ? formatMoney(tierPrice) : "—"}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        )}
       </div>
     </fieldset>
   );
@@ -396,8 +448,8 @@ function QuantityStep({
 
 function ArtworkStep({ number }: { number: number }) {
   return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-1 flex items-center gap-2 font-medium">
+    <fieldset className="flex flex-col gap-5">
+      <legend className="flex items-center gap-2 font-medium">
         <StepCircle>{number}</StepCircle>
         Artwork
       </legend>

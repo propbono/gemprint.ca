@@ -6,6 +6,7 @@ import {
   getActiveProductsByCategory,
   getPricing,
 } from "@/lib/payload-data";
+import { galleryImagesFor, primaryImageFor } from "@/lib/product-images";
 import {
   DEFAULT_MARKUP,
   type StorefrontProduct,
@@ -23,16 +24,6 @@ import { LuClock, LuFileCheck2, LuMapPin } from "react-icons/lu";
 export const dynamic = "force-dynamic";
 
 const BASE_URL = "https://gemprint.ca";
-
-/** Extra gallery angles for the categories that have dedicated photography. */
-const GALLERY_IMAGES: Record<string, string[]> = {
-  "business-cards": [
-    "/images/products/business-cards.webp",
-    "/images/products/business-cards-detail.webp",
-    "/images/products/business-cards-flatlay.webp",
-    "/images/products/business-cards-hand.webp",
-  ],
-};
 
 const TRUST_CHIPS = [
   { icon: LuFileCheck2, label: "Free file check" },
@@ -111,15 +102,6 @@ function finishLabelFor(product: Product, categoryName: string): string | null {
   return null;
 }
 
-function galleryImagesFor(product: Product, categorySlug: string): string[] {
-  const primary = product.image ?? null;
-  const extras = GALLERY_IMAGES[categorySlug] ?? [];
-  return [primary, ...extras].filter(
-    (source, index, all): source is string =>
-      typeof source === "string" && all.indexOf(source) === index
-  );
-}
-
 /** Related products degrade to an empty list when the data layer is missing. */
 async function relatedProducts(categorySlug: string): Promise<Product[]> {
   try {
@@ -190,7 +172,7 @@ function ProductHeader({
 }) {
   return (
     <header className="flex flex-col gap-3">
-      <h1 className="text-4xl font-bold tracking-tight md:text-5xl">
+      <h1 className="max-w-[22ch] text-balance text-3xl font-bold leading-[1.15] tracking-tight md:text-4xl">
         {product.name} — Printing in Toronto
       </h1>
       {product.description && (
@@ -255,7 +237,12 @@ function RelatedProducts({
       <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 lg:grid-cols-4">
         {products.slice(0, 4).map((relatedProduct) => {
           const relatedPrice = productFromPrice(relatedProduct, defaultMarkup);
-          const relatedImage = relatedProduct.image ?? fallbackImage;
+          const relatedImage =
+            primaryImageFor({
+              slug: relatedProduct.slug,
+              categorySlug,
+              image: relatedProduct.image,
+            }) ?? fallbackImage;
           return (
             <li
               key={relatedProduct.id}
@@ -311,6 +298,12 @@ export async function generateMetadata({ params }: { params: Params }) {
   const description =
     product.description ??
     `Order ${product.name} online — premium printing for Toronto & the GTA. Configure your options for a live price.`;
+  const ogImage =
+    primaryImageFor({
+      slug: product.slug,
+      categorySlug: category,
+      image: product.image,
+    }) ?? ogImageUrl({ title, description });
 
   return {
     title,
@@ -322,7 +315,7 @@ export async function generateMetadata({ params }: { params: Params }) {
       url: `${BASE_URL}/print-products/${category}/${slug}`,
       images: [
         {
-          url: product.image ?? ogImageUrl({ title, description }),
+          url: ogImage,
           width: 1200,
           height: 630,
           alt: title,
@@ -333,7 +326,7 @@ export async function generateMetadata({ params }: { params: Params }) {
       card: "summary_large_image",
       title: `${title} | Gemprint`,
       description,
-      images: [product.image ?? ogImageUrl({ title, description })],
+      images: [ogImage],
     },
   } satisfies Metadata;
 }
@@ -365,7 +358,12 @@ export default async function ProductPage({
     `Order ${product.name} online — premium printing for Toronto & the GTA.`;
 
   const finishLabel = finishLabelFor(product, categoryName);
-  const galleryImages = galleryImagesFor(product, category);
+  const galleryImages = galleryImagesFor({
+    slug: product.slug ?? slug,
+    categorySlug: category,
+    image: product.image,
+  });
+  const primaryImage = galleryImages[0] ?? product.image ?? null;
   const related = (await relatedProducts(category)).filter(
     (candidate) => candidate.id !== product.id
   );
@@ -402,7 +400,7 @@ export default async function ProductPage({
     "@type": "Product",
     name: product.name,
     description,
-    image: product.image ?? undefined,
+    image: primaryImage ?? undefined,
     brand: { "@type": "Brand", name: "Gemprint" },
     offers:
       fromPrice != null
@@ -485,7 +483,7 @@ export default async function ProductPage({
               initialSelected={configSeed.options}
               initialQuantity={configSeed.quantity}
               finishLabel={finishLabel}
-              productImage={product.image ?? galleryImages[0] ?? null}
+              productImage={primaryImage}
               shippingSurcharge={product.shippingSurcharge ?? 0}
             />
           </div>
@@ -500,7 +498,7 @@ export default async function ProductPage({
           products={related}
           categorySlug={category}
           defaultMarkup={defaultMarkup}
-          fallbackImage={galleryImages[0] ?? null}
+          fallbackImage={primaryImage}
         />
       </div>
 

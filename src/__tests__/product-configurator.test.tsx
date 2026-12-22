@@ -117,6 +117,32 @@ describe("ProductConfigurator", () => {
     expect(screen.getByTestId("add-to-cart")).toBeDisabled();
   });
 
+  it("keeps quantity compact: a dropdown of price breaks with the tier details beside it", async () => {
+    renderConfigurator();
+
+    await screen.findByTestId("configurator-price");
+    const select = screen.getByLabelText("Quantity") as HTMLSelectElement;
+    expect(select.tagName).toBe("SELECT");
+    expect(Array.from(select.options).map((option) => option.value)).toEqual([
+      "250",
+      "500",
+    ]);
+
+    // The full price-break list stays available behind a disclosure.
+    expect(screen.getByText(/See all prices \(2\)/)).toBeInTheDocument();
+
+    // The selected tier's details render next to the picker.
+    expect(screen.getAllByText("$0.076/ea").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$19.00").length).toBeGreaterThan(0);
+
+    fireEvent.change(select, { target: { value: "500" } });
+    await waitFor(() => {
+      expect(select.value).toBe("500");
+    });
+    expect(screen.getAllByText("$0.038/ea").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Save 50%").length).toBeGreaterThanOrEqual(2);
+  });
+
   it("adds a line to the cart and increments it when the same selection is added again", async () => {
     renderConfigurator();
 

@@ -53,7 +53,7 @@ const CATEGORY_NAMES = {
   "ncr-forms": "NCR Forms",
 };
 
-/** Category slug -> first placeholder image (operators can replace in admin). */
+/** Category slug -> kit photography (mirrors `src/lib/product-images.ts`). */
 const CATEGORY_IMAGES = {
   "business-cards": "/images/products/business-cards.webp",
   postcards: "/images/products/postcards.webp",
@@ -61,8 +61,20 @@ const CATEGORY_IMAGES = {
   brochures: "/images/products/brochures.webp",
   "real-estate-signs": "/images/products/lawn-signs.webp",
   "banners-signage": "/images/products/banners.webp",
-  "ncr-forms": "/images/ncr-forms/ncr-invoices_1.webp",
+  "ncr-forms": "/images/products/ncr-forms.webp",
 };
+
+/** Product slug -> dedicated kit photography, where one exists. */
+const PRODUCT_IMAGES = {
+  "banners-13oz-matte-vinyl": "/images/products/vinyl-banners.webp",
+};
+
+/** Kit image for a product: its own photo wins over the category photo. */
+export function seedImageFor(categorySlug, productSlug) {
+  return (
+    PRODUCT_IMAGES[productSlug] ?? CATEGORY_IMAGES[categorySlug] ?? undefined
+  );
+}
 
 const EXISTING_CHUNK_SIZE = 100;
 
@@ -161,7 +173,7 @@ export function buildSeedPlan(snapshot) {
           minQuantity: mapped.minQuantity,
           maxQuantity: mapped.maxQuantity,
           optionGroups: mapped.optionGroups,
-          image: CATEGORY_IMAGES[group.category] ?? undefined,
+          image: seedImageFor(group.category, slug),
           active: true,
         },
       });
