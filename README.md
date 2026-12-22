@@ -58,7 +58,7 @@ before `next build` — see [Migrations](#migrations).
 ### Collections
 
 `users` (operators, `role: admin | operator`), `customers` (buyer login, scoped to a
-`clients` row), `clients`, `addresses`, `product-categories`, `products`,
+`clients` row), `clients`, `addresses`, `products`,
 `orders` (one table for site + manual intake, with
 `jobStatus`/`invoiceStatus`/`paymentStatus` axes and an enforced `jobStatus` lifecycle
 in `src/payload/order-lifecycle.ts`), `product-categories` (each with an editable
