@@ -27,7 +27,13 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
 
   UPDATE "orders" SET "payment_status" = 'paid'
   WHERE "payment_status" = 'unpaid'
-    AND "job_status" IN ('paid', 'sent_to_sinalite', 'in_production', 'shipped', 'delivered');
+    AND (
+      "job_status" IN ('paid', 'sent_to_sinalite', 'in_production', 'shipped', 'delivered')
+      OR (
+        "job_status" = 'on_hold'
+        AND "status_before_hold" IN ('paid', 'sent_to_sinalite', 'in_production', 'shipped', 'delivered')
+      )
+    );
 
   CREATE TABLE IF NOT EXISTS "payment_events" (
   	"id" serial PRIMARY KEY NOT NULL,
