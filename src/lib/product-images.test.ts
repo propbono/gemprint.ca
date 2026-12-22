@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { buildSeedPlan, loadSnapshot } from "@/payload/product-seed.mjs";
 import { describe, expect, it } from "vitest";
 import {
   CATEGORY_IMAGES,
@@ -9,7 +10,6 @@ import {
   primaryImageFor,
   seedImageFor,
 } from "./product-images";
-import { buildSeedPlan, loadSnapshot } from "@/payload/product-seed.mjs";
 
 describe("galleryImagesFor", () => {
   it("uses the rebuild-kit photography for a launch category", () => {
