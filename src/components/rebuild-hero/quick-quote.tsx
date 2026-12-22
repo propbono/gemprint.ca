@@ -6,8 +6,17 @@ import {
   buildStartOrderClickedProps,
 } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
-import { widgetDefaultOptionIds } from "@/lib/catalog";
-import type { CatalogProduct, QuickQuoteProduct } from "@/lib/catalog";
+import {
+  type CatalogProduct,
+  type QuickQuoteProduct,
+  isQuantityGroup,
+  isSizeGroup,
+  orderOptionGroups,
+  quickQuoteImage,
+  widgetDefaultOptionIds,
+  widgetDefaultOptions,
+  widgetDefaultQuantity,
+} from "@/lib/catalog";
 import { priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
@@ -27,28 +36,24 @@ type PriceState =
 
 const QUANTITY_GROUP = "qty";
 
-function nonQuantityGroups(optionGroups: CatalogProduct["optionGroups"]) {
-  return (optionGroups ?? []).filter((group) => group.group !== QUANTITY_GROUP);
-}
+/** Groups with at most this many values render as compact pill buttons. */
+const SEGMENTED_GROUP_MAX_OPTIONS = 5;
 
-function findSizeGroup(optionGroups: CatalogProduct["optionGroups"]) {
-  const groups = nonQuantityGroups(optionGroups);
-  return (
-    groups.find((group) => group.group.toLowerCase() === "size") ??
-    groups.find((group) =>
-      (group.label ?? "").toLowerCase().includes("size")
-    ) ??
-    null
+function nonQuantityGroups(optionGroups: CatalogProduct["optionGroups"]) {
+  return orderOptionGroups(optionGroups).filter(
+    (group) => !isQuantityGroup(group) && group.group !== QUANTITY_GROUP
   );
 }
 
-function computeDefaults(product: CatalogProduct) {
-  const options: Record<string, number> = {};
-  for (const group of nonQuantityGroups(product.optionGroups)) {
-    const first = group.values?.[0];
-    if (first) options[group.group] = first.optionId;
-  }
-  return { options, quantity: priceBreakSteps(product)[0] ?? null };
+function findSizeGroup(optionGroups: CatalogProduct["optionGroups"]) {
+  return nonQuantityGroups(optionGroups).find(isSizeGroup) ?? null;
+}
+
+function computeDefaults(product: CatalogProduct, categorySlug: string | null) {
+  return {
+    options: widgetDefaultOptions(product, categorySlug),
+    quantity: widgetDefaultQuantity(product),
+  };
 }
 
 function formatMoney(value: number): string {
@@ -172,6 +177,89 @@ function OptionSelect({
   );
 }
 
+/**
+ * One option group: a compact pill group when it has few values, otherwise a
+ * select. Keyboard-accessible either way (buttons are focusable and toggle
+ * with Enter/Space; the select is a native select with a real label).
+ */
+function OptionControl({
+  label,
+  id,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  id: string;
+  options: { value: string; optionId: number }[];
+  value: string;
+  onChange: (optionId: number) => void;
+}) {
+  if (options.length > SEGMENTED_GROUP_MAX_OPTIONS) {
+    return (
+      <OptionSelect
+        label={label}
+        id={id}
+        options={options}
+        value={value}
+        onChange={onChange}
+      />
+    );
+  }
+
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="mb-1.5 text-sm font-medium">{label}</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((option) => {
+          const active = String(option.optionId) === value;
+          return (
+            <button
+              key={option.optionId}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChange(option.optionId)}
+              className={cn(
+                "min-h-9 rounded-lg border px-3 py-1.5 text-left text-sm",
+                active
+                  ? "border-foreground bg-foreground text-background"
+                  : "hover:bg-muted"
+              )}
+            >
+              {option.value}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+function tabImage(entry: QuickQuoteProduct): string | null {
+  return quickQuoteImage({
+    productSlug: entry.product.slug,
+    categorySlug: entry.categorySlug,
+    image: entry.image ?? entry.product.image,
+  });
+}
+
+function ProductThumb({ entry }: { entry: QuickQuoteProduct }) {
+  const image = tabImage(entry);
+  if (!image) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={image}
+      alt=""
+      width={1024}
+      height={1024}
+      loading="lazy"
+      decoding="async"
+      className="absolute inset-0 h-full w-full object-cover"
+    />
+  );
+}
+
 function ProductToggles({
   products,
   activeSlug,
@@ -199,18 +287,7 @@ function ProductToggles({
             )}
           >
             <span className="relative size-8 shrink-0 overflow-hidden rounded-md bg-muted">
-              {entry.image && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={entry.image}
-                  alt=""
-                  width={1024}
-                  height={1024}
-                  loading="lazy"
-                  decoding="async"
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-              )}
+              <ProductThumb entry={entry} />
             </span>
             <span className="text-sm">{entry.shortName}</span>
           </button>
@@ -222,11 +299,18 @@ function ProductToggles({
 
 function QuoteImage({
   product,
+  categorySlug,
   sizeLabel,
 }: {
   product: CatalogProduct;
+  categorySlug: string;
   sizeLabel: string;
 }) {
+  const image = quickQuoteImage({
+    productSlug: product.slug,
+    categorySlug,
+    image: product.image,
+  });
   return (
     <div className="relative hidden p-5 md:block">
       <div className="relative aspect-square">
@@ -247,11 +331,11 @@ function QuoteImage({
           className="absolute bottom-0 right-0 size-3 border-b border-r border-foreground/50"
         />
         <div className="absolute inset-3 overflow-hidden rounded-sm bg-muted">
-          {product.image && (
+          {image && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               key={product.slug}
-              src={product.image}
+              src={image}
               alt={`${product.name} printed by Gemprint`}
               width={1024}
               height={1024}
@@ -329,10 +413,10 @@ export function QuickQuote({
   const first = products[0];
   const [slug, setSlug] = useState(first?.slug ?? "");
   const [options, setOptions] = useState<Record<string, number>>(() =>
-    first ? computeDefaults(first.product).options : {}
+    first ? computeDefaults(first.product, first.categorySlug).options : {}
   );
   const [quantity, setQuantity] = useState<number | null>(() =>
-    first ? computeDefaults(first.product).quantity : null
+    first ? computeDefaults(first.product, first.categorySlug).quantity : null
   );
 
   const selected = products.find((entry) => entry.slug === slug) ?? first;
@@ -358,10 +442,10 @@ export function QuickQuote({
 
   useEffect(() => {
     if (!product) return;
-    const defaults = computeDefaults(product);
+    const defaults = computeDefaults(product, selected?.categorySlug ?? null);
     setOptions(defaults.options);
     setQuantity(defaults.quantity);
-  }, [product]);
+  }, [product, selected?.categorySlug]);
 
   const priceState = usePriceQuote(product, optionIds, quantity);
 
@@ -456,11 +540,15 @@ export function QuickQuote({
       />
 
       <div className="grid md:grid-cols-[1fr_1.15fr]">
-        <QuoteImage product={product} sizeLabel={sizeLabel} />
+        <QuoteImage
+          product={product}
+          categorySlug={selected.categorySlug}
+          sizeLabel={sizeLabel}
+        />
 
         <div className="flex flex-col gap-4 p-4 md:border-l md:p-5">
           {optionGroups.map((group, index) => (
-            <OptionSelect
+            <OptionControl
               key={group.group}
               label={group.label ?? group.group}
               id={`quote-option-${index}`}
@@ -479,27 +567,16 @@ export function QuickQuote({
           ))}
 
           {quantitySteps.length > 0 && (
-            <fieldset className="flex flex-col gap-1.5">
-              <legend className="mb-1.5 text-sm font-medium">Quantity</legend>
-              <div className="grid grid-cols-4 gap-2">
-                {quantitySteps.map((step) => (
-                  <button
-                    key={step}
-                    type="button"
-                    aria-pressed={quantity === step}
-                    onClick={() => setQuantity(step)}
-                    className={cn(
-                      "h-10 rounded-lg border font-mono",
-                      quantity === step
-                        ? "border-foreground bg-foreground text-background"
-                        : "hover:bg-muted"
-                    )}
-                  >
-                    {step.toLocaleString("en-CA")}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
+            <OptionSelect
+              label="Quantity"
+              id="quote-quantity"
+              options={quantitySteps.map((step) => ({
+                value: step.toLocaleString("en-CA"),
+                optionId: step,
+              }))}
+              value={quantity != null ? String(quantity) : ""}
+              onChange={(step) => setQuantity(step)}
+            />
           )}
         </div>
       </div>

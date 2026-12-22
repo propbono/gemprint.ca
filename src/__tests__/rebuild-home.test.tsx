@@ -221,6 +221,95 @@ describe("QuickQuote (instant price widget)", () => {
       "false"
     );
   });
+
+  it("renders quantity as a select and other option groups as pill buttons", () => {
+    render(<QuickQuote products={quickQuoteProducts()} />);
+
+    const quantity = screen.getByRole("combobox", { name: "Quantity" });
+    expect(quantity).toHaveValue("100");
+    fireEvent.change(quantity, { target: { value: "500" } });
+    expect(quantity).toHaveValue("500");
+
+    // Size has few values → pill buttons, not a select.
+    expect(screen.queryByRole("combobox", { name: "Size" })).toBeNull();
+    expect(screen.getByRole("button", { name: '3.5" x 2"' })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  });
+
+  it("renders option groups in the canonical order and quantity last", () => {
+    render(<QuickQuote products={quickQuoteProducts()} />);
+
+    const order = screen
+      .getAllByText(
+        /^(Size|Sides|Coating|Corners|Bundling|Scoring|Turnaround|Quantity)$/,
+        {
+          selector: "label, legend",
+        }
+      )
+      .map((node) => node.textContent);
+    expect(order).toEqual([
+      "Size",
+      "Sides",
+      "Coating",
+      "Scoring",
+      "Corners",
+      "Bundling",
+      "Turnaround",
+      "Quantity",
+    ]);
+  });
+
+  it("defaults business cards to the 3.5 x 2 size", () => {
+    const products = quickQuoteProducts();
+    products[0] = {
+      ...products[0],
+      product: product(
+        1,
+        "Business Cards 14pt + AQ",
+        "business-cards-14pt-aq",
+        {
+          optionGroups: [
+            {
+              group: "size",
+              label: "Size",
+              values: [
+                { optionId: 542, value: '3.5" x 1.75"' },
+                { optionId: 4, value: '3.5" x 2"' },
+              ],
+            },
+            { group: "qty", values: [{ optionId: 9, value: "100" }] },
+          ],
+        }
+      ),
+    };
+    render(<QuickQuote products={products} />);
+    expect(screen.getByRole("button", { name: '3.5" x 2"' })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(
+      screen.getByRole("button", { name: '3.5" x 1.75"' })
+    ).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("uses the rebuild-kit photography even when the product image is null", () => {
+    const products = quickQuoteProducts();
+    products[0] = {
+      ...products[0],
+      image: null,
+      product: { ...products[0].product, image: null },
+    };
+    render(<QuickQuote products={products} />);
+    const images = Array.from(document.querySelectorAll("img")).map((img) =>
+      img.getAttribute("src")
+    );
+    expect(images).toContain("/images/products/business-cards.webp");
+    expect(images).toContain("/images/products/flyers.webp");
+    expect(images).toContain("/images/products/postcards.webp");
+    expect(images).toContain("/images/products/lawn-signs.webp");
+  });
 });
 
 describe("ShopByProduct rail", () => {

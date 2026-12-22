@@ -5,6 +5,7 @@ import { HeroVariantA } from "@/components/hero/variant-a";
 import { LinkCard } from "@/components/link-card";
 import { PostHogButton } from "@/components/posthog-button";
 import { HomeHero } from "@/components/rebuild-hero";
+import { Highlight } from "@/components/rebuild-ui";
 import { Section } from "@/components/section";
 import { SectionHeader } from "@/components/section-header";
 import { isStorefrontEnabled } from "@/lib/storefront";
@@ -64,11 +65,7 @@ export default async function Home() {
         <Container className="space-y-6 px-4 py-8 md:py-12 lg:py-12">
           <SectionHeader>
             <Heading as="h2">
-              How we change{" "}
-              <span className="rounded-md bg-foreground px-2 py-0.5 text-primary">
-                the game
-              </span>
-              .
+              How we change <Highlight>the game</Highlight>.
             </Heading>
             <Heading as="p">
               Elevate your print and web design experience with us. Uncover how
@@ -93,7 +90,7 @@ export default async function Home() {
             <h2 className="text-3xl font-bold tracking-tighter md:text-4xl/tight">
               Ready to{" "}
               <span className="text-foreground">elevate your brand</span> with
-              premium <u>print materials</u>?
+              premium <Highlight>print materials</Highlight>?
             </h2>
             <p className="max-w-[600px]  md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
               Contact us today for a free quote and consultation. Our print

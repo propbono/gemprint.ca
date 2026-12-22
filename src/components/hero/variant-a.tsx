@@ -1,4 +1,5 @@
 import { PostHogButton } from "@/components/posthog-button";
+import { Highlight } from "@/components/rebuild-ui";
 import {
   Carousel,
   CarouselContent,
@@ -75,7 +76,7 @@ export function HeroVariantA() {
           <div className="space-y-6">
             <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl/none">
               Premium Print That Makes{" "}
-              <span className="text-cyan-300">Your Brand Stand Out</span>
+              <Highlight>Your Brand Stand Out</Highlight>
             </h1>
             <p className="max-w-xl text-lg text-gray-300">
               Business cards, flyers, signage &amp; more — Toronto-based, fast

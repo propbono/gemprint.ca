@@ -4,9 +4,17 @@ import {
   buildCatalog,
   buildQuickQuoteProducts,
   categoryFromPrice,
+  defaultOptionId,
+  isBusinessCardProduct,
+  isQuantityGroup,
+  matchesBusinessCardSize,
+  orderOptionGroups,
+  quickQuoteImage,
   toCatalogProduct,
   toStorefrontProduct,
   widgetDefaultOptionIds,
+  widgetDefaultOptions,
+  widgetDefaultQuantity,
 } from "./catalog";
 import type { StorefrontProduct } from "./storefront";
 
@@ -236,6 +244,207 @@ describe("buildQuickQuoteProducts", () => {
     expect(quote).toHaveLength(4);
     // The non-selected business-card SKU must not leak into the tab.
     expect(quote[0].product.slug).toBe("business-cards-14pt-aq");
+  });
+});
+
+describe("orderOptionGroups (canonical option order)", () => {
+  function groups(...names: string[]) {
+    return names.map((group) => ({ group, label: group, values: [] }));
+  }
+
+  it("orders Size → Sides (Stock) → Coating → production → Turnaround → Quantity", () => {
+    const ordered = orderOptionGroups(
+      groups(
+        "qty",
+        "Turnaround",
+        "Scoring",
+        "Coating",
+        "Stock",
+        "size",
+        "Bundling",
+        "Round Corners"
+      )
+    );
+    expect(ordered.map((group) => group.group)).toEqual([
+      "size",
+      "Stock",
+      "Coating",
+      "Scoring",
+      "Round Corners",
+      "Bundling",
+      "Turnaround",
+      "qty",
+    ]);
+  });
+
+  it("matches the label when the group key is opaque (Stock / Sides)", () => {
+    const ordered = orderOptionGroups([
+      { group: "Turnaround", label: "Turnaround", values: [] },
+      { group: "Finish", label: "Sides", values: [] },
+      { group: "S1", label: "Size", values: [] },
+    ]);
+    expect(ordered.map((group) => group.group)).toEqual([
+      "S1",
+      "Finish",
+      "Turnaround",
+    ]);
+  });
+
+  it("puts unknown groups after the known ones, alphabetically, before quantity", () => {
+    const ordered = orderOptionGroups(
+      groups("qty", "Zebra Finish", "Turnaround", "Alpha Finish", "Coating")
+    );
+    expect(ordered.map((group) => group.group)).toEqual([
+      "Coating",
+      "Turnaround",
+      "Alpha Finish",
+      "Zebra Finish",
+      "qty",
+    ]);
+  });
+
+  it("never mutates the input and tolerates nullish input", () => {
+    const input = groups("Turnaround", "size");
+    const ordered = orderOptionGroups(input);
+    expect(input.map((group) => group.group)).toEqual(["Turnaround", "size"]);
+    expect(ordered.map((group) => group.group)).toEqual(["size", "Turnaround"]);
+    expect(orderOptionGroups(null)).toEqual([]);
+    expect(orderOptionGroups(undefined)).toEqual([]);
+  });
+});
+
+describe("business card default size", () => {
+  it("matches 3.5 x 2 in any spacing / quote / case variant", () => {
+    expect(matchesBusinessCardSize("3.5 x 2")).toBe(true);
+    expect(matchesBusinessCardSize("3.5x2")).toBe(true);
+    expect(matchesBusinessCardSize('3.5" x 2"')).toBe(true);
+    expect(matchesBusinessCardSize("3.5 X 2 IN")).toBe(true);
+    expect(matchesBusinessCardSize('3.5" x 1.75"')).toBe(false);
+    expect(matchesBusinessCardSize("2 x 3.5")).toBe(false);
+  });
+
+  it("prefers the 3.5 x 2 value for the Size group on business cards only", () => {
+    const sizeGroup = {
+      group: "size",
+      label: "Size",
+      values: [
+        { optionId: 542, value: '3.5" x 1.75"' },
+        { optionId: 4, value: '3.5" x 2"' },
+      ],
+    };
+    expect(defaultOptionId(sizeGroup, { businessCardSize: true })).toBe(4);
+    expect(defaultOptionId(sizeGroup)).toBe(542);
+  });
+
+  it("keeps first-value defaults for every other group", () => {
+    const coating = {
+      group: "Coating",
+      label: "Coating",
+      values: [
+        { optionId: 40, value: "Gloss UV" },
+        { optionId: 41, value: "Matte" },
+      ],
+    };
+    expect(defaultOptionId(coating, { businessCardSize: true })).toBe(40);
+  });
+
+  it("detects business-card products by category or slug", () => {
+    expect(isBusinessCardProduct({ slug: "anything" }, "business-cards")).toBe(
+      true
+    );
+    expect(isBusinessCardProduct({ slug: "business-cards-14pt-aq" })).toBe(
+      true
+    );
+    expect(isBusinessCardProduct({ slug: "flyers-100lb" }, "flyers")).toBe(
+      false
+    );
+  });
+
+  it("widgetDefaultOptions defaults business cards to 3.5 x 2, others to first", () => {
+    const optionGroups = [
+      {
+        group: "size",
+        label: "Size",
+        values: [
+          { optionId: 542, value: '3.5" x 1.75"' },
+          { optionId: 4, value: '3.5" x 2"' },
+        ],
+      },
+      {
+        group: "qty",
+        label: "Quantity",
+        values: [{ optionId: 9, value: "100" }],
+      },
+    ];
+    const cardOptions = widgetDefaultOptions(
+      { slug: "business-cards-14pt-aq", optionGroups },
+      "business-cards"
+    );
+    expect(cardOptions).toEqual({ size: 4 });
+    // A non-business-card product that happens to have the same values takes
+    // the first value.
+    const signOptions = widgetDefaultOptions(
+      { slug: "4mm-coroplast-yard-signs", optionGroups },
+      "real-estate-signs"
+    );
+    expect(signOptions).toEqual({ size: 542 });
+  });
+
+  it("picks the lowest price break as the default quantity", () => {
+    const product = {
+      optionGroups: [
+        {
+          group: "qty",
+          values: [
+            { optionId: 15, value: "500" },
+            { optionId: 9, value: "100" },
+          ],
+        },
+      ],
+    };
+    expect(widgetDefaultQuantity(product)).toBe(100);
+    expect(isQuantityGroup({ group: "qty" })).toBe(true);
+    expect(isQuantityGroup({ group: "Quantity" })).toBe(true);
+    expect(isQuantityGroup({ group: "Coating" })).toBe(false);
+  });
+});
+
+describe("quickQuoteImage", () => {
+  it("resolves the kit photo even when the DB image is null", () => {
+    expect(
+      quickQuoteImage({
+        productSlug: "business-cards-14pt-aq",
+        categorySlug: "business-cards",
+        image: null,
+      })
+    ).toBe("/images/products/business-cards.webp");
+    expect(
+      quickQuoteImage({
+        productSlug: "4mm-coroplast-yard-signs",
+        categorySlug: "real-estate-signs",
+        image: null,
+      })
+    ).toBe("/images/products/lawn-signs.webp");
+  });
+
+  it("falls back to the category kit photo, then the catalogue image", () => {
+    expect(
+      quickQuoteImage({
+        productSlug: "unknown-sku",
+        categorySlug: "postcards",
+        image: "/images/old.png",
+      })
+    ).toBe("/images/products/postcards.webp");
+    expect(
+      quickQuoteImage({
+        productSlug: "unknown-sku",
+        categorySlug: "ncr-forms",
+        image: "/images/old.png",
+      })
+    ).toBe("/images/old.png");
+    expect(
+      quickQuoteImage({ productSlug: "unknown-sku", categorySlug: "ncr-forms" })
+    ).toBeNull();
   });
 });
 

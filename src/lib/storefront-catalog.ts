@@ -1,5 +1,9 @@
 import { CATEGORIES } from "@/utils/constants";
-import { type CatalogCategory, buildCatalog } from "./catalog";
+import {
+  type CatalogCategory,
+  KIT_CATEGORY_IMAGES,
+  buildCatalog,
+} from "./catalog";
 import {
   getActiveCategories,
   getActiveProducts,
@@ -16,21 +20,10 @@ import { DEFAULT_MARKUP } from "./storefront";
  * intentionally not imported by the unit tests — it pulls `constants.tsx`
  * (which renders react-icons at module scope).
  */
-const REBUILD_CATEGORY_IMAGES: Record<string, string> = {
-  "business-cards": "/images/products/business-cards.webp",
-  flyers: "/images/products/flyers.webp",
-  postcards: "/images/products/postcards.webp",
-  brochures: "/images/products/brochures.webp",
-  "banners-signage": "/images/products/banners.webp",
-  "real-estate-signs": "/images/products/lawn-signs.webp",
-};
-
 const categoryImages = new Map<string, string | null>(
   CATEGORIES.map((category) => [
     category.category,
-    REBUILD_CATEGORY_IMAGES[category.category] ??
-      category.images[0]?.href ??
-      null,
+    KIT_CATEGORY_IMAGES[category.category] ?? category.images[0]?.href ?? null,
   ])
 );
 
