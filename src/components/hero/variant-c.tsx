@@ -1,3 +1,4 @@
+import { Highlight } from "@/components/rebuild-ui";
 import { Button } from "@/components/ui";
 import Image from "next/image";
 import Link from "next/link";
@@ -32,10 +33,7 @@ export function HeroVariantC() {
         {/* Header */}
         <div className="text-center mb-12">
           <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl lg:text-5xl/none">
-            Everything Your Brand Needs{" "}
-            <span className="rounded-md bg-foreground px-2 py-0.5 text-primary">
-              to Shine
-            </span>
+            Everything Your Brand Needs <Highlight>to Shine</Highlight>
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-lg text-muted-foreground">
             Explore our print categories

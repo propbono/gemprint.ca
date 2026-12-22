@@ -2,6 +2,7 @@ import { Container } from "@/components/container";
 import { CustomerTestimonials } from "@/components/customer-testimonials";
 import { Heading } from "@/components/heading";
 import { PostHogButton } from "@/components/posthog-button";
+import { Highlight } from "@/components/rebuild-ui";
 import { Section } from "@/components/section";
 import { SectionHeader } from "@/components/section-header";
 import aboutImage from "@/images/about.webp";
@@ -9,7 +10,6 @@ import { isStorefrontEnabled } from "@/lib/storefront";
 import { OUR_VALUES, TESTIMONIALS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import Image from "next/image";
-import type { ReactNode } from "react";
 
 export async function generateMetadata() {
   const pageTitle = "About Our Toronto Print Shop";
@@ -61,18 +61,6 @@ export async function generateMetadata() {
   };
 }
 
-function Highlight({ children }: { children: ReactNode }) {
-  return (
-    <span className="relative inline-block">
-      <span className="relative z-10">{children}</span>
-      <span
-        aria-hidden="true"
-        className="absolute inset-x-0 bottom-0 z-0 h-2.5 bg-primary/70"
-      />
-    </span>
-  );
-}
-
 export default function About() {
   const storefrontEnabled = isStorefrontEnabled();
 
@@ -87,11 +75,8 @@ export default function About() {
                 as="p"
                 className="text-pretty text-base font-semibold text-secondary-foreground lg:text-left lg:text-lg"
               >
-                Partner with Gemprint <u>today</u>, and let us achieve{" "}
-                <span className="rounded-md bg-foreground px-2 py-0.5 text-primary">
-                  success together
-                </span>
-                .
+                Partner with Gemprint <Highlight>today</Highlight>, and let us
+                achieve <Highlight>success together</Highlight>.
               </Heading>
               <div className="text-md space-y-4 leading-relaxed text-secondary-foreground lg:text-lg">
                 <p>
@@ -136,11 +121,7 @@ export default function About() {
           <Container className="flex items-center flex-col px-4 py-8 md:py-12 lg:py-12">
             <SectionHeader>
               <Heading as="h2">
-                Our{" "}
-                <span className="rounded-md bg-foreground px-2 py-0.5 text-primary">
-                  Core Values
-                </span>
-                .
+                Our <Highlight>Core Values</Highlight>.
               </Heading>
               <Heading as="p">
                 The principles that guide everything we do at Gemprint, from
@@ -178,11 +159,8 @@ export default function About() {
             </p>
             <Heading as="h1">Experts in Print</Heading>
             <p className="mb-6 text-pretty text-lg font-semibold text-foreground">
-              Partner with Gemprint{" "}
-              <u className="decoration-primary decoration-2 underline-offset-4">
-                today
-              </u>
-              , and let us achieve <Highlight>success together</Highlight>.
+              Partner with Gemprint <Highlight>today</Highlight>, and let us
+              achieve <Highlight>success together</Highlight>.
             </p>
             <div className="mb-8 space-y-4 leading-relaxed text-muted-foreground lg:text-lg">
               <p>

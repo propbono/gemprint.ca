@@ -1,3 +1,4 @@
+import { Highlight } from "@/components/rebuild-ui";
 import { type CatalogCategory, buildQuickQuoteProducts } from "@/lib/catalog";
 import Link from "next/link";
 import { LuClock, LuFileCheck2, LuMapPin, LuTruck } from "react-icons/lu";
@@ -45,14 +46,7 @@ export function HomeHero({ catalog }: { catalog: CatalogCategory[] }) {
               className="text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl xl:text-6xl"
             >
               <span className="block">Price it. Upload it.</span>
-              Pick it up{" "}
-              <span className="relative inline-block">
-                <span className="relative z-10">tomorrow.</span>
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-x-0 bottom-1 z-0 h-3 bg-primary/70 sm:h-4"
-                />
-              </span>
+              Pick it up <Highlight>tomorrow.</Highlight>
             </h1>
 
             <p className="max-w-lg text-lg leading-relaxed text-muted-foreground text-pretty">

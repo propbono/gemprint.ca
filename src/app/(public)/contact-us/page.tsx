@@ -2,6 +2,7 @@ import { ContactForm } from "@/components/contact-form";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
 import { JsonLd } from "@/components/json-ld";
+import { Highlight } from "@/components/rebuild-ui";
 import { Section } from "@/components/section";
 import { Card, CardContent } from "@/components/ui/card";
 import { isStorefrontEnabled } from "@/lib/storefront";
@@ -61,8 +62,8 @@ export default function ContactUs() {
 
             <div className="relative z-10">
               <Heading as="h1" className="text-left text-primary-foreground">
-                <span className="text-cyan-300">Let&apos;s talk!</span> Tell us
-                all <u>about your project</u>.
+                <Highlight>Let&apos;s talk!</Highlight> Tell us all{" "}
+                <Highlight>about your project</Highlight>.
               </Heading>
 
               <p className="text-slate-300 mb-8">
@@ -131,11 +132,8 @@ export default function ContactUs() {
             Get in touch
           </p>
           <Heading as="h1" className="text-left">
-            <span className="text-primary">Let&apos;s talk!</span> Tell us all{" "}
-            <u className="decoration-primary decoration-2 underline-offset-4">
-              about your project
-            </u>
-            .
+            <Highlight>Let&apos;s talk!</Highlight> Tell us all{" "}
+            <Highlight>about your project</Highlight>.
           </Heading>
 
           <p className="mb-8 leading-relaxed text-muted-foreground">
