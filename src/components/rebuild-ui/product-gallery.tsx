@@ -39,6 +39,9 @@ export function ProductGallery({
           key={current}
           src={current}
           alt={alt}
+          width={1024}
+          height={1024}
+          fetchPriority="high"
           className="absolute inset-0 h-full w-full object-cover"
         />
         <span
@@ -79,8 +82,13 @@ export function ProductGallery({
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
+                    key={image}
                     src={image}
                     alt=""
+                    width={1024}
+                    height={1024}
+                    loading="lazy"
+                    decoding="async"
                     className="absolute inset-0 h-full w-full object-cover"
                   />
                 </button>

@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/payload-data", () => ({
   getActiveProductBySlug: vi.fn(),
+  getActiveCategories: vi.fn(async () => []),
+  getActiveProducts: vi.fn(async () => []),
   getPricing: vi.fn(),
 }));
 

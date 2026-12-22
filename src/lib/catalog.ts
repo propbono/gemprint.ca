@@ -1,4 +1,5 @@
 import type { Product, ProductCategory } from "@/payload-types";
+import { CATEGORY_IMAGES, PRODUCT_IMAGES } from "./product-images";
 import {
   DEFAULT_MARKUP,
   type StorefrontOptionGroup,
@@ -49,34 +50,15 @@ export const QUICK_QUOTE_PRODUCTS = [
 ] as const;
 
 /**
- * The rebuild-kit product photography (`public/images/products/*.webp`) keyed
- * by category slug. The instant-price widget resolves its photos from here so
- * an unseeded/null Payload `image` field can never leave the widget blank or
- * falling back to old repo imagery.
+ * Kit photo for a product or category slug, resolved from the shared
+ * `product-images.data.json` map (product-level photography wins over the
+ * category gallery), or null when the kit has none.
  */
-export const KIT_CATEGORY_IMAGES: Record<string, string> = {
-  "business-cards": "/images/products/business-cards.webp",
-  flyers: "/images/products/flyers.webp",
-  postcards: "/images/products/postcards.webp",
-  brochures: "/images/products/brochures.webp",
-  "banners-signage": "/images/products/banners.webp",
-  "real-estate-signs": "/images/products/lawn-signs.webp",
-};
-
-/** The four quick-quote SKUs mapped onto the kit photography. */
-export const KIT_PRODUCT_IMAGES: Record<string, string> = {
-  "business-cards-14pt-aq": KIT_CATEGORY_IMAGES["business-cards"],
-  "flyers-100lb-gloss-text": KIT_CATEGORY_IMAGES.flyers,
-  "postcards-14pt-aq": KIT_CATEGORY_IMAGES.postcards,
-  "4mm-coroplast-yard-signs": KIT_CATEGORY_IMAGES["real-estate-signs"],
-};
-
-/** Kit photo for a product or category slug, or null when the kit has none. */
 export function kitImageForSlug(
   slug: string | null | undefined
 ): string | null {
   if (!slug) return null;
-  return KIT_PRODUCT_IMAGES[slug] ?? KIT_CATEGORY_IMAGES[slug] ?? null;
+  return PRODUCT_IMAGES[slug] ?? CATEGORY_IMAGES[slug] ?? null;
 }
 
 /**

@@ -1,22 +1,26 @@
 import type { CatalogCategory } from "@/lib/catalog";
+import { cn } from "@/utils/cn";
 import Link from "next/link";
 import { LuArrowRight } from "react-icons/lu";
 
 /**
- * Featured-category rail: the home hero's "Shop by category" rail and the
- * category page's "Explore other print categories" rail (set via `title`, with
- * `excludeSlug` dropping the current category). Shows an honest "from $X"
- * (computed from real Payload pricing) or "Price on request" when none of the
- * category's products has a live price.
+ * Featured-category rail: the home hero's "Shop by category" rail, the
+ * category page's "Explore other print categories" rail, and the product
+ * page's "More print categories" rail (set via `title`, with `excludeSlug`
+ * dropping the current category). Shows an honest "from $X" (computed from
+ * real Payload pricing) or "Price on request" when none of the category's
+ * products has a live price.
  */
 export function ShopByProduct({
   categories,
   title = "Shop by category",
-  excludeSlug,
+  excludeSlug = null,
 }: {
   categories: CatalogCategory[];
+  /** Rail heading; the product page reuses this rail as "More print categories". */
   title?: string;
-  excludeSlug?: string;
+  /** Category to leave out (the product page's own category). */
+  excludeSlug?: string | null;
 }) {
   const featured = categories.filter(
     (category) => category.featured && category.slug !== excludeSlug
@@ -39,9 +43,10 @@ export function ShopByProduct({
         </Link>
       </div>
       <ul
-        className={`-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 ${
+        className={cn(
+          "-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0",
           featured.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-6"
-        }`}
+        )}
       >
         {featured.map((category) => (
           <li

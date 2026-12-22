@@ -1,0 +1,38 @@
+{
+  "categories": {
+    "business-cards": [
+      "/images/products/business-cards.webp",
+      "/images/products/business-cards-flatlay.webp",
+      "/images/products/business-cards-hand.webp",
+      "/images/products/business-cards-detail.webp"
+    ],
+    "postcards": ["/images/products/postcards.webp"],
+    "flyers": ["/images/products/flyers.webp"],
+    "brochures": ["/images/categories/category-brochures.webp"],
+    "real-estate-signs": [
+      "/images/categories/category-real-estate-signs.webp",
+      "/images/products/lawn-signs.webp"
+    ],
+    "banners-signage": ["/images/categories/category-banners.webp"],
+    "ncr-forms": [
+      "/images/products/ncr-forms.webp",
+      "/images/products/ncr-forms-detail.webp"
+    ]
+  },
+  "products": {
+    "banners-13oz-matte-vinyl": ["/images/products/vinyl-banners.webp"],
+    "4mm-coroplast-yard-signs": [
+      "/images/products/lawn-signs.webp",
+      "/images/categories/category-real-estate-signs.webp"
+    ]
+  },
+  "categoryCards": {
+    "business-cards": "/images/categories/category-business-cards.webp",
+    "flyers": "/images/categories/category-flyers.webp",
+    "postcards": "/images/categories/category-postcards.webp",
+    "brochures": "/images/categories/category-brochures.webp",
+    "banners-signage": "/images/categories/category-banners.webp",
+    "real-estate-signs": "/images/categories/category-real-estate-signs.webp",
+    "ncr-forms": "/images/products/ncr-forms.webp"
+  }
+}

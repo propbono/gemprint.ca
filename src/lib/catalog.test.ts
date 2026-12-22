@@ -441,9 +441,19 @@ describe("quickQuoteImage", () => {
         categorySlug: "ncr-forms",
         image: "/images/old.png",
       })
+    ).toBe("/images/products/ncr-forms.webp");
+    expect(
+      quickQuoteImage({
+        productSlug: "unknown-sku",
+        categorySlug: "promotional-products",
+        image: "/images/old.png",
+      })
     ).toBe("/images/old.png");
     expect(
-      quickQuoteImage({ productSlug: "unknown-sku", categorySlug: "ncr-forms" })
+      quickQuoteImage({
+        productSlug: "unknown-sku",
+        categorySlug: "promotional-products",
+      })
     ).toBeNull();
   });
 });

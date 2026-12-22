@@ -53,16 +53,37 @@ const CATEGORY_NAMES = {
   "ncr-forms": "NCR Forms",
 };
 
-/** Category slug -> first placeholder image (operators can replace in admin). */
-const CATEGORY_IMAGES = {
-  "business-cards": "/images/products/business-cards.webp",
-  postcards: "/images/products/postcards.webp",
-  flyers: "/images/products/flyers.webp",
-  brochures: "/images/products/brochures.webp",
-  "real-estate-signs": "/images/products/lawn-signs.webp",
-  "banners-signage": "/images/products/banners.webp",
-  "ncr-forms": "/images/ncr-forms/ncr-invoices_1.webp",
-};
+/** Category slug -> kit photography (reads `src/lib/product-images.data.json`). */
+const PRODUCT_IMAGES_PATH = new URL(
+  "../lib/product-images.data.json",
+  import.meta.url
+);
+const PRODUCT_IMAGES_DATA = JSON.parse(
+  readFileSync(PRODUCT_IMAGES_PATH, "utf8")
+);
+
+/** Category slug -> primary kit image (first gallery entry). */
+const CATEGORY_IMAGES = Object.fromEntries(
+  Object.entries(PRODUCT_IMAGES_DATA.categories).map(([category, images]) => [
+    category,
+    images[0],
+  ])
+);
+
+/** Product slug -> primary kit image for products with dedicated photography. */
+const PRODUCT_IMAGES = Object.fromEntries(
+  Object.entries(PRODUCT_IMAGES_DATA.products).map(([slug, images]) => [
+    slug,
+    images[0],
+  ])
+);
+
+/** Kit image for a product: its own photo wins over the category photo. */
+export function seedImageFor(categorySlug, productSlug) {
+  return (
+    PRODUCT_IMAGES[productSlug] ?? CATEGORY_IMAGES[categorySlug] ?? undefined
+  );
+}
 
 const EXISTING_CHUNK_SIZE = 100;
 
@@ -161,7 +182,7 @@ export function buildSeedPlan(snapshot) {
           minQuantity: mapped.minQuantity,
           maxQuantity: mapped.maxQuantity,
           optionGroups: mapped.optionGroups,
-          image: CATEGORY_IMAGES[group.category] ?? undefined,
+          image: seedImageFor(group.category, slug),
           active: true,
         },
       });

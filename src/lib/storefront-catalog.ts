@@ -1,20 +1,18 @@
 import { CATEGORIES } from "@/utils/constants";
-import {
-  type CatalogCategory,
-  KIT_CATEGORY_IMAGES,
-  buildCatalog,
-} from "./catalog";
+import { type CatalogCategory, buildCatalog } from "./catalog";
 import {
   getActiveCategories,
   getActiveProducts,
   getPricing,
 } from "./payload-data";
+import { categoryCardImageFor } from "./product-images";
 import { DEFAULT_MARKUP } from "./storefront";
 
 /**
  * Server-side catalogue assembly for the storefront surfaces. Resolves category
- * display images from the rebuild-kit product photography where the kit has a
- * matching category (captain's direction), falling back to the static
+ * display images from the rebuild-kit category photography (`product-images.ts`,
+ * which reads the shared `product-images.data.json` map the product pages and
+ * the seed use), falling back to the static
  * `CATEGORIES` map (the existing repo imagery) for the remaining categories.
  * Wires the cached Payload reads into `buildCatalog`. This module is
  * intentionally not imported by the unit tests — it pulls `constants.tsx`
@@ -23,7 +21,7 @@ import { DEFAULT_MARKUP } from "./storefront";
 const categoryImages = new Map<string, string | null>(
   CATEGORIES.map((category) => [
     category.category,
-    KIT_CATEGORY_IMAGES[category.category] ?? category.images[0]?.href ?? null,
+    categoryCardImageFor(category.category) ?? category.images[0]?.href ?? null,
   ])
 );
 

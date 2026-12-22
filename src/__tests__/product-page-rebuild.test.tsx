@@ -1,7 +1,9 @@
 import ProductPage from "@/app/(public)/print-products/[category]/[product]/page";
 import { CartProvider } from "@/components/cart/cart-provider";
 import {
+  getActiveCategories,
   getActiveProductBySlug,
+  getActiveProducts,
   getActiveProductsByCategory,
   getPricing,
 } from "@/lib/payload-data";
@@ -11,7 +13,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/payload-data", () => ({
   getActiveProductBySlug: vi.fn(),
-  getActiveProductsByCategory: vi.fn(),
+  getActiveProductsByCategory: vi.fn(async () => []),
+  getActiveCategories: vi.fn(async () => []),
+  getActiveProducts: vi.fn(async () => []),
   getPricing: vi.fn(),
 }));
 
@@ -57,10 +61,17 @@ const product = {
   description: "Premium 14pt business cards, printed in Toronto.",
 } as unknown as Product;
 
+const categories = [
+  { id: 1, slug: "business-cards", name: "Business Cards", description: null },
+  { id: 2, slug: "flyers", name: "Flyers", description: null },
+] as unknown as Awaited<ReturnType<typeof getActiveCategories>>;
+
 beforeEach(() => {
   process.env.STOREFRONT_ENABLED = "true";
   vi.mocked(getActiveProductBySlug).mockResolvedValue(product);
   vi.mocked(getActiveProductsByCategory).mockResolvedValue([]);
+  vi.mocked(getActiveCategories).mockResolvedValue(categories);
+  vi.mocked(getActiveProducts).mockResolvedValue([product]);
   vi.mocked(getPricing).mockResolvedValue(null);
   vi.stubGlobal(
     "fetch",
@@ -99,9 +110,36 @@ it("renders the rebuild product page surfaces and design primitives", async () =
       name: "Business Cards 14pt + AQ — Printing in Toronto",
     })
   ).toBeInTheDocument();
-  expect(screen.getByText("Paper & finish")).toBeInTheDocument();
-  expect(screen.getByText("Specifications")).toBeInTheDocument();
-  expect(screen.getByText("FAQ")).toBeInTheDocument();
+  // Kit v2 header: category eyebrow above the H1.
+  expect(
+    screen.getByText("Business Cards", { selector: "p" })
+  ).toBeInTheDocument();
+
+  // Kit v2 step order, identical on every product.
+  const legends = Array.from(document.querySelectorAll("legend")).map((node) =>
+    node.textContent?.replace(/^\d+/, "").trim()
+  );
+  expect(legends).toEqual([
+    "Size",
+    "Paper & finish",
+    "Printed sides",
+    "Turnaround",
+    "Quantity",
+    "Artwork",
+  ]);
+
+  // Product details tabs + FAQ accordion.
+  expect(screen.getByRole("tab", { name: "Overview" })).toBeInTheDocument();
+  expect(
+    screen.getByRole("tab", { name: "Specifications" })
+  ).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "File setup" })).toBeInTheDocument();
+  expect(screen.getByText("Questions, answered")).toBeInTheDocument();
+
+  // "More print categories" rail lists the other categories only.
+  expect(
+    screen.getByRole("heading", { name: "More print categories" })
+  ).toBeInTheDocument();
 
   // Ink numbered circles (rebuild design primitive) across the configurator.
   const numbered = screen
@@ -124,4 +162,36 @@ it("renders the rebuild product page surfaces and design primitives", async () =
   expect(
     document.querySelectorAll("span[aria-hidden='true'].border-r-2")
   ).toHaveLength(2);
+});
+
+it("always shows the rebuild-kit gallery, even when the product image is stale", async () => {
+  vi.mocked(getActiveProductBySlug).mockResolvedValue({
+    ...product,
+    image: "/images/business-cards/old-photo.webp",
+  } as unknown as Product);
+
+  const element = await ProductPage({
+    params: Promise.resolve({
+      category: "business-cards",
+      product: "business-cards-14pt-aq",
+    }),
+    searchParams: Promise.resolve({}),
+  });
+  render(<CartProvider>{element}</CartProvider>);
+
+  const mainImage = document.querySelector("img[fetchpriority='high']");
+  expect(mainImage?.getAttribute("src")).toBe(
+    "/images/products/business-cards.webp"
+  );
+  // The rail carries the other kit angles (kit v2 ships four card shots).
+  expect(
+    screen.getByRole("button", { name: "View image 2" })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "View image 3" })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "View image 4" })
+  ).toBeInTheDocument();
+  expect(document.body.innerHTML).not.toContain("old-photo.webp");
 });
