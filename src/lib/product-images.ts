@@ -7,36 +7,27 @@
  * way a missing or stale `product.image` can never drag the old repo imagery
  * back onto a launch product page.
  *
- * Pure data + pure helpers (no React, no Payload) so both the server page and
- * the unit tests can use it.
+ * The galleries themselves live in `product-images.data.json` (the single
+ * authoritative source, also read by the seed in `src/payload/product-seed.mjs`);
+ * this module adds pure helpers (no React, no Payload) so both the server page
+ * and the unit tests can use it.
  */
+import galleries from "./product-images.data.json";
 
-/** Category slug -> ordered gallery images (the first one is the primary). */
-const CATEGORY_GALLERIES: Record<string, readonly string[]> = {
-  "business-cards": [
-    "/images/products/business-cards.webp",
-    "/images/products/business-cards-flatlay.webp",
-    "/images/products/business-cards-hand.webp",
-  ],
-  postcards: ["/images/products/postcards.webp"],
-  flyers: ["/images/products/flyers.webp"],
-  brochures: ["/images/products/brochures.webp"],
-  "real-estate-signs": ["/images/products/lawn-signs.webp"],
-  "banners-signage": ["/images/products/banners.webp"],
-  "ncr-forms": [
-    "/images/products/ncr-forms.webp",
-    "/images/products/ncr-forms-detail.webp",
-  ],
-};
+/**
+ * Category slug -> ordered gallery images (the first one is the primary).
+ * Backed by `product-images.data.json`.
+ */
+const CATEGORY_GALLERIES: Record<string, readonly string[]> =
+  galleries.categories;
 
 /**
  * Product slug -> ordered gallery images, for SKUs whose kit photo is
  * category-wide but not this exact product (e.g. the kit banner shot is a
  * pull-up banner, so the flat 13oz vinyl banner gets its own photography).
+ * Backed by `product-images.data.json`.
  */
-const PRODUCT_GALLERIES: Record<string, readonly string[]> = {
-  "banners-13oz-matte-vinyl": ["/images/products/vinyl-banners.webp"],
-};
+const PRODUCT_GALLERIES: Record<string, readonly string[]> = galleries.products;
 
 /** Category slug -> primary image (the seed's `product.image` fallback). */
 export const CATEGORY_IMAGES: Record<string, string> = Object.fromEntries(

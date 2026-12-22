@@ -11,7 +11,8 @@ import { DEFAULT_MARKUP } from "./storefront";
 /**
  * Server-side catalogue assembly for the storefront surfaces. Resolves category
  * display images from the rebuild-kit product photography (`product-images.ts`,
- * the same map the product pages and the seed use), falling back to the static
+ * which reads the shared `product-images.data.json` map the product pages and
+ * the seed use), falling back to the static
  * `CATEGORIES` map (the existing repo imagery) for the remaining categories.
  * Wires the cached Payload reads into `buildCatalog`. This module is
  * intentionally not imported by the unit tests — it pulls `constants.tsx`

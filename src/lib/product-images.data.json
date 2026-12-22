@@ -1,0 +1,21 @@
+{
+  "categories": {
+    "business-cards": [
+      "/images/products/business-cards.webp",
+      "/images/products/business-cards-flatlay.webp",
+      "/images/products/business-cards-hand.webp"
+    ],
+    "postcards": ["/images/products/postcards.webp"],
+    "flyers": ["/images/products/flyers.webp"],
+    "brochures": ["/images/products/brochures.webp"],
+    "real-estate-signs": ["/images/products/lawn-signs.webp"],
+    "banners-signage": ["/images/products/banners.webp"],
+    "ncr-forms": [
+      "/images/products/ncr-forms.webp",
+      "/images/products/ncr-forms-detail.webp"
+    ]
+  },
+  "products": {
+    "banners-13oz-matte-vinyl": ["/images/products/vinyl-banners.webp"]
+  }
+}
