@@ -119,3 +119,25 @@ export function seedImageFor(
     undefined
   );
 }
+
+export type ImageDimensions = {
+  width: number;
+  height: number;
+};
+
+/**
+ * Intrinsic pixel dimensions for the kit photography paths used in the store.
+ * Unknown sources return null so callers can omit width/height metadata.
+ */
+export function imageSizeFor(
+  src: string | null | undefined
+): ImageDimensions | null {
+  if (typeof src !== "string") return null;
+  if (src.startsWith("/images/products/")) {
+    return { width: 1024, height: 1024 };
+  }
+  if (src.startsWith("/images/categories/")) {
+    return { width: 1152, height: 864 };
+  }
+  return null;
+}

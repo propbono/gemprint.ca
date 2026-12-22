@@ -1,10 +1,14 @@
 import { JsonLd } from "@/components/json-ld";
 import { ProductConfigurator } from "@/components/product-configurator/product-configurator";
 import { ProductDetails } from "@/components/product-details";
-import { ProductGallery } from "@/components/rebuild-ui";
 import { ShopByProduct } from "@/components/rebuild-hero/shop-by-product";
+import { ProductGallery } from "@/components/rebuild-ui";
 import { getActiveProductBySlug, getPricing } from "@/lib/payload-data";
-import { galleryImagesFor, primaryImageFor } from "@/lib/product-images";
+import {
+  galleryImagesFor,
+  imageSizeFor,
+  primaryImageFor,
+} from "@/lib/product-images";
 import {
   DEFAULT_MARKUP,
   type StorefrontProduct,
@@ -234,7 +238,7 @@ export async function generateMetadata({ params }: { params: Params }) {
   });
   const ogImage = kitImage ?? ogImageUrl({ title, description });
   const ogImageSize = kitImage
-    ? { width: 1024, height: 1024 }
+    ? imageSizeFor(kitImage)
     : { width: 1200, height: 630 };
 
   return {
@@ -248,7 +252,7 @@ export async function generateMetadata({ params }: { params: Params }) {
       images: [
         {
           url: ogImage,
-          ...ogImageSize,
+          ...(ogImageSize ?? {}),
           alt: title,
         },
       ],

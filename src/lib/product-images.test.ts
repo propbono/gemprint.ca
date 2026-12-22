@@ -8,6 +8,7 @@ import {
   PRODUCT_IMAGES,
   categoryCardImageFor,
   galleryImagesFor,
+  imageSizeFor,
   primaryImageFor,
   seedImageFor,
 } from "./product-images";
@@ -96,6 +97,25 @@ describe("categoryCardImageFor", () => {
   it("falls back to null for an unknown category", () => {
     expect(categoryCardImageFor("nope")).toBeNull();
     expect(categoryCardImageFor(null)).toBeNull();
+  });
+});
+
+describe("imageSizeFor", () => {
+  it("returns the intrinsic dimensions for product and category kit photos", () => {
+    expect(imageSizeFor("/images/products/business-cards.webp")).toEqual({
+      width: 1024,
+      height: 1024,
+    });
+    expect(
+      imageSizeFor("/images/categories/category-real-estate-signs.webp")
+    ).toEqual({ width: 1152, height: 864 });
+  });
+
+  it("returns null for unknown or missing sources", () => {
+    expect(imageSizeFor("/images/other.webp")).toBeNull();
+    expect(imageSizeFor("https://example.com/photo.webp")).toBeNull();
+    expect(imageSizeFor(null)).toBeNull();
+    expect(imageSizeFor(undefined)).toBeNull();
   });
 });
 
