@@ -17,9 +17,23 @@
 export type PaymentProviderId = string;
 
 /**
+ * One line a provider renders on its payment page. `lineTotal` is the
+ * server-computed total for this line's quantity break (in dollars, already
+ * rounded to 2dp) — providers must never accept a client-supplied amount.
+ */
+export type PaymentOrderItem = {
+  /** Product + selected options, e.g. "Business Cards — 3.5 x 1.75". */
+  name: string;
+  /** Quantity + options, e.g. "250 × 1 Side, Gloss AQ". */
+  description?: string | null;
+  quantity: number;
+  lineTotal: number;
+};
+
+/**
  * The subset of an order a provider needs to start a payment. Deliberately
  * minimal: providers receive the server-computed order (id + order number +
- * totals) and must never accept a client-supplied amount.
+ * totals + line items) and must never accept a client-supplied amount.
  */
 export type PaymentOrder = {
   id: number | string;
@@ -30,11 +44,24 @@ export type PaymentOrder = {
     shipping?: number | null;
     total?: number | null;
   } | null;
+  items?: PaymentOrderItem[];
 };
 
 export type PaymentStartContext = {
   /** The checkout origin (e.g. the site URL), used to build success/cancel URLs. */
   requestOrigin?: string;
+};
+
+/**
+ * A serializable provider summary for the checkout UI (no functions or
+ * server-only SDK references), so the server component can hand the enabled
+ * rails to the client component without leaking the registry.
+ */
+export type PaymentMethodOption = {
+  id: PaymentProviderId;
+  label: string;
+  description: string;
+  mode: "automatic" | "manual";
 };
 
 /**

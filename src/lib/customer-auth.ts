@@ -153,3 +153,34 @@ export async function getMyOrder(
     return null;
   }
 }
+
+/**
+ * A single order by `orderNumber` (e.g. "GP-2026-0001"), returned only when it
+ * belongs to the customer's client. Used by the confirmation page when Stripe
+ * redirects back with `?order=<orderNumber>&paid=pending`.
+ */
+export async function getMyOrderByNumber(
+  customer: Customer,
+  orderNumber: string
+): Promise<Order | null> {
+  const clientId = clientIdOf(customer);
+  if (clientId == null) return null;
+  try {
+    const payload = await getPayload({ config });
+    const result = await payload.find({
+      collection: "orders",
+      where: { orderNumber: { equals: orderNumber } },
+      depth: 1,
+      limit: 1,
+      overrideAccess: false,
+      user: authUserOf(customer),
+    });
+    const order = result.docs[0];
+    if (!order) return null;
+    const orderClientId =
+      typeof order.client === "number" ? order.client : order.client?.id;
+    return orderClientId === clientId ? order : null;
+  } catch {
+    return null;
+  }
+}

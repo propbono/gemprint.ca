@@ -1,6 +1,7 @@
 "use client";
 
 import { placeOrder } from "@/actions/checkout";
+import { startPayment } from "@/actions/payment";
 import { useCart } from "@/components/cart/cart-provider";
 import { StepCircle } from "@/components/rebuild-ui";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ import {
 } from "@/lib/cart";
 import {
   CANADIAN_PROVINCES,
+  type OrderTotals,
   type ShippingPricing,
   type ShippingResult,
   checkoutAddressSchema,
@@ -39,6 +41,7 @@ import {
   roundMoney,
 } from "@/lib/checkout";
 import { formatDesignFee } from "@/lib/design-service";
+import type { PaymentMethodOption } from "@/lib/payments/types";
 import type { Address } from "@/payload-types";
 import {
   ADDRESS,
@@ -65,6 +68,13 @@ type CheckoutFormProps = {
   savedShipping: Address | null;
   savedBilling: Address | null;
   shippingPricing: ShippingPricing;
+  paymentMethods?: PaymentMethodOption[];
+};
+
+type PlacedOrder = {
+  orderId: number;
+  orderNumber: string;
+  totals: OrderTotals;
 };
 
 type AddressValues = z.infer<typeof checkoutAddressSchema>;
@@ -318,6 +328,143 @@ function SectionHeading({ number, title }: { number: number; title: string }) {
   );
 }
 
+function submitLabel(busy: boolean, hasPaymentStep: boolean): string {
+  if (busy) return "Placing order…";
+  return hasPaymentStep ? "Continue to payment" : "Place order";
+}
+
+function PaymentNote({ enabled }: { enabled: boolean }) {
+  if (enabled) {
+    return (
+      <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <LuLock className="size-3.5" aria-hidden="true" />
+          You&apos;ll choose a payment method on the next step.
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Cards are processed by Stripe on their secure hosted page — we never
+          see or store your card details.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <LuLock className="size-3.5" aria-hidden="true" />
+        No payment is taken now — this order is placed as a quote.
+      </p>
+      <p className="text-sm text-muted-foreground">
+        A real person checks your artwork and follows up with an invoice before
+        anything goes to press.
+      </p>
+      <div className="grid grid-cols-[1fr_6rem_5rem] gap-2">
+        <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
+          Card details collected later
+        </span>
+        <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
+          MM / YY
+        </span>
+        <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
+          CVC
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function PaymentMethodStep({
+  order,
+  methods,
+  selectedId,
+  onSelect,
+  onPay,
+  paying,
+  error,
+}: {
+  order: PlacedOrder;
+  methods: PaymentMethodOption[];
+  selectedId: string;
+  onSelect: (id: string) => void;
+  onPay: () => void;
+  paying: boolean;
+  error: string | null;
+}) {
+  return (
+    <div className="rounded-2xl border p-6 md:p-8">
+      <div className="flex items-center gap-2 text-xl font-bold tracking-tight">
+        <StepCircle className="size-7 text-sm">4</StepCircle>
+        Payment
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Order{" "}
+        <span className="font-mono font-bold text-foreground">
+          {order.orderNumber}
+        </span>{" "}
+        · total{" "}
+        <span className="font-bold text-foreground">
+          ${order.totals.total.toFixed(2)} CAD
+        </span>
+      </p>
+
+      <fieldset className="mt-6">
+        <legend className="sr-only">Payment method</legend>
+        <div className="flex flex-col gap-2">
+          {methods.map((method) => {
+            const selected = selectedId === method.id;
+            return (
+              <label
+                key={method.id}
+                className={
+                  selected
+                    ? "flex cursor-pointer items-start gap-3 rounded-lg border border-foreground p-4 ring-1 ring-foreground"
+                    : "flex cursor-pointer items-start gap-3 rounded-lg border p-4 hover:bg-muted"
+                }
+              >
+                <input
+                  type="radio"
+                  name="payment-method"
+                  value={method.id}
+                  checked={selected}
+                  onChange={() => onSelect(method.id)}
+                  className="sr-only"
+                />
+                <RadioDot selected={selected} />
+                <span className="flex flex-1 flex-col">
+                  <span className="font-medium">{method.label}</span>
+                  <span className="text-sm text-muted-foreground">
+                    {method.description}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      {error && (
+        <p className="mt-4 text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      )}
+
+      <Button
+        type="button"
+        onClick={onPay}
+        className="mt-6 h-12 w-full rounded-lg text-base font-bold"
+        disabled={paying}
+      >
+        {paying ? "Starting payment…" : "Pay now"}
+      </Button>
+      <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+        <LuLock className="size-3.5" aria-hidden="true" />
+        You&apos;ll be redirected to a secure hosted page — we never see or
+        store your card details.
+      </p>
+    </div>
+  );
+}
+
 export function deliveryLabel(
   deliveryMethod: "shipping" | "pickup",
   shipping: ShippingResult
@@ -347,6 +494,7 @@ export function CheckoutForm({
   savedShipping,
   savedBilling,
   shippingPricing,
+  paymentMethods = [],
 }: CheckoutFormProps) {
   const router = useRouter();
   const { state, dispatch } = useCart();
@@ -359,6 +507,11 @@ export function CheckoutForm({
   const [deliveryMethod, setDeliveryMethod] = useState<"shipping" | "pickup">(
     "shipping"
   );
+  const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
+  const [selectedProviderId, setSelectedProviderId] = useState<string>(
+    paymentMethods[0]?.id ?? ""
+  );
+  const [paying, setPaying] = useState(false);
   const shippingAddressBeforePickup = useRef<AddressValues | null>(null);
 
   const form = useForm<CheckoutFormValues>({
@@ -533,8 +686,67 @@ export function CheckoutForm({
       })
     );
 
+    // The order is placed and the cart is cleared; payment (when any rail is
+    // enabled) is a separate step on that order.
     dispatch({ type: "clear" });
+
+    if (paymentMethods.length > 0) {
+      setPlacedOrder({
+        orderId: result.orderId,
+        orderNumber: result.orderNumber,
+        totals: result.totals,
+      });
+      setSelectedProviderId(paymentMethods[0].id);
+      setBusy(false);
+      return;
+    }
+
     router.push(`/checkout/confirmation?order=${result.orderId}`);
+  }
+
+  async function onPay() {
+    if (!placedOrder) return;
+    setPaying(true);
+    setError(null);
+
+    let result: Awaited<ReturnType<typeof startPayment>>;
+    try {
+      result = await startPayment({
+        orderId: placedOrder.orderId,
+        providerId: selectedProviderId,
+      });
+    } catch {
+      setError("Could not start your payment. Please try again.");
+      setPaying(false);
+      return;
+    }
+
+    if (!result.ok) {
+      setError(result.error);
+      setPaying(false);
+      return;
+    }
+
+    // Hand the browser to the hosted Checkout Session (external URL).
+    window.location.assign(result.redirectTo);
+  }
+
+  // `placedOrder` is only set when at least one payment provider is enabled
+  // (see `onSubmit`), so a non-null value means the payment step is shown.
+  if (placedOrder) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <PaymentMethodStep
+          order={placedOrder}
+          methods={paymentMethods}
+          selectedId={selectedProviderId}
+          onSelect={setSelectedProviderId}
+          onPay={onPay}
+          paying={paying}
+          error={error}
+        />
+      </div>
+    );
   }
 
   if (lines.length === 0) {
@@ -702,27 +914,7 @@ export function CheckoutForm({
 
           <fieldset className="flex flex-col gap-4">
             <SectionHeading number={3} title="Payment" />
-            <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <LuLock className="size-3.5" aria-hidden="true" />
-                No payment is taken now — this order is placed as a quote.
-              </p>
-              <p className="text-sm text-muted-foreground">
-                A real person checks your artwork and follows up with an invoice
-                before anything goes to press.
-              </p>
-              <div className="grid grid-cols-[1fr_6rem_5rem] gap-2">
-                <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
-                  Card details collected later
-                </span>
-                <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
-                  MM / YY
-                </span>
-                <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
-                  CVC
-                </span>
-              </div>
-            </div>
+            <PaymentNote enabled={paymentMethods.length > 0} />
 
             {deliveryMethod === "shipping" && (
               <FormField
@@ -929,7 +1121,7 @@ export function CheckoutForm({
               pending={busy}
               pendingLabel="Placing order…"
             >
-              Place order
+              {submitLabel(busy, paymentMethods.length > 0)}
             </Button>
             <p className="text-xs text-muted-foreground">
               By placing this order you agree to be contacted about artwork and

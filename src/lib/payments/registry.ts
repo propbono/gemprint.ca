@@ -1,4 +1,9 @@
-import type { PaymentProvider, PaymentProviderId } from "./types";
+import { stripeProvider } from "./providers/stripe";
+import type {
+  PaymentMethodOption,
+  PaymentProvider,
+  PaymentProviderId,
+} from "./types";
 
 /**
  * In-memory provider registry.
@@ -7,13 +12,11 @@ import type { PaymentProvider, PaymentProviderId } from "./types";
  * resolves a rail via `getPaymentProvider(id)` and the webhook router resolves
  * it by route param — both read from this registry only, never from provider
  * modules directly.
- *
- * No provider is registered in this slice (Stripe arrives next), so
- * `getEnabledPaymentProviders()` is empty and the webhook route returns 404
- * until a rail is wired up.
  */
 
 const registry = new Map<PaymentProviderId, PaymentProvider>();
+
+registerPaymentProvider(stripeProvider);
 
 /** Register a provider. Throws if its id is already taken. */
 export function registerPaymentProvider(provider: PaymentProvider): void {
@@ -39,6 +42,20 @@ export function getEnabledPaymentProviders(): PaymentProvider[] {
 /** The full record of registered providers (enabled or not). */
 export const providers: ReadonlyMap<PaymentProviderId, PaymentProvider> =
   registry;
+
+/**
+ * Serialize the enabled providers for the checkout UI. The client component
+ * never receives the registry itself (it holds functions and server-only SDK
+ * references), only this plain, serializable summary.
+ */
+export function getPaymentMethodOptions(): PaymentMethodOption[] {
+  return getEnabledPaymentProviders().map((provider) => ({
+    id: provider.id,
+    label: provider.label,
+    description: provider.description,
+    mode: provider.mode,
+  }));
+}
 
 /** Test/teardown only: empty the registry. */
 export function resetPaymentProviders(): void {

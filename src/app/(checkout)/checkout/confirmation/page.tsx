@@ -1,11 +1,16 @@
 import { CheckoutHeader } from "@/components/checkout/checkout-header";
 import { StepCircle } from "@/components/rebuild-ui";
-import { getCurrentCustomer, getMyOrder } from "@/lib/customer-auth";
+import {
+  getCurrentCustomer,
+  getMyOrder,
+  getMyOrderByNumber,
+} from "@/lib/customer-auth";
 import { isStorefrontEnabled } from "@/lib/storefront";
+import type { Order } from "@/payload-types";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { LuBadgeCheck } from "react-icons/lu";
+import { LuBadgeCheck, LuClock } from "react-icons/lu";
 
 export const dynamic = "force-dynamic";
 
@@ -25,21 +30,87 @@ const TIMELINE = [
   { title: "Ready", detail: "Pickup in Toronto or shipped to you" },
 ];
 
+function PaymentStatus({
+  paymentStatus,
+  pending,
+}: {
+  paymentStatus: Order["paymentStatus"];
+  pending: boolean;
+}) {
+  if (pending) {
+    return (
+      <p className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm">
+        <LuClock
+          className="mt-0.5 size-4 shrink-0 text-foreground"
+          aria-hidden="true"
+        />
+        <span>
+          Payment is <strong>pending</strong> — we&apos;ll confirm your order as
+          paid as soon as the payment clears.
+        </span>
+      </p>
+    );
+  }
+  if (paymentStatus === "paid") {
+    return (
+      <p className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm">
+        <LuBadgeCheck
+          className="mt-0.5 size-4 shrink-0 text-primary"
+          aria-hidden="true"
+        />
+        <span>
+          Payment <strong>received</strong> — thank you!
+        </span>
+      </p>
+    );
+  }
+  if (paymentStatus === "failed") {
+    return (
+      <p className="rounded-lg bg-muted p-3 text-sm">
+        Your payment could not be completed.{" "}
+        <Link href="/account" className="font-medium underline">
+          View your order
+        </Link>{" "}
+        to try again.
+      </p>
+    );
+  }
+  if (paymentStatus === "refunded") {
+    return (
+      <p className="rounded-lg bg-muted p-3 text-sm">
+        This order has been <strong>refunded</strong>.
+      </p>
+    );
+  }
+  // unpaid — the quote note below already explains the next steps.
+  return null;
+}
+
 export default async function ConfirmationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ order?: string }>;
+  searchParams: Promise<{ order?: string; paid?: string }>;
 }) {
   if (!isStorefrontEnabled()) notFound();
 
-  const { order: orderParam } = await searchParams;
-  const orderId = Number(orderParam);
+  const { order: orderParam, paid: paidParam } = await searchParams;
   const customer = await getCurrentCustomer();
 
   if (!customer) notFound();
-  if (!Number.isInteger(orderId) || orderId <= 0) notFound();
-  const order = await getMyOrder(customer, orderId);
+
+  // `order` is either the numeric order id (checkout redirect) or the order
+  // number string (Stripe success_url `?order=<orderNumber>&paid=pending`).
+  const numericId = Number(orderParam);
+  const order =
+    Number.isInteger(numericId) && numericId > 0
+      ? await getMyOrder(customer, numericId)
+      : orderParam
+        ? await getMyOrderByNumber(customer, orderParam)
+        : null;
   if (!order) notFound();
+
+  const paymentPending =
+    paidParam === "pending" || order.paymentStatus === "pending";
 
   return (
     <>
@@ -64,7 +135,12 @@ export default async function ConfirmationPage({
         </div>
 
         <div className="mt-8 rounded-2xl border p-6">
-          <p className="text-sm leading-relaxed text-muted-foreground">
+          <PaymentStatus
+            paymentStatus={order.paymentStatus}
+            pending={paymentPending}
+          />
+
+          <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
             We have received your order. It is currently a{" "}
             <strong className="text-foreground">quote</strong> — our team will
             review your artwork and follow up with an invoice before production.

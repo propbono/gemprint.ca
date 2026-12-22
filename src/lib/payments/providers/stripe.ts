@@ -1,0 +1,265 @@
+import { getPayload } from "payload";
+import Stripe from "stripe";
+import config from "../../../../payload.config";
+import type {
+  PaymentOrder,
+  PaymentProvider,
+  PaymentStartContext,
+  PaymentStartResult,
+} from "../types";
+
+/**
+ * Stripe Checkout provider — the hosted Checkout Session rail (SAQ A).
+ *
+ * The server creates one `mode: "payment"` Checkout Session per order with
+ * per-line `price_data` (no Stripe catalogue). The browser only ever redirects
+ * to `session.url`; no card data touches this server. The session amount is
+ * built entirely from the server-computed order totals — line items, plus a
+ * delivery line and an HST line when those totals are non-zero — and their sum
+ * must equal `order.totals.total` (asserted before we mint a session).
+ *
+ * Webhook handling (`checkout.session.completed` -> paid) lands in the next
+ * slice; `verifyAndParseWebhook` is stubbed so the shared webhook route stays
+ * wired but answers 400 until the real signature verification ships.
+ */
+
+export const STRIPE_PROVIDER_ID = "stripe";
+
+/** Card statements read `<account prefix>* GEMPRINT` by default. */
+const DEFAULT_STATEMENT_SUFFIX = "GEMPRINT";
+
+/**
+ * Stripe statement-descriptor suffixes must be Latin letters/digits only,
+ * contain at least one letter, and be at most 22 characters (the account-level
+ * prefix is set in the Stripe dashboard and is NOT configured here).
+ */
+const STATEMENT_SUFFIX_PATTERN = /^[A-Z0-9]{1,22}$/;
+
+/** Dollar amount (already rounded to 2dp) -> Stripe minor units (cents). */
+export function toCents(dollars: number): number {
+  if (!Number.isFinite(dollars)) return 0;
+  return Math.round(dollars * 100);
+}
+
+/**
+ * Stripe is enabled when a secret key is present. `STRIPE_PAYMENTS_ENABLED`
+ * (or the generic `PAYMENTS_ENABLED`) can opt out even when the key is set, so
+ * payments stay dark-able; when unset the key alone turns the rail on.
+ */
+export function stripeEnabled(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  if (!(env.STRIPE_SECRET_KEY ?? "").trim()) return false;
+  const flag = env.STRIPE_PAYMENTS_ENABLED ?? env.PAYMENTS_ENABLED;
+  if (flag == null || flag.trim() === "") return true;
+  return flag.trim() === "true" || flag.trim() === "1";
+}
+
+/**
+ * The statement-descriptor suffix sent to Stripe. Defaults to "GEMPRINT"; an
+ * invalid env value falls back to the default rather than failing checkout.
+ */
+export function statementDescriptorSuffix(
+  env: Record<string, string | undefined> = process.env
+): string {
+  const raw = (env.STRIPE_STATEMENT_SUFFIX ?? "").trim().toUpperCase();
+  if (raw === "") return DEFAULT_STATEMENT_SUFFIX;
+  if (!STATEMENT_SUFFIX_PATTERN.test(raw)) return DEFAULT_STATEMENT_SUFFIX;
+  if (!/[A-Z]/.test(raw)) return DEFAULT_STATEMENT_SUFFIX;
+  return raw;
+}
+
+export type StripeCheckoutLineItem = {
+  quantity: number;
+  price_data: {
+    currency: "cad";
+    unit_amount: number;
+    product_data: { name: string; description?: string };
+  };
+};
+
+/**
+ * Build the Checkout line items from the server-computed order. Each order
+ * item is a quantity-1 line priced at its `lineTotal` (the server's price for
+ * that quantity break); a non-zero shipping total adds a delivery line and a
+ * non-zero tax total adds an HST line, so the sum equals `order.totals.total`.
+ */
+export function buildCheckoutLineItems(
+  order: PaymentOrder
+): StripeCheckoutLineItem[] {
+  const lineItems: StripeCheckoutLineItem[] = (order.items ?? []).map(
+    (item) => ({
+      quantity: 1,
+      price_data: {
+        currency: "cad",
+        unit_amount: toCents(item.lineTotal),
+        product_data: {
+          name: item.name,
+          ...(item.description ? { description: item.description } : {}),
+        },
+      },
+    })
+  );
+
+  const shipping = order.totals?.shipping;
+  if (typeof shipping === "number" && shipping > 0) {
+    lineItems.push({
+      quantity: 1,
+      price_data: {
+        currency: "cad",
+        unit_amount: toCents(shipping),
+        product_data: {
+          name: "Delivery",
+          description: "Standard shipping",
+        },
+      },
+    });
+  }
+
+  const tax = order.totals?.tax;
+  if (typeof tax === "number" && tax > 0) {
+    lineItems.push({
+      quantity: 1,
+      price_data: {
+        currency: "cad",
+        unit_amount: toCents(tax),
+        product_data: {
+          name: "HST (13%)",
+          description: "Harmonized Sales Tax",
+        },
+      },
+    });
+  }
+
+  return lineItems;
+}
+
+/** The origin used to build absolute success/cancel URLs. */
+function resolveOrigin(
+  ctx: PaymentStartContext,
+  env: Record<string, string | undefined> = process.env
+): string {
+  const candidate =
+    ctx.requestOrigin?.trim() ||
+    env.NEXT_PUBLIC_BASE_URL?.trim() ||
+    "http://localhost:3000";
+  return candidate.replace(/\/+$/, "");
+}
+
+async function persistPending(
+  order: PaymentOrder,
+  sessionId: string
+): Promise<boolean> {
+  try {
+    const payload = await getPayload({ config });
+    await payload.update({
+      collection: "orders",
+      id: order.id,
+      overrideAccess: true,
+      data: {
+        paymentProvider: STRIPE_PROVIDER_ID,
+        paymentStatus: "pending",
+        paymentReference: sessionId,
+      },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function start(
+  order: PaymentOrder,
+  ctx: PaymentStartContext
+): Promise<PaymentStartResult> {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey) {
+    return { kind: "error", message: "Stripe is not configured." };
+  }
+
+  const lineItems = buildCheckoutLineItems(order);
+
+  // The sum of the Checkout line items MUST equal the server order total.
+  const total = order.totals?.total;
+  if (typeof total === "number" && Number.isFinite(total)) {
+    const sum = lineItems.reduce(
+      (acc, item) => acc + item.price_data.unit_amount,
+      0
+    );
+    if (sum !== toCents(total)) {
+      return {
+        kind: "error",
+        message: "The order total does not match its line items.",
+      };
+    }
+  }
+
+  const stripe = new Stripe(secretKey, { apiVersion: Stripe.API_VERSION });
+  const origin = resolveOrigin(ctx);
+
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe.checkout.sessions.create(
+      {
+        mode: "payment",
+        line_items: lineItems,
+        success_url: `${origin}/checkout/confirmation?order=${encodeURIComponent(
+          order.orderNumber
+        )}&paid=pending`,
+        cancel_url: `${origin}/checkout`,
+        client_reference_id: String(order.id),
+        metadata: {
+          orderId: String(order.id),
+          orderNumber: order.orderNumber,
+        },
+        payment_intent_data: {
+          statement_descriptor_suffix: statementDescriptorSuffix(),
+        },
+      },
+      {
+        idempotencyKey: `order-${order.id}`,
+      }
+    );
+  } catch {
+    return {
+      kind: "error",
+      message: "We could not start your payment — please try again.",
+    };
+  }
+
+  if (!session.url) {
+    return {
+      kind: "error",
+      message: "We could not start your payment — please try again.",
+    };
+  }
+
+  const stored = await persistPending(order, session.id);
+  if (!stored) {
+    // The session exists but we could not record it on the order. The
+    // idempotency key (`order-<id>`) makes a retry return this same session.
+    return {
+      kind: "error",
+      message: "We could not start your payment — please try again.",
+    };
+  }
+
+  return { kind: "redirect", url: session.url, reference: session.id };
+}
+
+export const stripeProvider: PaymentProvider = {
+  id: STRIPE_PROVIDER_ID,
+  label: "Card — Stripe",
+  description: "Pay securely with a credit or debit card.",
+  mode: "automatic",
+  enabled: () => stripeEnabled(),
+  start,
+  /**
+   * TODO(next slice): verify the `Stripe-Signature` header against the raw
+   * request body with `stripe.webhooks.constructEvent` and reduce
+   * `checkout.session.completed` to a `NormalizedPaymentEvent`.
+   */
+  async verifyAndParseWebhook() {
+    return null;
+  },
+};
