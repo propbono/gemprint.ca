@@ -34,7 +34,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/components/cart/cart-provider", () => ({
-  useCart: () => ({ state: mocks.mockState(), dispatch: mocks.mockDispatch }),
+  useCart: () => ({
+    state: mocks.mockState(),
+    dispatch: mocks.mockDispatch,
+    hydrated: true,
+  }),
 }));
 
 vi.mock("@/actions/checkout", () => ({
@@ -567,5 +571,65 @@ describe("CheckoutForm payment step", () => {
     expect(
       screen.getByRole("button", { name: /pay now/i })
     ).toBeInTheDocument();
+  });
+
+  it("restores a placed order for the same customer and can cancel it", async () => {
+    window.sessionStorage.setItem(
+      "gemprint:checkout:placed-order",
+      JSON.stringify({
+        customerEmail: CUSTOMER.email,
+        order: {
+          orderId: 1,
+          orderNumber: "GP-2026-0001",
+          totals: PLACED_TOTALS,
+        },
+      })
+    );
+
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      paymentMethods: PAYMENT_METHODS,
+      lines: [],
+    });
+
+    expect(
+      await screen.findByRole("button", { name: /pay now/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/GP-2026-0001/)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /cancel payment and start over/i })
+    );
+
+    expect(screen.getByText(/your cart is empty/i)).toBeInTheDocument();
+    expect(
+      window.sessionStorage.getItem("gemprint:checkout:placed-order")
+    ).toBeNull();
+  });
+
+  it("ignores a placed order stored for a different customer", () => {
+    window.sessionStorage.setItem(
+      "gemprint:checkout:placed-order",
+      JSON.stringify({
+        customerEmail: "someone-else@example.com",
+        order: {
+          orderId: 1,
+          orderNumber: "GP-2026-0001",
+          totals: PLACED_TOTALS,
+        },
+      })
+    );
+
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      paymentMethods: PAYMENT_METHODS,
+      lines: [],
+    });
+
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.getByText(/your cart is empty/i)).toBeInTheDocument();
+    expect(
+      window.sessionStorage.getItem("gemprint:checkout:placed-order")
+    ).toBeNull();
   });
 });

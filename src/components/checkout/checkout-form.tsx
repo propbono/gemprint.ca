@@ -79,34 +79,50 @@ type PlacedOrder = {
 
 const PLACED_ORDER_STORAGE_KEY = "gemprint:checkout:placed-order";
 
-function readPlacedOrder(): PlacedOrder | null {
+type StoredPlacedOrder = {
+  customerEmail: string;
+  order: PlacedOrder;
+};
+
+function isPlacedOrder(value: unknown): value is PlacedOrder {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as PlacedOrder;
+  return (
+    typeof candidate.orderId === "number" &&
+    typeof candidate.orderNumber === "string" &&
+    candidate.totals != null &&
+    typeof candidate.totals.total === "number"
+  );
+}
+
+function readPlacedOrder(customerEmail: string): PlacedOrder | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.sessionStorage.getItem(PLACED_ORDER_STORAGE_KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const stored = parsed as StoredPlacedOrder;
     if (
-      parsed &&
-      typeof parsed === "object" &&
-      typeof (parsed as PlacedOrder).orderId === "number" &&
-      typeof (parsed as PlacedOrder).orderNumber === "string" &&
-      (parsed as PlacedOrder).totals != null &&
-      typeof (parsed as PlacedOrder).totals.total === "number"
+      typeof stored.customerEmail !== "string" ||
+      stored.customerEmail.toLowerCase() !== customerEmail.toLowerCase()
     ) {
-      return parsed as PlacedOrder;
+      window.sessionStorage.removeItem(PLACED_ORDER_STORAGE_KEY);
+      return null;
     }
+    return isPlacedOrder(stored.order) ? stored.order : null;
   } catch {
     return null;
   }
-  return null;
 }
 
-function persistPlacedOrder(order: PlacedOrder): void {
+function persistPlacedOrder(customerEmail: string, order: PlacedOrder): void {
   if (typeof window === "undefined") return;
   try {
+    const blob: StoredPlacedOrder = { customerEmail, order };
     window.sessionStorage.setItem(
       PLACED_ORDER_STORAGE_KEY,
-      JSON.stringify(order)
+      JSON.stringify(blob)
     );
   } catch {}
 }
@@ -420,6 +436,7 @@ function PaymentMethodStep({
   selectedId,
   onSelect,
   onPay,
+  onCancel,
   paying,
   error,
 }: {
@@ -428,6 +445,7 @@ function PaymentMethodStep({
   selectedId: string;
   onSelect: (id: string) => void;
   onPay: () => void;
+  onCancel: () => void;
   paying: boolean;
   error: string | null;
 }) {
@@ -496,6 +514,15 @@ function PaymentMethodStep({
         disabled={paying}
       >
         {paying ? "Starting payment…" : "Pay now"}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={onCancel}
+        className="mt-2 h-11 w-full rounded-lg text-sm font-medium"
+        disabled={paying}
+      >
+        Cancel payment and start over
       </Button>
       <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
         <LuLock className="size-3.5" aria-hidden="true" />
@@ -573,9 +600,9 @@ export function CheckoutForm({
   useEffect(() => {
     if (!hydrated) return;
     if (state.lines.length > 0) return;
-    const persisted = readPlacedOrder();
+    const persisted = readPlacedOrder(customer.email);
     if (persisted) setPlacedOrder(persisted);
-  }, [hydrated, state.lines.length]);
+  }, [hydrated, state.lines.length, customer.email]);
 
   const lines = state.lines;
   // `subtotal` is the taxable base: print lines plus any design-service fees.
@@ -744,7 +771,7 @@ export function CheckoutForm({
         orderNumber: result.orderNumber,
         totals: result.totals,
       };
-      persistPlacedOrder(placed);
+      persistPlacedOrder(customer.email, placed);
       setPlacedOrder(placed);
       setSelectedProviderId(paymentMethods[0].id);
       setBusy(false);
@@ -753,6 +780,12 @@ export function CheckoutForm({
 
     clearPlacedOrder();
     router.push(`/checkout/confirmation?order=${result.orderId}`);
+  }
+
+  function cancelPayment() {
+    clearPlacedOrder();
+    setPlacedOrder(null);
+    setError(null);
   }
 
   async function onPay() {
@@ -794,6 +827,7 @@ export function CheckoutForm({
           selectedId={selectedProviderId}
           onSelect={setSelectedProviderId}
           onPay={onPay}
+          onCancel={cancelPayment}
           paying={paying}
           error={error}
         />
