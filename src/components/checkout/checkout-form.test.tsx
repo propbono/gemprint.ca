@@ -34,8 +34,8 @@ vi.mock("@/actions/checkout", () => ({
   placeOrder: vi.fn(async () => ({ ok: false, error: "unused" })),
 }));
 
-import { DEFAULT_SHIPPING_PRICING } from "@/lib/checkout";
-import { CheckoutForm } from "./checkout-form";
+import { DEFAULT_SHIPPING_PRICING, type ShippingResult } from "@/lib/checkout";
+import { CheckoutForm, deliveryLabel } from "./checkout-form";
 
 // Only used to emit a reviewer-visible HTML artifact during no-mistakes runs;
 // unset everywhere else so CI never writes outside the repository.
@@ -174,6 +174,46 @@ describe("CheckoutForm billing + pre-fill", () => {
     expect(screen.getAllByLabelText("Street address *")).toHaveLength(1);
   });
 
+  it("opens and hides per-line notes while preserving the typed text", () => {
+    renderForm({ savedShipping: SAVED_SHIPPING, savedBilling: null });
+
+    fireEvent.click(screen.getByRole("button", { name: "Add notes" }));
+    const notes = screen.getByLabelText("Notes for Business Cards 14pt + AQ");
+    fireEvent.change(notes, { target: { value: "Round corners please" } });
+    expect(notes).toHaveValue("Round corners please");
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide notes" }));
+    expect(
+      screen.queryByLabelText("Notes for Business Cards 14pt + AQ")
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add notes" }));
+    expect(
+      screen.getByLabelText("Notes for Business Cards 14pt + AQ")
+    ).toHaveValue("Round corners please");
+  });
+
+  it("shows a postal-code format hint instead of a prominent placeholder", () => {
+    renderForm({ savedShipping: null, savedBilling: null });
+
+    const postal = screen.getByLabelText("Postal code *");
+    expect(postal).not.toHaveAttribute("placeholder");
+    expect(postal).toHaveAccessibleDescription("Format: A1A 1A1");
+  });
+
+  it("shows the delivery amount live once the postal code is valid", () => {
+    renderForm({ savedShipping: null, savedBilling: null });
+
+    expect(screen.getByText("Enter postal code")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Postal code *"), {
+      target: { value: "M6G 3Y9" },
+    });
+
+    expect(screen.queryByText("Enter postal code")).not.toBeInTheDocument();
+    expect(screen.getByText("$20.00")).toBeInTheDocument();
+  });
+
   it("renders a distinct billing section (HTML artifact when NO_MISTAKES_EVIDENCE_DIR is set)", () => {
     mocks.mockState.mockReturnValue({ lines: [CART_LINE] });
     const { container } = render(
@@ -193,5 +233,54 @@ describe("CheckoutForm billing + pre-fill", () => {
       );
     }
     expect(screen.getAllByLabelText("Street address *")).toHaveLength(2);
+  });
+});
+
+describe("deliveryLabel", () => {
+  it("returns Free pickup for pickup", () => {
+    const shipping: ShippingResult = {
+      ok: true,
+      band: "gta",
+      rate: 0,
+      waived: false,
+    };
+    expect(deliveryLabel("pickup", shipping)).toBe("Free pickup");
+  });
+
+  it("prompts for a postal code when shipping is not yet calculable", () => {
+    expect(
+      deliveryLabel("shipping", {
+        ok: false,
+        reason: "invalid-postal-code",
+      })
+    ).toBe("Enter postal code");
+  });
+
+  it("asks outside-Ontario customers to contact us for a quote", () => {
+    expect(
+      deliveryLabel("shipping", { ok: false, reason: "outside-ontario" })
+    ).toBe("Contact us for a quote");
+  });
+
+  it("says Free when the shipping rate is waived", () => {
+    expect(
+      deliveryLabel("shipping", {
+        ok: true,
+        band: "gta",
+        rate: 0,
+        waived: true,
+      })
+    ).toBe("Free");
+  });
+
+  it("formats the live rate to two decimals", () => {
+    expect(
+      deliveryLabel("shipping", {
+        ok: true,
+        band: "ontario",
+        rate: 25,
+        waived: false,
+      })
+    ).toBe("$25.00");
   });
 });

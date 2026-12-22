@@ -39,6 +39,48 @@ describe("AccountAuth sign-up", () => {
     vi.unstubAllGlobals();
   });
 
+  it("toggles the sign-in password visibility and aria state", () => {
+    render(<AccountAuth returnTo="/account" />);
+
+    const password = screen.getByLabelText("Password *");
+    expect(password).toHaveAttribute("type", "password");
+
+    const show = screen.getByRole("button", { name: "Show password" });
+    expect(show).toHaveAttribute("type", "button");
+    expect(show).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(show);
+    expect(password).toHaveAttribute("type", "text");
+    const hide = screen.getByRole("button", { name: "Hide password" });
+    expect(hide).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(hide);
+    expect(password).toHaveAttribute("type", "password");
+    expect(
+      screen.getByRole("button", { name: "Show password" })
+    ).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("toggles the sign-up password and confirm-password fields", () => {
+    render(<AccountAuth returnTo="/account" />);
+    switchToSignup();
+
+    const password = screen.getByLabelText("Password (min. 8 characters) *");
+    const confirm = screen.getByLabelText("Confirm password *");
+    const toggles = screen.getAllByRole("button", { name: "Show password" });
+    expect(toggles).toHaveLength(2);
+
+    fireEvent.click(toggles[0]);
+    expect(password).toHaveAttribute("type", "text");
+    expect(confirm).toHaveAttribute("type", "password");
+
+    fireEvent.click(toggles[1]);
+    expect(confirm).toHaveAttribute("type", "text");
+    expect(
+      screen.getAllByRole("button", { name: "Hide password" })
+    ).toHaveLength(2);
+  });
+
   it("shows a confirm-password field on the sign-up form", () => {
     render(<AccountAuth returnTo="/account" />);
 
