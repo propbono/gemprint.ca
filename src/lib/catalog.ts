@@ -286,13 +286,6 @@ export function buildQuickQuoteProducts(
 }
 
 /**
- * The option ids the widget submits for a chosen product: every non-quantity
- * option group contributes the user's selection when present, otherwise its
- * first value (the widget now exposes every option group, like the product
- * page). Excluding the quantity group matches the server contract — quantity
- * is derived server-side from `quantity`, never sent as a client option id.
- */
-/**
  * Canonical option-group order the instant-price widget renders for every
  * product: Size → Sides (Stock) → Coating → the other production options →
  * Turnaround → Quantity last. Unknown groups sort alphabetically after the
@@ -484,6 +477,13 @@ export function widgetDefaultQuantity(
   return priceBreakSteps(product)[0] ?? null;
 }
 
+/**
+ * The option ids the widget submits for a chosen product: every non-quantity
+ * option group contributes the user's selection when present, otherwise its
+ * first value (the widget now exposes every option group, like the product
+ * page). Excluding the quantity group matches the server contract — quantity
+ * is derived server-side from `quantity`, never sent as a client option id.
+ */
 export function widgetDefaultOptionIds(
   optionGroups: StorefrontOptionGroup[] | null | undefined,
   overrides: Record<string, number> = {}
