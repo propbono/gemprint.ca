@@ -2,14 +2,17 @@
 
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 /** Signs the customer out through Payload's own logout endpoint. */
 export function LogoutButton() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   async function handleLogout() {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     await fetch("/api/customers/logout", { method: "POST" }).catch(() => null);
     router.push("/");
@@ -21,9 +24,10 @@ export function LogoutButton() {
       type="button"
       variant="outline"
       onClick={handleLogout}
-      disabled={busy}
+      pending={busy}
+      pendingLabel="Signing out…"
     >
-      {busy ? "Signing out…" : "Sign out"}
+      Sign out
     </Button>
   );
 }

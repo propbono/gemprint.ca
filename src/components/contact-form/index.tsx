@@ -1,8 +1,6 @@
 "use client";
 
 import { sendContactEmail } from "@/actions/contact";
-import { FUNNEL_EVENTS, buildContactSubmitProps } from "@/lib/analytics";
-import { captureEvent } from "@/lib/capture";
 import {
   Form,
   FormControl,
@@ -12,8 +10,11 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { useToast } from "@/components/ui/use-toast";
+import { FUNNEL_EVENTS, buildContactSubmitProps } from "@/lib/analytics";
+import { captureEvent } from "@/lib/capture";
 import { cn } from "@/utils/cn";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRef, useState } from "react";
 import { type SubmitHandler, useForm } from "react-hook-form";
 import { Heading } from "../heading";
 import { Button } from "../ui/button";
@@ -21,14 +22,26 @@ import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import {
+  type ContactFormData,
   INQUIRY_TYPES,
   REFERRAL_SOURCES,
   formSchema,
-  type ContactFormData,
 } from "./types";
+
+function validationError(
+  issues: { path: (string | number)[]; message: string }[]
+): string {
+  let message = "";
+  for (const issue of issues) {
+    message = `${message + issue.path[0]}: ${issue.message}. `;
+  }
+  return message;
+}
 
 export const ContactForm = ({ className }: { className?: string }) => {
   const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const formMethods = useForm<ContactFormData>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -47,48 +60,53 @@ export const ContactForm = ({ className }: { className?: string }) => {
   const onSubmit: SubmitHandler<ContactFormData> = async (
     data: ContactFormData
   ) => {
-    const result = formSchema.safeParse(data);
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const result = formSchema.safeParse(data);
 
-    if (!result.success) {
-      let errorMessage = "";
-      result.error.format();
-      for (const issue of result.error.issues) {
-        errorMessage = `${errorMessage + issue.path[0]}: ${issue.message}. `;
+      if (!result.success) {
+        toast({
+          variant: "destructive",
+          title: "Error",
+          description:
+            validationError(result.error.issues) ||
+            "Please check the form for errors.",
+        });
+        return;
       }
 
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: errorMessage || "Please check the form for errors.",
-      });
-      return;
-    }
+      const response = await sendContactEmail(result.data);
 
-    const response = await sendContactEmail(result.data);
-
-    if (response?.error) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: response.error,
-      });
-    }
-    if (response.success) {
-      if (!result.data.requiredInformation) {
-        captureEvent(
-          FUNNEL_EVENTS.contactSubmit,
-          buildContactSubmitProps({
-            referralSource: result.data.referralSource,
-            inquiryType: result.data.inquiryType,
-          })
-        );
+      if (response?.error) {
+        toast({
+          variant: "destructive",
+          title: "Error",
+          description: response.error,
+        });
       }
-      toast({
-        variant: "success",
-        title: "Success",
-        description: "Your message has been sent! We'll get back to you soon.",
-      });
-      formMethods.reset();
+      if (response.success) {
+        if (!result.data.requiredInformation) {
+          captureEvent(
+            FUNNEL_EVENTS.contactSubmit,
+            buildContactSubmitProps({
+              referralSource: result.data.referralSource,
+              inquiryType: result.data.inquiryType,
+            })
+          );
+        }
+        toast({
+          variant: "success",
+          title: "Success",
+          description:
+            "Your message has been sent! We'll get back to you soon.",
+        });
+        formMethods.reset();
+      }
+    } finally {
+      setBusy(false);
+      busyRef.current = false;
     }
   };
 
@@ -263,7 +281,12 @@ export const ContactForm = ({ className }: { className?: string }) => {
                 </FormItem>
               )}
             />
-            <Button variant="default" type="submit">
+            <Button
+              variant="default"
+              type="submit"
+              pending={busy}
+              pendingLabel="Sending…"
+            >
               Send Message
             </Button>
           </div>

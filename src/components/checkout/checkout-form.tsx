@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/components/ui/use-toast";
 import {
   FUNNEL_EVENTS,
   buildCheckoutFailedProps,
@@ -342,7 +343,9 @@ export function CheckoutForm({
 }: CheckoutFormProps) {
   const router = useRouter();
   const { state, dispatch } = useCart();
+  const { toast } = useToast();
   const [busy, setBusy] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [notesOpen, setNotesOpen] = useState<Record<string, boolean>>({});
@@ -434,6 +437,8 @@ export function CheckoutForm({
   }, [deliveryMethod, form, customer.name]);
 
   async function onSubmit(values: CheckoutFormValues) {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setBusy(true);
     setError(null);
 
@@ -476,7 +481,13 @@ export function CheckoutForm({
         })
       );
       setError("Could not place your order. Please try again.");
+      toast({
+        variant: "destructive",
+        title: "Could not place order",
+        description: "Could not place your order. Please try again.",
+      });
       setBusy(false);
+      submittingRef.current = false;
       return;
     }
 
@@ -489,7 +500,13 @@ export function CheckoutForm({
         })
       );
       setError(result.error);
+      toast({
+        variant: "destructive",
+        title: "Could not place order",
+        description: result.error,
+      });
       setBusy(false);
+      submittingRef.current = false;
       return;
     }
 
@@ -873,9 +890,10 @@ export function CheckoutForm({
             <Button
               type="submit"
               className="h-12 w-full rounded-lg text-base font-bold"
-              disabled={busy}
+              pending={busy}
+              pendingLabel="Placing order…"
             >
-              {busy ? "Placing order…" : "Place order"}
+              Place order
             </Button>
             <p className="text-xs text-muted-foreground">
               By placing this order you agree to be contacted about artwork and
