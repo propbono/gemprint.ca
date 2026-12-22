@@ -9,8 +9,8 @@ import {
 
 /**
  * Pure catalogue assembly for the storefront surfaces (header mega menu and
- * category dropdowns, home hero instant-price widget and "Shop by category"
- * rail).
+ * category dropdowns, home hero instant-price widget, category pages and the
+ * "Shop by category" / "Explore other print categories" rail).
  *
  * Everything here is side-effect free: it maps Payload `Product` /
  * `ProductCategory` rows into the shapes the frontend renders, and computes
