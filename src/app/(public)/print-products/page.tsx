@@ -9,9 +9,9 @@ import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import { CATEGORIES } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import { AspectRatio } from "@radix-ui/react-aspect-ratio";
+import { unstable_noStore } from "next/cache";
 import Image from "next/image";
 import Link from "next/link";
-import { unstable_noStore } from "next/cache";
 import { LuArrowRightCircle } from "react-icons/lu";
 
 export async function generateMetadata() {
