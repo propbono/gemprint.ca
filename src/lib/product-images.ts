@@ -1,8 +1,9 @@
 /**
  * Product photography mapping (rebuild kit).
  *
- * The captain's direction: product surfaces use the rebuild-kit photography in
- * `public/images/products/` — code-side, keyed by category and product slug —
+ * The captain's direction: product surfaces use the rebuild-kit photography
+ * (`public/images/products/` and `public/images/categories/`) — code-side,
+ * keyed by category and product slug —
  * rather than whatever an operator (or an older seed) left in Payload. That
  * way a missing or stale `product.image` can never drag the old repo imagery
  * back onto a launch product page.
