@@ -9,10 +9,16 @@ import { LuArrowRight } from "react-icons/lu";
  */
 export function ShopByProduct({
   categories,
+  title = "Shop by category",
+  excludeSlug,
 }: {
   categories: CatalogCategory[];
+  title?: string;
+  excludeSlug?: string;
 }) {
-  const featured = categories.filter((category) => category.featured);
+  const featured = categories.filter(
+    (category) => category.featured && category.slug !== excludeSlug
+  );
 
   if (featured.length === 0) return null;
 
@@ -20,7 +26,7 @@ export function ShopByProduct({
     <div className="flex flex-col gap-4">
       <div className="flex items-end justify-between gap-4">
         <h2 className="text-xl font-bold tracking-tight md:text-2xl">
-          Shop by category
+          {title}
         </h2>
         <Link
           href="/print-products"
@@ -30,7 +36,11 @@ export function ShopByProduct({
           <LuArrowRight className="size-3.5" aria-hidden="true" />
         </Link>
       </div>
-      <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 lg:grid-cols-6">
+      <ul
+        className={`-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 ${
+          featured.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-6"
+        }`}
+      >
         {featured.map((category) => (
           <li
             key={category.slug}

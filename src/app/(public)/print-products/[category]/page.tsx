@@ -1,3 +1,7 @@
+import {
+  CategoryPage,
+  type CategoryPageCard,
+} from "@/components/category/category-page";
 import { Container } from "@/components/container";
 import { CustomerTestimonials } from "@/components/customer-testimonials";
 import { Heading } from "@/components/heading";
@@ -8,12 +12,15 @@ import { Section } from "@/components/section";
 import { SectionHeader } from "@/components/section-header";
 import { Button } from "@/components/ui";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
+import { CATEGORY_BLURBS } from "@/lib/catalog";
+import { getCategoryContent, resolveConfigSeed } from "@/lib/category-content";
 import { getActiveProductsByCategory, getPricing } from "@/lib/payload-data";
 import {
   DEFAULT_MARKUP,
   isStorefrontEnabled,
   productFromPrice,
 } from "@/lib/storefront";
+import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import {
   CATEGORIES,
   CATEGORY_LOCAL_DESCRIPTIONS,
@@ -57,9 +64,16 @@ export async function generateMetadata({
 
   if (!categoryInfo) notFound();
 
-  const title = `${CATEGORY_LOCAL_PHRASES[category] ?? categoryInfo.name} Toronto`;
+  const storefrontContent = isStorefrontEnabled()
+    ? getCategoryContent(category)
+    : null;
+  const title = storefrontContent
+    ? `${storefrontContent.title} printed in Toronto`
+    : `${CATEGORY_LOCAL_PHRASES[category] ?? categoryInfo.name} Toronto`;
   const description =
-    CATEGORY_LOCAL_DESCRIPTIONS[category] ?? categoryInfo.description;
+    storefrontContent?.description ??
+    CATEGORY_LOCAL_DESCRIPTIONS[category] ??
+    categoryInfo.description;
   const img = `${process.env.NEXT_PUBLIC_BASE_URL}${categoryInfo.images[0].href.replace(/\.webp$/, ".jpg")}`;
 
   return {
@@ -90,6 +104,139 @@ export async function generateMetadata({
   };
 }
 
+type CategoryInfo = (typeof CATEGORIES)[number];
+
+/**
+ * Storefront-flag category page (rebuild kit v2): live Payload catalogue with
+ * live `fromPrice`, kit v2 editorial copy/hero banners, config seeds only when
+ * the kit seed maps to real option ids.
+ */
+async function StorefrontCategory({
+  category,
+  categoryInfo,
+}: {
+  category: CategorySlug;
+  categoryInfo: CategoryInfo;
+}) {
+  const [catalog, pricing] = await Promise.all([
+    getStorefrontCatalog(),
+    getPricing(),
+  ]);
+  const defaultMarkup = pricing?.defaultMarkup ?? DEFAULT_MARKUP;
+  const catalogCategory = catalog.find((item) => item.slug === category);
+  const kitContent = getCategoryContent(category);
+  const title =
+    kitContent?.title ??
+    catalogCategory?.name ??
+    CATEGORY_LOCAL_PHRASES[category] ??
+    categoryInfo.name;
+  const content = {
+    eyebrow:
+      kitContent?.eyebrow ?? CATEGORY_BLURBS[category] ?? "Print products",
+    description:
+      kitContent?.description ??
+      CATEGORY_LOCAL_DESCRIPTIONS[category] ??
+      categoryInfo.description,
+    heroImage:
+      kitContent?.heroImage ??
+      categoryInfo.images[0]?.href ??
+      "/images/hero.webp",
+    featureTitle: kitContent?.featureTitle ?? categoryInfo.name,
+    featureDescription:
+      kitContent?.featureDescription ?? categoryInfo.features.subheading,
+  };
+
+  const cards: CategoryPageCard[] = (catalogCategory?.products ?? []).map(
+    (product) => {
+      const copy = kitContent?.cardCopy?.[product.slug];
+      const fromPrice = productFromPrice(product, defaultMarkup);
+      const seed = copy?.seed ? resolveConfigSeed(product, copy.seed) : null;
+      const baseHref = `/print-products/${category}/${product.slug}`;
+      const href = seed
+        ? `${baseHref}?config=${encodeURIComponent(
+            JSON.stringify({ options: seed, quantity: null })
+          )}`
+        : baseHref;
+      return {
+        key: product.id,
+        title: product.name,
+        description:
+          copy?.description ??
+          product.description ??
+          CATEGORY_BLURBS[category] ??
+          content.description,
+        image: copy?.image ?? product.image ?? content.heroImage,
+        fromPrice,
+        href,
+      };
+    }
+  );
+
+  const baseUrl = "https://gemprint.ca";
+  const categoryUrl = `${baseUrl}/print-products/${category}`;
+  const BREADCRUMB_LD_SCHEMA = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: baseUrl },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Print Products",
+        item: `${baseUrl}/print-products`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: title,
+        item: categoryUrl,
+      },
+    ],
+  };
+  const productListItems = cards.map((card, index) => ({
+    "@type": "ListItem",
+    position: index + 1,
+    item: {
+      "@type": "Product",
+      name: card.title,
+      url: `${baseUrl}${card.href.split("?")[0]}`,
+      category: title,
+      brand: { "@type": "Brand", name: "Gemprint" },
+      offers:
+        card.fromPrice != null
+          ? {
+              "@type": "Offer",
+              price: card.fromPrice,
+              priceCurrency: "CAD",
+              availability: "https://schema.org/InStock",
+            }
+          : undefined,
+    },
+  }));
+  const PRODUCT_LIST_LD_SCHEMA = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: `${title} Products`,
+    itemListElement: productListItems,
+  };
+
+  return (
+    <>
+      <CategoryPage
+        slug={category}
+        title={title}
+        content={content}
+        cards={cards}
+        railCategories={catalog}
+      />
+      <JsonLd id="schema-breadcrumb" data={BREADCRUMB_LD_SCHEMA} />
+      {productListItems.length > 0 && (
+        <JsonLd id="schema-products" data={PRODUCT_LIST_LD_SCHEMA} />
+      )}
+    </>
+  );
+}
+
 export default async function Category({
   params,
 }: {
@@ -100,6 +247,10 @@ export default async function Category({
   const categoryInfo = CATEGORIES.find((cat) => cat.category === category);
 
   if (!categoryInfo) notFound();
+
+  if (isStorefrontEnabled()) {
+    return await StorefrontCategory({ category, categoryInfo });
+  }
 
   const localPhrase = CATEGORY_LOCAL_PHRASES[category] ?? categoryInfo.name;
 
