@@ -33,6 +33,7 @@ export const sendContactEmail = async (
     message,
     phone,
     inquiryType,
+    referralSource,
   } = result.data;
 
   // Honeypot: silently ignore bot submissions
@@ -58,6 +59,7 @@ export const sendContactEmail = async (
         message,
         phone,
         inquiryType,
+        referralSource,
         sendCopy,
       }) as ReactElement,
     });

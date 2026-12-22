@@ -1,10 +1,16 @@
 "use client";
 
+import {
+  FUNNEL_EVENTS,
+  buildCartViewedProps,
+  buildCheckoutStartedProps,
+} from "@/lib/analytics";
+import { captureEvent } from "@/lib/capture";
 import { type CartLine, cartTotal, lineTotal } from "@/lib/cart";
 import { HST_RATE, roundMoney } from "@/lib/checkout";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   LuArrowRight,
   LuBadgeCheck,
@@ -251,11 +257,36 @@ function CartLineItem({ line }: { line: CartLine }) {
 }
 
 export function CartView() {
-  const { state } = useCart();
+  const { state, hydrated } = useCart();
   const lines = state.lines;
   const subtotal = cartTotal(state);
   const hst = roundMoney(subtotal * HST_RATE);
   const total = roundMoney(subtotal + hst);
+  const viewedRef = useRef(false);
+
+  // Fire once per cart page view, after the cart has hydrated from localStorage
+  // so line_count/subtotal are the real values (not the SSR empty cart).
+  useEffect(() => {
+    if (!hydrated || viewedRef.current) return;
+    viewedRef.current = true;
+    captureEvent(
+      FUNNEL_EVENTS.cartViewed,
+      buildCartViewedProps({
+        lineCount: lines.length,
+        subtotal: cartTotal({ lines }),
+      })
+    );
+  }, [hydrated, lines]);
+
+  function trackCheckoutStarted() {
+    captureEvent(
+      FUNNEL_EVENTS.checkoutStarted,
+      buildCheckoutStartedProps({
+        lineCount: lines.length,
+        subtotal: cartTotal({ lines }),
+      })
+    );
+  }
 
   if (lines.length === 0) {
     return (
@@ -347,6 +378,7 @@ export function CartView() {
           <Link
             href="/checkout"
             aria-label="Checkout"
+            onClick={trackCheckoutStarted}
             className="flex h-12 items-center justify-center gap-2 rounded-lg bg-primary text-base font-bold text-primary-foreground hover:bg-primary/90"
           >
             <LuLock className="size-4" aria-hidden="true" />

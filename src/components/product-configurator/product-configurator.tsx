@@ -2,6 +2,8 @@
 
 import { useCart } from "@/components/cart/cart-provider";
 import { StepCircle } from "@/components/rebuild-ui";
+import { FUNNEL_EVENTS, buildAddToCartProps } from "@/lib/analytics";
+import { captureEvent } from "@/lib/capture";
 import { newLineId } from "@/lib/cart";
 import { type StorefrontOptionGroup, priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
@@ -13,6 +15,8 @@ type ProductConfiguratorProps = {
   productId: number;
   productName: string;
   productHref: string;
+  /** Product slug for analytics; falls back to the last productHref segment. */
+  productSlug?: string | null;
   categorySlug?: string | null;
   sinaLiteProductId: string;
   minQuantity?: number | null;
@@ -508,6 +512,7 @@ export function ProductConfigurator({
   productId,
   productName,
   productHref,
+  productSlug = null,
   categorySlug = null,
   sinaLiteProductId,
   minQuantity,
@@ -622,6 +627,20 @@ export function ProductConfigurator({
         turnaroundLabel: currentTurnaroundLabel(optionGroups, selected),
       },
     });
+    captureEvent(
+      FUNNEL_EVENTS.addToCart,
+      buildAddToCartProps({
+        productId,
+        productSlug:
+          productSlug ?? productHref.split("/").filter(Boolean).pop() ?? null,
+        productName,
+        category: categorySlug,
+        quantity,
+        linePrice: tier.price,
+        currency: tier.currency ?? "CAD",
+        optionCount: optionIds.length,
+      })
+    );
     setAdded(true);
   }
 

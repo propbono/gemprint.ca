@@ -1,16 +1,29 @@
 "use client";
 
+import {
+  FUNNEL_EVENTS,
+  buildPriceQuotedProps,
+  buildStartOrderClickedProps,
+} from "@/lib/analytics";
+import { captureEvent } from "@/lib/capture";
 import { widgetDefaultOptionIds } from "@/lib/catalog";
 import type { CatalogProduct, QuickQuoteProduct } from "@/lib/catalog";
 import { priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LuArrowRight, LuBadgeCheck } from "react-icons/lu";
 
 type PriceState =
   | { status: "loading" }
-  | { status: "ready"; price: number | null };
+  | {
+      status: "ready";
+      price: number | null;
+      /** The inputs this quote was fetched for, so a stale quote is never used. */
+      productId: number | null;
+      quantity: number | null;
+      optionKey: string;
+    };
 
 const QUANTITY_GROUP = "qty";
 
@@ -87,11 +100,18 @@ function usePriceQuote(
 
   useEffect(() => {
     if (!product || quantity == null) {
-      setPriceState({ status: "ready", price: null });
+      setPriceState({
+        status: "ready",
+        price: null,
+        productId: null,
+        quantity: null,
+        optionKey: "",
+      });
       return;
     }
     setPriceState({ status: "loading" });
     let cancelled = false;
+    const optionKey = optionIds.join(",");
     const timer = setTimeout(async () => {
       let price: number | null = null;
       try {
@@ -99,7 +119,15 @@ function usePriceQuote(
       } catch {
         price = null;
       }
-      if (!cancelled) setPriceState({ status: "ready", price });
+      if (!cancelled) {
+        setPriceState({
+          status: "ready",
+          price,
+          productId: product.id,
+          quantity,
+          optionKey,
+        });
+      }
     }, 250);
     return () => {
       cancelled = true;
@@ -245,11 +273,13 @@ function PriceFooter({
   productName,
   priceState,
   orderHref,
+  onStartOrder,
 }: {
   quantity: number | null;
   productName: string;
   priceState: PriceState;
   orderHref: string;
+  onStartOrder: () => void;
 }) {
   const price = priceState.status === "ready" ? priceState.price : null;
   return (
@@ -276,6 +306,7 @@ function PriceFooter({
       <div className="flex flex-col gap-2 sm:items-end">
         <Link
           href={orderHref}
+          onClick={onStartOrder}
           className="flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
         >
           Start this order
@@ -334,7 +365,68 @@ export function QuickQuote({
 
   const priceState = usePriceQuote(product, optionIds, quantity);
 
+  // One `price_quoted` event per settled quote: the price hook already debounces
+  // fetches, and the signature guard makes sure re-renders (or an identical
+  // re-quote) never double-count a quote. A ready quote is only trusted when it
+  // was fetched for the current product, quantity and option selection (a
+  // product/quantity switch renders once with the previous quote still in
+  // state before the fetch effect flips to loading).
+  const optionKey = optionIds.join(",");
+  const quoteIsCurrent =
+    priceState.status === "ready" &&
+    product != null &&
+    priceState.productId === product.id &&
+    priceState.quantity === quantity &&
+    priceState.optionKey === optionKey;
+  const quotedPrice = quoteIsCurrent ? priceState.price : null;
+  const quoteSignature =
+    product && quantity != null && quotedPrice != null
+      ? `${product.id}|${quantity}|${optionKey}|${quotedPrice}`
+      : null;
+  const lastQuotedRef = useRef<string | null>(null);
+  const categorySlug = selected?.categorySlug ?? null;
+
+  useEffect(() => {
+    if (quoteSignature == null || !product || quantity == null) return;
+    if (quotedPrice == null) return;
+    if (lastQuotedRef.current === quoteSignature) return;
+    lastQuotedRef.current = quoteSignature;
+    captureEvent(
+      FUNNEL_EVENTS.priceQuoted,
+      buildPriceQuotedProps({
+        productId: product.id,
+        productSlug: product.slug,
+        productName: product.name,
+        category: categorySlug,
+        quantity,
+        optionCount: optionIds.length,
+        price: quotedPrice,
+      })
+    );
+  }, [
+    quoteSignature,
+    product,
+    quantity,
+    quotedPrice,
+    optionIds.length,
+    categorySlug,
+  ]);
   if (!(product && selected)) return null;
+
+  function startOrder() {
+    if (!product) return;
+    captureEvent(
+      FUNNEL_EVENTS.startOrderClicked,
+      buildStartOrderClickedProps({
+        productId: product.id,
+        productSlug: product.slug,
+        productName: product.name,
+        category: categorySlug,
+        quantity,
+        price: quotedPrice,
+      })
+    );
+  }
 
   const productHref = `/print-products/${selected.categorySlug}/${selected.product.slug}`;
   const orderHref = buildOrderHref(productHref, options, quantity);
@@ -417,6 +509,7 @@ export function QuickQuote({
         productName={product.name}
         priceState={priceState}
         orderHref={orderHref}
+        onStartOrder={startOrder}
       />
     </section>
   );

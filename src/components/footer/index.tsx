@@ -1,7 +1,13 @@
 "use client";
 
 import { cn } from "@/utils/cn";
-import { ADDRESS, EMAIL, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
+import {
+  ADDRESS,
+  EMAIL,
+  OPENING_HOURS_DISPLAY,
+  PHONE_DISPLAY,
+  PHONE_TEL,
+} from "@/utils/constants";
 import Image from "next/image";
 import posthog from "posthog-js";
 
@@ -31,6 +37,7 @@ export const Footer = ({ links, className }: FooterProps) => {
             <address className="text-base not-italic opacity-90">
               {ADDRESS}
             </address>
+            <p className="text-base opacity-90">{OPENING_HOURS_DISPLAY}</p>
           </div>
 
           <div className="flex flex-col items-center gap-4 lg:items-end lg:text-right">

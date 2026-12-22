@@ -1,5 +1,7 @@
 "use client";
 
+import { FUNNEL_EVENTS, buildArtworkUploadedProps } from "@/lib/analytics";
+import { captureEvent } from "@/lib/capture";
 import { MAX_UPLOAD_BYTES, artworkGuidance } from "@/lib/uploads";
 import { useRef, useState } from "react";
 import { useCart } from "./cart-provider";
@@ -147,8 +149,15 @@ export function ArtworkUpload({
   const guidance = artworkGuidance(categorySlug);
 
   async function upload(file: File) {
+    const report = (ok: boolean) =>
+      captureEvent(
+        FUNNEL_EVENTS.artworkUploaded,
+        buildArtworkUploadedProps({ ok, category: categorySlug })
+      );
+
     const error = validateFile(file);
     if (error) {
+      report(false);
       setStatus({ phase: "error", message: error });
       return;
     }
@@ -157,6 +166,7 @@ export function ArtworkUpload({
 
     const init = await initUpload(file);
     if (!init.ok) {
+      report(false);
       setStatus(
         init.unavailable
           ? { phase: "unavailable", message: init.message }
@@ -167,6 +177,7 @@ export function ArtworkUpload({
 
     const uploaded = await putFile(init.url, file);
     if (!uploaded) {
+      report(false);
       setStatus({
         phase: "error",
         message: "Upload failed. Please try again.",
@@ -176,6 +187,7 @@ export function ArtworkUpload({
 
     const finalized = await finalizeUpload(init.key, init.token, file);
     if (!finalized.ok) {
+      report(false);
       setStatus({ phase: "error", message: finalized.message });
       return;
     }
@@ -187,6 +199,7 @@ export function ArtworkUpload({
       printFileName: finalized.displayName,
       uploadToken: finalized.uploadToken,
     });
+    report(true);
     setStatus({ phase: "idle" });
   }
 

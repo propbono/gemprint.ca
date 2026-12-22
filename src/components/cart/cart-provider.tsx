@@ -13,6 +13,7 @@ import {
   useEffect,
   useReducer,
   useRef,
+  useState,
   type Dispatch,
   type ReactNode,
 } from "react";
@@ -22,6 +23,8 @@ const STORAGE_KEY = "gemprint:cart:v1";
 type CartContextValue = {
   state: CartState;
   dispatch: Dispatch<CartAction>;
+  /** True once the localStorage hydrate has run (client-only, one render late). */
+  hydrated: boolean;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -33,7 +36,8 @@ const CartContext = createContext<CartContextValue | null>(null);
  */
 export function CartProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(cartReducer, EMPTY_CART);
-  const hydrated = useRef(false);
+  const hydratedRef = useRef(false);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     let stored: unknown = null;
@@ -47,11 +51,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (lines.length > 0) {
       dispatch({ type: "hydrate", lines });
     }
-    hydrated.current = true;
+    hydratedRef.current = true;
+    setHydrated(true);
   }, []);
 
   useEffect(() => {
-    if (!hydrated.current) return;
+    if (!hydratedRef.current) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -60,7 +65,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [state]);
 
   return (
-    <CartContext.Provider value={{ state, dispatch }}>
+    <CartContext.Provider value={{ state, dispatch, hydrated }}>
       {children}
     </CartContext.Provider>
   );

@@ -7,6 +7,7 @@ export const ContactFormEmailTemplate = ({
   message,
   phone,
   inquiryType,
+  referralSource,
   sendCopy,
 }: {
   firstName: string;
@@ -15,6 +16,7 @@ export const ContactFormEmailTemplate = ({
   message: string;
   phone?: string;
   inquiryType?: string;
+  referralSource?: string;
   sendCopy?: boolean;
 }) => {
   return (
@@ -39,6 +41,11 @@ export const ContactFormEmailTemplate = ({
         {inquiryType ? (
           <p>
             <strong>Inquiry Type:</strong> {inquiryType}
+          </p>
+        ) : null}
+        {referralSource ? (
+          <p>
+            <strong>How did they hear about us:</strong> {referralSource}
           </p>
         ) : null}
         <p>

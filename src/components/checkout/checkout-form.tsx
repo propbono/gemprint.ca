@@ -15,6 +15,12 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  FUNNEL_EVENTS,
+  buildCheckoutFailedProps,
+  buildOrderPlacedProps,
+} from "@/lib/analytics";
+import { captureEvent } from "@/lib/capture";
 import { cartTotal, lineTotal } from "@/lib/cart";
 import {
   CANADIAN_PROVINCES,
@@ -25,7 +31,12 @@ import {
   computeTotals,
 } from "@/lib/checkout";
 import type { Address } from "@/payload-types";
-import { ADDRESS, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
+import {
+  ADDRESS,
+  OPENING_HOURS_DISPLAY,
+  PHONE_DISPLAY,
+  PHONE_TEL,
+} from "@/utils/constants";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -411,32 +422,65 @@ export function CheckoutForm({
       ? values.shippingAddress
       : (values.billingAddress ?? values.shippingAddress);
 
-    const result = await placeOrder({
-      lines: lines.map((line) => ({
-        productId: line.productId,
-        variantId: line.variantId,
-        optionIds: line.optionIds,
-        quantity: line.quantity,
-        printFileId: line.printFileId ?? null,
-        uploadToken: line.uploadToken ?? null,
-        notes: notes[line.id]?.trim() || null,
-      })),
-      contact: {
-        name: values.name,
-        email: customer.email,
-        phone: values.phone,
-      },
-      deliveryMethod,
-      shippingAddress: values.shippingAddress,
-      billingSameAsShipping,
-      billingAddress,
-    });
+    let result: Awaited<ReturnType<typeof placeOrder>>;
+    try {
+      result = await placeOrder({
+        lines: lines.map((line) => ({
+          productId: line.productId,
+          variantId: line.variantId,
+          optionIds: line.optionIds,
+          quantity: line.quantity,
+          printFileId: line.printFileId ?? null,
+          uploadToken: line.uploadToken ?? null,
+          notes: notes[line.id]?.trim() || null,
+        })),
+        contact: {
+          name: values.name,
+          email: customer.email,
+          phone: values.phone,
+        },
+        deliveryMethod,
+        shippingAddress: values.shippingAddress,
+        billingSameAsShipping,
+        billingAddress,
+      });
+    } catch {
+      captureEvent(
+        FUNNEL_EVENTS.checkoutFailed,
+        buildCheckoutFailedProps({
+          reason: "request_failed",
+          itemCount: lines.length,
+        })
+      );
+      setError("Could not place your order. Please try again.");
+      setBusy(false);
+      return;
+    }
 
     if (!result.ok) {
+      captureEvent(
+        FUNNEL_EVENTS.checkoutFailed,
+        buildCheckoutFailedProps({
+          reason: result.error,
+          itemCount: lines.length,
+        })
+      );
       setError(result.error);
       setBusy(false);
       return;
     }
+
+    captureEvent(
+      FUNNEL_EVENTS.orderPlaced,
+      buildOrderPlacedProps({
+        orderNumber: result.orderNumber,
+        itemCount: lines.length,
+        subtotal: result.totals.subtotal,
+        hst: result.totals.tax,
+        shipping: result.totals.shipping,
+        total: result.totals.total,
+      })
+    );
 
     dispatch({ type: "clear" });
     router.push(`/checkout/confirmation?order=${result.orderId}`);
@@ -585,7 +629,7 @@ export function CheckoutForm({
                   <span className="font-medium">Our Toronto shop</span>
                   <span className="text-muted-foreground">{ADDRESS}</span>
                   <span className="text-muted-foreground">
-                    Open weekdays 9–5 ·{" "}
+                    {OPENING_HOURS_DISPLAY} ·{" "}
                     <a
                       href={`tel:${PHONE_TEL}`}
                       className="font-medium text-foreground hover:underline"

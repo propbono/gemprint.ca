@@ -476,6 +476,7 @@ export default async function ProductPage({
               productId={product.id}
               productName={product.name}
               productHref={`/print-products/${category}/${slug}`}
+              productSlug={slug}
               categorySlug={categoryOf(product)?.slug ?? null}
               sinaLiteProductId={product.sinaLiteProductId}
               minQuantity={product.minQuantity}
