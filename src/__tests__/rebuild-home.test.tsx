@@ -333,6 +333,8 @@ describe("CategoryNav mega menu and category dropdowns", () => {
     products: category.products.map((product) => ({
       slug: product.slug,
       name: product.name,
+      description: product.description ?? category.blurb,
+      image: product.image ?? category.image,
       fromPrice: product.fromPrice ?? null,
     })),
   }));
@@ -387,9 +389,36 @@ describe("CategoryNav mega menu and category dropdowns", () => {
       "href",
       "/print-products/business-cards/aq-business-cards"
     );
+    expect(screen.getByText("Matte, gloss UV & laminated")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "View all Business Cards" })
+      document.querySelector(
+        'img[src="/images/products/aq-business-cards.png"]'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Browse all business cards/ })
     ).toHaveAttribute("href", "/print-products/business-cards");
+  });
+
+  it("renders a chevron button that toggles the category dropdown", () => {
+    render(<CategoryNav categories={headerCategories} />);
+
+    const chevron = screen.getByRole("button", {
+      name: "Show Business Cards products",
+    });
+    expect(chevron).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(chevron);
+    expect(chevron).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("list", { name: "Business Cards products" })
+    ).toBeInTheDocument();
+
+    fireEvent.click(chevron);
+    expect(chevron).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("list", { name: "Business Cards products" })
+    ).not.toBeInTheDocument();
   });
 
   it("switches the open dropdown when hovering another category", () => {

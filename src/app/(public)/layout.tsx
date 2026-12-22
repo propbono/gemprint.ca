@@ -52,6 +52,8 @@ function toHeaderCategories(
     products: category.products.map((product) => ({
       slug: product.slug,
       name: product.name,
+      description: product.description ?? category.blurb,
+      image: product.image ?? category.image,
       fromPrice: product.fromPrice ?? null,
     })),
   }));

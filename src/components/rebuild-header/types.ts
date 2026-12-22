@@ -2,6 +2,8 @@
 export type RebuildHeaderProduct = {
   slug: string;
   name: string;
+  description: string | null;
+  image: string | null;
   fromPrice: number | null;
 };
 

@@ -1,72 +1,89 @@
 import Link from "next/link";
-import { LuArrowRight } from "react-icons/lu";
 import type { RebuildHeaderCategory } from "./types";
-
-function productPriceLabel(value: number | null): string | null {
-  if (value == null) return null;
-  return `from $${value.toLocaleString("en-CA")}`;
-}
 
 /**
  * Quick category dropdown: the products inside a featured category, so a
  * visitor can jump straight to a product from the header row. The category
- * link itself still navigates to the category page.
+ * link itself still navigates to the category page. Visibility is driven by
+ * the `.category-nav-menu` hover/focus-within CSS from the rebuild kit v2;
+ * `isOpen` keeps the ARIA state and hidden panel in sync.
  */
 export function CategoryDropdown({
   id,
   category,
+  isOpen,
+  alignEnd = false,
   onNavigate,
 }: {
   id: string;
   category: RebuildHeaderCategory;
+  isOpen: boolean;
+  alignEnd?: boolean;
   onNavigate?: () => void;
 }) {
   return (
-    <section
+    <div
       id={id}
-      aria-label={`${category.name} products`}
-      className="absolute left-0 top-full z-50 mt-1.5 w-80 max-w-[calc(100vw-3rem)] rounded-xl border bg-card p-2 shadow-lg"
+      aria-hidden={!isOpen}
+      className={`category-nav-menu absolute top-full z-50 w-80 pt-2 ${
+        alignEnd ? "right-0" : "left-0"
+      }`}
     >
-      <p className="px-2 pb-1 pt-1 font-mono text-xs uppercase tracking-wider text-muted-foreground">
-        {category.name}
-      </p>
-      {category.products.length > 0 ? (
-        <ul aria-label={`${category.name} products`} className="flex flex-col">
-          {category.products.map((product) => {
-            const priceLabel = productPriceLabel(product.fromPrice);
-            return (
-              <li key={product.slug}>
-                <Link
-                  href={`/print-products/${category.slug}/${product.slug}`}
-                  onClick={onNavigate}
-                  className="flex items-baseline justify-between gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted"
-                >
-                  <span className="font-medium">{product.name}</span>
-                  {priceLabel && (
-                    <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                      {priceLabel}
+      <ul
+        aria-label={`${category.name} products`}
+        className="flex flex-col gap-1 rounded-xl bg-popover p-2 text-popover-foreground shadow-lg ring-1 ring-foreground/10"
+      >
+        {category.products.length > 0 ? (
+          category.products.map((product) => (
+            <li key={product.slug}>
+              <Link
+                href={`/print-products/${category.slug}/${product.slug}`}
+                onClick={onNavigate}
+                className="group/item flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+              >
+                <span className="relative size-12 shrink-0 overflow-hidden rounded-md bg-muted">
+                  {product.image && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={product.image}
+                      alt=""
+                      width={48}
+                      height={48}
+                      loading="lazy"
+                      decoding="async"
+                      className="absolute inset-0 size-full object-cover transition-transform group-hover/item:scale-110"
+                    />
+                  )}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate text-sm font-medium">
+                    {product.name}
+                  </span>
+                  {product.description && (
+                    <span className="line-clamp-1 text-xs text-muted-foreground">
+                      {product.description}
                     </span>
                   )}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="px-2 py-1.5 text-sm text-muted-foreground">
-          Browse the full {category.name} range.
-        </p>
-      )}
-      <div className="mt-1 border-t pt-1">
-        <Link
-          href={`/print-products/${category.slug}`}
-          onClick={onNavigate}
-          className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-medium underline decoration-primary decoration-2 underline-offset-4 hover:bg-muted"
-        >
-          View all {category.name}
-          <LuArrowRight className="size-3.5" aria-hidden="true" />
-        </Link>
-      </div>
-    </section>
+                </span>
+              </Link>
+            </li>
+          ))
+        ) : (
+          <li className="px-3 py-2 text-sm text-muted-foreground">
+            Browse the full {category.name} range.
+          </li>
+        )}
+        <li className="border-t pt-1">
+          <Link
+            href={`/print-products/${category.slug}`}
+            onClick={onNavigate}
+            className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            Browse all {category.name.toLowerCase()}
+            <span aria-hidden="true">→</span>
+          </Link>
+        </li>
+      </ul>
+    </div>
   );
 }
