@@ -298,12 +298,15 @@ export async function generateMetadata({ params }: { params: Params }) {
   const description =
     product.description ??
     `Order ${product.name} online — premium printing for Toronto & the GTA. Configure your options for a live price.`;
-  const ogImage =
-    primaryImageFor({
-      slug: product.slug,
-      categorySlug: category,
-      image: product.image,
-    }) ?? ogImageUrl({ title, description });
+  const kitImage = primaryImageFor({
+    slug: product.slug,
+    categorySlug: category,
+    image: product.image,
+  });
+  const ogImage = kitImage ?? ogImageUrl({ title, description });
+  const ogImageSize = kitImage
+    ? { width: 1024, height: 1024 }
+    : { width: 1200, height: 630 };
 
   return {
     title,
@@ -316,8 +319,7 @@ export async function generateMetadata({ params }: { params: Params }) {
       images: [
         {
           url: ogImage,
-          width: 1200,
-          height: 630,
+          ...ogImageSize,
           alt: title,
         },
       ],
