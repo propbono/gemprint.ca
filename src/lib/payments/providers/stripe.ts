@@ -205,8 +205,10 @@ async function start(
         line_items: lineItems,
         success_url: `${origin}/checkout/confirmation?order=${encodeURIComponent(
           order.orderNumber
-        )}&paid=pending`,
-        cancel_url: `${origin}/checkout`,
+        )}`,
+        cancel_url: `${origin}/checkout/confirmation?order=${encodeURIComponent(
+          order.orderNumber
+        )}&cancelled=1`,
         client_reference_id: String(order.id),
         metadata: {
           orderId: String(order.id),

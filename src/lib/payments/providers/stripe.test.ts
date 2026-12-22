@@ -209,9 +209,11 @@ describe("stripeProvider.start", () => {
       )
     ).toEqual(["cad", "cad", "cad", "cad"]);
     expect(params.success_url).toBe(
-      "https://gemprint.ca/checkout/confirmation?order=GP-2026-0001&paid=pending"
+      "https://gemprint.ca/checkout/confirmation?order=GP-2026-0001"
     );
-    expect(params.cancel_url).toBe("https://gemprint.ca/checkout");
+    expect(params.cancel_url).toBe(
+      "https://gemprint.ca/checkout/confirmation?order=GP-2026-0001&cancelled=1"
+    );
     expect(params.client_reference_id).toBe("1");
     expect(params.metadata).toEqual({
       orderId: "1",
