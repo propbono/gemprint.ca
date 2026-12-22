@@ -165,6 +165,49 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   delivery — pickup is free — and dedupes the shipping and billing addresses
   per client.
 
+### Storefront conversion funnel analytics
+
+The storefront captures conversion-funnel events with PostHog (capture wrapper
+in `src/lib/capture.ts`, event names and pure property builders in
+`src/lib/analytics.ts`). Capture is a no-op when `NEXT_PUBLIC_POSTHOG_KEY` is
+unset and never throws, and only non-PII properties are sent: product
+ids/slugs/names, categories, quantities, option counts and CAD amounts — never
+names, emails, phones, addresses or artwork file names.
+
+| Event | Where | Properties |
+| --- | --- | --- |
+| `price_quoted` | Instant-price widget, once per settled quote (the quote fetch is debounced and a quote-signature guard prevents double counts) | `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `option_count`, `price`, `currency` |
+| `start_order_clicked` | Instant-price widget "Start this order" link | `source` (`instant_price_widget`), `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `price` |
+| `add_to_cart` | Product configurator "Add to cart" | `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `line_price`, `currency`, `option_count` |
+| `artwork_uploaded` | Cart artwork upload (success or failure) | `ok`, `category` |
+| `cart_viewed` | `/cart`, once per view after the cart hydrates | `line_count`, `subtotal`, `currency` |
+| `checkout_started` | `/cart` "Secure checkout" link | `source` (`cart`), `line_count`, `subtotal`, `currency` |
+| `order_placed` | `/checkout` order accepted | `order_number`, `item_count`, `subtotal`, `hst`, `shipping`, `total`, `currency` |
+| `checkout_failed` | `/checkout` order rejected or request failed | `reason`, `item_count` |
+| `contact_submit` | Contact form accepted | `referral_source`, `inquiry_type` |
+
+**UTM / attribution.** On every page load `src/lib/attribution.ts` reads the
+URL's `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` and
+`gclid` and persists them in `localStorage`:
+
+- `gemprint:attribution:first` — first-touch record, written once and never
+  overwritten.
+- `gemprint:attribution:session` — the current session's most recent tagged
+  touch, updated whenever a newer tagged URL is opened.
+
+Absent/empty params are omitted. Every funnel event above, each `$pageview`, and
+the `posthog.register` call at init carry the stored values as top-level
+properties (`utm_source`, `utm_medium`, `utm_campaign`, `utm_content`,
+`utm_term`, `gclid`), so posts and campaigns are measurable end to end. Storage
+access is wrapped: without `localStorage` (private mode) attribution simply
+stays empty.
+
+The contact form's optional **"How did you hear about us?"** select (Google
+search, Google Maps, referral / word of mouth, social media, returning
+customer, other) is included in the notification email
+(`How did they hear about us:`) and sent as `referral_source` on
+`contact_submit`.
+
 ### Common commands
 
 ```bash

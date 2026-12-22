@@ -1,0 +1,183 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  sendContactEmail: vi.fn(async (_data: unknown) => ({
+    error: null as string | null,
+    success: true,
+  })),
+  captureEvent: vi.fn(),
+}));
+
+vi.mock("@/actions/contact", () => ({
+  sendContactEmail: mocks.sendContactEmail,
+}));
+
+vi.mock("@/lib/capture", () => ({
+  captureEvent: mocks.captureEvent,
+}));
+
+import ContactFormEmailTemplate from "@/components/email-templates/contact-form";
+import { ContactForm } from "./index";
+import { REFERRAL_SOURCES, formSchema } from "./types";
+
+const VALID_FORM_VALUES = {
+  firstName: "Jane",
+  lastName: "Doe",
+  email: "jane@example.com",
+  phone: "416-555-1234",
+  inquiryType: "Flyers",
+  referralSource: "Google search",
+  message: "I need 500 flyers for a launch event.",
+  sendCopy: false,
+  requiredInformation: "",
+};
+
+function fillRequiredFields() {
+  fireEvent.change(screen.getByLabelText(/First Name/), {
+    target: { value: "Jane" },
+  });
+  fireEvent.change(screen.getByLabelText(/Email Address/), {
+    target: { value: "jane@example.com" },
+  });
+  fireEvent.change(screen.getByLabelText(/Phone Number/), {
+    target: { value: "416-555-1234" },
+  });
+  fireEvent.change(screen.getByLabelText(/Your Message/), {
+    target: { value: "I need 500 flyers for a launch event." },
+  });
+}
+
+describe("contact form referral source", () => {
+  beforeEach(() => {
+    mocks.sendContactEmail.mockClear();
+    mocks.sendContactEmail.mockResolvedValue({ error: null, success: true });
+    mocks.captureEvent.mockClear();
+  });
+
+  it("offers the referral select with an optional placeholder", () => {
+    render(<ContactForm />);
+
+    const select = screen.getByLabelText("How did you hear about us?");
+    expect(select).toBeInTheDocument();
+    const options = Array.from(select.querySelectorAll("option")).map(
+      (option) => option.textContent
+    );
+    expect(options[0]).toBe("Select (optional)…");
+    for (const source of REFERRAL_SOURCES) {
+      expect(options).toContain(source);
+    }
+  });
+
+  it("round-trips the chosen referral source into the email payload and contact_submit event", async () => {
+    render(<ContactForm />);
+
+    fillRequiredFields();
+    fireEvent.change(screen.getByLabelText("How did you hear about us?"), {
+      target: { value: "Google Maps" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send Message" }));
+
+    await waitFor(() =>
+      expect(mocks.sendContactEmail).toHaveBeenCalledTimes(1)
+    );
+    expect(mocks.sendContactEmail.mock.calls[0]?.[0]).toMatchObject({
+      firstName: "Jane",
+      email: "jane@example.com",
+      referralSource: "Google Maps",
+    });
+
+    await waitFor(() => expect(mocks.captureEvent).toHaveBeenCalledTimes(1));
+    expect(mocks.captureEvent).toHaveBeenCalledWith("contact_submit", {
+      referral_source: "Google Maps",
+    });
+    // No PII rides on the analytics event.
+    const eventProps = mocks.captureEvent.mock.calls[0]?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect(JSON.stringify(eventProps)).not.toContain("jane@example.com");
+    expect(JSON.stringify(eventProps)).not.toContain("Jane");
+  });
+
+  it("submits without a referral source (optional) and omits it from the event", async () => {
+    render(<ContactForm />);
+
+    fillRequiredFields();
+    fireEvent.click(screen.getByRole("button", { name: "Send Message" }));
+
+    await waitFor(() =>
+      expect(mocks.sendContactEmail).toHaveBeenCalledTimes(1)
+    );
+    expect(mocks.sendContactEmail.mock.calls[0]?.[0]).toMatchObject({
+      referralSource: "",
+    });
+
+    await waitFor(() => expect(mocks.captureEvent).toHaveBeenCalledTimes(1));
+    expect(mocks.captureEvent).toHaveBeenCalledWith("contact_submit", {});
+  });
+
+  it("does not capture contact_submit when sending fails", async () => {
+    mocks.sendContactEmail.mockResolvedValue({
+      error: "Email failed",
+      success: false,
+    });
+    render(<ContactForm />);
+
+    fillRequiredFields();
+    fireEvent.click(screen.getByRole("button", { name: "Send Message" }));
+
+    await waitFor(() =>
+      expect(mocks.sendContactEmail).toHaveBeenCalledTimes(1)
+    );
+    expect(mocks.captureEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe("contact form schema", () => {
+  it("accepts a referral source, an empty one, or none", () => {
+    expect(formSchema.safeParse(VALID_FORM_VALUES).success).toBe(true);
+    expect(
+      formSchema.safeParse({ ...VALID_FORM_VALUES, referralSource: "" }).success
+    ).toBe(true);
+    const withoutReferral: Record<string, unknown> = { ...VALID_FORM_VALUES };
+    withoutReferral.referralSource = undefined;
+    expect(formSchema.safeParse(withoutReferral).success).toBe(true);
+  });
+
+  it("rejects an oversized referral source", () => {
+    expect(
+      formSchema.safeParse({
+        ...VALID_FORM_VALUES,
+        referralSource: "x".repeat(201),
+      }).success
+    ).toBe(false);
+  });
+});
+
+describe("contact form email template", () => {
+  it("includes the referral source in the composed message when provided", () => {
+    const html = renderToStaticMarkup(
+      ContactFormEmailTemplate({
+        firstName: "Jane",
+        email: "jane@example.com",
+        message: "Hello",
+        referralSource: "Referral / word of mouth",
+      })
+    );
+    expect(html).toContain("How did they hear about us:");
+    expect(html).toContain("Referral / word of mouth");
+  });
+
+  it("omits the referral line when no source was given", () => {
+    const html = renderToStaticMarkup(
+      ContactFormEmailTemplate({
+        firstName: "Jane",
+        email: "jane@example.com",
+        message: "Hello",
+      })
+    );
+    expect(html).not.toContain("How did they hear about us:");
+  });
+});

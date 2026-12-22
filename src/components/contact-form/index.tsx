@@ -1,6 +1,8 @@
 "use client";
 
 import { sendContactEmail } from "@/actions/contact";
+import { FUNNEL_EVENTS, buildContactSubmitProps } from "@/lib/analytics";
+import { captureEvent } from "@/lib/capture";
 import {
   Form,
   FormControl,
@@ -18,7 +20,7 @@ import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
-import { formSchema, type ContactFormData } from "./types";
+import { REFERRAL_SOURCES, formSchema, type ContactFormData } from "./types";
 
 const INQUIRY_TYPES = [
   "Business Cards",
@@ -44,6 +46,7 @@ export const ContactForm = ({ className }: { className?: string }) => {
       email: "",
       phone: "",
       inquiryType: "",
+      referralSource: "",
       message: "",
       sendCopy: false,
       requiredInformation: "",
@@ -80,6 +83,15 @@ export const ContactForm = ({ className }: { className?: string }) => {
       });
     }
     if (response.success) {
+      if (!result.data.requiredInformation) {
+        captureEvent(
+          FUNNEL_EVENTS.contactSubmit,
+          buildContactSubmitProps({
+            referralSource: result.data.referralSource,
+            inquiryType: result.data.inquiryType,
+          })
+        );
+      }
       toast({
         variant: "success",
         title: "Success",
@@ -185,6 +197,31 @@ export const ContactForm = ({ className }: { className?: string }) => {
                     {INQUIRY_TYPES.map((type) => (
                       <option key={type} value={type}>
                         {type}
+                      </option>
+                    ))}
+                  </select>
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={formMethods.control}
+            name="referralSource"
+            render={({ field }) => (
+              <FormItem className="mb-6 w-full px-3 md:mb-0 md:w-1/2">
+                <FormLabel>How did you hear about us?</FormLabel>
+                <FormControl>
+                  <select
+                    className="flex h-10 w-full appearance-none rounded-lg border border-input bg-muted px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    value={field.value ?? ""}
+                    onChange={field.onChange}
+                  >
+                    <option value="">Select (optional)…</option>
+                    {REFERRAL_SOURCES.map((source) => (
+                      <option key={source} value={source}>
+                        {source}
                       </option>
                     ))}
                   </select>

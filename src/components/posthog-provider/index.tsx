@@ -1,5 +1,6 @@
 "use client";
 
+import { captureAttribution, withAttribution } from "@/lib/attribution";
 import { usePathname, useSearchParams } from "next/navigation";
 import posthog from "posthog-js";
 import { PostHogProvider as PHProvider, usePostHog } from "posthog-js/react";
@@ -7,9 +8,10 @@ import { type ReactNode, Suspense, useEffect } from "react";
 
 export function PostHogProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
-    if (!process.env.NEXT_PUBLIC_POSTHOG_KEY) {
-      throw new Error("NEXT_PUBLIC_POSTHOG_KEY is not defined");
-    }
+    // Persist any campaign attribution carried by the landing URL before the
+    // first pageview is captured. Missing key = analytics disabled (no-op).
+    const attribution = captureAttribution(window.location.search);
+    if (!process.env.NEXT_PUBLIC_POSTHOG_KEY) return;
 
     posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY, {
       api_host: "/ingest",
@@ -18,6 +20,9 @@ export function PostHogProvider({ children }: { children: ReactNode }) {
       capture_pageleave: true, // Enable pageleave capture
       debug: process.env.NODE_ENV === "development",
     });
+    if (Object.keys(attribution).length > 0) {
+      posthog.register(attribution);
+    }
   }, []);
 
   return (
@@ -34,13 +39,20 @@ function PostHogPageView() {
   const posthog = usePostHog();
 
   useEffect(() => {
+    // Idempotent: the parent provider effect runs after this child effect, so
+    // capture here first to attribute the very first pageview of the visit.
+    const attribution = captureAttribution(window.location.search);
+    if (!process.env.NEXT_PUBLIC_POSTHOG_KEY) return;
     if (pathname && posthog) {
       let url = window.origin + pathname;
       const search = searchParams.toString();
       if (search) {
         url += `?${search}`;
       }
-      posthog.capture("$pageview", { $current_url: url });
+      posthog.capture(
+        "$pageview",
+        withAttribution({ $current_url: url }, attribution)
+      );
     }
   }, [pathname, searchParams, posthog]);
 

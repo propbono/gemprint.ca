@@ -1,5 +1,17 @@
 import { z } from "zod";
 
+/** Optional answers to "How did you hear about us?". */
+export const REFERRAL_SOURCES = [
+  "Google search",
+  "Google Maps",
+  "Referral / word of mouth",
+  "Social media",
+  "Returning customer",
+  "Other",
+] as const;
+
+export type ReferralSource = (typeof REFERRAL_SOURCES)[number];
+
 export const formSchema = z.object({
   firstName: z.string().min(1, { message: "First name is required" }),
   lastName: z.string().optional(),
@@ -14,6 +26,10 @@ export const formSchema = z.object({
       message: "Please enter a valid phone number",
     }),
   inquiryType: z.string().optional(),
+  referralSource: z
+    .string()
+    .max(200, { message: "Referral source is too long" })
+    .optional(),
   message: z
     .string({ required_error: "Message is required" })
     .min(1, { message: "Message is required" })

@@ -9,6 +9,7 @@ import {
   ADDRESS,
   CONTACT_US_LD_SCHEMA,
   EMAIL,
+  OPENING_HOURS_DISPLAY,
   PHONE_DISPLAY,
   PHONE_TEL,
 } from "@/utils/constants";
@@ -90,6 +91,7 @@ export default function ContactUs() {
                 <address className="mb-4 not-italic text-slate-300">
                   {ADDRESS}
                 </address>
+                <p className="mb-4 text-slate-300">{OPENING_HOURS_DISPLAY}</p>
                 <div className="flex flex-wrap items-center gap-3 text-cyan-300">
                   <LuPhoneCall className="h-5 w-5" aria-hidden="true" />
                   <a
@@ -164,6 +166,9 @@ export default function ContactUs() {
             <address className="mb-4 not-italic text-muted-foreground">
               {ADDRESS}
             </address>
+            <p className="mb-4 text-muted-foreground">
+              {OPENING_HOURS_DISPLAY}
+            </p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <LuPhoneCall
                 className="h-5 w-5 text-primary"
