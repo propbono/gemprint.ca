@@ -141,6 +141,10 @@ export function CategoryNav({
               cancelClose();
               setOpen((value) => (value === "mega" ? null : "mega"));
             }}
+            onFocus={() => {
+              cancelClose();
+              setOpen((value) => (value === "mega" ? value : null));
+            }}
             className="flex h-9 items-center gap-1.5 rounded-lg bg-foreground px-3 text-sm font-medium text-background hover:bg-foreground/90"
           >
             <LuLayoutGrid className="size-4" aria-hidden="true" />
@@ -210,6 +214,10 @@ export function CategoryNav({
               key={link.href}
               href={link.href}
               onMouseEnter={() => {
+                cancelClose();
+                setOpen(null);
+              }}
+              onFocus={() => {
                 cancelClose();
                 setOpen(null);
               }}
