@@ -279,6 +279,31 @@ describe("CheckoutForm billing + pre-fill", () => {
 
     const summary = screen.getByRole("complementary");
     expect(within(summary).getByText("Free pickup")).toBeInTheDocument();
+
+    // The Standard shipping row keeps quoting the saved Ontario address even
+    // while pickup autofills the hidden form with the shop address.
+    expect(within(shippingRow).getByText("$20.00")).toBeInTheDocument();
+  });
+
+  it("keeps the outside-Ontario quote in the shipping row after switching to pickup", () => {
+    renderForm({ savedShipping: null, savedBilling: null });
+
+    fireEvent.change(screen.getByLabelText("Postal code *"), {
+      target: { value: "H2Y 1C6" },
+    });
+
+    const shippingRow = screen.getByRole("button", {
+      name: /standard shipping/i,
+    });
+    expect(
+      within(shippingRow).getByText("Contact us for a quote")
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /pickup in toronto/i }));
+
+    expect(
+      within(shippingRow).getByText("Contact us for a quote")
+    ).toBeInTheDocument();
   });
 
   it("renders a distinct billing section (HTML artifact when NO_MISTAKES_EVIDENCE_DIR is set)", () => {

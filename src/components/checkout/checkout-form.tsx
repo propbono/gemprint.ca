@@ -324,6 +324,16 @@ export function deliveryLabel(
   return `$${shipping.rate.toFixed(2)}`;
 }
 
+function shippingQuotePostalCode(
+  deliveryMethod: "shipping" | "pickup",
+  remembered: AddressValues | null,
+  shippingAddress: AddressValues
+): string {
+  return deliveryMethod === "pickup" && remembered
+    ? remembered.postalCode
+    : shippingAddress.postalCode;
+}
+
 export function CheckoutForm({
   customer,
   savedShipping,
@@ -367,7 +377,11 @@ export function CheckoutForm({
     pricing: shippingPricing,
     subtotal,
     surcharges: lines.map((line) => line.shippingSurcharge ?? 0),
-    postalCode: shippingAddress.postalCode,
+    postalCode: shippingQuotePostalCode(
+      deliveryMethod,
+      shippingAddressBeforePickup.current,
+      shippingAddress
+    ),
   });
   const shipping: ShippingResult =
     deliveryMethod === "pickup"
