@@ -12,10 +12,10 @@ import Link from "next/link";
 import { LuArrowRightCircle } from "react-icons/lu";
 
 export async function generateMetadata() {
-  const pageTitle = "Print Products";
+  const pageTitle = "Print Products in Toronto";
   const title = `${pageTitle} | Gemprint`;
   const description =
-    "Explore our wide range of print products, from business cards to banners, all with premium quality and fast turnaround.";
+    "Browse print products made in Toronto & the GTA — business cards, flyers, postcards, brochures, signs and more, with fast turnaround.";
 
   const img = `${process.env.NEXT_PUBLIC_BASE_URL}/images/brochures/brochures_1.jpg`;
 
@@ -86,10 +86,10 @@ export default async function PrintProducts({
               Our catalog
             </p>
           )}
-          <Heading as="h1">Print Products</Heading>
+          <Heading as="h1">Print Products in Toronto</Heading>
 
           <Heading as="p">
-            Quality print solutions for your business needs. From business cards
+            Quality print solutions in Toronto and the GTA. From business cards
             to banners, we deliver exceptional materials that make your brand
             stand out.
           </Heading>

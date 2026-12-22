@@ -18,10 +18,10 @@ import { LuMail, LuPhoneCall } from "react-icons/lu";
 // TODO: update email template
 
 export async function generateMetadata() {
-  const pageTitle = "Contact";
+  const pageTitle = "Contact Our Toronto Print Shop";
   const title = `${pageTitle} | Gemprint`;
   const description =
-    "Get in touch with Gemprint for all your printing needs. We're here to help!";
+    "Contact our Toronto print shop for business cards, flyers, brochures, signage and more. Request a free quote today.";
   return {
     title: pageTitle,
     description,

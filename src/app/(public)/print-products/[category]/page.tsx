@@ -14,7 +14,13 @@ import {
   isStorefrontEnabled,
   productFromPrice,
 } from "@/lib/storefront";
-import { CATEGORIES, PRODUCTS, TESTIMONIALS } from "@/utils/constants";
+import {
+  CATEGORIES,
+  CATEGORY_LOCAL_DESCRIPTIONS,
+  CATEGORY_LOCAL_PHRASES,
+  PRODUCTS,
+  TESTIMONIALS,
+} from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import type { CategorySlug, Product } from "@/utils/tempt-types";
 import Image from "next/image";
@@ -51,8 +57,9 @@ export async function generateMetadata({
 
   if (!categoryInfo) notFound();
 
-  const title = `${categoryInfo.name} Printing Services`;
-  const description = categoryInfo.description;
+  const title = `${CATEGORY_LOCAL_PHRASES[category] ?? categoryInfo.name} Toronto`;
+  const description =
+    CATEGORY_LOCAL_DESCRIPTIONS[category] ?? categoryInfo.description;
   const img = `${process.env.NEXT_PUBLIC_BASE_URL}${categoryInfo.images[0].href.replace(/\.webp$/, ".jpg")}`;
 
   return {
@@ -93,6 +100,8 @@ export default async function Category({
   const categoryInfo = CATEGORIES.find((cat) => cat.category === category);
 
   if (!categoryInfo) notFound();
+
+  const localPhrase = CATEGORY_LOCAL_PHRASES[category] ?? categoryInfo.name;
 
   const products: Product[] = PRODUCTS.filter(
     (product) => product.category === category
@@ -196,10 +205,10 @@ export default async function Category({
                   Print products
                 </p>
                 <Heading as="h1" className="mb-3">
-                  {categoryInfo.name}
+                  {localPhrase} in Toronto
                 </Heading>
                 <p className="mb-8 max-w-[600px] text-muted-foreground md:text-xl/relaxed">
-                  {categoryInfo.description}
+                  Serving Toronto & the GTA. {categoryInfo.description}
                 </p>
                 <div className="flex flex-wrap gap-4">
                   <Button variant="default" asChild>
@@ -270,10 +279,10 @@ export default async function Category({
             <Container className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:pt-[var(--header-offset)]">
               <div className="col-span-1 flex flex-col items-start md:col-span-2">
                 <Heading as="h1" className="mb-3 lg:mb-3">
-                  {categoryInfo.name}
+                  {localPhrase} in Toronto
                 </Heading>
                 <p className="mb-8 max-w-[600px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
-                  {categoryInfo.description}
+                  Serving Toronto & the GTA. {categoryInfo.description}
                 </p>
                 <div className="flex gap-4">
                   <Button variant="default" asChild>

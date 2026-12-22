@@ -12,11 +12,11 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 
 export async function generateMetadata() {
-  const pageTitle = "About";
+  const pageTitle = "About Our Toronto Print Shop";
   const title = `${pageTitle} | Gemprint`;
   const ogImageTitle = "Experts in Print";
   const description =
-    "Learn more about Gemprint, our mission, and our commitment to quality printing services in Canada.";
+    "Learn more about Gemprint, a Toronto print shop serving the GTA since 2017, and our commitment to quality printing.";
   const cta1 = "See the products";
   const cta2 = "Contact Us";
 

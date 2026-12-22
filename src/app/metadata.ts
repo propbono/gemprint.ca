@@ -1,13 +1,17 @@
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import type { Metadata } from "next";
 
+const SITE_DESCRIPTION =
+  "Toronto print shop for business cards, flyers, brochures, signage and promo products. Fast local pickup, plus shipping across Canada and the USA.";
+
+const SITE_TITLE = "Printing in Toronto & the GTA | Gemprint";
+
 export const defaultMetadata: Metadata = {
   title: {
     template: "%s | Gemprint",
-    default: "Gemprint | Professional Printing Services",
+    default: SITE_TITLE,
   },
-  description:
-    "High-quality printing services including business cards, flyers, brochures, signage, and promotional products for businesses across Canada.",
+  description: SITE_DESCRIPTION,
   authors: [{ name: "Gemprint" }],
   creator: "Gemprint",
   publisher: "Gemprint",
@@ -18,9 +22,8 @@ export const defaultMetadata: Metadata = {
   },
   metadataBase: new URL("https://gemprint.ca"),
   openGraph: {
-    title: "Gemprint | Professional Printing Services",
-    description:
-      "High-quality printing services including business cards, flyers, brochures, signage, and promotional products for businesses across Canada.",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
     url: "https://gemprint.ca",
     siteName: "Gemprint",
     locale: "en_CA",
@@ -28,26 +31,23 @@ export const defaultMetadata: Metadata = {
     images: [
       {
         url: ogImageUrl({
-          title: "Gemprint | Professional Printing Services",
-          description:
-            "High-quality printing services including business cards, flyers, brochures, signage, and promotional products for businesses across Canada.",
+          title: SITE_TITLE,
+          description: SITE_DESCRIPTION,
         }),
         width: 1200,
         height: 630,
-        alt: "Gemprint - Professional Printing Services",
+        alt: SITE_TITLE,
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Gemprint | Professional Printing Services",
-    description:
-      "High-quality printing services including business cards, flyers, brochures, signage, and promotional products for businesses across Canada.",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
     images: [
       ogImageUrl({
-        title: "Gemprint | Professional Printing Services",
-        description:
-          "High-quality printing services including business cards, flyers, brochures, signage, and promotional products for businesses across Canada.",
+        title: SITE_TITLE,
+        description: SITE_DESCRIPTION,
       }),
     ],
   },

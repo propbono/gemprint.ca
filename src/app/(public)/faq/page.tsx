@@ -12,10 +12,10 @@ import { FAQ_ITEMS, FAQ_LD_SCHEMA } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 
 export async function generateMetadata() {
-  const pageTitle = "Frequently Asked Questions";
+  const pageTitle = "Printing FAQs in Toronto";
   const title = `${pageTitle} | Gemprint`;
   const description =
-    "Find answers to common questions about Gemprint's printing services, ordering, and delivery.";
+    "Answers to common questions about ordering printing in Toronto & the GTA — artwork, payment, turnaround and delivery.";
   return {
     title: pageTitle,
     description,
