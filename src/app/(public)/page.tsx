@@ -14,9 +14,9 @@ import { ogImageUrl } from "@/utils/ogImageUrl";
 import { unstable_noStore } from "next/cache";
 
 export async function generateMetadata() {
-  const title = "Gemprint | Premium Print Solutions for Your Business";
+  const title = "Printing in Toronto & the GTA | Gemprint";
   const description =
-    "High-quality printing services including business cards, flyers, brochures, signage, and promotional products for businesses across Canada.";
+    "Toronto print shop for business cards, flyers, brochures, signage and promo products. Fast local pickup, plus shipping across Canada and the USA.";
   const cta1 = "Get Started Today";
   const cta2 = "Explore Products";
 

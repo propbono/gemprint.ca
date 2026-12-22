@@ -13,7 +13,7 @@ import {
 
 import type { Testimonial } from "@/components/customer-testimonials";
 import type { LinkCard } from "@/components/link-card";
-import type { Product, ProductsCategory } from "./tempt-types";
+import type { CategorySlug, Product, ProductsCategory } from "./tempt-types";
 
 export const ADDRESS = "315-2 Lambertlodge Ave, Toronto, ON M6G 3Y9";
 export const EMAIL = "orders@gemprint.ca";
@@ -79,7 +79,7 @@ export const LINK_CARD_ITEMS: LinkCard[] = [
   {
     title: "Trusted Partner",
     description:
-      "With years of experience and numerous satisfied customers, we have established ourselves as a trusted partner for businesses requiring printing and design services since 2017. You can rely on our expertise to meet your needs.",
+      "With years of experience and numerous satisfied customers, we have established ourselves as a trusted partner for businesses across Toronto and the GTA requiring printing and design services since 2017. You can rely on our expertise to meet your needs.",
     icon: <LuHeartHandshake />,
     to: "",
   },
@@ -107,7 +107,7 @@ export const LINK_CARD_ITEMS: LinkCard[] = [
   {
     title: "International Shipping",
     description:
-      "In addition to serving the Canadian market, we also offer our printing and design services to customers in the US. We pride ourselves on providing fast, reliable international delivery at affordable cost to our valued customers both in Canada and USA.",
+      "Serving Toronto and the GTA, we also ship our printing and design services to customers across Canada and the USA with fast, reliable delivery.",
     icon: <LuBaggageClaim />,
     to: "",
   },
@@ -544,6 +544,41 @@ export const CATEGORIES: ProductsCategory[] = [
   },
 ];
 
+/** Toronto-oriented keyword phrases used to compose category titles and H1s. */
+export const CATEGORY_LOCAL_PHRASES: Record<CategorySlug, string> = {
+  "business-cards": "Business Card Printing",
+  flyers: "Flyer Printing",
+  postcards: "Postcard Printing",
+  brochures: "Brochure Printing",
+  "real-estate-signs": "Real Estate Signs",
+  "election-signs": "Election Signs",
+  "banners-signage": "Banner & Sign Printing",
+  "ncr-forms": "NCR Forms",
+  "promotional-products": "Promotional Products",
+};
+
+/** Toronto-oriented meta descriptions for the category pages. */
+export const CATEGORY_LOCAL_DESCRIPTIONS: Record<CategorySlug, string> = {
+  "business-cards":
+    "Business card printing in Toronto & the GTA. High-quality, customizable business cards for professionals, entrepreneurs and small businesses.",
+  flyers:
+    "Flyer printing in Toronto & the GTA. Eye-catching flyers for marketing campaigns, events and announcements.",
+  postcards:
+    "Postcard printing in Toronto & the GTA. Custom postcards for direct mail, announcements, invitations and promotions.",
+  brochures:
+    "Brochure printing in Toronto & the GTA. Professional bi-fold, tri-fold and Z-fold brochures for your business.",
+  "real-estate-signs":
+    "Real estate signs in Toronto & the GTA. Durable, weather-resistant yard signs that market your listings.",
+  "election-signs":
+    "Election signs in Toronto & the GTA. High-visibility campaign signs built for impact and durability.",
+  "banners-signage":
+    "Banner and sign printing in Toronto & the GTA. Custom banners and signage for events, storefronts and trade shows.",
+  "ncr-forms":
+    "NCR forms and invoices in Toronto & the GTA. Carbonless multi-part forms for receipts, work orders and invoices.",
+  "promotional-products":
+    "Promotional products in Toronto & the GTA. Branded merchandise and corporate gifts that keep your business top of mind.",
+};
+
 // TODO: add the rest of the products
 export const PRODUCTS: Product[] = [
   {
@@ -615,6 +650,7 @@ export const DEFAULT_LD_SCHEMA = {
   url: "https://gemprint.ca",
   logo: "https://gemprint.ca/images/gemprint-logo.svg",
   foundingDate: "2017",
+  areaServed: ["Toronto", "Greater Toronto Area"],
   address: {
     "@type": "PostalAddress",
     streetAddress: "315-2 Lambertlodge Ave.",
@@ -641,8 +677,9 @@ export const CONTACT_US_LD_SCHEMA = {
   "@context": "https://schema.org",
   "@type": "LocalBusiness",
   name: "Gemprint",
-  description: "Professional printing services in Canada",
+  description: "Professional printing services in Toronto & the GTA",
   url: "https://gemprint.ca",
+  areaServed: ["Toronto", "Greater Toronto Area"],
 
   telephone: "+1-416-666-1676",
   email: EMAIL,

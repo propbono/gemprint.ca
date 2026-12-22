@@ -191,7 +191,7 @@ function ProductHeader({
   return (
     <header className="flex flex-col gap-3">
       <h1 className="text-4xl font-bold tracking-tight md:text-5xl">
-        {product.name}
+        {product.name} — Printing in Toronto
       </h1>
       {product.description && (
         <p className="max-w-[36rem] text-lg leading-relaxed text-muted-foreground text-pretty">
@@ -307,7 +307,7 @@ export async function generateMetadata({ params }: { params: Params }) {
   const product = await getActiveProductBySlug(slug);
   if (!product || categoryOf(product)?.slug !== category) notFound();
 
-  const title = product.name;
+  const title = `${product.name} — Printing in Toronto`;
   const description =
     product.description ??
     `Order ${product.name} online — premium printing for Toronto & the GTA. Configure your options for a live price.`;

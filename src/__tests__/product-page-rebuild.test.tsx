@@ -95,7 +95,9 @@ it("renders the rebuild product page surfaces and design primitives", async () =
 
   // Product header + configurator + supporting sections.
   expect(
-    screen.getByRole("heading", { name: "Business Cards 14pt + AQ" })
+    screen.getByRole("heading", {
+      name: "Business Cards 14pt + AQ — Printing in Toronto",
+    })
   ).toBeInTheDocument();
   expect(screen.getByText("Paper & finish")).toBeInTheDocument();
   expect(screen.getByText("Specifications")).toBeInTheDocument();
