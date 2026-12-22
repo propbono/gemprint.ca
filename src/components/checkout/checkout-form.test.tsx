@@ -12,7 +12,13 @@
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -20,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   mockRefresh: vi.fn(),
   mockDispatch: vi.fn(),
   mockState: vi.fn(),
+  mockPlaceOrder: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -31,9 +38,10 @@ vi.mock("@/components/cart/cart-provider", () => ({
 }));
 
 vi.mock("@/actions/checkout", () => ({
-  placeOrder: vi.fn(async () => ({ ok: false, error: "unused" })),
+  placeOrder: mocks.mockPlaceOrder,
 }));
 
+import type { CartLine } from "@/lib/cart";
 import { DEFAULT_SHIPPING_PRICING, type ShippingResult } from "@/lib/checkout";
 import { CheckoutForm, deliveryLabel } from "./checkout-form";
 
@@ -90,7 +98,7 @@ const SAVED_BILLING = {
 function renderForm(props: {
   savedShipping?: typeof SAVED_SHIPPING | null;
   savedBilling?: typeof SAVED_BILLING | null;
-  lines?: (typeof CART_LINE)[];
+  lines?: CartLine[];
 }) {
   mocks.mockState.mockReturnValue({ lines: props.lines ?? [CART_LINE] });
   render(
@@ -105,6 +113,7 @@ function renderForm(props: {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.mockPlaceOrder.mockResolvedValue({ ok: false, error: "unused" });
 });
 
 afterEach(() => {
@@ -304,6 +313,57 @@ describe("CheckoutForm billing + pre-fill", () => {
     expect(
       within(shippingRow).getByText("Contact us for a quote")
     ).toBeInTheDocument();
+  });
+
+  it("shows the design-service line and taxes it in the checkout summary", () => {
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      savedBilling: null,
+      lines: [{ ...CART_LINE, designService: true, designFee: 25 }],
+    });
+
+    // Per-line and summary design-service lines (the line shows the whole-dollar
+    // fee; the summary shows the cents-formatted amount).
+    expect(screen.getAllByText("+ design service $25").length).toBeGreaterThan(
+      0
+    );
+    const summary = screen.getByRole("complementary");
+    const designRow = within(summary).getByTestId("summary-design-service");
+    expect(designRow).toHaveTextContent("Design service");
+    expect(designRow).toHaveTextContent("$25.00");
+
+    // Items subtotal $100 + design $25 = $125 taxable; shipping $20 ->
+    // HST 13% on $145 = $18.85; total $163.85.
+    expect(within(summary).getByText("$100.00")).toBeInTheDocument();
+    expect(within(summary).getByText("$18.85")).toBeInTheDocument();
+    expect(within(summary).getByText("$163.85")).toBeInTheDocument();
+    // Line total includes the fee.
+    expect(screen.getAllByText("$125.00").length).toBeGreaterThan(0);
+  });
+
+  it("sends only the designService boolean to the server on submit", async () => {
+    mocks.mockPlaceOrder.mockResolvedValueOnce({
+      ok: true,
+      orderId: 999,
+      orderNumber: "GP-2026-0001",
+      totals: { subtotal: 125, tax: 18.85, shipping: 20, total: 163.85 },
+    });
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      savedBilling: null,
+      lines: [{ ...CART_LINE, designService: true, designFee: 25 }],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /place order/i }));
+
+    await waitFor(() => {
+      expect(mocks.mockPlaceOrder).toHaveBeenCalledTimes(1);
+    });
+    const payload = mocks.mockPlaceOrder.mock.calls[0][0] as {
+      lines: Record<string, unknown>[];
+    };
+    expect(payload.lines[0].designService).toBe(true);
+    expect(payload.lines[0]).not.toHaveProperty("designFee");
   });
 
   it("renders a distinct billing section (HTML artifact when NO_MISTAKES_EVIDENCE_DIR is set)", () => {

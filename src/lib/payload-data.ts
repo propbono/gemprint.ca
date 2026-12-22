@@ -112,6 +112,24 @@ export const getPricing = cache(async (): Promise<Pricing | null> => {
   }
 });
 
+/** Operator-only category record read (local API) — used for the design fee. */
+export async function getProductCategoryById(
+  id: number
+): Promise<ProductCategory | null> {
+  try {
+    const payload = await getPayload({ config });
+    return await payload.findByID({
+      collection: "product-categories",
+      id,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    });
+  } catch {
+    return null;
+  }
+}
+
 /** The product whose markup applies to a SinaLite SKU, used by the price endpoint. */
 export async function getActiveProductById(
   id: number

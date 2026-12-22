@@ -151,6 +151,7 @@ beforeEach(() => {
       shippingSurcharge: 0,
     },
     unitPrice: 100,
+    designFee: 25,
     currency: "CAD",
     fullOptionIds: [542, 9, 30, 140, 133, 540],
     optionLabels: ["3.5 x 1.75", "250", "1 Side", "2-3 days", "Gloss AQ", "NO"],
@@ -225,6 +226,119 @@ describe("placeOrder (signed-in customer -> orders row)", () => {
         }),
       ])
     );
+  });
+
+  it("adds the category design fee to the taxable subtotal and order item when chosen", async () => {
+    const { payload, calls } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder({
+      ...VALID_PAYLOAD,
+      lines: [{ ...VALID_PAYLOAD.lines[0], designService: true }],
+    });
+
+    // Subtotal = print 100 + design 25; HST 13% on (125 + 20 shipping).
+    expect(result).toEqual({
+      ok: true,
+      orderId: 999,
+      orderNumber: "GP-2026-0001",
+      totals: { subtotal: 125, tax: 18.85, shipping: 20, total: 163.85 },
+    });
+
+    const orderCreate = calls.create.find((c) => c.collection === "orders");
+    expect(orderCreate?.data.totals).toEqual({
+      subtotal: 125,
+      tax: 18.85,
+      shipping: 20,
+      total: 163.85,
+    });
+    const items = orderCreate?.data.items as Record<string, unknown>[];
+    expect(items[0]).toMatchObject({
+      unitPrice: 0.4,
+      lineTotal: 100,
+      designFee: 25,
+    });
+  });
+
+  it("records designFee 0 and leaves totals unchanged when design service is off", async () => {
+    const { payload, calls } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder(VALID_PAYLOAD);
+
+    expect(result).toMatchObject({
+      ok: true,
+      totals: { subtotal: 100, tax: 15.6, shipping: 20, total: 135.6 },
+    });
+    const orderCreate = calls.create.find((c) => c.collection === "orders");
+    const items = orderCreate?.data.items as Record<string, unknown>[];
+    expect(items[0].designFee).toBe(0);
+  });
+
+  it("never trusts a client design fee amount", async () => {
+    const { payload, calls } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder({
+      ...VALID_PAYLOAD,
+      lines: [
+        { ...VALID_PAYLOAD.lines[0], designService: true, designFee: 0.01 },
+      ],
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      totals: { subtotal: 125 },
+    });
+    const orderCreate = calls.create.find((c) => c.collection === "orders");
+    const items = orderCreate?.data.items as Record<string, unknown>[];
+    expect(items[0].designFee).toBe(25);
+  });
+
+  it("applies separate category fees per line and taxes the combined subtotal", async () => {
+    const { payload, calls } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+    mocks.quoteStorefrontLine
+      .mockResolvedValueOnce({
+        ok: true,
+        product: { id: 1, name: "Business Cards", shippingSurcharge: 0 },
+        unitPrice: 100,
+        designFee: 25,
+        currency: "CAD",
+        fullOptionIds: [1],
+        optionLabels: ["A"],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        product: { id: 2, name: "Flyers", shippingSurcharge: 0 },
+        unitPrice: 50,
+        designFee: 40,
+        currency: "CAD",
+        fullOptionIds: [2],
+        optionLabels: ["B"],
+      });
+
+    const result = await placeOrder({
+      ...VALID_PAYLOAD,
+      lines: [
+        { ...VALID_PAYLOAD.lines[0], designService: true },
+        {
+          ...VALID_PAYLOAD.lines[0],
+          productId: 2,
+          optionIds: [2],
+          designService: true,
+        },
+      ],
+    });
+
+    // Subtotal = (100 + 25) + (50 + 40) = 215; shipping 20 -> HST on 235.
+    expect(result).toMatchObject({
+      ok: true,
+      totals: { subtotal: 215, tax: 30.55, shipping: 20, total: 265.55 },
+    });
+    const orderCreate = calls.create.find((c) => c.collection === "orders");
+    const items = orderCreate?.data.items as Record<string, unknown>[];
+    expect(items.map((item) => item.designFee)).toEqual([25, 40]);
   });
 
   it("sequences the next order number after existing orders for the year", async () => {

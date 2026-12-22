@@ -246,6 +246,40 @@ describe("checkoutPayloadSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("carries the design-service boolean choice and defaults it off", () => {
+    const withDesign = checkoutPayloadSchema.safeParse({
+      ...validPayload,
+      lines: [{ ...validPayload.lines[0], designService: true }],
+    });
+    expect(withDesign.success).toBe(true);
+    if (withDesign.success) {
+      expect(withDesign.data.lines[0].designService).toBe(true);
+    }
+
+    const without = checkoutPayloadSchema.safeParse(validPayload);
+    expect(without.success).toBe(true);
+    if (without.success) {
+      expect(without.data.lines[0].designService).toBe(false);
+    }
+  });
+
+  it("strips a client-supplied design fee amount (never trusted)", () => {
+    const result = checkoutPayloadSchema.safeParse({
+      ...validPayload,
+      lines: [
+        {
+          ...validPayload.lines[0],
+          designService: true,
+          designFee: 0.01,
+        },
+      ],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.lines[0]).not.toHaveProperty("designFee");
+    }
+  });
+
   it("rejects a non-integer product id", () => {
     const result = checkoutPayloadSchema.safeParse({
       ...validPayload,

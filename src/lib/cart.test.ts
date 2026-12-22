@@ -6,6 +6,8 @@ import {
   cartCount,
   cartReducer,
   cartTotal,
+  designServiceTotal,
+  lineDesignFee,
   lineTotal,
   newLineId,
   parseStoredCart,
@@ -54,6 +56,15 @@ describe("selectionKey", () => {
       selectionKey(1, "2", [4], 500)
     );
   });
+
+  it("differs when only the design-service flag differs", () => {
+    expect(selectionKey(1, "2", [4], 250, false)).not.toBe(
+      selectionKey(1, "2", [4], 250, true)
+    );
+    expect(selectionKey(1, "2", [4], 250)).toBe(
+      selectionKey(1, "2", [4], 250, false)
+    );
+  });
 });
 
 describe("addLine", () => {
@@ -90,6 +101,30 @@ describe("addLine", () => {
     const second = addLine(first, line({ id: "b", quantity: 250 }));
     expect(second.lines[0].quantity).toBe(500);
     expect(second.lines[0].quotedQuantity).toBe(250);
+  });
+
+  it("keeps a design-service line distinct from the same line without it", () => {
+    const first = addLine(EMPTY_CART, line({ id: "a" }));
+    const second = addLine(
+      first,
+      line({ id: "b", designService: true, designFee: 25 })
+    );
+    expect(second.lines).toHaveLength(2);
+    expect(second.lines.map((l) => l.id)).toEqual(["a", "b"]);
+  });
+
+  it("merges two identical design-service selections", () => {
+    const first = addLine(
+      EMPTY_CART,
+      line({ id: "a", designService: true, designFee: 25 })
+    );
+    const second = addLine(
+      first,
+      line({ id: "b", designService: true, designFee: 25 })
+    );
+    expect(second.lines).toHaveLength(1);
+    expect(second.lines[0].quantity).toBe(500);
+    expect(second.lines[0].designService).toBe(true);
   });
 
   it("forks when the merged quantity is not a price break", () => {
@@ -173,6 +208,32 @@ describe("totals", () => {
     expect(lineTotal(line({ quantity: 250, price: 19 }))).toBe(19);
   });
 
+  it("adds the design-service fee to the line total only when selected", () => {
+    expect(
+      lineTotal(line({ price: 19, designService: true, designFee: 25 }))
+    ).toBe(44);
+    expect(lineTotal(line({ price: 19, designFee: 25 }))).toBe(19);
+    expect(lineDesignFee(line({ price: 19, designService: true }))).toBe(0);
+  });
+
+  it("sums the design-service fees across the cart", () => {
+    const state = addLine(
+      addLine(
+        EMPTY_CART,
+        line({ id: "a", price: 19, designService: true, designFee: 25 })
+      ),
+      line({
+        id: "b",
+        optionIds: [542],
+        price: 25,
+        designService: true,
+        designFee: 40,
+      })
+    );
+    expect(designServiceTotal(state)).toBe(65);
+    expect(cartTotal(state)).toBe(19 + 25 + 25 + 40);
+  });
+
   it("sums the subtotal across lines", () => {
     const state = addLine(
       addLine(EMPTY_CART, line({ id: "a", quantity: 250, price: 19 })),
@@ -207,6 +268,20 @@ describe("parseStoredCart", () => {
     expect(parsed).toHaveLength(1);
     expect(parsed[0].quantitySteps).toEqual([250]);
     expect(parsed[0].quotedQuantity).toBe(250);
+  });
+
+  it("round-trips the design-service flag and fee, defaulting older carts off", () => {
+    const parsed = parseStoredCart({
+      lines: [
+        line({ designService: true, designFee: 25 }),
+        line({ id: "legacy" }),
+      ],
+    });
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0].designService).toBe(true);
+    expect(parsed[0].designFee).toBe(25);
+    expect(parsed[1].designService).toBe(false);
+    expect(parsed[1].designFee).toBeNull();
   });
 
   it("round-trips the print-file id, name and ownership token", () => {

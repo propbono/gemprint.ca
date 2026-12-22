@@ -9,6 +9,7 @@ import { FUNNEL_EVENTS, buildAddToCartProps } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
 import { newLineId } from "@/lib/cart";
 import { STEP_TITLES, configuratorSteps } from "@/lib/configurator-steps";
+import { formatDesignFee, normalizeDesignFee } from "@/lib/design-service";
 import { type StorefrontOptionGroup, priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
@@ -34,7 +35,15 @@ type ProductConfiguratorProps = {
   productImage?: string | null;
   /** Per-product shipping surcharge (bulky items), added to the flat rate. */
   shippingSurcharge?: number | null;
+  /**
+   * Flat "Design it for me" fee (CAD) for this product's category, resolved
+   * server-side from the category record. Display only — checkout re-computes
+   * the fee from the category and never trusts a client amount.
+   */
+  designFee?: number | null;
 };
+
+type ArtworkChoice = "attach" | "upload" | "design";
 
 type TierQuote = {
   price: number | null;
@@ -480,43 +489,78 @@ function QuantityStep({
   );
 }
 
-function ArtworkStep({ number }: { number: number }) {
+const ARTWORK_OPTIONS: Array<{
+  id: ArtworkChoice;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: "attach",
+    label: "Attach in the cart",
+    description: "Upload your print-ready PDF before checkout",
+  },
+  {
+    id: "upload",
+    label: "Upload after checkout",
+    description: "We'll email you a secure link",
+  },
+  {
+    id: "design",
+    label: "Design it for me",
+    description: "Our designers will create it for you",
+  },
+];
+
+function ArtworkStep({
+  number,
+  value,
+  designFee,
+  onChange,
+}: {
+  number: number;
+  value: ArtworkChoice;
+  designFee: number;
+  onChange: (choice: ArtworkChoice) => void;
+}) {
   return (
     <Step number={number} title={STEP_TITLES.artwork}>
       <div className="flex flex-col gap-2">
-        <div className="flex items-start gap-3 rounded-lg border border-foreground p-3 ring-1 ring-foreground">
-          <RadioDot selected />
-          <span className="flex flex-1 flex-col">
-            <span className="font-medium">Attach in the cart</span>
-            <span className="text-sm text-muted-foreground">
-              Upload your print-ready PDF before checkout
-            </span>
-          </span>
-          <span className="font-mono text-sm">Free</span>
-        </div>
-        <div className="flex items-start gap-3 rounded-lg border p-3">
-          <RadioDot selected={false} />
-          <span className="flex flex-1 flex-col">
-            <span className="font-medium">Upload after checkout</span>
-            <span className="text-sm text-muted-foreground">
-              We&apos;ll email you a secure link
-            </span>
-          </span>
-          <span className="font-mono text-sm">Free</span>
-        </div>
-        <Link
-          href="/contact-us"
-          className="flex items-start gap-3 rounded-lg border p-3 hover:bg-muted"
-        >
-          <RadioDot selected={false} />
-          <span className="flex flex-1 flex-col">
-            <span className="font-medium">Design it for me</span>
-            <span className="text-sm text-muted-foreground">
-              Our designers will create it — request a quote
-            </span>
-          </span>
-          <span className="font-mono text-sm text-muted-foreground">Quote</span>
-        </Link>
+        {ARTWORK_OPTIONS.map((option) => {
+          const active = value === option.id;
+          const price =
+            option.id === "design" ? formatDesignFee(designFee) : "Free";
+          return (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={active}
+              data-testid={`artwork-option-${option.id}`}
+              onClick={() => onChange(option.id)}
+              className={cn(
+                "flex items-start gap-3 rounded-lg border p-3 text-left transition-colors",
+                active
+                  ? "border-foreground bg-card ring-1 ring-foreground"
+                  : "hover:bg-muted"
+              )}
+            >
+              <RadioDot selected={active} />
+              <span className="flex flex-1 flex-col">
+                <span className="font-medium">{option.label}</span>
+                <span className="text-sm text-muted-foreground">
+                  {option.description}
+                </span>
+              </span>
+              <span
+                className={cn(
+                  "font-mono text-sm",
+                  option.id === "design" && !active && "text-muted-foreground"
+                )}
+              >
+                {price}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </Step>
   );
@@ -526,6 +570,7 @@ function PricePanel({
   summarySpec,
   status,
   price,
+  designFee,
   onRequest,
   perUnit,
   disabled,
@@ -534,7 +579,10 @@ function PricePanel({
 }: {
   summarySpec: string;
   status: PricesState["status"];
+  /** Total including the design-service fee when it is selected. */
   price: number | null;
+  /** The selected design-service fee (0 when not selected). */
+  designFee: number;
   onRequest: boolean;
   perUnit: string | null;
   disabled: boolean;
@@ -574,6 +622,17 @@ function PricePanel({
           </span>
         )}
       </div>
+      {designFee > 0 && price != null && (
+        <p
+          data-testid="design-service-line"
+          className="flex items-baseline justify-between gap-4 text-sm"
+        >
+          <span className="text-background/70">Design service</span>
+          <span className="font-mono tabular-nums">
+            +{formatDesignFee(designFee)}
+          </span>
+        </p>
+      )}
       <button
         type="button"
         data-testid="add-to-cart"
@@ -612,7 +671,9 @@ export function ProductConfigurator({
   finishLabel = null,
   productImage = null,
   shippingSurcharge = null,
+  designFee = null,
 }: ProductConfiguratorProps) {
+  const resolvedDesignFee = normalizeDesignFee(designFee);
   const { dispatch } = useCart();
   const { toast } = useToast();
   const [selected, setSelected] = useState<Record<string, number>>(() =>
@@ -626,7 +687,10 @@ export function ProductConfigurator({
     tiers: {},
   });
   const [adding, setAdding] = useState(false);
+  const [artworkChoice, setArtworkChoice] = useState<ArtworkChoice>("attach");
   const addingRef = useRef(false);
+  const designServiceSelected = artworkChoice === "design";
+  const selectedDesignFee = designServiceSelected ? resolvedDesignFee : 0;
 
   const optionIds = useMemo(
     () => currentOptionIds(optionGroups, selected),
@@ -671,10 +735,10 @@ export function ProductConfigurator({
     [optionGroups, selected]
   );
 
-  const { price, onRequest, perUnit, disabled } = quoteSummary(
-    prices,
-    quantity
-  );
+  const quote = quoteSummary(prices, quantity);
+  const { onRequest, perUnit, disabled } = quote;
+  const price =
+    quote.price != null ? quote.price + selectedDesignFee : quote.price;
 
   const summarySpec = [
     quantity != null ? `Qty ${quantity.toLocaleString("en-CA")}` : null,
@@ -731,6 +795,8 @@ export function ProductConfigurator({
           quantitySteps: steps,
           image: productImage,
           turnaroundLabel: currentTurnaroundLabel(optionGroups, selected),
+          designService: designServiceSelected,
+          designFee: designServiceSelected ? resolvedDesignFee : null,
         },
       });
       captureEvent(
@@ -838,13 +904,22 @@ export function ProductConfigurator({
             </Step>
           );
         }
-        return <ArtworkStep key="artwork" number={number} />;
+        return (
+          <ArtworkStep
+            key="artwork"
+            number={number}
+            value={artworkChoice}
+            designFee={resolvedDesignFee}
+            onChange={setArtworkChoice}
+          />
+        );
       })}
 
       <PricePanel
         summarySpec={summarySpec}
         status={prices.status}
         price={price}
+        designFee={price != null ? selectedDesignFee : 0}
         onRequest={onRequest}
         perUnit={perUnit}
         disabled={disabled}

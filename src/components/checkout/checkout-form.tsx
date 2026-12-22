@@ -23,7 +23,12 @@ import {
   buildOrderPlacedProps,
 } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
-import { cartTotal, lineTotal } from "@/lib/cart";
+import {
+  cartTotal,
+  designServiceTotal,
+  lineDesignFee,
+  lineTotal,
+} from "@/lib/cart";
 import {
   CANADIAN_PROVINCES,
   type ShippingPricing,
@@ -31,7 +36,9 @@ import {
   checkoutAddressSchema,
   computeShipping,
   computeTotals,
+  roundMoney,
 } from "@/lib/checkout";
+import { formatDesignFee } from "@/lib/design-service";
 import type { Address } from "@/payload-types";
 import {
   ADDRESS,
@@ -370,7 +377,10 @@ export function CheckoutForm({
   });
 
   const lines = state.lines;
+  // `subtotal` is the taxable base: print lines plus any design-service fees.
   const subtotal = cartTotal(state);
+  const designTotal = designServiceTotal(state);
+  const itemsSubtotal = roundMoney(subtotal - designTotal);
   const billingSameAsShipping = form.watch("billingSameAsShipping");
   const shippingAddress = form.watch("shippingAddress");
   // Quote shipping from the postal code regardless of the selected delivery
@@ -458,6 +468,7 @@ export function CheckoutForm({
           variantId: line.variantId,
           optionIds: line.optionIds,
           quantity: line.quantity,
+          designService: line.designService === true,
           printFileId: line.printFileId ?? null,
           uploadToken: line.uploadToken ?? null,
           notes: notes[line.id]?.trim() || null,
@@ -552,7 +563,7 @@ export function CheckoutForm({
         noValidate
         className="grid gap-14 lg:grid-cols-[1fr_26rem]"
       >
-        <div className="flex flex-col gap-10">
+        <div className="flex min-w-0 flex-col gap-10">
           <fieldset className="flex flex-col gap-4">
             <SectionHeading number={1} title="Contact" />
             <div className="grid gap-4 sm:grid-cols-2">
@@ -761,6 +772,15 @@ export function CheckoutForm({
                           ? ` · Artwork: ${line.printFileName}`
                           : ""}
                       </p>
+                      {line.designService === true && (
+                        <p
+                          data-testid="checkout-line-design-service"
+                          className="text-xs text-muted-foreground"
+                        >
+                          + design service{" "}
+                          {formatDesignFee(lineDesignFee(line))}
+                        </p>
+                      )}
                     </div>
                     <span className="shrink-0 font-semibold tabular-nums">
                       ${lineTotal(line).toFixed(2)}
@@ -812,7 +832,7 @@ export function CheckoutForm({
           </section>
         </div>
 
-        <aside className="lg:sticky lg:top-8 lg:self-start">
+        <aside className="min-w-0 lg:sticky lg:top-8 lg:self-start">
           <div className="flex flex-col gap-5 rounded-2xl bg-muted p-6">
             <h2 className="text-lg font-bold">Order summary</h2>
             <ul className="flex flex-col gap-4">
@@ -843,6 +863,11 @@ export function CheckoutForm({
                         .filter((part) => part)
                         .join(" · ")}
                     </span>
+                    {line.designService === true && (
+                      <span className="font-mono text-xs text-muted-foreground">
+                        + design service {formatDesignFee(lineDesignFee(line))}
+                      </span>
+                    )}
                   </span>
                   <span className="text-sm font-medium tabular-nums">
                     ${lineTotal(line).toFixed(2)}
@@ -854,9 +879,20 @@ export function CheckoutForm({
               <div className="flex items-baseline justify-between gap-4">
                 <dt className="text-muted-foreground">Subtotal</dt>
                 <dd className="font-medium tabular-nums">
-                  ${subtotal.toFixed(2)}
+                  ${itemsSubtotal.toFixed(2)}
                 </dd>
               </div>
+              {designTotal > 0 && (
+                <div
+                  data-testid="summary-design-service"
+                  className="flex items-baseline justify-between gap-4"
+                >
+                  <dt className="text-muted-foreground">Design service</dt>
+                  <dd className="font-medium tabular-nums">
+                    ${designTotal.toFixed(2)}
+                  </dd>
+                </div>
+              )}
               <div className="flex items-baseline justify-between gap-4">
                 <dt className="text-muted-foreground">Delivery</dt>
                 <dd className="font-medium tabular-nums">

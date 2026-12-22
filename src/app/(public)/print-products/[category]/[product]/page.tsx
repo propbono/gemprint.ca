@@ -3,6 +3,7 @@ import { ProductConfigurator } from "@/components/product-configurator/product-c
 import { ProductDetails } from "@/components/product-details";
 import { ShopByProduct } from "@/components/rebuild-hero/shop-by-product";
 import { ProductGallery } from "@/components/rebuild-ui";
+import { resolveDesignFee } from "@/lib/design-service";
 import { getActiveProductBySlug, getPricing } from "@/lib/payload-data";
 import {
   galleryImagesFor,
@@ -296,6 +297,7 @@ export default async function ProductPage({
     `Order ${product.name} online — premium printing for Toronto & the GTA.`;
 
   const finishLabel = finishLabelFor(product, categoryName);
+  const designFee = resolveDesignFee(categoryOf(product));
   const galleryImages = galleryImagesFor({
     slug: product.slug ?? slug,
     categorySlug: category,
@@ -389,6 +391,7 @@ export default async function ProductPage({
               finishLabel={finishLabel}
               productImage={primaryImage}
               shippingSurcharge={product.shippingSurcharge ?? 0}
+              designFee={designFee}
             />
           </div>
         </div>

@@ -5,6 +5,7 @@ import {
   loadSnapshot,
   missingSlugs,
   runProductSeed,
+  seedDesignFeeFor,
 } from "./product-seed.mjs";
 
 describe("missingSlugs", () => {
@@ -41,6 +42,28 @@ describe("buildSeedPlan", () => {
     ]);
     expect(plan.products).toHaveLength(13);
     expect(new Set(plan.products.map((product) => product.slug)).size).toBe(13);
+  });
+
+  it("prices the launch categories with the standard design fee", () => {
+    const fees = Object.fromEntries(
+      plan.categories.map((category) => [category.slug, category.designFee])
+    );
+    expect(fees).toEqual({
+      "business-cards": 25,
+      postcards: 49,
+      flyers: 40,
+      brochures: 49,
+      "real-estate-signs": 40,
+      "banners-signage": 40,
+      "ncr-forms": 49,
+    });
+  });
+
+  it("defaults unknown category slugs to $49", () => {
+    expect(seedDesignFeeFor("business-cards")).toBe(25);
+    expect(seedDesignFeeFor("flyers")).toBe(40);
+    expect(seedDesignFeeFor("signs")).toBe(49);
+    expect(seedDesignFeeFor("something-else")).toBe(49);
   });
 
   it("treats an already-seeded catalogue as complete (nothing missing)", () => {
@@ -102,8 +125,56 @@ describe("runProductSeed (create-missing)", () => {
     expect(stats.productsCreated).toBe(13);
     expect(stats.categoriesCreated).toBe(7);
     expect(create).toHaveBeenCalledTimes(20);
+    const categoryCreates = create.mock.calls
+      .map(
+        (call) =>
+          call[0] as { collection: string; data: Record<string, unknown> }
+      )
+      .filter((call) => call.collection === "product-categories");
+    expect(
+      Object.fromEntries(
+        categoryCreates.map((call) => [call.data.slug, call.data.designFee])
+      )
+    ).toMatchObject({ "business-cards": 25, flyers: 40, postcards: 49 });
     expect(payload.db.commitTransaction).toHaveBeenCalledWith("tx-1");
     expect(payload.db.rollbackTransaction).not.toHaveBeenCalled();
+  });
+
+  it("refreshes the design fee on existing categories in upsert mode only", async () => {
+    const update = vi.fn(
+      async ({ data }: { data: Record<string, unknown> }) => ({
+        ...data,
+      })
+    );
+    const payload = {
+      find: async ({ collection }: { collection: string }) => ({
+        docs:
+          collection === "product-categories"
+            ? [{ id: 1, slug: "business-cards" }]
+            : [],
+      }),
+      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+        id: 1,
+        ...data,
+      })),
+      update,
+      db: {
+        beginTransaction: vi.fn(async () => "tx-1"),
+        commitTransaction: vi.fn(async () => {}),
+        rollbackTransaction: vi.fn(async () => {}),
+      },
+    };
+
+    const stats = await runProductSeed(payload, { mode: "upsert" });
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: "product-categories",
+        id: 1,
+        data: { designFee: 25 },
+      })
+    );
+    expect(stats.categoriesUpdated).toBe(1);
   });
 
   it("rolls back the transaction when a create fails partway", async () => {

@@ -53,6 +53,25 @@ const CATEGORY_NAMES = {
   "ncr-forms": "NCR Forms",
 };
 
+/**
+ * Category slug -> flat design-service fee (CAD) for the launch categories.
+ * Matches the captain's standard table: business cards $25, flyers and signs
+ * $40, everything else $49. Editable per category in admin afterwards
+ * (`product-categories.designFee`).
+ */
+const CATEGORY_DESIGN_FEES = {
+  "business-cards": 25,
+  flyers: 40,
+  "real-estate-signs": 40,
+  "banners-signage": 40,
+};
+const DEFAULT_DESIGN_FEE = 49;
+
+/** Seeded design fee (CAD) for a category slug; anything not in the table is $49. */
+export function seedDesignFeeFor(categorySlug) {
+  return CATEGORY_DESIGN_FEES[categorySlug] ?? DEFAULT_DESIGN_FEE;
+}
+
 /** Category slug -> kit photography (reads `src/lib/product-images.data.json`). */
 const PRODUCT_IMAGES_PATH = new URL(
   "../lib/product-images.data.json",
@@ -159,6 +178,7 @@ export function buildSeedPlan(snapshot) {
       categories.push({
         slug: group.category,
         name: CATEGORY_NAMES[group.category] ?? group.name ?? group.category,
+        designFee: seedDesignFeeFor(group.category),
       });
     }
 
@@ -215,19 +235,41 @@ async function ensureCategories(
   plan,
   existingIds,
   toCreate,
+  { mode },
   stats,
   req
 ) {
   const ids = new Map(existingIds);
   for (const category of plan.categories) {
-    if (ids.has(category.slug) || !toCreate.has(category.slug)) {
+    if (ids.has(category.slug)) {
+      // Manual full sync (`upsert`) refreshes the seeded design fee on existing
+      // categories; the build-time bootstrap seed never overwrites admin edits.
+      if (mode === "upsert") {
+        await payload.update({
+          collection: "product-categories",
+          id: ids.get(category.slug),
+          overrideAccess: true,
+          data: { designFee: category.designFee },
+          req,
+        });
+        stats.categoriesUpdated += 1;
+      } else {
+        stats.categoriesSkipped += 1;
+      }
+      continue;
+    }
+    if (!toCreate.has(category.slug)) {
       stats.categoriesSkipped += 1;
       continue;
     }
     const created = await payload.create({
       collection: "product-categories",
       overrideAccess: true,
-      data: { name: category.name, slug: category.slug },
+      data: {
+        name: category.name,
+        slug: category.slug,
+        designFee: category.designFee,
+      },
       req,
     });
     ids.set(category.slug, created.id);
@@ -331,6 +373,7 @@ export async function runProductSeed(payload, options = {}) {
     mode,
     skipped: false,
     categoriesCreated: 0,
+    categoriesUpdated: 0,
     categoriesSkipped: 0,
     productsCreated: 0,
     productsUpdated: 0,
@@ -382,6 +425,7 @@ export async function runProductSeed(payload, options = {}) {
       plan,
       existingCategories,
       new Set(toCreateCategories),
+      { mode },
       stats,
       req
     );

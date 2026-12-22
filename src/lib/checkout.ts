@@ -103,6 +103,7 @@ export function computeShipping(input: {
 }
 
 export type OrderTotals = {
+  /** Taxable subtotal: print lines plus any "Design it for me" fees. */
   subtotal: number;
   tax: number;
   shipping: number;
@@ -111,8 +112,9 @@ export type OrderTotals = {
 
 /**
  * HST is shown separately and computed on the taxable base (subtotal +
- * shipping). The Wave invoice is the authoritative tax document — this
- * storefront total is only an estimate that accompanies the order.
+ * shipping). The subtotal already includes any design-service fees.
+ * The Wave invoice is the authoritative tax document — this storefront total
+ * is only an estimate that accompanies the order.
  */
 export function computeTotals(subtotal: number, shipping: number): OrderTotals {
   const safeSubtotal = roundMoney(subtotal);
@@ -158,6 +160,8 @@ export const checkoutLineSchema = z.object({
   variantId: z.string().trim().min(1).max(200),
   optionIds: z.array(z.number().int()).max(50),
   quantity: z.number().int().positive(),
+  /** "Design it for me" add-on choice; the fee is computed server-side. */
+  designService: z.boolean().optional().default(false),
   printFileId: z.number().int().positive().nullish(),
   uploadToken: z.string().trim().min(1).max(256).nullish(),
   notes: z.string().trim().max(2000).nullish(),

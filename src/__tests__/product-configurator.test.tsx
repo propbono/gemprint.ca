@@ -40,7 +40,7 @@ function CartProbe() {
   );
 }
 
-function renderConfigurator() {
+function renderConfigurator(props: { designFee?: number | null } = {}) {
   return render(
     <CartProvider>
       <ProductConfigurator
@@ -52,6 +52,7 @@ function renderConfigurator() {
         minQuantity={250}
         maxQuantity={500}
         optionGroups={optionGroups}
+        designFee={props.designFee}
       />
       <CartProbe />
     </CartProvider>
@@ -173,6 +174,107 @@ describe("ProductConfigurator", () => {
     fireEvent.click(addButton);
     await waitFor(() => {
       expect(screen.getByTestId("cart-probe").textContent).toBe("1:500:19");
+    });
+  });
+
+  it("shows the category design fee on the Design it for me option", async () => {
+    renderConfigurator({ designFee: 25 });
+    await screen.findByTestId("configurator-price");
+
+    const designOption = screen.getByTestId("artwork-option-design");
+    expect(designOption).toHaveTextContent("Design it for me");
+    expect(designOption).toHaveTextContent(
+      "Our designers will create it for you"
+    );
+    expect(designOption).toHaveTextContent("$25");
+    expect(designOption).toHaveAttribute("aria-pressed", "false");
+    // The free options stay free.
+    expect(screen.getByTestId("artwork-option-attach")).toHaveTextContent(
+      "Free"
+    );
+    expect(screen.getByTestId("artwork-option-upload")).toHaveTextContent(
+      "Free"
+    );
+  });
+
+  it("shows the $40 and $49 fees for other categories", async () => {
+    const { unmount } = renderConfigurator({ designFee: 40 });
+    await screen.findByTestId("configurator-price");
+    expect(screen.getByTestId("artwork-option-design")).toHaveTextContent(
+      "$40"
+    );
+    unmount();
+
+    renderConfigurator({ designFee: 49 });
+    await screen.findByTestId("configurator-price");
+    expect(screen.getByTestId("artwork-option-design")).toHaveTextContent(
+      "$49"
+    );
+  });
+
+  it("falls back to $49 when the category fee is missing", async () => {
+    renderConfigurator();
+    await screen.findByTestId("configurator-price");
+    expect(screen.getByTestId("artwork-option-design")).toHaveTextContent(
+      "$49"
+    );
+  });
+
+  it("adds the design fee to the price panel total when Design it for me is selected", async () => {
+    renderConfigurator({ designFee: 25 });
+    const initial = await screen.findByTestId("configurator-price");
+    expect(initial.textContent).toBe("$19.00 CAD");
+    expect(screen.queryByTestId("design-service-line")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("artwork-option-design"));
+
+    expect(screen.getByTestId("artwork-option-design")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByTestId("design-service-line")).toHaveTextContent(
+      "Design service"
+    );
+    expect(screen.getByTestId("design-service-line")).toHaveTextContent("+$25");
+    expect(screen.getByTestId("configurator-price").textContent).toBe(
+      "$44.00 CAD"
+    );
+
+    // Switching back to a free artwork option removes the fee again.
+    fireEvent.click(screen.getByTestId("artwork-option-attach"));
+    expect(screen.getByTestId("configurator-price").textContent).toBe(
+      "$19.00 CAD"
+    );
+    expect(screen.queryByTestId("design-service-line")).not.toBeInTheDocument();
+  });
+
+  it("carries the design-service choice and fee onto the cart line", async () => {
+    renderConfigurator({ designFee: 25 });
+    await screen.findByTestId("configurator-price");
+
+    fireEvent.click(screen.getByTestId("artwork-option-design"));
+    fireEvent.click(screen.getByTestId("add-to-cart"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("cart-probe").textContent).toBe("1:250:44");
+    });
+  });
+
+  it("keeps lines with and without design service distinct in the cart", async () => {
+    renderConfigurator({ designFee: 25 });
+    await screen.findByTestId("configurator-price");
+
+    // Same selection without design first, then with design.
+    fireEvent.click(screen.getByTestId("artwork-option-design"));
+    fireEvent.click(screen.getByTestId("add-to-cart"));
+    await waitFor(() => {
+      expect(screen.getByTestId("cart-probe").textContent).toBe("1:250:44");
+    });
+
+    fireEvent.click(screen.getByTestId("artwork-option-attach"));
+    fireEvent.click(screen.getByTestId("add-to-cart"));
+    await waitFor(() => {
+      expect(screen.getByTestId("cart-probe").textContent).toBe("2:500:63");
     });
   });
 
