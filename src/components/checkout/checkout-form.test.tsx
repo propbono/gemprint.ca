@@ -12,7 +12,7 @@
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -90,8 +90,9 @@ const SAVED_BILLING = {
 function renderForm(props: {
   savedShipping?: typeof SAVED_SHIPPING | null;
   savedBilling?: typeof SAVED_BILLING | null;
+  lines?: (typeof CART_LINE)[];
 }) {
-  mocks.mockState.mockReturnValue({ lines: [CART_LINE] });
+  mocks.mockState.mockReturnValue({ lines: props.lines ?? [CART_LINE] });
   render(
     <CheckoutForm
       customer={CUSTOMER}
@@ -201,17 +202,108 @@ describe("CheckoutForm billing + pre-fill", () => {
     expect(postal).toHaveAccessibleDescription("Format: A1A 1A1");
   });
 
-  it("shows the delivery amount live once the postal code is valid", () => {
+  it("shows the delivery amount live in the shipping row and summary once the postal code is valid", () => {
     renderForm({ savedShipping: null, savedBilling: null });
 
-    expect(screen.getByText("Enter postal code")).toBeInTheDocument();
+    const prompt = "Enter postal code to see the shipping rate";
+    expect(screen.getAllByText(prompt)).toHaveLength(2);
 
     fireEvent.change(screen.getByLabelText("Postal code *"), {
       target: { value: "M6G 3Y9" },
     });
 
-    expect(screen.queryByText("Enter postal code")).not.toBeInTheDocument();
-    expect(screen.getByText("$20.00")).toBeInTheDocument();
+    expect(screen.queryByText(prompt)).not.toBeInTheDocument();
+    const shippingRow = screen.getByRole("button", {
+      name: /standard shipping/i,
+    });
+    expect(within(shippingRow).getByText("$20.00")).toBeInTheDocument();
+    const summary = screen.getByRole("complementary");
+    expect(within(summary).getByText("$20.00")).toBeInTheDocument();
+
+    // Editing the postal code back to an invalid value updates both surfaces.
+    fireEvent.change(screen.getByLabelText("Postal code *"), {
+      target: { value: "M6G" },
+    });
+    expect(screen.queryByText("$20.00")).not.toBeInTheDocument();
+    expect(screen.getAllByText(prompt)).toHaveLength(2);
+  });
+
+  it("shows Free in the shipping row and summary when the rate is waived", () => {
+    renderForm({
+      savedShipping: null,
+      savedBilling: null,
+      lines: [{ ...CART_LINE, price: 300 }],
+    });
+
+    fireEvent.change(screen.getByLabelText("Postal code *"), {
+      target: { value: "M6G 3Y9" },
+    });
+
+    const shippingRow = screen.getByRole("button", {
+      name: /standard shipping/i,
+    });
+    expect(within(shippingRow).getByText("Free")).toBeInTheDocument();
+    const summary = screen.getByRole("complementary");
+    expect(within(summary).getByText("Free")).toBeInTheDocument();
+  });
+
+  it("asks outside-Ontario customers for a quote in the shipping row and summary", () => {
+    renderForm({ savedShipping: null, savedBilling: null });
+
+    fireEvent.change(screen.getByLabelText("Postal code *"), {
+      target: { value: "H2Y 1C6" },
+    });
+
+    const shippingRow = screen.getByRole("button", {
+      name: /standard shipping/i,
+    });
+    expect(
+      within(shippingRow).getByText("Contact us for a quote")
+    ).toBeInTheDocument();
+    const summary = screen.getByRole("complementary");
+    expect(
+      within(summary).getByText("Contact us for a quote")
+    ).toBeInTheDocument();
+  });
+
+  it("shows Free pickup in the summary when pickup is selected", () => {
+    renderForm({ savedShipping: SAVED_SHIPPING, savedBilling: null });
+
+    // The saved shipping address quotes $20.00 before switching to pickup.
+    const shippingRow = screen.getByRole("button", {
+      name: /standard shipping/i,
+    });
+    expect(within(shippingRow).getByText("$20.00")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /pickup in toronto/i }));
+
+    const summary = screen.getByRole("complementary");
+    expect(within(summary).getByText("Free pickup")).toBeInTheDocument();
+
+    // The Standard shipping row keeps quoting the saved Ontario address even
+    // while pickup autofills the hidden form with the shop address.
+    expect(within(shippingRow).getByText("$20.00")).toBeInTheDocument();
+  });
+
+  it("keeps the outside-Ontario quote in the shipping row after switching to pickup", () => {
+    renderForm({ savedShipping: null, savedBilling: null });
+
+    fireEvent.change(screen.getByLabelText("Postal code *"), {
+      target: { value: "H2Y 1C6" },
+    });
+
+    const shippingRow = screen.getByRole("button", {
+      name: /standard shipping/i,
+    });
+    expect(
+      within(shippingRow).getByText("Contact us for a quote")
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /pickup in toronto/i }));
+
+    expect(
+      within(shippingRow).getByText("Contact us for a quote")
+    ).toBeInTheDocument();
   });
 
   it("renders a distinct billing section (HTML artifact when NO_MISTAKES_EVIDENCE_DIR is set)", () => {
@@ -253,7 +345,7 @@ describe("deliveryLabel", () => {
         ok: false,
         reason: "invalid-postal-code",
       })
-    ).toBe("Enter postal code");
+    ).toBe("Enter postal code to see the shipping rate");
   });
 
   it("asks outside-Ontario customers to contact us for a quote", () => {
