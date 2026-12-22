@@ -19,14 +19,6 @@ import config from "../../../payload.config";
  * - Never logs secrets or card data (there is none by construction).
  */
 
-const PAID_OR_LATER: Order["jobStatus"][] = [
-  "paid",
-  "sent_to_sinalite",
-  "in_production",
-  "shipped",
-  "delivered",
-];
-
 export type MarkOrderPaidInput = {
   provider: string;
   reference: string;
@@ -105,6 +97,5 @@ export async function markOrderPaid(
 }
 
 function isAlreadyPaid(order: Order): boolean {
-  if (order.paymentStatus === "paid") return true;
-  return PAID_OR_LATER.includes(order.jobStatus);
+  return order.paymentStatus === "paid";
 }

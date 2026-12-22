@@ -5,11 +5,10 @@ import { isAdminOrOperator } from "../payload/access";
  * Persisted webhook dedupe store.
  *
  * Every automatic payment rail verifies its webhook signature, reduces the
- * event to a `NormalizedPaymentEvent`, and then claims it here before acting on
- * it. The composite unique index on `(provider, eventId)` is the dedupe
- * boundary: the first delivery inserts the row and proceeds; a replay hits the
- * unique constraint and is treated as already seen, so a provider retry can
- * never mark an order paid twice.
+ * event to a `NormalizedPaymentEvent`, applies the paid outcome to the order,
+ * and then records the event here. The composite unique index on
+ * `(provider, eventId)` is the dedupe boundary: the first delivery inserts the
+ * row; a replay hits the unique constraint and is treated as already seen.
  *
  * Rows are written only by the webhook router through the local API
  * (`overrideAccess: true`) — there is no public create endpoint — and are

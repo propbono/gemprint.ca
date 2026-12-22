@@ -4,7 +4,7 @@ import config from "../../../payload.config";
 /**
  * Persisted webhook dedupe (see `src/collections/PaymentEvents.ts`).
  *
- * The first write for a `(provider, eventId)` claims the event; a replay hits
+ * The first write for a `(provider, eventId)` records the event; a replay hits
  * the composite unique index and is reported as `isNew: false`. Writes go
  * through the local API with `overrideAccess: true` because webhooks are
  * unauthenticated and the collection is operator-only read.
