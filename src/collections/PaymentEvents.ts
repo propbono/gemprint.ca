@@ -1,0 +1,83 @@
+import type { CollectionConfig } from "payload";
+import { isAdminOrOperator } from "../payload/access";
+
+/**
+ * Persisted webhook dedupe store.
+ *
+ * Every automatic payment rail verifies its webhook signature, reduces the
+ * event to a `NormalizedPaymentEvent`, and then claims it here before acting on
+ * it. The composite unique index on `(provider, eventId)` is the dedupe
+ * boundary: the first delivery inserts the row and proceeds; a replay hits the
+ * unique constraint and is treated as already seen, so a provider retry can
+ * never mark an order paid twice.
+ *
+ * Rows are written only by the webhook router through the local API
+ * (`overrideAccess: true`) — there is no public create endpoint — and are
+ * operator-readable for the audit trail.
+ */
+export const PaymentEvents: CollectionConfig = {
+  slug: "payment-events",
+  labels: {
+    singular: "Payment Event",
+    plural: "Payment Events",
+  },
+  admin: {
+    group: "Orders",
+    useAsTitle: "eventId",
+    defaultColumns: ["provider", "eventId", "type", "orderId", "receivedAt"],
+  },
+  access: {
+    read: isAdminOrOperator,
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  indexes: [
+    {
+      unique: true,
+      fields: ["provider", "eventId"],
+    },
+  ],
+  fields: [
+    {
+      name: "provider",
+      type: "text",
+      required: true,
+      admin: {
+        description: "The provider id, e.g. stripe.",
+      },
+    },
+    {
+      name: "eventId",
+      type: "text",
+      required: true,
+      admin: {
+        description: "The provider's own event id.",
+      },
+    },
+    {
+      name: "type",
+      type: "text",
+      admin: {
+        description: "The raw provider event type (or the normalized outcome).",
+      },
+    },
+    {
+      name: "orderId",
+      type: "text",
+      index: true,
+      admin: {
+        description: "The Gemprint order id, when the provider carried one.",
+      },
+    },
+    {
+      name: "receivedAt",
+      type: "date",
+      required: true,
+      index: true,
+      admin: {
+        description: "When the webhook was received.",
+      },
+    },
+  ],
+};

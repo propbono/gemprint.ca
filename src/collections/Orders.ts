@@ -117,6 +117,70 @@ export const Orders: CollectionConfig = {
       ],
     },
     {
+      name: "paymentProvider",
+      type: "text",
+      admin: {
+        description:
+          "Provider id that confirmed this payment (e.g. stripe, interac). Free text so adding a rail never needs a schema change.",
+      },
+    },
+    {
+      name: "paymentStatus",
+      type: "select",
+      required: true,
+      defaultValue: "unpaid",
+      options: [
+        { label: "Unpaid", value: "unpaid" },
+        { label: "Pending", value: "pending" },
+        { label: "Paid", value: "paid" },
+        { label: "Failed", value: "failed" },
+        { label: "Refunded", value: "refunded" },
+      ],
+    },
+    {
+      name: "paymentReference",
+      type: "text",
+      admin: {
+        description:
+          "The provider's session / intent / order id for this payment.",
+      },
+    },
+    {
+      name: "paymentGross",
+      type: "number",
+      admin: {
+        description: "Gross amount the provider reported as paid.",
+      },
+    },
+    {
+      name: "paymentFee",
+      type: "number",
+      admin: {
+        description: "Processing fee the provider reported.",
+      },
+    },
+    {
+      name: "paidAt",
+      type: "date",
+      admin: {
+        description: "When payment was confirmed.",
+      },
+    },
+    {
+      name: "operatorPaymentConfirmed",
+      type: "checkbox",
+      defaultValue: false,
+      access: {
+        read: isAdminOrOperator,
+        create: isAdminOrOperator,
+        update: isAdminOrOperator,
+      },
+      admin: {
+        description:
+          "Operator-only: marks a manual rail (e.g. Interac e-Transfer) as received.",
+      },
+    },
+    {
       name: "items",
       type: "array",
       required: true,

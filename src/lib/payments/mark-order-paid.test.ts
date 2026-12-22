@@ -1,0 +1,110 @@
+import type { Order } from "@/payload-types";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { markOrderPaid } from "./mark-order-paid";
+
+const mocks = vi.hoisted(() => ({ getPayload: vi.fn() }));
+
+vi.mock("payload", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("payload")>();
+  return { ...actual, getPayload: mocks.getPayload };
+});
+
+function fakeOrder(overrides: Partial<Order> = {}): Order {
+  return {
+    id: 1,
+    orderNumber: "GP-2026-0001",
+    client: 42,
+    channel: "site",
+    jobStatus: "quote",
+    invoiceStatus: "none",
+    items: [],
+    paymentStatus: "unpaid",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    ...overrides,
+  } as Order;
+}
+
+function makePayload(order: Order | null) {
+  const calls = { update: [] as Array<{ data: Record<string, unknown> }> };
+  const payload = {
+    findByID: vi.fn(async () => order),
+    update: vi.fn(async (args: { data: Record<string, unknown> }) => {
+      calls.update.push(args);
+      return { ...(order ?? fakeOrder()), ...args.data } as Order;
+    }),
+  };
+  return { payload, calls };
+}
+
+describe("markOrderPaid", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("advances a quote order to paid and records the payment fields", async () => {
+    const { payload, calls } = makePayload(fakeOrder({ jobStatus: "quote" }));
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_123",
+      gross: 100,
+      fee: 2.9,
+      paidAt: "2026-01-02T00:00:00.000Z",
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.alreadyPaid).toBe(false);
+    expect(payload.update).toHaveBeenCalledTimes(1);
+    expect(calls.update[0].data).toMatchObject({
+      jobStatus: "paid",
+      paymentProvider: "stripe",
+      paymentStatus: "paid",
+      paymentReference: "pi_123",
+      paymentGross: 100,
+      paymentFee: 2.9,
+      paidAt: "2026-01-02T00:00:00.000Z",
+    });
+  });
+
+  it("is a no-op for an already-paid order", async () => {
+    const { payload } = makePayload(
+      fakeOrder({ jobStatus: "paid", paymentStatus: "paid" })
+    );
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_123",
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.alreadyPaid).toBe(true);
+    expect(payload.update).not.toHaveBeenCalled();
+  });
+
+  it("does not touch invoiceStatus", async () => {
+    const { payload, calls } = makePayload(fakeOrder({ jobStatus: "quote" }));
+    mocks.getPayload.mockResolvedValue(payload);
+
+    await markOrderPaid(1, { provider: "stripe", reference: "pi_123" });
+
+    expect(calls.update[0].data).not.toHaveProperty("invoiceStatus");
+  });
+
+  it("returns an error for a missing order", async () => {
+    const { payload } = makePayload(null);
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await markOrderPaid(404, {
+      provider: "stripe",
+      reference: "pi_123",
+    });
+
+    expect(result).toEqual({ ok: false, error: "order not found" });
+    expect(payload.update).not.toHaveBeenCalled();
+  });
+});

@@ -4,6 +4,7 @@ import * as migration_20261216_210000_storefront_uploads from './20261216_210000
 import * as migration_20261217_000000_product_split from './20261217_000000_product_split';
 import * as migration_20261221_000000_print_file_claim_token from './20261221_000000_print_file_claim_token';
 import * as migration_20261222_000000_pending_uploads from './20261222_000000_pending_uploads';
+import * as migration_20261223_000000_payments from './20261223_000000_payments';
 
 export const migrations = [
   {
@@ -35,5 +36,10 @@ export const migrations = [
     up: migration_20261222_000000_pending_uploads.up,
     down: migration_20261222_000000_pending_uploads.down,
     name: '20261222_000000_pending_uploads'
+  },
+  {
+    up: migration_20261223_000000_payments.up,
+    down: migration_20261223_000000_payments.down,
+    name: '20261223_000000_payments'
   },
 ];
