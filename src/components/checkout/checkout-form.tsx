@@ -318,7 +318,7 @@ export function deliveryLabel(
   if (!shipping.ok) {
     return shipping.reason === "outside-ontario"
       ? "Contact us for a quote"
-      : "Enter postal code";
+      : "Enter postal code to see the shipping rate";
   }
   if (shipping.waived) return "Free";
   return `$${shipping.rate.toFixed(2)}`;
@@ -360,15 +360,19 @@ export function CheckoutForm({
   const subtotal = cartTotal(state);
   const billingSameAsShipping = form.watch("billingSameAsShipping");
   const shippingAddress = form.watch("shippingAddress");
+  // Quote shipping from the postal code regardless of the selected delivery
+  // method so the Standard shipping row always shows the live rate for that
+  // address; pickup simply zeroes the charge in the order summary.
+  const shippingQuote: ShippingResult = computeShipping({
+    pricing: shippingPricing,
+    subtotal,
+    surcharges: lines.map((line) => line.shippingSurcharge ?? 0),
+    postalCode: shippingAddress.postalCode,
+  });
   const shipping: ShippingResult =
     deliveryMethod === "pickup"
       ? { ok: true, band: "gta", rate: 0, waived: false }
-      : computeShipping({
-          pricing: shippingPricing,
-          subtotal,
-          surcharges: lines.map((line) => line.shippingSurcharge ?? 0),
-          postalCode: shippingAddress.postalCode,
-        });
+      : shippingQuote;
   const totals = computeTotals(subtotal, shipping.ok ? shipping.rate : 0);
 
   // Keep the billing address out of the form values while "same as shipping"
@@ -612,15 +616,20 @@ export function CheckoutForm({
               >
                 <RadioDot selected={deliveryMethod === "shipping"} />
                 <span className="flex flex-1 flex-col">
-                  <span className="font-medium">Standard shipping</span>
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <LuTruck
+                      className="size-4 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    Standard shipping
+                  </span>
                   <span className="text-sm text-muted-foreground">
-                    Ontario only · rate from your postal code
+                    Ontario only
                   </span>
                 </span>
-                <LuTruck
-                  className="size-5 text-muted-foreground"
-                  aria-hidden="true"
-                />
+                <span className="text-right text-sm font-medium tabular-nums">
+                  {deliveryLabel("shipping", shippingQuote)}
+                </span>
               </button>
             </div>
 
