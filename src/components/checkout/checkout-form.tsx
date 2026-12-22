@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -257,11 +258,11 @@ function AddressFields({
               <FormControl>
                 <Input
                   autoComplete="postal-code"
-                  placeholder="M6G 3Y9"
                   className="h-11 rounded-lg uppercase"
                   {...field}
                 />
               </FormControl>
+              <FormDescription>Format: A1A 1A1</FormDescription>
               <FormMessage />
             </FormItem>
           )}
@@ -309,12 +310,16 @@ function SectionHeading({ number, title }: { number: number; title: string }) {
   );
 }
 
-function deliveryLabel(
+export function deliveryLabel(
   deliveryMethod: "shipping" | "pickup",
   shipping: ShippingResult
 ): string {
   if (deliveryMethod === "pickup") return "Free pickup";
-  if (!shipping.ok) return "At checkout";
+  if (!shipping.ok) {
+    return shipping.reason === "outside-ontario"
+      ? "Contact us for a quote"
+      : "Enter postal code";
+  }
   if (shipping.waived) return "Free";
   return `$${shipping.rate.toFixed(2)}`;
 }
@@ -609,7 +614,7 @@ export function CheckoutForm({
                 <span className="flex flex-1 flex-col">
                   <span className="font-medium">Standard shipping</span>
                   <span className="text-sm text-muted-foreground">
-                    Ontario only · calculated at checkout
+                    Ontario only · rate from your postal code
                   </span>
                 </span>
                 <LuTruck
@@ -722,17 +727,31 @@ export function CheckoutForm({
                     </span>
                   </div>
                   {notesOpen[line.id] ? (
-                    <Textarea
-                      aria-label={`Notes for ${line.productName}`}
-                      placeholder="e.g. special instructions for this item"
-                      value={notes[line.id] ?? ""}
-                      onChange={(event) =>
-                        setNotes((current) => ({
-                          ...current,
-                          [line.id]: event.target.value,
-                        }))
-                      }
-                    />
+                    <div className="grid gap-2">
+                      <Textarea
+                        aria-label={`Notes for ${line.productName}`}
+                        placeholder="e.g. special instructions for this item"
+                        value={notes[line.id] ?? ""}
+                        onChange={(event) =>
+                          setNotes((current) => ({
+                            ...current,
+                            [line.id]: event.target.value,
+                          }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="justify-self-start text-sm font-medium underline decoration-primary decoration-2 underline-offset-4"
+                        onClick={() =>
+                          setNotesOpen((current) => ({
+                            ...current,
+                            [line.id]: false,
+                          }))
+                        }
+                      >
+                        Hide notes
+                      </button>
+                    </div>
                   ) : (
                     <button
                       type="button"

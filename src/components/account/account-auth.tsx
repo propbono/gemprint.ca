@@ -11,6 +11,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -200,8 +201,7 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
                 <FormItem>
                   <FormLabel>Password *</FormLabel>
                   <FormControl>
-                    <Input
-                      type="password"
+                    <PasswordInput
                       autoComplete="current-password"
                       aria-required="true"
                       {...field}
@@ -292,8 +292,7 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
                 <FormItem>
                   <FormLabel>Password (min. 8 characters) *</FormLabel>
                   <FormControl>
-                    <Input
-                      type="password"
+                    <PasswordInput
                       autoComplete="new-password"
                       aria-required="true"
                       {...field}
@@ -310,8 +309,7 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
                 <FormItem>
                   <FormLabel>Confirm password *</FormLabel>
                   <FormControl>
-                    <Input
-                      type="password"
+                    <PasswordInput
                       autoComplete="new-password"
                       aria-required="true"
                       {...field}
