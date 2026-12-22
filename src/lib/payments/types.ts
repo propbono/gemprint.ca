@@ -6,7 +6,7 @@
  * `PaymentProvider`, registering it in `registry.ts`, and setting its env
  * vars. Nothing in checkout, the orders collection, or the webhook router
  * changes. This file is types only — no provider implementation and no gateway
- * SDK lives here (Stripe's SDK arrives in the next slice).
+ * SDK lives here (see `providers/stripe.ts`).
  */
 
 /**
