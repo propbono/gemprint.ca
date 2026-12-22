@@ -37,6 +37,13 @@ export async function startPayment(input: {
     return { ok: false, error: "We could not find your order." };
   }
 
+  if (order.paymentStatus === "paid") {
+    return { ok: false, error: "This order has already been paid." };
+  }
+  if (order.paymentStatus === "refunded") {
+    return { ok: false, error: "This order has been refunded." };
+  }
+
   const result = await provider.start(toPaymentOrder(order), {
     requestOrigin: process.env.NEXT_PUBLIC_BASE_URL ?? undefined,
   });

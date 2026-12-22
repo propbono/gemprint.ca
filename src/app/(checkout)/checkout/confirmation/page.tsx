@@ -6,7 +6,10 @@ import {
   getMyOrder,
   getMyOrderByNumber,
 } from "@/lib/customer-auth";
-import { getPaymentProvider } from "@/lib/payments/registry";
+import {
+  getEnabledPaymentProviders,
+  getPaymentProvider,
+} from "@/lib/payments/registry";
 import { isStorefrontEnabled } from "@/lib/storefront";
 import type { Order } from "@/payload-types";
 import type { Metadata } from "next";
@@ -34,10 +37,13 @@ const TIMELINE = [
 
 function PaymentStatus({
   paymentStatus,
+  cancelled,
 }: {
   paymentStatus: Order["paymentStatus"];
+  cancelled: boolean;
 }) {
   if (paymentStatus === "pending") {
+    if (cancelled) return null;
     return (
       <p className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm">
         <LuClock
@@ -67,11 +73,7 @@ function PaymentStatus({
   if (paymentStatus === "failed") {
     return (
       <p className="rounded-lg bg-muted p-3 text-sm">
-        Your payment could not be completed.{" "}
-        <Link href="/account" className="font-medium underline">
-          View your order
-        </Link>{" "}
-        to try again.
+        Your payment could not be completed — you can try again below.
       </p>
     );
   }
@@ -90,14 +92,22 @@ function resolveRetryProvider(
   cancelled: string | undefined,
   order: Order
 ): string | null {
-  if (cancelled !== "1") return null;
-  if (order.paymentStatus !== "pending" && order.paymentStatus !== "unpaid") {
-    return null;
+  const payable =
+    order.paymentStatus === "unpaid" ||
+    order.paymentStatus === "failed" ||
+    (order.paymentStatus === "pending" && cancelled === "1");
+  if (!payable) return null;
+
+  if (order.paymentProvider) {
+    return getPaymentProvider(order.paymentProvider)?.enabled()
+      ? order.paymentProvider
+      : null;
   }
-  if (!order.paymentProvider) return null;
-  return getPaymentProvider(order.paymentProvider)?.enabled()
-    ? order.paymentProvider
-    : null;
+
+  const automatic = getEnabledPaymentProviders().find(
+    (provider) => provider.mode === "automatic"
+  );
+  return automatic?.id ?? null;
 }
 
 export default async function ConfirmationPage({
@@ -148,7 +158,10 @@ export default async function ConfirmationPage({
         </div>
 
         <div className="mt-8 rounded-2xl border p-6">
-          <PaymentStatus paymentStatus={order.paymentStatus} />
+          <PaymentStatus
+            paymentStatus={order.paymentStatus}
+            cancelled={cancelledParam === "1"}
+          />
 
           {retryProviderId && (
             <div className="mt-4 rounded-lg border p-4">
@@ -159,7 +172,7 @@ export default async function ConfirmationPage({
             </div>
           )}
 
-          {order.paymentStatus === "unpaid" && (
+          {order.paymentStatus === "unpaid" && !retryProviderId && (
             <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
               We have received your order. It is currently a{" "}
               <strong className="text-foreground">quote</strong> — our team will

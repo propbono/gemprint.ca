@@ -210,10 +210,11 @@ of the Checkout line items always equals `order.totals.total`. The session
 carries `metadata.orderId` / `metadata.orderNumber`, a session-level
 `client_reference_id`, and an idempotency key `order-<orderId>` so a double
 click cannot create two sessions. The customer is redirected to
-`session.url`, then back to `/checkout/confirmation?order=<orderNumber>&paid=pending`;
-the confirmation page shows the payment as **pending** until the
-`checkout.session.completed` webhook (next slice) marks it paid — it never
-claims paid from the redirect alone.
+`session.url`, then back to `/checkout/confirmation?order=<orderNumber>` on
+success (or `/checkout/confirmation?order=<orderNumber>&cancelled=1` on
+cancel, which offers a "Pay now" retry). The confirmation page shows the
+payment as **pending** until the `checkout.session.completed` webhook (next
+slice) marks it paid — it never claims paid from the redirect alone.
 
 Payment providers plug into the registry in `src/lib/payments/`
 (`types.ts`, `registry.ts`, `providers/stripe.ts`). The checkout page reads

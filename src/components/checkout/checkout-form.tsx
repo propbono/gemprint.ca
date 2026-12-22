@@ -77,6 +77,47 @@ type PlacedOrder = {
   totals: OrderTotals;
 };
 
+const PLACED_ORDER_STORAGE_KEY = "gemprint:checkout:placed-order";
+
+function readPlacedOrder(): PlacedOrder | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(PLACED_ORDER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      typeof (parsed as PlacedOrder).orderId === "number" &&
+      typeof (parsed as PlacedOrder).orderNumber === "string" &&
+      (parsed as PlacedOrder).totals != null &&
+      typeof (parsed as PlacedOrder).totals.total === "number"
+    ) {
+      return parsed as PlacedOrder;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function persistPlacedOrder(order: PlacedOrder): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(
+      PLACED_ORDER_STORAGE_KEY,
+      JSON.stringify(order)
+    );
+  } catch {}
+}
+
+function clearPlacedOrder(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(PLACED_ORDER_STORAGE_KEY);
+  } catch {}
+}
+
 type AddressValues = z.infer<typeof checkoutAddressSchema>;
 
 const checkoutFormSchema = z
@@ -497,7 +538,7 @@ export function CheckoutForm({
   paymentMethods = [],
 }: CheckoutFormProps) {
   const router = useRouter();
-  const { state, dispatch } = useCart();
+  const { state, dispatch, hydrated } = useCart();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const submittingRef = useRef(false);
@@ -528,6 +569,13 @@ export function CheckoutForm({
       ),
     },
   });
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (state.lines.length > 0) return;
+    const persisted = readPlacedOrder();
+    if (persisted) setPlacedOrder(persisted);
+  }, [hydrated, state.lines.length]);
 
   const lines = state.lines;
   // `subtotal` is the taxable base: print lines plus any design-service fees.
@@ -691,16 +739,19 @@ export function CheckoutForm({
     dispatch({ type: "clear" });
 
     if (paymentMethods.length > 0) {
-      setPlacedOrder({
+      const placed = {
         orderId: result.orderId,
         orderNumber: result.orderNumber,
         totals: result.totals,
-      });
+      };
+      persistPlacedOrder(placed);
+      setPlacedOrder(placed);
       setSelectedProviderId(paymentMethods[0].id);
       setBusy(false);
       return;
     }
 
+    clearPlacedOrder();
     router.push(`/checkout/confirmation?order=${result.orderId}`);
   }
 
@@ -728,6 +779,7 @@ export function CheckoutForm({
     }
 
     // Hand the browser to the hosted Checkout Session (external URL).
+    clearPlacedOrder();
     window.location.assign(result.redirectTo);
   }
 

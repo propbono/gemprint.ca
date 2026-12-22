@@ -124,6 +124,7 @@ function renderForm(props: {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.mockPlaceOrder.mockResolvedValue({ ok: false, error: "unused" });
+  window.sessionStorage.clear();
 });
 
 afterEach(() => {
