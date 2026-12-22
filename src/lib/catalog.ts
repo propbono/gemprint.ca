@@ -8,14 +8,16 @@ import {
 } from "./storefront";
 
 /**
- * Pure catalogue assembly for the storefront surfaces (header mega menu, home
- * hero instant-price widget and "Shop by category" rail).
+ * Pure catalogue assembly for the storefront surfaces (header mega menu and
+ * category dropdowns, home hero instant-price widget and "Shop by category"
+ * rail).
  *
  * Everything here is side-effect free: it maps Payload `Product` /
  * `ProductCategory` rows into the shapes the frontend renders, and computes
- * the honest "from $X" (the cheapest live price across a category) from the
- * same `productFromPrice` formula the rest of the storefront uses. No Payload,
- * no SinaLite, no database — so it is unit-testable in isolation.
+ * the honest "from $X" (per product, and the cheapest live price across a
+ * category) from the same `productFromPrice` formula the rest of the
+ * storefront uses. No Payload, no SinaLite, no database — so it is
+ * unit-testable in isolation.
  */
 
 /** Canonical display order for the six featured categories (matches the kit). */

@@ -81,7 +81,8 @@ export function computeStorefrontPrice(
   return Math.round(sinaLitePrice * markup);
 }
 
-/** The "from" price shown on category pages and in JSON-LD. */
+/** The "from" price shown on category pages, in JSON-LD, and in the header's
+ * category dropdowns. */
 export function productFromPrice(
   product: Pick<StorefrontProduct, "basePrice" | "markup">,
   defaultMarkup: number
