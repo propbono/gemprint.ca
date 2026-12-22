@@ -12,6 +12,23 @@ export const REFERRAL_SOURCES = [
 
 export type ReferralSource = (typeof REFERRAL_SOURCES)[number];
 
+/** Optional answers to "What are you interested in?". */
+export const INQUIRY_TYPES = [
+  "Business Cards",
+  "Flyers",
+  "Postcards",
+  "Brochures",
+  "Real Estate Signs",
+  "Election Signs",
+  "Banners & Signage",
+  "NCR Forms",
+  "Promotional Products",
+  "Website Design",
+  "Other",
+] as const;
+
+export type InquiryType = (typeof INQUIRY_TYPES)[number];
+
 export const formSchema = z.object({
   firstName: z.string().min(1, { message: "First name is required" }),
   lastName: z.string().optional(),
@@ -25,7 +42,7 @@ export const formSchema = z.object({
     .regex(/^[\d\s+\-().]{7,20}$/, {
       message: "Please enter a valid phone number",
     }),
-  inquiryType: z.string().optional(),
+  inquiryType: z.enum([...INQUIRY_TYPES, ""] as const).optional(),
   referralSource: z.enum([...REFERRAL_SOURCES, ""] as const).optional(),
   message: z
     .string({ required_error: "Message is required" })

@@ -20,21 +20,12 @@ import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
-import { REFERRAL_SOURCES, formSchema, type ContactFormData } from "./types";
-
-const INQUIRY_TYPES = [
-  "Business Cards",
-  "Flyers",
-  "Postcards",
-  "Brochures",
-  "Real Estate Signs",
-  "Election Signs",
-  "Banners & Signage",
-  "NCR Forms",
-  "Promotional Products",
-  "Website Design",
-  "Other",
-] as const;
+import {
+  INQUIRY_TYPES,
+  REFERRAL_SOURCES,
+  formSchema,
+  type ContactFormData,
+} from "./types";
 
 export const ContactForm = ({ className }: { className?: string }) => {
   const { toast } = useToast();

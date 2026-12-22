@@ -20,7 +20,7 @@ vi.mock("@/lib/capture", () => ({
 
 import ContactFormEmailTemplate from "@/components/email-templates/contact-form";
 import { ContactForm } from "./index";
-import { REFERRAL_SOURCES, formSchema } from "./types";
+import { INQUIRY_TYPES, REFERRAL_SOURCES, formSchema } from "./types";
 
 const VALID_FORM_VALUES = {
   firstName: "Jane",
@@ -67,6 +67,19 @@ describe("contact form referral source", () => {
     expect(options[0]).toBe("Select (optional)…");
     for (const source of REFERRAL_SOURCES) {
       expect(options).toContain(source);
+    }
+  });
+
+  it("offers the inquiry select with the fixed list of types", () => {
+    render(<ContactForm />);
+
+    const select = screen.getByLabelText("Inquiry Type");
+    expect(select).toBeInTheDocument();
+    const options = Array.from(select.querySelectorAll("option")).map(
+      (option) => option.textContent
+    );
+    for (const type of INQUIRY_TYPES) {
+      expect(options).toContain(type);
     }
   });
 
@@ -151,6 +164,25 @@ describe("contact form schema", () => {
       formSchema.safeParse({
         ...VALID_FORM_VALUES,
         referralSource: "x".repeat(201),
+      }).success
+    ).toBe(false);
+  });
+
+  it("accepts an inquiry type, an empty one, or none", () => {
+    expect(formSchema.safeParse(VALID_FORM_VALUES).success).toBe(true);
+    expect(
+      formSchema.safeParse({ ...VALID_FORM_VALUES, inquiryType: "" }).success
+    ).toBe(true);
+    const withoutInquiry: Record<string, unknown> = { ...VALID_FORM_VALUES };
+    withoutInquiry.inquiryType = undefined;
+    expect(formSchema.safeParse(withoutInquiry).success).toBe(true);
+  });
+
+  it("rejects an inquiry type outside the fixed list", () => {
+    expect(
+      formSchema.safeParse({
+        ...VALID_FORM_VALUES,
+        inquiryType: "not-a-real-inquiry-type",
       }).success
     ).toBe(false);
   });
