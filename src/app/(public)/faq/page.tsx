@@ -48,7 +48,7 @@ export default function Faq() {
     return (
       <Container>
         <Heading as="h1" className="lg:text-center">
-          Frequently Asked Questions
+          Printing FAQs in Toronto
         </Heading>
         <Accordion type="multiple" className="mt-4">
           {FAQ_ITEMS.map(({ title, text }) => (
@@ -69,7 +69,7 @@ export default function Faq() {
         <p className="mb-2 font-mono text-sm text-muted-foreground">
           Gemprint support
         </p>
-        <Heading as="h1">Frequently Asked Questions</Heading>
+        <Heading as="h1">Printing FAQs in Toronto</Heading>
         <Accordion type="multiple" className="mt-6 flex flex-col gap-3">
           {FAQ_ITEMS.map(({ title, text }) => (
             <AccordionItem
