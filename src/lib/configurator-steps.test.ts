@@ -34,14 +34,14 @@ function kinds(steps: ConfiguratorStep[]) {
 }
 
 describe("configuratorSteps", () => {
-  it("renders the kit v2 attribute order: size, finish, sides, quantity, turnaround, artwork", () => {
+  it("renders the captain-corrected kit v2 attribute order: size, finish, sides, turnaround, quantity, artwork", () => {
     const steps = configuratorSteps(businessCardGroups, "18pt Matte");
     expect(kinds(steps)).toEqual([
       "size",
       "finish",
       "sides",
-      "quantity",
       "turnaround",
+      "quantity",
       "artwork",
     ]);
   });
@@ -110,16 +110,16 @@ describe("configuratorSteps", () => {
     expect(kinds(configuratorSteps(bare, null))).toEqual([
       "size",
       "sides",
-      "quantity",
       "turnaround",
+      "quantity",
       "artwork",
     ]);
     expect(kinds(configuratorSteps(bare, "14pt + AQ"))).toEqual([
       "size",
       "finish",
       "sides",
-      "quantity",
       "turnaround",
+      "quantity",
       "artwork",
     ]);
   });

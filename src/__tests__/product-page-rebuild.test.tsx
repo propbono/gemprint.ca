@@ -123,8 +123,8 @@ it("renders the rebuild product page surfaces and design primitives", async () =
     "Size",
     "Paper & finish",
     "Printed sides",
-    "Quantity",
     "Turnaround",
+    "Quantity",
     "Artwork",
   ]);
 

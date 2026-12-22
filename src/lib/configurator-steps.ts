@@ -1,10 +1,10 @@
 import type { StorefrontOptionGroup } from "./storefront";
 
 /**
- * Canonical product-configurator steps (rebuild kit v2 order):
+ * Canonical product-configurator steps (rebuild kit v2 order, captain-corrected):
  *
- *   1 Size → 2 Paper & finish → 3 Printed sides → 4 Quantity
- *   → 5 Turnaround → 6 Artwork
+ *   1 Size → 2 Paper & finish → 3 Printed sides → 4 Turnaround
+ *   → 5 Quantity → 6 Artwork
  *
  * Every product renders those six steps in that exact order. The SKU-specific
  * option groups SinaLite adds (coating, corners, folds, grommets, hemming,
@@ -114,8 +114,8 @@ export function configuratorSteps(
     });
   }
   if (sides) steps.push({ kind: "sides", group: sides });
-  steps.push({ kind: "quantity" });
   if (turnaround) steps.push({ kind: "turnaround", group: turnaround });
+  steps.push({ kind: "quantity" });
   steps.push({ kind: "artwork" });
   return steps;
 }
@@ -125,7 +125,7 @@ export const STEP_TITLES = {
   size: "Size",
   finish: "Paper & finish",
   sides: "Printed sides",
-  quantity: "Quantity",
   turnaround: "Turnaround",
+  quantity: "Quantity",
   artwork: "Artwork",
 } as const;
