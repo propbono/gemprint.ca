@@ -49,6 +49,16 @@ export type CartLine = {
   quotedQuantity: number;
   /** Available price-break quantities for this variant, in ascending order. */
   quantitySteps: number[];
+  /**
+   * True when "Design it for me" was chosen for this line. The customer never
+   * sends a fee amount — checkout re-computes it from the category record.
+   */
+  designService?: boolean;
+  /**
+   * Flat design-service fee (CAD) for the line's category, shown at quote time.
+   * Estimate only: the server re-computes the authoritative fee at checkout.
+   */
+  designFee?: number | null;
   /** Payload `print-files` id from `/uploads/finalize`, when artwork is attached. */
   printFileId?: number | null;
   /** Display name of the attached artwork (never a key or URL). */
@@ -67,14 +77,18 @@ export type CartState = {
 
 export const EMPTY_CART: CartState = { lines: [] };
 
-/** A deterministic identity for "same product + variant + options + quantity". */
+/**
+ * A deterministic identity for "same product + variant + options + quantity +
+ * design service". Lines with and without the design add-on are distinct.
+ */
 export function selectionKey(
   productId: number,
   variantId: string,
   optionIds: number[],
-  quantity: number
+  quantity: number,
+  designService = false
 ): string {
-  return `${productId}|${variantId}|${[...optionIds].sort((a, b) => a - b).join(",")}|${quantity}`;
+  return `${productId}|${variantId}|${[...optionIds].sort((a, b) => a - b).join(",")}|${quantity}|${designService ? "1" : "0"}`;
 }
 
 export function lineSelectionKey(line: CartLine): string {
@@ -82,7 +96,8 @@ export function lineSelectionKey(line: CartLine): string {
     line.productId,
     line.variantId,
     line.optionIds,
-    line.quantity
+    line.quantity,
+    line.designService === true
   );
 }
 
@@ -90,8 +105,25 @@ function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
+/** The design-service fee charged for a line (0 unless the add-on is on). */
+export function lineDesignFee(line: CartLine): number {
+  if (line.designService !== true) return 0;
+  const fee = line.designFee;
+  return typeof fee === "number" && Number.isFinite(fee) && fee >= 0
+    ? roundMoney(fee)
+    : 0;
+}
+
+/** Line total: the print price plus the design-service fee when chosen. */
 export function lineTotal(line: CartLine): number {
-  return roundMoney(line.price);
+  return roundMoney(line.price + lineDesignFee(line));
+}
+
+/** Sum of the "Design it for me" fees across the cart. */
+export function designServiceTotal(state: CartState): number {
+  return roundMoney(
+    state.lines.reduce((sum, line) => sum + lineDesignFee(line), 0)
+  );
 }
 
 export function cartTotal(state: CartState): number {
@@ -350,6 +382,14 @@ function parseLinePricing(entry: Record<string, unknown>): {
   return { quantity, price, currency, quotedAt };
 }
 
+function parseDesignFee(entry: Record<string, unknown>): number | null {
+  return typeof entry.designFee === "number" &&
+    Number.isFinite(entry.designFee) &&
+    entry.designFee >= 0
+    ? entry.designFee
+    : null;
+}
+
 function toCartLine(entry: unknown): CartLine | null {
   if (!isRecord(entry)) return null;
   const base = parseLineBase(entry);
@@ -380,6 +420,8 @@ function toCartLine(entry: unknown): CartLine | null {
     image: typeof entry.image === "string" ? entry.image : null,
     turnaroundLabel:
       typeof entry.turnaroundLabel === "string" ? entry.turnaroundLabel : null,
+    designService: entry.designService === true,
+    designFee: parseDesignFee(entry),
     printFileId:
       typeof entry.printFileId === "number" ? entry.printFileId : null,
     printFileName:

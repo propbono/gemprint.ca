@@ -8,8 +8,15 @@ import {
   buildCheckoutStartedProps,
 } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
-import { type CartLine, cartTotal, lineTotal } from "@/lib/cart";
+import {
+  type CartLine,
+  cartTotal,
+  designServiceTotal,
+  lineDesignFee,
+  lineTotal,
+} from "@/lib/cart";
 import { HST_RATE, roundMoney } from "@/lib/checkout";
+import { formatDesignFee } from "@/lib/design-service";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -23,6 +30,7 @@ import {
   LuMapPin,
   LuPencil,
   LuPhone,
+  LuSparkles,
   LuTrash2,
 } from "react-icons/lu";
 import { ArtworkUpload } from "./artwork-upload";
@@ -234,6 +242,15 @@ function CartLineItem({ line }: { line: CartLine }) {
               ? `File attached · ${line.printFileName}`
               : "Artwork not attached yet"}
           </li>
+          {line.designService === true && (
+            <li
+              data-testid="cart-line-design-service"
+              className="flex items-center gap-1.5 text-foreground"
+            >
+              <LuSparkles className="size-3.5" aria-hidden="true" />+ design
+              service {formatDesignFee(lineDesignFee(line))}
+            </li>
+          )}
         </ul>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -272,7 +289,10 @@ function CartLineItem({ line }: { line: CartLine }) {
 export function CartView() {
   const { state, hydrated } = useCart();
   const lines = state.lines;
+  // `subtotal` is the taxable base: print lines plus any design-service fees.
   const subtotal = cartTotal(state);
+  const designTotal = designServiceTotal(state);
+  const itemsSubtotal = roundMoney(subtotal - designTotal);
   const hst = roundMoney(subtotal * HST_RATE);
   const total = roundMoney(subtotal + hst);
   const viewedRef = useRef(false);
@@ -362,9 +382,20 @@ export function CartView() {
             <div className="flex items-baseline justify-between gap-4">
               <dt className="text-muted-foreground">Subtotal</dt>
               <dd className="font-medium tabular-nums">
-                ${subtotal.toFixed(2)}
+                ${itemsSubtotal.toFixed(2)}
               </dd>
             </div>
+            {designTotal > 0 && (
+              <div
+                data-testid="summary-design-service"
+                className="flex items-baseline justify-between gap-4"
+              >
+                <dt className="text-muted-foreground">Design service</dt>
+                <dd className="font-medium tabular-nums">
+                  ${designTotal.toFixed(2)}
+                </dd>
+              </div>
+            )}
             <div className="flex items-baseline justify-between gap-4">
               <dt className="text-muted-foreground">Delivery</dt>
               <dd className="text-right text-muted-foreground">

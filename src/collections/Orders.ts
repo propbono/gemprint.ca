@@ -17,6 +17,12 @@ import { enforceJobStatusLifecycle } from "../payload/order-lifecycle";
  * INVOICE axis (`invoiceStatus`) mirrors the linked Wave invoice and is tracked
  * independently of the JOB axis — an order can be in production while its
  * invoice is still unpaid.
+ *
+ * ITEM PRICING: `items[].unitPrice` and `items[].lineTotal` are the PRINT price
+ * only (lineTotal is the quoted total for the line's quantity). A chosen
+ * "Design it for me" add-on is stored separately as `items[].designFee` (CAD,
+ * 0 when not chosen) and is part of `totals.subtotal` — the future Wave
+ * invoice bills the sum of `designFee` as a separate "Design service" line.
  */
 export const Orders: CollectionConfig = {
   slug: "orders",
@@ -212,6 +218,19 @@ export const Orders: CollectionConfig = {
           name: "lineTotal",
           type: "number",
           min: 0,
+          admin: {
+            description:
+              "Print total for this line (excludes the design service fee)",
+          },
+        },
+        {
+          name: "designFee",
+          type: "number",
+          min: 0,
+          admin: {
+            description:
+              "Design service fee (CAD) — invoiced as a separate line",
+          },
         },
         {
           name: "priceSource",

@@ -61,7 +61,8 @@ before `next build` — see [Migrations](#migrations).
 `clients` row), `clients`, `addresses`, `product-categories`, `products`,
 `orders` (one table for site + manual intake, with
 `jobStatus`/`invoiceStatus`/`paymentStatus` axes and an enforced `jobStatus` lifecycle
-in `src/payload/order-lifecycle.ts`), `print-files` (artwork uploads),
+in `src/payload/order-lifecycle.ts`), `product-categories` (each with an editable
+`designFee`, CAD), `print-files` (artwork uploads),
 `payment-events` (operator-readable webhook dedupe/audit store for the payments
 foundation), and `pending-uploads` (hidden, DB-backed quota/sweep state for the
 upload flow — see "Print-file storage" below). A `pricing` global stores the default markup and the GTA/Ontario flat-rate
@@ -166,6 +167,31 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   GTA/Ontario flat-rate shipping (with the free-shipping threshold) for
   delivery — pickup is free — and dedupes the shipping and billing addresses
   per client.
+
+### Design-service fee ("Design it for me")
+
+Design is a flat add-on, not a quote. Every category carries an editable
+`designFee` (number, CAD) in `product-categories` (seed values: business cards
+**$25**; flyers, real estate signs and banners/signage **$40**; everything else
+**$49**). Where a category has no fee set, `src/lib/design-service.ts` falls back to
+the standard launch fee for its slug, then to `$49`. The add rule is additive and
+idempotent (`src/migrations/20261224_000000_design_service_fee.ts`), which also
+backfills the launch fees on existing categories.
+
+- On the product page's **Artwork** step, "Design it for me" is a real radio option
+  showing the category fee. Selecting it adds the fee to the price panel total and
+  carries `designService: true` (+ the displayed `designFee`) onto the cart line;
+  lines with and without design service are distinct cart lines (`selectionKey`).
+- Checkout sends only the `designService` boolean — never an amount. The server
+  re-quotes the line and computes the fee from the category record (falling back to
+  `$49`), adds it to the taxable **subtotal** (HST applies to subtotal + shipping as
+  before), and the cart/checkout summaries show a separate "Design service" line.
+- On the order, `orders.items[].unitPrice` / `lineTotal` stay the **print** price and
+  `orders.items[].designFee` (CAD, 0 when not chosen) is stored separately. The
+  design fee is included in `orders.totals.subtotal`, so
+  `subtotal = Σ lineTotal + Σ designFee` — the future Wave invoice bills `Σ designFee`
+  as its own "Design service" line. The add-on is storefront-only (flag-gated as
+  before).
 
 ### Storefront conversion funnel analytics
 

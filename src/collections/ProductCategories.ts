@@ -40,5 +40,13 @@ export const ProductCategories: CollectionConfig = {
       name: "description",
       type: "textarea",
     },
+    {
+      name: "designFee",
+      type: "number",
+      min: 0,
+      admin: {
+        description: "Flat design-service fee for this category, in CAD",
+      },
+    },
   ],
 };

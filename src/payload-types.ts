@@ -266,6 +266,10 @@ export interface ProductCategory {
   name: string;
   slug: string;
   description?: string | null;
+  /**
+   * Flat design-service fee for this category, in CAD
+   */
+  designFee?: number | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -398,7 +402,14 @@ export interface Order {
       | boolean
       | null;
     unitPrice?: number | null;
+    /**
+     * Print total for this line (excludes the design service fee)
+     */
     lineTotal?: number | null;
+    /**
+     * Design service fee (CAD) — invoiced as a separate line
+     */
+    designFee?: number | null;
     priceSource: 'catalog' | 'manual';
     printFile?: (number | null) | PrintFile;
     sinaLiteOrderId?: string | null;
@@ -717,6 +728,7 @@ export interface ProductCategoriesSelect<T extends boolean = true> {
   name?: T;
   slug?: T;
   description?: T;
+  designFee?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -780,6 +792,7 @@ export interface OrdersSelect<T extends boolean = true> {
         options?: T;
         unitPrice?: T;
         lineTotal?: T;
+        designFee?: T;
         priceSource?: T;
         printFile?: T;
         sinaLiteOrderId?: T;

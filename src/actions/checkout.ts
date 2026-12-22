@@ -13,6 +13,7 @@ import {
   roundMoney,
 } from "@/lib/checkout";
 import { getCurrentCustomer } from "@/lib/customer-auth";
+import { DEFAULT_DESIGN_FEE } from "@/lib/design-service";
 import { quoteStorefrontLine } from "@/lib/order-pricing";
 import { getPricing } from "@/lib/payload-data";
 import { verifyClaimToken } from "@/lib/upload-token";
@@ -39,7 +40,10 @@ type NewOrderData = {
 
 type QuotedLine = {
   line: CheckoutLine;
+  /** Print price for this line's quantity (never includes the design fee). */
   unitPrice: number;
+  /** Flat "Design it for me" fee for this line (0 when not chosen). */
+  designFee: number;
   productId: number;
   productName: string;
   optionLabels: string[];
@@ -106,8 +110,13 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     }
     const quotedLines = quoted.lines;
 
+    // Design-service fees are part of the taxable subtotal (HST applies to
+    // subtotal + shipping), computed from the category record in the re-quote.
     const subtotal = roundMoney(
-      quotedLines.reduce((sum, entry) => sum + entry.unitPrice, 0)
+      quotedLines.reduce(
+        (sum, entry) => sum + entry.unitPrice + entry.designFee,
+        0
+      )
     );
 
     const pricing = await getPricing();
@@ -161,12 +170,17 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
 
     const notes = buildOrderNotes(deliveryMethod, quotedLines);
 
+    // `unitPrice`/`lineTotal` stay the PRINT price; the design-service fee is
+    // stored separately on the item so the future Wave invoice can bill the sum
+    // of `designFee` as its own "Design service" line. `totals.subtotal`
+    // includes it, so subtotal = sum(lineTotal) + sum(designFee).
     const items: Order["items"] = quotedLines.map((entry) => ({
       product: entry.productId,
       quantity: entry.line.quantity,
       options: { optionIds: entry.line.optionIds, labels: entry.optionLabels },
       unitPrice: roundMoney(entry.unitPrice / entry.line.quantity),
       lineTotal: roundMoney(entry.unitPrice),
+      designFee: roundMoney(entry.designFee),
       priceSource: "catalog",
       printFile: entry.printFileId,
     }));
@@ -274,9 +288,15 @@ async function quoteCheckoutLines(
       printFileId = claim.printFileId;
     }
 
+    // Only the boolean choice is taken from the client; the fee itself is
+    // resolved server-side from the category record in `quoteStorefrontLine`.
+    const designFee =
+      line.designService === true ? (quote.designFee ?? DEFAULT_DESIGN_FEE) : 0;
+
     quoted.push({
       line,
       unitPrice: quote.unitPrice,
+      designFee,
       productId: quote.product.id,
       productName: quote.product.name,
       optionLabels: quote.optionLabels,

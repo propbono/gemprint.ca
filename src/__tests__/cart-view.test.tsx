@@ -57,3 +57,51 @@ describe("CartView checkout button", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("CartView design service", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("shows the design-service line on the cart line and summary", async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        lines: [{ ...line, designService: true, designFee: 25 }],
+      })
+    );
+
+    renderCart();
+
+    const designLine = await screen.findByTestId("cart-line-design-service");
+    expect(designLine).toHaveTextContent("+ design service $25");
+
+    // Line total includes the fee ($19 print + $25 design).
+    expect(screen.getByText("$44.00")).toBeInTheDocument();
+
+    const summaryDesign = screen.getByTestId("summary-design-service");
+    expect(summaryDesign).toHaveTextContent("Design service");
+    expect(summaryDesign).toHaveTextContent("$25.00");
+
+    // Subtotal (items) excludes the fee; HST and total are computed on the
+    // taxable subtotal including it: 44 * 13% = 5.72, total 49.72.
+    expect(screen.getByText("$19.00")).toBeInTheDocument();
+    expect(screen.getByText("$5.72")).toBeInTheDocument();
+    expect(screen.getByText("$49.72")).toBeInTheDocument();
+  });
+
+  it("shows no design-service line for a cart without it", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ lines: [line] }));
+
+    renderCart();
+
+    await screen.findByTestId("cart-line");
+    expect(
+      screen.queryByTestId("cart-line-design-service")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("summary-design-service")
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/design service/i)).not.toBeInTheDocument();
+  });
+});

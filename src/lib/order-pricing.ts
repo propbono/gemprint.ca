@@ -5,8 +5,13 @@
  * quantity.
  */
 
-import type { Product } from "@/payload-types";
-import { getActiveProductById, getPricing } from "./payload-data";
+import type { Product, ProductCategory } from "@/payload-types";
+import { resolveDesignFee } from "./design-service";
+import {
+  getActiveProductById,
+  getPricing,
+  getProductCategoryById,
+} from "./payload-data";
 import { fetchSinaLitePrice } from "./sinalite";
 import {
   DEFAULT_MARKUP,
@@ -28,10 +33,22 @@ export type QuoteLineResult =
       product: Product;
       unitPrice: number;
       currency: string;
+      /** Authoritative flat design fee (CAD) for this product's category. */
+      designFee: number;
       fullOptionIds: number[];
       optionLabels: string[];
     }
   | { ok: false; error: string; status: number };
+
+/** Resolves the product's category record (populated object or id lookup). */
+async function categoryForProduct(
+  product: Product
+): Promise<ProductCategory | null> {
+  const category = product.category;
+  if (category == null) return null;
+  if (typeof category === "number") return getProductCategoryById(category);
+  return category;
+}
 
 /** Server-derived labels for the chosen (non-qty) option ids, in selection order. */
 function optionLabelsFor(product: Product, optionIds: number[]): string[] {
@@ -105,11 +122,15 @@ export async function quoteStorefrontLine(
     pricing?.defaultMarkup ?? DEFAULT_MARKUP
   );
   const unitPrice = computeStorefrontPrice(sinaLitePrice, markup);
+  // The design-service fee comes from the category record (editable in admin),
+  // falling back to the standard slug table / $49 when unset.
+  const designFee = resolveDesignFee(await categoryForProduct(product));
 
   return {
     ok: true,
     product,
     unitPrice,
+    designFee,
     currency: "CAD",
     fullOptionIds: combination.optionIds,
     optionLabels: optionLabelsFor(product, input.optionIds),
