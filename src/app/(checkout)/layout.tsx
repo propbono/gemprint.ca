@@ -1,4 +1,5 @@
 import { CartProvider } from "@/components/cart";
+import { PostHogProvider } from "@/components/posthog-provider";
 import { Toaster } from "@/components/ui/toaster";
 import { cn } from "@/utils/cn";
 import type { Metadata } from "next";
@@ -43,10 +44,12 @@ export default function CheckoutLayout({
           ubuntuMono.variable
         )}
       >
-        <CartProvider>
-          <main className="main">{children}</main>
-        </CartProvider>
-        <Toaster />
+        <PostHogProvider>
+          <CartProvider>
+            <main className="main">{children}</main>
+          </CartProvider>
+          <Toaster />
+        </PostHogProvider>
       </body>
     </html>
   );

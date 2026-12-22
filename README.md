@@ -196,12 +196,13 @@ URL's `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` and
   touch, updated whenever a newer tagged URL is opened and kept for 30
   minutes before falling back to the first-touch record.
 
-Absent/empty params are omitted. Every funnel event above, each `$pageview`, and
-the `posthog.register` call at init carry the stored values as top-level
-properties (`utm_source`, `utm_medium`, `utm_campaign`, `utm_content`,
-`utm_term`, `gclid`), so posts and campaigns are measurable end to end. Storage
-access is wrapped: without `localStorage` (private mode) attribution simply
-stays empty.
+Absent/empty params are omitted. Every funnel event above and each `$pageview`
+carry the stored values as top-level properties (`utm_source`, `utm_medium`,
+`utm_campaign`, `utm_content`, `utm_term`, `gclid`) via `withAttribution`, so
+posts and campaigns are measurable end to end. Attribution is attached only
+per-event: `save_campaign_params` is disabled in `posthog.init`, so no
+`posthog.register` super properties are stored. Storage access is wrapped:
+without `localStorage` (private mode) attribution simply stays empty.
 
 The contact form's optional **"How did you hear about us?"** select (Google
 search, Google Maps, referral / word of mouth, social media, returning
