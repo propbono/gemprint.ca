@@ -33,7 +33,6 @@ export type PaymentOrder = {
 };
 
 export type PaymentStartContext = {
-  order: PaymentOrder;
   /** The checkout origin (e.g. the site URL), used to build success/cancel URLs. */
   requestOrigin?: string;
 };

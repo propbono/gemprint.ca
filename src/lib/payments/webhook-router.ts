@@ -44,9 +44,27 @@ export async function handlePaymentWebhook(
     return { status: 400, error: "invalid webhook signature" };
   }
 
-  // Dedupe by (provider, eventId). The first write claims the event; a replay
-  // hits the composite unique index and is treated as already seen, so a
-  // provider retry can never mark the order paid twice.
+  // Only a confirmed payment with a matched order advances the order. A paid
+  // event without an order id is recorded below but takes no action.
+  if (event.outcome === "paid") {
+    if (event.orderId != null && event.orderId !== "") {
+      const result = await markOrderPaid(event.orderId, {
+        provider: event.provider,
+        reference: event.reference,
+        gross: event.gross,
+        fee: event.fee,
+      });
+
+      if (!result.ok) {
+        // Missing/unmatched order: 500 so the provider retries rather than
+        // silently dropping a payment we could not apply.
+        return { status: 500, error: result.error };
+      }
+    }
+  }
+
+  // Dedupe by (provider, eventId). A replay hits the composite unique index
+  // and is treated as already seen.
   const recorded = await recordPaymentEvent({
     provider: event.provider,
     eventId: event.eventId,
@@ -55,31 +73,6 @@ export async function handlePaymentWebhook(
   });
   if (!recorded.isNew) {
     return { status: 200 };
-  }
-
-  // Only a confirmed payment advances the order. Failed / refunded / ignored
-  // outcomes are recorded for the audit trail but take no action.
-  if (event.outcome !== "paid") {
-    return { status: 200 };
-  }
-
-  if (event.orderId == null || event.orderId === "") {
-    // A paid event with no order id cannot be matched; still 200 so the
-    // provider stops retrying, and the event is on record for the operator.
-    return { status: 200 };
-  }
-
-  const result = await markOrderPaid(event.orderId, {
-    provider: event.provider,
-    reference: event.reference,
-    gross: event.gross,
-    fee: event.fee,
-  });
-
-  if (!result.ok) {
-    // Missing/unmatched order: 500 so the provider retries rather than
-    // silently dropping a payment we could not apply.
-    return { status: 500, error: result.error };
   }
 
   return { status: 200 };

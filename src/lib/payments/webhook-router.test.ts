@@ -87,7 +87,7 @@ describe("handlePaymentWebhook", () => {
     expect(result).toEqual({ status: 400, error: "invalid webhook signature" });
   });
 
-  it("dedupes a replay: 200 on both, but marks paid only once", async () => {
+  it("dedupes a replay: 200 on both, and re-runs the idempotent apply", async () => {
     const seen = new Set<string>();
     mocks.recordPaymentEvent.mockImplementation(
       async (input: { provider: string; eventId: string }) => {
@@ -105,7 +105,8 @@ describe("handlePaymentWebhook", () => {
 
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
-    expect(mocks.markOrderPaid).toHaveBeenCalledTimes(1);
+    expect(mocks.recordPaymentEvent).toHaveBeenCalledTimes(2);
+    expect(mocks.markOrderPaid).toHaveBeenCalledTimes(2);
   });
 
   it("ignores non-paid outcomes", async () => {
@@ -130,6 +131,19 @@ describe("handlePaymentWebhook", () => {
     const [orderId, input] = mocks.markOrderPaid.mock.calls[0];
     expect(orderId).toBe(42);
     expect(input).toMatchObject({ provider: "fake", reference: "ref_1" });
+  });
+
+  it("returns 500 and does not record the event when applying fails", async () => {
+    mocks.markOrderPaid.mockResolvedValue({
+      ok: false,
+      error: "order not found",
+    });
+    registerPaymentProvider(makeProvider(async () => paidEvent()));
+
+    const result = await handlePaymentWebhook("fake", request);
+
+    expect(result).toEqual({ status: 500, error: "order not found" });
+    expect(mocks.recordPaymentEvent).not.toHaveBeenCalled();
   });
 
   it("passes gross and fee through to markOrderPaid", async () => {

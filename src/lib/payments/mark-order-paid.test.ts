@@ -43,7 +43,12 @@ describe("markOrderPaid", () => {
   });
 
   it("advances a quote order to paid and records the payment fields", async () => {
-    const { payload, calls } = makePayload(fakeOrder({ jobStatus: "quote" }));
+    const { payload, calls } = makePayload(
+      fakeOrder({
+        jobStatus: "quote",
+        totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
+      })
+    );
     mocks.getPayload.mockResolvedValue(payload);
 
     const result = await markOrderPaid(1, {
@@ -105,6 +110,45 @@ describe("markOrderPaid", () => {
     });
 
     expect(result).toEqual({ ok: false, error: "order not found" });
+    expect(payload.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a payment whose gross does not match the order total", async () => {
+    const { payload } = makePayload(
+      fakeOrder({
+        jobStatus: "quote",
+        totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
+      })
+    );
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_123",
+      gross: 99.99,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: "payment amount does not match order total",
+    });
+    expect(payload.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a payment when the order total is unavailable", async () => {
+    const { payload } = makePayload(fakeOrder({ jobStatus: "quote" }));
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_123",
+      gross: 100,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: "order total is missing; cannot reconcile payment",
+    });
     expect(payload.update).not.toHaveBeenCalled();
   });
 });

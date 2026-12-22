@@ -1,3 +1,4 @@
+import { roundMoney } from "@/lib/checkout";
 import type { Order } from "@/payload-types";
 import { getPayload } from "payload";
 import config from "../../../payload.config";
@@ -60,6 +61,19 @@ export async function markOrderPaid(
 
   if (isAlreadyPaid(existing)) {
     return { ok: true, order: existing, alreadyPaid: true };
+  }
+
+  if (input.gross != null && Number.isFinite(input.gross)) {
+    const expectedTotal = existing.totals?.total;
+    if (typeof expectedTotal !== "number" || !Number.isFinite(expectedTotal)) {
+      return {
+        ok: false,
+        error: "order total is missing; cannot reconcile payment",
+      };
+    }
+    if (roundMoney(input.gross) !== roundMoney(expectedTotal)) {
+      return { ok: false, error: "payment amount does not match order total" };
+    }
   }
 
   const paidAt = input.paidAt ? new Date(input.paidAt) : new Date();
