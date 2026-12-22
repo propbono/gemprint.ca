@@ -29,6 +29,7 @@ type NewOrderData = {
   channel: "site";
   jobStatus: Order["jobStatus"];
   invoiceStatus: Order["invoiceStatus"];
+  paymentStatus: Order["paymentStatus"];
   items: Order["items"];
   billingAddress: number;
   shippingAddress: number | null;
@@ -49,6 +50,30 @@ type QuotedLine = {
 export type PlaceOrderResult =
   | { ok: true; orderId: number; orderNumber: string; totals: OrderTotals }
   | { ok: false; error: string };
+
+/**
+ * PAYMENT INTEGRATION POINT (not wired in this slice).
+ *
+ * `placeOrder` only creates the order (`jobStatus: "quote"`, `paymentStatus:
+ * "unpaid"`). The payments-foundation slice adds the provider contract and
+ * registry but deliberately does NOT change the checkout UI, so nothing here
+ * changes yet. When the checkout page grows a payment-method picker, the
+ * caller resolves the chosen rail from the registry and starts it:
+ *
+ *   import { getPaymentProvider } from "@/lib/payments/registry";
+ *   const provider = getPaymentProvider(chosenProviderId);
+ *   if (!provider) return { ok: false, error: "That payment method is unavailable." };
+ *   const result = await provider.start(
+ *     { id: order.id, orderNumber: order.orderNumber, totals: order.totals },
+ *     { requestOrigin }
+ *   );
+ *   // result.kind === "redirect"      -> send the customer to result.url
+ *   // result.kind === "instructions"   -> render them (manual rail, e.g. Interac)
+ *   // result.kind === "error"          -> surface result.message
+ *
+ * Adding a rail later = one provider file + one registry entry + env vars;
+ * this action, the order lifecycle, and the webhook router stay untouched.
+ */
 
 /**
  * Places an order from the cart. The client sends only ids, quantities,
@@ -151,6 +176,7 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
       channel: "site",
       jobStatus: "quote",
       invoiceStatus: "none",
+      paymentStatus: "unpaid",
       items,
       billingAddress: billingAddressId,
       shippingAddress: shippingAddressId,

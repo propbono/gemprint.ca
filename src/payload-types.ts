@@ -77,6 +77,7 @@ export interface Config {
     orders: Order;
     'print-files': PrintFile;
     'pending-uploads': PendingUpload;
+    'payment-events': PaymentEvent;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -93,6 +94,7 @@ export interface Config {
     orders: OrdersSelect<false> | OrdersSelect<true>;
     'print-files': PrintFilesSelect<false> | PrintFilesSelect<true>;
     'pending-uploads': PendingUploadsSelect<false> | PendingUploadsSelect<true>;
+    'payment-events': PaymentEventsSelect<false> | PaymentEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -358,6 +360,31 @@ export interface Order {
     | 'on_hold'
     | 'cancelled';
   invoiceStatus: 'none' | 'DRAFT' | 'UNSENT' | 'SENT' | 'VIEWED' | 'PARTIAL' | 'PAID' | 'OVERDUE' | 'OVERPAID';
+  /**
+   * Provider id that confirmed this payment (e.g. stripe, interac). Free text so adding a rail never needs a schema change.
+   */
+  paymentProvider?: string | null;
+  paymentStatus: 'unpaid' | 'pending' | 'paid' | 'failed' | 'refunded';
+  /**
+   * The provider's session / intent / order id for this payment.
+   */
+  paymentReference?: string | null;
+  /**
+   * Gross amount the provider reported as paid.
+   */
+  paymentGross?: number | null;
+  /**
+   * Processing fee the provider reported.
+   */
+  paymentFee?: number | null;
+  /**
+   * When payment was confirmed.
+   */
+  paidAt?: string | null;
+  /**
+   * Operator-only: marks a manual rail (e.g. Interac e-Transfer) as received.
+   */
+  operatorPaymentConfirmed?: boolean | null;
   items: {
     product: number | Product;
     quantity: number;
@@ -449,6 +476,35 @@ export interface PendingUpload {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payment-events".
+ */
+export interface PaymentEvent {
+  id: number;
+  /**
+   * The provider id, e.g. stripe.
+   */
+  provider: string;
+  /**
+   * The provider's own event id.
+   */
+  eventId: string;
+  /**
+   * The raw provider event type (or the normalized outcome).
+   */
+  type?: string | null;
+  /**
+   * The Gemprint order id, when the provider carried one.
+   */
+  orderId?: string | null;
+  /**
+   * When the webhook was received.
+   */
+  receivedAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -506,6 +562,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'pending-uploads';
         value: number | PendingUpload;
+      } | null)
+    | ({
+        relationTo: 'payment-events';
+        value: number | PaymentEvent;
       } | null);
   globalSlug?: string | null;
   user:
@@ -705,6 +765,13 @@ export interface OrdersSelect<T extends boolean = true> {
   createdBy?: T;
   jobStatus?: T;
   invoiceStatus?: T;
+  paymentProvider?: T;
+  paymentStatus?: T;
+  paymentReference?: T;
+  paymentGross?: T;
+  paymentFee?: T;
+  paidAt?: T;
+  operatorPaymentConfirmed?: T;
   items?:
     | T
     | {
@@ -758,6 +825,19 @@ export interface PendingUploadsSelect<T extends boolean = true> {
   clientKey?: T;
   expiresAt?: T;
   status?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payment-events_select".
+ */
+export interface PaymentEventsSelect<T extends boolean = true> {
+  provider?: T;
+  eventId?: T;
+  type?: T;
+  orderId?: T;
+  receivedAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }
