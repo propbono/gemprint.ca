@@ -10,6 +10,7 @@ import { Addresses } from "./src/collections/Addresses";
 import { Clients } from "./src/collections/Clients";
 import { Customers } from "./src/collections/Customers";
 import { Orders } from "./src/collections/Orders";
+import { PendingUploads } from "./src/collections/PendingUploads";
 import { PrintFiles } from "./src/collections/PrintFiles";
 import { ProductCategories } from "./src/collections/ProductCategories";
 import { Products } from "./src/collections/Products";
@@ -95,6 +96,7 @@ export default buildConfig({
     Products,
     Orders,
     PrintFiles,
+    PendingUploads,
   ],
   globals: [Pricing],
   editor: lexicalEditor(),

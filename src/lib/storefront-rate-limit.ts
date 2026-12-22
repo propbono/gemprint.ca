@@ -9,35 +9,21 @@
  */
 
 import {
-  createRateLimiter,
-  resolveRateLimitConfig,
-  type RateLimitConfig,
   type RateLimitResult,
-  type RateLimiter,
+  createConfiguredLimiter,
+  resolveRateLimitConfig,
 } from "./rate-limit";
 
-let limiter: RateLimiter | null = null;
-let limiterSignature = "";
-
-function signatureOf(config: RateLimitConfig): string {
-  return `${config.limit}:${config.windowMs}`;
-}
+const priceLimiter = createConfiguredLimiter(() => resolveRateLimitConfig());
 
 export function checkStorefrontPriceRateLimit(
   clientKey: string,
   now: number = Date.now()
 ): RateLimitResult {
-  const config = resolveRateLimitConfig();
-  const signature = signatureOf(config);
-  if (!limiter || limiterSignature !== signature) {
-    limiter = createRateLimiter(config);
-    limiterSignature = signature;
-  }
-  return limiter.check(clientKey, now);
+  return priceLimiter.check(clientKey, now);
 }
 
 /** Drop the module-level limiter so each test starts with empty windows. */
 export function resetStorefrontPriceRateLimit(): void {
-  limiter = null;
-  limiterSignature = "";
+  priceLimiter.reset();
 }

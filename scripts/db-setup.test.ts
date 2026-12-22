@@ -92,6 +92,27 @@ describe("runDbSetup", () => {
     }
   });
 
+  it("auto-confirms the migrate dev-mode prompt via stdin", async () => {
+    const inputs: (string | undefined)[] = [];
+    const runCommand = async (
+      _args: string[],
+      options?: { env?: Record<string, string | undefined>; input?: string }
+    ) => {
+      inputs.push(options?.input);
+      return { status: 0, output: "" };
+    };
+
+    await runDbSetup({
+      env: { DATABASE_URI: "postgres://localhost/gemprint" },
+      runCommand,
+      log: () => {},
+    });
+
+    // The migrate step answers the interactive "dev-mode push" confirmation;
+    // the bootstrap seed never prompts, so it gets no stdin.
+    expect(inputs).toEqual(["y\n", undefined]);
+  });
+
   it("retries after a concurrent-deploy race and treats it as success", async () => {
     const { calls, runCommand } = recordsCalls([
       {

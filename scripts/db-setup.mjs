@@ -41,6 +41,14 @@ const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 2000;
 const COMMAND_TIMEOUT_MS = 300_000;
 
+// `payload migrate` shows an interactive confirmation when the database was
+// previously created by a dev-mode `push` (a `payload_migrations` row with
+// `batch === -1`). The prompt blocks a non-interactive build (Vercel's stdin
+// is closed, so `payload migrate` exits 13 and the build fails), so we answer
+// it on stdin: proceeding ignores the dev marker and applies the migrations,
+// which is exactly what the build-time migrate is meant to do.
+const MIGRATE_PROMPT_INPUT = "y\n";
+
 // Non-empty and ≥32 chars so it also satisfies the production-time secret
 // length check if `db:setup` is ever run directly (not via `npm run build`).
 const BUILD_SECRET_FALLBACK =
@@ -50,7 +58,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * @typedef {{ status: number, output: string, error?: Error }} CommandResult
- * @typedef {(args: string[], options?: { env?: Record<string, string | undefined> }) => CommandResult | Promise<CommandResult>} RunCommand
+ * @typedef {(args: string[], options?: { env?: Record<string, string | undefined>, input?: string }) => CommandResult | Promise<CommandResult>} RunCommand
  * @typedef {{
  *   env?: Record<string, string | undefined>,
  *   runCommand?: RunCommand,
@@ -102,15 +110,16 @@ function payloadBinPath() {
 /**
  * Run a Payload CLI command in a child process and capture its output.
  * @param {string[]} args
- * @param {{ env?: Record<string, string | undefined> }} [options]
+ * @param {{ env?: Record<string, string | undefined>, input?: string }} [options]
  * @returns {CommandResult}
  */
-export function runPayloadCommand(args, { env = process.env } = {}) {
+export function runPayloadCommand(args, { env = process.env, input } = {}) {
   const result = spawnSync(process.execPath, [payloadBinPath(), ...args], {
     cwd: REPO_ROOT,
     env,
     encoding: "utf8",
     timeout: COMMAND_TIMEOUT_MS,
+    input,
   });
 
   if (result.error && result.error.code === "ETIMEDOUT") {
@@ -137,11 +146,12 @@ export function runPayloadCommand(args, { env = process.env } = {}) {
  *   runCommand: RunCommand,
  *   log: (line: string) => void,
  *   sleepFn: (ms: number) => Promise<void>,
+ *   input?: string,
  * }} options
  */
-async function runStep(label, args, { env, runCommand, log, sleepFn }) {
+async function runStep(label, args, { env, runCommand, log, sleepFn, input }) {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-    const result = await runCommand(args, { env });
+    const result = await runCommand(args, { env, input });
     if (result.error) throw result.error;
     if (result.output) log(result.output.replace(/\n$/, ""));
     if (result.status === 0) return;
@@ -188,6 +198,7 @@ export async function runDbSetup({
     runCommand,
     log,
     sleepFn,
+    input: MIGRATE_PROMPT_INPUT,
   });
   await runStep("bootstrap seed", ["bootstrap-seed"], {
     env: commandEnv,

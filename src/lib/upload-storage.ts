@@ -5,6 +5,8 @@
  * body — so 64 MB PDFs work on Vercel. Each driver exposes:
  *  - `init(key, meta)`       → the URL the browser PUTs the PDF to
  *  - `verify(key)`           → the stored object's size + first bytes
+ *  - `delete(key)`           → removes a rejected/abandoned object (best effort)
+ *  - `listKeys(prefix)`      → lists stored keys under a prefix (for the sweep)
  *  - `createDownloadUrl(key)`→ a short-lived operator download URL
  *
  * Driver selection:
@@ -13,15 +15,17 @@
  *  - otherwise (production without S3) → unavailable (the UI says to email)
  */
 
+import fs from "node:fs/promises";
+import path from "node:path";
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import fs from "node:fs/promises";
-import path from "node:path";
 import { isValidStorageKey } from "./uploads";
 
 export type UploadStorageMode = "s3" | "local" | "unavailable";
@@ -50,8 +54,20 @@ export type UploadDriver = {
     meta: { contentType: string; size: number }
   ): Promise<UploadInitResult>;
   verify(key: string): Promise<UploadVerifyResult | null>;
+  /**
+   * Best-effort removal of a stored object that failed finalize verification
+   * (oversize, size mismatch, not a PDF). Optional so older/stub drivers that
+   * cannot delete still satisfy the interface.
+   */
+  delete?(key: string): Promise<void>;
+  /** List stored keys under a prefix (for the stale-object sweep). */
+  listKeys(prefix: string): Promise<{ key: string; lastModified: number }[]>;
   createDownloadUrl(key: string): Promise<string | null>;
 };
+
+/** The presigned PUT URL expires after 10 minutes — short enough that an
+ * abandoned init cannot be used to upload to the bucket indefinitely. */
+export const PRESIGNED_PUT_EXPIRY_SECONDS = 600;
 
 /** S3 is configured only when every credential is present. */
 export function resolveS3Config(
@@ -119,6 +135,49 @@ export type S3DriverDeps = {
   signGet?: Signer;
 };
 
+function s3EpochMs(value: unknown): number {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === "string") return Date.parse(value);
+  return 0;
+}
+
+function nextContinuationToken(listed: unknown): string | undefined {
+  const token = (listed as { NextContinuationToken?: unknown })
+    .NextContinuationToken;
+  return typeof token === "string" ? token : undefined;
+}
+
+function collectS3ListEntries(contents: unknown) {
+  const results: { key: string; lastModified: number }[] = [];
+  for (const entry of (contents ?? []) as {
+    Key?: unknown;
+    LastModified?: unknown;
+  }[]) {
+    if (typeof entry.Key !== "string") continue;
+    results.push({
+      key: entry.Key,
+      lastModified: s3EpochMs(entry.LastModified),
+    });
+  }
+  return results;
+}
+
+function isNotFoundS3Error(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const candidate = err as {
+    name?: unknown;
+    Code?: unknown;
+    $metadata?: { httpStatusCode?: unknown };
+  };
+  if (candidate.name === "NotFound" || candidate.name === "NoSuchKey") {
+    return true;
+  }
+  if (candidate.Code === "NotFound" || candidate.Code === "NoSuchKey") {
+    return true;
+  }
+  return candidate.$metadata?.httpStatusCode === 404;
+}
+
 export function createS3UploadDriver(deps: S3DriverDeps): UploadDriver {
   const signPut: Signer =
     deps.signPut ??
@@ -138,28 +197,61 @@ export function createS3UploadDriver(deps: S3DriverDeps): UploadDriver {
         ContentType: meta.contentType,
         ContentLength: meta.size,
       });
-      const url = await signPut(deps.client, command, { expiresIn: 600 });
+      const url = await signPut(deps.client, command, {
+        expiresIn: PRESIGNED_PUT_EXPIRY_SECONDS,
+      });
       return { url };
     },
     async verify(key) {
-      const head = await deps.client
-        .send(new HeadObjectCommand({ Bucket: deps.bucket, Key: key }))
-        .catch(() => null);
-      if (!head) return null;
+      let head: unknown;
+      try {
+        head = await deps.client.send(
+          new HeadObjectCommand({ Bucket: deps.bucket, Key: key })
+        );
+      } catch (err) {
+        if (isNotFoundS3Error(err)) return null;
+        throw err;
+      }
       const size = (head as { ContentLength?: number }).ContentLength ?? 0;
-      const ranged = await deps.client
-        .send(
+      let ranged: unknown;
+      try {
+        ranged = await deps.client.send(
           new GetObjectCommand({
             Bucket: deps.bucket,
             Key: key,
             Range: "bytes=0-4",
           })
-        )
-        .catch(() => null);
-      const headBytes = ranged
-        ? await bodyToBytes((ranged as { Body?: unknown }).Body)
-        : new Uint8Array();
+        );
+      } catch (err) {
+        if (isNotFoundS3Error(err)) return null;
+        throw err;
+      }
+      const headBytes = await bodyToBytes((ranged as { Body?: unknown }).Body);
       return { size, head: headBytes };
+    },
+    async delete(key) {
+      await deps.client.send(
+        new DeleteObjectCommand({ Bucket: deps.bucket, Key: key })
+      );
+    },
+    async listKeys(prefix) {
+      const results: { key: string; lastModified: number }[] = [];
+      let continuationToken: string | undefined;
+      do {
+        const listed = await deps.client.send(
+          new ListObjectsV2Command({
+            Bucket: deps.bucket,
+            Prefix: prefix,
+            ...(continuationToken
+              ? { ContinuationToken: continuationToken }
+              : {}),
+          })
+        );
+        const contents = (listed as { Contents?: unknown }).Contents;
+        results.push(...collectS3ListEntries(contents));
+        continuationToken = nextContinuationToken(listed);
+      } while (continuationToken);
+      return results;
     },
     async createDownloadUrl(key) {
       const command = new GetObjectCommand({ Bucket: deps.bucket, Key: key });
@@ -181,6 +273,14 @@ export function localStorageRoot(): string {
   return path.join(process.cwd(), "media");
 }
 
+function isEnoent(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    (err as { code?: unknown }).code === "ENOENT"
+  );
+}
+
 export function createLocalUploadDriver(deps: LocalDriverDeps): UploadDriver {
   const putPath = deps.basePutPath ?? LOCAL_PUT_PATH;
   return {
@@ -191,10 +291,42 @@ export function createLocalUploadDriver(deps: LocalDriverDeps): UploadDriver {
     async verify(key) {
       if (!isValidStorageKey(key)) return null;
       const filePath = path.join(deps.rootDir, key);
-      const stat = await fs.stat(filePath).catch(() => null);
+      const stat = await fs.stat(filePath).catch((err: unknown) => {
+        if (isEnoent(err)) return null;
+        throw err;
+      });
       if (!stat?.isFile()) return null;
       const head = await readHeadBytes(filePath, 5);
       return { size: stat.size, head };
+    },
+    async delete(key) {
+      if (!isValidStorageKey(key)) return;
+      const filePath = path.join(deps.rootDir, key);
+      await fs.unlink(filePath).catch(() => undefined);
+    },
+    async listKeys(prefix) {
+      const base = path.join(deps.rootDir, prefix);
+      const results: { key: string; lastModified: number }[] = [];
+      const walk = async (dir: string): Promise<void> => {
+        const entries = await fs
+          .readdir(dir, { withFileTypes: true })
+          .catch(() => []);
+        for (const entry of entries) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            await walk(full);
+          } else if (entry.isFile()) {
+            const stat = await fs.stat(full).catch(() => null);
+            const relative = path.relative(deps.rootDir, full);
+            results.push({
+              key: relative.split(path.sep).join("/"),
+              lastModified: stat?.mtimeMs ?? 0,
+            });
+          }
+        }
+      };
+      await walk(base);
+      return results;
     },
     async createDownloadUrl() {
       // Local files are streamed by the download route; there is no public URL.

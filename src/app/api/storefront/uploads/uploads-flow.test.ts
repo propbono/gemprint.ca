@@ -14,6 +14,17 @@ vi.mock("@/lib/payload-data", () => ({
   })),
 }));
 
+vi.mock("@/lib/upload-pending", () => ({
+  MAX_SWEEP_DELETIONS: 1000,
+  reservePendingUpload: vi.fn(async () => ({ allowed: true })),
+  promotePendingUpload: vi.fn(async () => undefined),
+  releasePendingUpload: vi.fn(async () => undefined),
+  getPendingUploadStatus: vi.fn(async () => "pending"),
+  demotePendingUpload: vi.fn(async () => undefined),
+  findExpiredPendingUploadKeys: vi.fn(async () => []),
+  deletePendingUploadRows: vi.fn(async () => undefined),
+}));
+
 import { createPrintFileRecord } from "@/lib/payload-data";
 
 const PDF_BYTES = new Uint8Array([
@@ -57,6 +68,7 @@ describe("storefront upload flow (local storage driver)", () => {
     const initBody = (await init.json()) as {
       url: string;
       key: string;
+      token: string;
       provider: string;
     };
     expect(initBody.provider).toBe("local");
@@ -81,6 +93,7 @@ describe("storefront upload flow (local storage driver)", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           key: initBody.key,
+          token: initBody.token,
           fileName: "art.pdf",
           size: PDF_BYTES.length,
         }),
@@ -132,7 +145,11 @@ describe("storefront upload flow (local storage driver)", () => {
         }),
       })
     );
-    const initBody = (await init.json()) as { url: string; key: string };
+    const initBody = (await init.json()) as {
+      url: string;
+      key: string;
+      token: string;
+    };
     await localPut(
       new Request(`http://localhost${initBody.url}`, {
         method: "PUT",
@@ -148,6 +165,7 @@ describe("storefront upload flow (local storage driver)", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           key: initBody.key,
+          token: initBody.token,
           fileName: "art.pdf",
           size: PDF_BYTES.length + 1,
         }),
@@ -172,7 +190,11 @@ describe("storefront upload flow (local storage driver)", () => {
         }),
       })
     );
-    const initBody = (await init.json()) as { url: string; key: string };
+    const initBody = (await init.json()) as {
+      url: string;
+      key: string;
+      token: string;
+    };
     await localPut(
       new Request(`http://localhost${initBody.url}`, {
         method: "PUT",
@@ -188,6 +210,7 @@ describe("storefront upload flow (local storage driver)", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           key: initBody.key,
+          token: initBody.token,
           fileName: "art.pdf",
           size: notPdf.length,
         }),

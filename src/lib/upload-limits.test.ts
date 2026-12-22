@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  DEFAULT_UPLOAD_FINALIZE_RATE_LIMIT_MAX,
+  DEFAULT_UPLOAD_INIT_RATE_LIMIT_MAX,
+  checkUploadFinalizeRateLimit,
+  checkUploadInitRateLimit,
+  resetUploadLimits,
+  resolvePendingUploadConfig,
+  resolveUploadFinalizeRateLimitConfig,
+  resolveUploadInitRateLimitConfig,
+} from "./upload-limits";
+
+afterEach(() => {
+  process.env.STOREFRONT_UPLOAD_INIT_RATE_LIMIT_MAX = undefined;
+  process.env.STOREFRONT_UPLOAD_INIT_RATE_LIMIT_WINDOW_MS = undefined;
+  process.env.STOREFRONT_UPLOAD_FINALIZE_RATE_LIMIT_MAX = undefined;
+  process.env.STOREFRONT_UPLOAD_FINALIZE_RATE_LIMIT_WINDOW_MS = undefined;
+  process.env.STOREFRONT_UPLOAD_PENDING_MAX = undefined;
+  process.env.STOREFRONT_UPLOAD_PENDING_TTL_MS = undefined;
+  resetUploadLimits();
+});
+
+describe("upload rate limit config", () => {
+  it("defaults init to 20/hour and finalize to 40/hour", () => {
+    expect(resolveUploadInitRateLimitConfig({})).toEqual({
+      limit: DEFAULT_UPLOAD_INIT_RATE_LIMIT_MAX,
+      windowMs: 60 * 60 * 1000,
+    });
+    expect(resolveUploadFinalizeRateLimitConfig({})).toEqual({
+      limit: DEFAULT_UPLOAD_FINALIZE_RATE_LIMIT_MAX,
+      windowMs: 60 * 60 * 1000,
+    });
+  });
+
+  it("accepts env overrides and ignores invalid values", () => {
+    expect(
+      resolveUploadInitRateLimitConfig({
+        STOREFRONT_UPLOAD_INIT_RATE_LIMIT_MAX: "3",
+        STOREFRONT_UPLOAD_INIT_RATE_LIMIT_WINDOW_MS: "1000",
+      })
+    ).toEqual({ limit: 3, windowMs: 1000 });
+    expect(
+      resolveUploadInitRateLimitConfig({
+        STOREFRONT_UPLOAD_INIT_RATE_LIMIT_MAX: "nope",
+      })
+    ).toEqual({
+      limit: DEFAULT_UPLOAD_INIT_RATE_LIMIT_MAX,
+      windowMs: 60 * 60 * 1000,
+    });
+    expect(
+      resolvePendingUploadConfig({
+        STOREFRONT_UPLOAD_PENDING_MAX: "2",
+        STOREFRONT_UPLOAD_PENDING_TTL_MS: "5000",
+      })
+    ).toEqual({ max: 2, ttlMs: 5000 });
+    expect(
+      resolvePendingUploadConfig({ STOREFRONT_UPLOAD_PENDING_MAX: "0" })
+    ).toEqual({
+      max: 10,
+      ttlMs: 15 * 60 * 1000,
+    });
+  });
+});
+
+describe("upload rate limiters", () => {
+  it("allows up to the init limit then rejects with a retry-after", () => {
+    process.env.STOREFRONT_UPLOAD_INIT_RATE_LIMIT_MAX = "2";
+    expect(checkUploadInitRateLimit("1.2.3.4", 0).allowed).toBe(true);
+    expect(checkUploadInitRateLimit("1.2.3.4", 0).allowed).toBe(true);
+    const blocked = checkUploadInitRateLimit("1.2.3.4", 0);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+    // A different client IP is unaffected.
+    expect(checkUploadInitRateLimit("5.6.7.8", 0).allowed).toBe(true);
+  });
+
+  it("tracks init and finalize limiters independently", () => {
+    process.env.STOREFRONT_UPLOAD_INIT_RATE_LIMIT_MAX = "1";
+    process.env.STOREFRONT_UPLOAD_FINALIZE_RATE_LIMIT_MAX = "1";
+    expect(checkUploadInitRateLimit("1.2.3.4", 0).allowed).toBe(true);
+    expect(checkUploadInitRateLimit("1.2.3.4", 0).allowed).toBe(false);
+    expect(checkUploadFinalizeRateLimit("1.2.3.4", 0).allowed).toBe(true);
+    expect(checkUploadFinalizeRateLimit("1.2.3.4", 0).allowed).toBe(false);
+  });
+
+  it("rebuilds the limiter when the configured limit changes", () => {
+    process.env.STOREFRONT_UPLOAD_FINALIZE_RATE_LIMIT_MAX = "1";
+    expect(checkUploadFinalizeRateLimit("ip", 0).allowed).toBe(true);
+    process.env.STOREFRONT_UPLOAD_FINALIZE_RATE_LIMIT_MAX = "5";
+    expect(checkUploadFinalizeRateLimit("ip", 0).remaining).toBe(4);
+  });
+});

@@ -60,8 +60,9 @@ before `next build` — see [Migrations](#migrations).
 `users` (operators, `role: admin | operator`), `customers` (buyer login, scoped to a
 `clients` row), `clients`, `addresses`, `product-categories`, `products`,
 `orders` (one table for site + manual intake, with `jobStatus`/`invoiceStatus` axes and
-an enforced lifecycle in `src/payload/order-lifecycle.ts`), and `print-files` (artwork
-uploads). A `pricing` global stores the default markup and the GTA/Ontario flat-rate
+an enforced lifecycle in `src/payload/order-lifecycle.ts`), `print-files` (artwork
+uploads), and `pending-uploads` (hidden, DB-backed quota/sweep state for the
+upload flow — see "Print-file storage" below). A `pricing` global stores the default markup and the GTA/Ontario flat-rate
 shipping numbers. Access control is in `src/payload/access.ts` — operators see
 everything; customers may only read their own client's orders.
 
@@ -219,12 +220,43 @@ through a function body — so 64 MB files work on Vercel (which caps function
 request bodies at ~4.5 MB). The flow is three steps:
 
 1. `POST /api/storefront/uploads/init` validates the declared type/size and
-   returns a presigned `PUT` URL plus a storage key.
+   returns a presigned `PUT` URL, a storage key, and a short-lived HMAC-signed
+   session token.
 2. The browser `PUT`s the PDF straight to that URL.
-3. `POST /api/storefront/uploads/finalize` verifies the object exists, checks
-   its size and the `%PDF-` magic bytes server-side, then records the metadata
-   in the `print-files` collection and returns its id plus a random ownership
-   token (only the token's hash is stored, as `claimToken`).
+3. `POST /api/storefront/uploads/finalize` verifies the session token
+   (statelessly, so `init` and `finalize` may land on different serverless
+   instances), then verifies the object exists, checks its **actual stored
+   size** (the client-declared size is cross-checked, never trusted on its own)
+   against the 64 MB cap and the `%PDF-` magic bytes server-side, then records
+   the metadata in the `print-files` collection and returns its id plus a
+   random ownership token (only the token's hash is stored, as `claimToken`).
+   An object over the cap gets **413**, a size mismatch or non-PDF gets **400**;
+   a rejected object is deleted (when the driver supports delete) and never
+   gets a `print-files` record.
+
+Both endpoints are public (flag-gated only), so they carry abuse limits
+enforced per client IP (the first valid hop of `x-vercel-forwarded-for`, else
+`x-forwarded-for`, else `x-real-ip` — same resolution as the price endpoint):
+
+- **Rate limits** — in-memory and therefore per serverless instance. `init` ≤
+  **20 requests/hour/IP**, `finalize` ≤ **40 requests/hour/IP** by default;
+  over the limit returns **429** with a `Retry-After` header. Override with
+  `STOREFRONT_UPLOAD_INIT_RATE_LIMIT_MAX` / `..._WINDOW_MS` and
+  `STOREFRONT_UPLOAD_FINALIZE_RATE_LIMIT_MAX` / `..._WINDOW_MS`.
+- **Pending-upload quota** — DB-backed (Postgres) and therefore shared across
+  instances. At most **10** never-finalized uploads per IP: each `init` writes
+  a `pending` record that `finalize` promotes to `ready`, and the quota counts
+  only non-expired `pending` records (15-minute TTL by default). Over the quota
+  is **429** + `Retry-After`, and no presigned URL is minted. Override with
+  `STOREFRONT_UPLOAD_PENDING_MAX` / `STOREFRONT_UPLOAD_PENDING_TTL_MS`.
+- The presigned `PUT` URL itself expires after **10 minutes**, so an abandoned
+  `init` cannot be used to upload into the bucket indefinitely.
+- **Stale-object sweep** — a scheduled `GET /api/storefront/uploads/sweep`
+  (Vercel cron, see `vercel.json`) deletes the stored object for every expired
+  `pending` record and then removes the record, so abandoned uploads cannot
+  park objects in R2 forever. The route is authenticated by Vercel's
+  `CRON_SECRET` bearer header, and finalized artwork (whose record is `ready`)
+  is never swept.
 
 The storage driver is S3-compatible (Cloudflare **R2**) via `@aws-sdk/client-s3`
 and `@aws-sdk/s3-request-presigner`, configured by `S3_ENDPOINT`, `S3_BUCKET`,
