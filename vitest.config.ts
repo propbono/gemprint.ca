@@ -12,6 +12,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      // `@/images/*` maps to `public/images/*` in tsconfig (static assets).
+      "@/images": resolve(__dirname, "./public/images"),
       "@": resolve(__dirname, "./src"),
     },
   },
