@@ -91,6 +91,103 @@ describe("markOrderPaid", () => {
     expect(payload.update).not.toHaveBeenCalled();
   });
 
+  it("reconciles gross before the already-paid short-circuit", async () => {
+    const { payload } = makePayload(
+      fakeOrder({
+        jobStatus: "paid",
+        paymentStatus: "paid",
+        totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
+      })
+    );
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_456",
+      gross: 99.99,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: "payment amount does not match order total",
+    });
+    expect(payload.update).not.toHaveBeenCalled();
+  });
+
+  it("flags a matching duplicate payment as already paid", async () => {
+    const { payload } = makePayload(
+      fakeOrder({
+        jobStatus: "paid",
+        paymentStatus: "paid",
+        totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
+      })
+    );
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_456",
+      gross: 100,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.alreadyPaid).toBe(true);
+    expect(payload.update).not.toHaveBeenCalled();
+  });
+
+  it("records payment fields on an on-hold order without changing jobStatus", async () => {
+    const { payload, calls } = makePayload(
+      fakeOrder({
+        jobStatus: "on_hold",
+        statusBeforeHold: "quote",
+        totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
+      })
+    );
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_123",
+      gross: 100,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.alreadyPaid).toBe(false);
+    expect(payload.update).toHaveBeenCalledTimes(1);
+    expect(calls.update[0].data).toMatchObject({
+      paymentProvider: "stripe",
+      paymentStatus: "paid",
+      paymentReference: "pi_123",
+      paymentGross: 100,
+    });
+    expect(calls.update[0].data).not.toHaveProperty("jobStatus");
+  });
+
+  it("records payment fields on a cancelled order without reviving it", async () => {
+    const { payload, calls } = makePayload(
+      fakeOrder({
+        jobStatus: "cancelled",
+        totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
+      })
+    );
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_123",
+      gross: 100,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.alreadyPaid).toBe(false);
+    expect(payload.update).toHaveBeenCalledTimes(1);
+    expect(calls.update[0].data).toMatchObject({ paymentStatus: "paid" });
+    expect(calls.update[0].data).not.toHaveProperty("jobStatus");
+  });
+
   it("does not touch invoiceStatus", async () => {
     const { payload, calls } = makePayload(fakeOrder({ jobStatus: "quote" }));
     mocks.getPayload.mockResolvedValue(payload);

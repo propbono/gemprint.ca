@@ -133,6 +133,22 @@ describe("handlePaymentWebhook", () => {
     expect(input).toMatchObject({ provider: "fake", reference: "ref_1" });
   });
 
+  it("flags a duplicate paid event in the recorded type", async () => {
+    mocks.markOrderPaid.mockResolvedValue({
+      ok: true,
+      order: {},
+      alreadyPaid: true,
+    });
+    registerPaymentProvider(makeProvider(async () => paidEvent({ gross: 100 })));
+
+    const result = await handlePaymentWebhook("fake", request);
+
+    expect(result).toEqual({ status: 200 });
+    expect(mocks.recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "paid (duplicate)" })
+    );
+  });
+
   it("returns 500 and does not record the event when applying fails", async () => {
     mocks.markOrderPaid.mockResolvedValue({
       ok: false,

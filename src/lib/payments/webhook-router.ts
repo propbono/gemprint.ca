@@ -44,6 +44,8 @@ export async function handlePaymentWebhook(
     return { status: 400, error: "invalid webhook signature" };
   }
 
+  let alreadyPaid = false;
+
   // A paid event must carry both an order id and a reconcilable gross amount;
   // anything else returns 500 so the provider retries rather than silently
   // dropping a payment we could not apply.
@@ -68,6 +70,8 @@ export async function handlePaymentWebhook(
     if (!result.ok) {
       return { status: 500, error: result.error };
     }
+
+    alreadyPaid = result.alreadyPaid;
   }
 
   // Dedupe by (provider, eventId). A replay hits the composite unique index
@@ -75,7 +79,9 @@ export async function handlePaymentWebhook(
   const recorded = await recordPaymentEvent({
     provider: event.provider,
     eventId: event.eventId,
-    type: event.rawType ?? event.outcome,
+    type: alreadyPaid
+      ? `${event.rawType ?? event.outcome} (duplicate)`
+      : event.rawType ?? event.outcome,
     orderId: event.orderId ?? null,
   });
   if (!recorded.isNew) {

@@ -59,10 +59,6 @@ export async function markOrderPaid(
     return { ok: false, error: "order not found" };
   }
 
-  if (isAlreadyPaid(existing)) {
-    return { ok: true, order: existing, alreadyPaid: true };
-  }
-
   if (input.gross != null && Number.isFinite(input.gross)) {
     const expectedTotal = existing.totals?.total;
     if (typeof expectedTotal !== "number" || !Number.isFinite(expectedTotal)) {
@@ -76,6 +72,10 @@ export async function markOrderPaid(
     }
   }
 
+  if (isAlreadyPaid(existing)) {
+    return { ok: true, order: existing, alreadyPaid: true };
+  }
+
   const paidAt = input.paidAt ? new Date(input.paidAt) : new Date();
 
   try {
@@ -84,7 +84,7 @@ export async function markOrderPaid(
       id: orderId,
       overrideAccess: true,
       data: {
-        jobStatus: "paid",
+        ...(existing.jobStatus === "quote" ? { jobStatus: "paid" as const } : {}),
         paymentProvider: input.provider,
         paymentStatus: "paid",
         paymentReference: input.reference,

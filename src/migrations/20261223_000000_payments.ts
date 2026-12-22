@@ -25,6 +25,10 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "paid_at" timestamp(3) with time zone;
   ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "operator_payment_confirmed" boolean DEFAULT false;
 
+  UPDATE "orders" SET "payment_status" = 'paid'
+  WHERE "payment_status" = 'unpaid'
+    AND "job_status" IN ('paid', 'sent_to_sinalite', 'in_production', 'shipped', 'delivered');
+
   CREATE TABLE IF NOT EXISTS "payment_events" (
   	"id" serial PRIMARY KEY NOT NULL,
   	"provider" varchar NOT NULL,
