@@ -1,10 +1,10 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
+import { useToast } from "@/components/ui/use-toast";
 import { FUNNEL_EVENTS, buildArtworkUploadedProps } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
 import { MAX_UPLOAD_BYTES, artworkGuidance } from "@/lib/uploads";
-import { Spinner } from "@/components/ui/spinner";
-import { useToast } from "@/components/ui/use-toast";
 import { useRef, useState } from "react";
 import { useCart } from "./cart-provider";
 

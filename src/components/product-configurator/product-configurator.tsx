@@ -2,9 +2,9 @@
 
 import { useCart } from "@/components/cart/cart-provider";
 import { StepCircle } from "@/components/rebuild-ui";
+import { Spinner } from "@/components/ui/spinner";
 import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/components/ui/use-toast";
-import { Spinner } from "@/components/ui/spinner";
 import { FUNNEL_EVENTS, buildAddToCartProps } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
 import { newLineId } from "@/lib/cart";

@@ -1,5 +1,7 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
+import { useToast } from "@/components/ui/use-toast";
 import {
   FUNNEL_EVENTS,
   buildCartViewedProps,
@@ -25,8 +27,6 @@ import {
 } from "react-icons/lu";
 import { ArtworkUpload } from "./artwork-upload";
 import { useCart } from "./cart-provider";
-import { Spinner } from "@/components/ui/spinner";
-import { useToast } from "@/components/ui/use-toast";
 
 async function requestQuote(
   productId: number,

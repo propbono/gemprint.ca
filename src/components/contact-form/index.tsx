@@ -1,8 +1,6 @@
 "use client";
 
 import { sendContactEmail } from "@/actions/contact";
-import { FUNNEL_EVENTS, buildContactSubmitProps } from "@/lib/analytics";
-import { captureEvent } from "@/lib/capture";
 import {
   Form,
   FormControl,
@@ -12,6 +10,8 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { useToast } from "@/components/ui/use-toast";
+import { FUNNEL_EVENTS, buildContactSubmitProps } from "@/lib/analytics";
+import { captureEvent } from "@/lib/capture";
 import { cn } from "@/utils/cn";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRef, useState } from "react";
@@ -22,10 +22,10 @@ import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import {
+  type ContactFormData,
   INQUIRY_TYPES,
   REFERRAL_SOURCES,
   formSchema,
-  type ContactFormData,
 } from "./types";
 
 function validationError(
