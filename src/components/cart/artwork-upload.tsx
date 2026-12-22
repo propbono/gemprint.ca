@@ -3,6 +3,8 @@
 import { FUNNEL_EVENTS, buildArtworkUploadedProps } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
 import { MAX_UPLOAD_BYTES, artworkGuidance } from "@/lib/uploads";
+import { Spinner } from "@/components/ui/spinner";
+import { useToast } from "@/components/ui/use-toast";
 import { useRef, useState } from "react";
 import { useCart } from "./cart-provider";
 
@@ -141,6 +143,7 @@ export function ArtworkUpload({
   categorySlug: string | null;
 }) {
   const { state, dispatch } = useCart();
+  const { toast } = useToast();
   const line = state.lines.find((candidate) => candidate.id === lineId);
   const inputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<UploadStatus>({ phase: "idle" });
@@ -159,6 +162,11 @@ export function ArtworkUpload({
     if (error) {
       report(false);
       setStatus({ phase: "error", message: error });
+      toast({
+        variant: "destructive",
+        title: "Could not attach artwork",
+        description: error,
+      });
       return;
     }
 
@@ -172,6 +180,13 @@ export function ArtworkUpload({
           ? { phase: "unavailable", message: init.message }
           : { phase: "error", message: init.message }
       );
+      toast({
+        variant: "destructive",
+        title: init.unavailable
+          ? "Artwork upload unavailable"
+          : "Could not attach artwork",
+        description: init.message,
+      });
       return;
     }
 
@@ -182,6 +197,11 @@ export function ArtworkUpload({
         phase: "error",
         message: "Upload failed. Please try again.",
       });
+      toast({
+        variant: "destructive",
+        title: "Could not attach artwork",
+        description: "Upload failed. Please try again.",
+      });
       return;
     }
 
@@ -189,6 +209,11 @@ export function ArtworkUpload({
     if (!finalized.ok) {
       report(false);
       setStatus({ phase: "error", message: finalized.message });
+      toast({
+        variant: "destructive",
+        title: "Could not attach artwork",
+        description: finalized.message,
+      });
       return;
     }
 
@@ -201,6 +226,11 @@ export function ArtworkUpload({
     });
     report(true);
     setStatus({ phase: "idle" });
+    toast({
+      variant: "success",
+      title: "Artwork attached",
+      description: finalized.displayName,
+    });
   }
 
   return (
@@ -237,9 +267,11 @@ export function ArtworkUpload({
           <button
             type="button"
             disabled={status.phase === "uploading"}
+            aria-busy={status.phase === "uploading" || undefined}
             onClick={() => inputRef.current?.click()}
-            className="rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50"
+            className="flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50"
           >
+            {status.phase === "uploading" && <Spinner className="size-3.5" />}
             {status.phase === "uploading"
               ? "Uploading…"
               : "Attach print-ready PDF"}

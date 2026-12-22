@@ -25,6 +25,8 @@ import {
 } from "react-icons/lu";
 import { ArtworkUpload } from "./artwork-upload";
 import { useCart } from "./cart-provider";
+import { Spinner } from "@/components/ui/spinner";
+import { useToast } from "@/components/ui/use-toast";
 
 async function requestQuote(
   productId: number,
@@ -143,6 +145,7 @@ function QuantityPicker({ line }: { line: CartLine }) {
           aria-label={`Quantity for ${line.productName}`}
           value={line.quantity}
           disabled={updating}
+          aria-busy={updating || undefined}
           onChange={(event) => selectQuantity(Number(event.target.value))}
           className="h-9 appearance-none rounded-lg border bg-background pl-3 pr-8 font-mono text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
         >
@@ -161,7 +164,10 @@ function QuantityPicker({ line }: { line: CartLine }) {
         {line.price > 0 ? `$${(line.price / line.quantity).toFixed(2)}/ea` : ""}
       </span>
       {updating && (
-        <span className="text-sm text-muted-foreground">Updating price…</span>
+        <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <Spinner className="size-3.5" />
+          Updating price…
+        </span>
       )}
       {failed && (
         <span className="text-sm text-destructive">Could not update price</span>
@@ -172,6 +178,7 @@ function QuantityPicker({ line }: { line: CartLine }) {
 
 function CartLineItem({ line }: { line: CartLine }) {
   const { dispatch } = useCart();
+  const { toast } = useToast();
   const spec = [line.variantName, ...line.optionLabels]
     .filter((part) => part && part.trim().length > 0)
     .join(" · ");
@@ -242,7 +249,13 @@ function CartLineItem({ line }: { line: CartLine }) {
             <button
               type="button"
               className="flex items-center gap-1.5 px-2 py-1 text-sm text-muted-foreground hover:text-foreground"
-              onClick={() => dispatch({ type: "remove", id: line.id })}
+              onClick={() => {
+                dispatch({ type: "remove", id: line.id });
+                toast({
+                  title: "Removed from cart",
+                  description: line.productName,
+                });
+              }}
             >
               <LuTrash2 className="size-3.5" aria-hidden="true" />
               Remove

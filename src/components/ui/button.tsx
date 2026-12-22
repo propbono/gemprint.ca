@@ -1,6 +1,7 @@
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
+import { LuLoader2 } from "react-icons/lu";
 
 import { cn } from "@/utils/cn";
 
@@ -39,17 +40,47 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /** Disables the button, shows a spinner and swaps in `pendingLabel`. */
+  pending?: boolean;
+  /** Label shown while `pending` (falls back to the original children). */
+  pendingLabel?: string;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  (
+    {
+      className,
+      variant,
+      size,
+      asChild = false,
+      pending = false,
+      pendingLabel,
+      children,
+      disabled,
+      ...props
+    },
+    ref
+  ) => {
     const Comp = asChild ? Slot : "button";
+    const isPending = pending && !asChild;
+    const content = isPending ? (
+      <>
+        <LuLoader2 className="size-4 animate-spin" aria-hidden="true" />
+        {pendingLabel ?? children}
+      </>
+    ) : (
+      children
+    );
     return (
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
         {...props}
-      />
+        disabled={disabled || isPending}
+        aria-busy={isPending || undefined}
+      >
+        {content}
+      </Comp>
     );
   }
 );

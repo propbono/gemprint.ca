@@ -12,9 +12,10 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
+import { useToast } from "@/components/ui/use-toast";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -66,8 +67,10 @@ type SignupValues = z.infer<typeof signupSchema>;
 
 export function AccountAuth({ returnTo }: { returnTo: string }) {
   const router = useRouter();
+  const { toast } = useToast();
   const [mode, setMode] = useState<Mode>("signin");
   const [busy, setBusy] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const signinForm = useForm<SigninValues>({
@@ -99,18 +102,28 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
   }
 
   async function handleSignin(values: SigninValues) {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setBusy(true);
     setError(null);
     const message = await login(values.email, values.password);
     if (message) {
       setError(message);
+      toast({
+        variant: "destructive",
+        title: "Sign in failed",
+        description: message,
+      });
       setBusy(false);
+      submittingRef.current = false;
       return;
     }
     finishAuth();
   }
 
   async function handleSignup(values: SignupValues) {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setBusy(true);
     setError(null);
     const result = await signupCustomer({
@@ -122,13 +135,25 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
     });
     if (!result.ok) {
       setError(result.error);
+      toast({
+        variant: "destructive",
+        title: "Sign up failed",
+        description: result.error,
+      });
       setBusy(false);
+      submittingRef.current = false;
       return;
     }
     const message = await login(values.email, values.password);
     if (message) {
       setError(message);
+      toast({
+        variant: "destructive",
+        title: "Sign in failed",
+        description: message,
+      });
       setBusy(false);
+      submittingRef.current = false;
       return;
     }
     finishAuth();
@@ -211,8 +236,8 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
                 </FormItem>
               )}
             />
-            <Button type="submit" disabled={busy}>
-              {busy ? "Signing in…" : "Sign in"}
+            <Button type="submit" pending={busy} pendingLabel="Signing in…">
+              Sign in
             </Button>
           </form>
         </Form>
@@ -319,8 +344,12 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
                 </FormItem>
               )}
             />
-            <Button type="submit" disabled={busy}>
-              {busy ? "Creating account…" : "Create account"}
+            <Button
+              type="submit"
+              pending={busy}
+              pendingLabel="Creating account…"
+            >
+              Create account
             </Button>
           </form>
         </Form>

@@ -5,6 +5,13 @@ import type { StorefrontOptionGroup } from "@/lib/storefront";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const toastMock = vi.hoisted(() => ({ toast: vi.fn() }));
+
+vi.mock("@/components/ui/use-toast", () => ({
+  useToast: () => ({ toast: toastMock.toast }),
+  toast: toastMock.toast,
+}));
+
 const optionGroups: StorefrontOptionGroup[] = [
   {
     group: "size",
@@ -53,6 +60,8 @@ function renderConfigurator() {
 
 describe("ProductConfigurator", () => {
   beforeEach(() => {
+    localStorage.clear();
+    toastMock.toast.mockClear();
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_input: unknown, init?: RequestInit) => {
@@ -143,19 +152,60 @@ describe("ProductConfigurator", () => {
     expect(screen.getAllByText("Save 50%").length).toBeGreaterThanOrEqual(2);
   });
 
-  it("adds a line to the cart and increments it when the same selection is added again", async () => {
+  it("adds a line to the cart and confirms with a toast", async () => {
     renderConfigurator();
 
     await screen.findByTestId("configurator-price");
     const addButton = screen.getByTestId("add-to-cart");
 
     fireEvent.click(addButton);
-    expect(await screen.findByText(/Added to cart/)).toBeInTheDocument();
-    expect(screen.getByTestId("cart-probe").textContent).toBe("1:250:19");
+    await waitFor(() => {
+      expect(screen.getByTestId("cart-probe").textContent).toBe("1:250:19");
+    });
+    expect(toastMock.toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: "success",
+        title: "Added to cart",
+        description: "Business Cards × 250",
+      })
+    );
 
     fireEvent.click(addButton);
     await waitFor(() => {
       expect(screen.getByTestId("cart-probe").textContent).toBe("1:500:19");
+    });
+  });
+
+  it("shows a pending state on the add-to-cart button before confirming", async () => {
+    renderConfigurator();
+
+    await screen.findByTestId("configurator-price");
+    const addButton = screen.getByTestId("add-to-cart");
+
+    fireEvent.click(addButton);
+
+    expect(addButton).toBeDisabled();
+    expect(addButton).toHaveAttribute("aria-busy", "true");
+    expect(addButton).toHaveTextContent("Adding");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("cart-probe").textContent).toBe("1:250:19");
+    });
+    expect(addButton).toHaveTextContent("Add to cart");
+    expect(addButton).toBeEnabled();
+  });
+
+  it("guards against double-clicks while an add is pending", async () => {
+    renderConfigurator();
+
+    await screen.findByTestId("configurator-price");
+    const addButton = screen.getByTestId("add-to-cart");
+
+    fireEvent.click(addButton);
+    fireEvent.click(addButton);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("cart-probe").textContent).toBe("1:250:19");
     });
   });
 });

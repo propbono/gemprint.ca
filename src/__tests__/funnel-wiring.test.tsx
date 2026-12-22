@@ -155,17 +155,19 @@ describe("storefront funnel event wiring", () => {
     );
     fireEvent.click(screen.getByTestId("add-to-cart"));
 
-    expect(mocks.captureEvent).toHaveBeenCalledWith(
-      "add_to_cart",
-      expect.objectContaining({
-        product_id: 1,
-        product_slug: "business-cards",
-        product_name: "Business Cards",
-        category: "business-cards",
-        quantity: 250,
-        line_price: 19,
-        currency: "CAD",
-      })
+    await waitFor(() =>
+      expect(mocks.captureEvent).toHaveBeenCalledWith(
+        "add_to_cart",
+        expect.objectContaining({
+          product_id: 1,
+          product_slug: "business-cards",
+          product_name: "Business Cards",
+          category: "business-cards",
+          quantity: 250,
+          line_price: 19,
+          currency: "CAD",
+        })
+      )
     );
   });
 

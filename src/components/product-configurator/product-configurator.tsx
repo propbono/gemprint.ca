@@ -2,6 +2,9 @@
 
 import { useCart } from "@/components/cart/cart-provider";
 import { StepCircle } from "@/components/rebuild-ui";
+import { ToastAction } from "@/components/ui/toast";
+import { useToast } from "@/components/ui/use-toast";
+import { Spinner } from "@/components/ui/spinner";
 import { FUNNEL_EVENTS, buildAddToCartProps } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
 import { newLineId } from "@/lib/cart";
@@ -9,7 +12,7 @@ import { STEP_TITLES, configuratorSteps } from "@/lib/configurator-steps";
 import { type StorefrontOptionGroup, priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { LuBadgeCheck, LuChevronDown, LuShoppingCart } from "react-icons/lu";
 
 type ProductConfiguratorProps = {
@@ -526,6 +529,7 @@ function PricePanel({
   onRequest,
   perUnit,
   disabled,
+  adding,
   onAddToCart,
 }: {
   summarySpec: string;
@@ -534,6 +538,7 @@ function PricePanel({
   onRequest: boolean;
   perUnit: string | null;
   disabled: boolean;
+  adding: boolean;
   onAddToCart: () => void;
 }) {
   return (
@@ -572,12 +577,17 @@ function PricePanel({
       <button
         type="button"
         data-testid="add-to-cart"
-        disabled={disabled}
+        disabled={disabled || adding}
+        aria-busy={adding || undefined}
         onClick={onAddToCart}
         className="flex h-12 items-center justify-center gap-2 rounded-lg bg-primary text-base font-bold text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
       >
-        <LuShoppingCart className="size-5" aria-hidden="true" />
-        Add to cart
+        {adding ? (
+          <Spinner className="size-5" />
+        ) : (
+          <LuShoppingCart className="size-5" aria-hidden="true" />
+        )}
+        {adding ? "Adding…" : "Add to cart"}
       </button>
       <p className="flex items-center justify-center gap-1.5 text-sm text-background/80">
         <LuBadgeCheck className="size-4 text-primary" aria-hidden="true" />
@@ -604,6 +614,7 @@ export function ProductConfigurator({
   shippingSurcharge = null,
 }: ProductConfiguratorProps) {
   const { dispatch } = useCart();
+  const { toast } = useToast();
   const [selected, setSelected] = useState<Record<string, number>>(() =>
     seededSelections(optionGroups, initialSelected)
   );
@@ -614,7 +625,8 @@ export function ProductConfigurator({
     status: "loading",
     tiers: {},
   });
-  const [added, setAdded] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const addingRef = useRef(false);
 
   const optionIds = useMemo(
     () => currentOptionIds(optionGroups, selected),
@@ -628,7 +640,6 @@ export function ProductConfigurator({
   // Quote every price break for the current option selection so the quantity
   // list can show per-unit prices and honest "Save X%" badges.
   useEffect(() => {
-    setAdded(false);
     if (steps.length === 0) {
       setPrices({ status: "ready", tiers: {} });
       return;
@@ -678,49 +689,76 @@ export function ProductConfigurator({
   }
 
   function addToCart() {
+    if (addingRef.current) return;
     const tier = quantity != null ? prices.tiers[quantity] : undefined;
     if (quantity == null || tier == null || tier.price == null) {
+      toast({
+        variant: "destructive",
+        title: "Could not add to cart",
+        description:
+          "This item's price is unavailable right now. Please try again.",
+      });
       return;
     }
-    dispatch({
-      type: "add",
-      line: {
-        id: newLineId(),
-        productId,
-        productName,
-        productHref,
-        variantId: sinaLiteProductId,
-        variantName: finishLabel ?? "",
-        optionIds,
-        optionLabels,
-        options: { ...selected },
-        categorySlug,
-        shippingSurcharge: shippingSurcharge ?? 0,
-        quantity,
-        price: tier.price,
-        currency: tier.currency ?? "CAD",
-        quotedAt: tier.quotedAt ?? new Date().toISOString(),
-        quotedQuantity: quantity,
-        quantitySteps: steps,
-        image: productImage,
-        turnaroundLabel: currentTurnaroundLabel(optionGroups, selected),
-      },
-    });
-    captureEvent(
-      FUNNEL_EVENTS.addToCart,
-      buildAddToCartProps({
-        productId,
-        productSlug:
-          productSlug ?? productHref.split("/").filter(Boolean).pop() ?? null,
-        productName,
-        category: categorySlug,
-        quantity,
-        linePrice: tier.price,
-        currency: tier.currency ?? "CAD",
-        optionCount: optionIds.length,
-      })
-    );
-    setAdded(true);
+    addingRef.current = true;
+    setAdding(true);
+    const qty = quantity;
+    const linePrice = tier.price;
+    const currency = tier.currency ?? "CAD";
+    const quotedAt = tier.quotedAt ?? new Date().toISOString();
+    const slug =
+      productSlug ?? productHref.split("/").filter(Boolean).pop() ?? null;
+    window.setTimeout(() => {
+      dispatch({
+        type: "add",
+        line: {
+          id: newLineId(),
+          productId,
+          productName,
+          productHref,
+          variantId: sinaLiteProductId,
+          variantName: finishLabel ?? "",
+          optionIds,
+          optionLabels,
+          options: { ...selected },
+          categorySlug,
+          shippingSurcharge: shippingSurcharge ?? 0,
+          quantity: qty,
+          price: linePrice,
+          currency,
+          quotedAt,
+          quotedQuantity: qty,
+          quantitySteps: steps,
+          image: productImage,
+          turnaroundLabel: currentTurnaroundLabel(optionGroups, selected),
+        },
+      });
+      captureEvent(
+        FUNNEL_EVENTS.addToCart,
+        buildAddToCartProps({
+          productId,
+          productSlug: slug,
+          productName,
+          category: categorySlug,
+          quantity: qty,
+          linePrice,
+          currency,
+          optionCount: optionIds.length,
+        })
+      );
+      toast({
+        variant: "success",
+        title: "Added to cart",
+        description: `${productName} × ${qty.toLocaleString("en-CA")}`,
+        action: (
+          <ToastAction asChild altText="View cart">
+            <Link href="/cart">View cart</Link>
+          </ToastAction>
+        ),
+      });
+      setAdding(false);
+      addingRef.current = false;
+    }, 0);
   }
 
   const stepItems = configuratorSteps(optionGroups, finishLabel);
@@ -810,20 +848,9 @@ export function ProductConfigurator({
         onRequest={onRequest}
         perUnit={perUnit}
         disabled={disabled}
+        adding={adding}
         onAddToCart={addToCart}
       />
-
-      {added && (
-        <p className="text-sm font-medium text-primary">
-          Added to cart —{" "}
-          <Link
-            className="underline decoration-primary decoration-2 underline-offset-4"
-            href="/cart"
-          >
-            view cart
-          </Link>
-        </p>
-      )}
 
       <p className="text-sm text-muted-foreground">
         Price excludes shipping and tax. Production time begins after artwork
@@ -845,12 +872,17 @@ export function ProductConfigurator({
         <button
           type="button"
           data-testid="add-to-cart-mobile"
-          disabled={disabled}
+          disabled={disabled || adding}
+          aria-busy={adding || undefined}
           onClick={addToCart}
           className="flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 font-bold text-primary-foreground disabled:pointer-events-none disabled:opacity-50"
         >
-          <LuShoppingCart className="size-4" aria-hidden="true" />
-          Add to cart
+          {adding ? (
+            <Spinner className="size-4" />
+          ) : (
+            <LuShoppingCart className="size-4" aria-hidden="true" />
+          )}
+          {adding ? "Adding…" : "Add to cart"}
         </button>
       </div>
     </div>
