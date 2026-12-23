@@ -216,7 +216,7 @@ export const Orders: CollectionConfig = {
           minRows: 1,
           admin: {
             description:
-              "Pick each line from the catalogue: Category → Product → options → Quantity. The price is calculated from the stored price matrix and re-checked on save.",
+              "Pick each line from the catalogue: Category → Product → options → Quantity. The price is calculated from the sparse price cache (quoted once if missing) and re-checked on save.",
             components: {
               Field: "@/components/admin/order-items#OrderItemsField",
             },

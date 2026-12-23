@@ -404,7 +404,7 @@ export interface Order {
   shippingAddress?: (number | null) | Address;
   notes?: string | null;
   /**
-   * Pick each line from the catalogue: Category → Product → options → Quantity. The price is calculated from the stored price matrix and re-checked on save.
+   * Pick each line from the catalogue: Category → Product → options → Quantity. The price is calculated from the sparse price cache (quoted once if missing) and re-checked on save.
    */
   items: {
     product: number | Product;
@@ -1081,11 +1081,11 @@ export interface Pricing {
    */
   lastPriceRefreshSummary?: string | null;
   /**
-   * Batch continuation cursor (last processed product id) for large catalogues.
+   * Batch continuation cursor (last processed row id) for the stale-row refresh phase.
    */
   priceRefreshCursor?: string | null;
   /**
-   * Batch continuation cursor (productId:offset) for the nightly from-price min scan.
+   * Batch continuation cursor (productId:offset:minPrice) for the nightly from-price min scan.
    */
   priceFromCursor?: string | null;
   updatedAt?: string | null;

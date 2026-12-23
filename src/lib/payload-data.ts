@@ -132,9 +132,10 @@ export async function getProductCategoryById(
 }
 
 /**
- * All stored SinaLite price-matrix rows for one product (one Payload query).
- * Returns `[]` when the database is unreachable or the product has no rows,
- * so callers fall back to the live SinaLite quote / `basePrice`.
+ * All stored sparse `product-prices` cache rows for one product (one Payload
+ * query). Returns `[]` when the database is unreachable or the product has no
+ * cached rows; the write-through quote service then quotes SinaLite once and
+ * stores the row.
  */
 export async function getProductPriceRows(
   productId: number

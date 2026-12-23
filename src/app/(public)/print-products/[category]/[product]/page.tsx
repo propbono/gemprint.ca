@@ -308,9 +308,9 @@ export default async function ProductPage({
     getStorefrontCatalog(),
   ]);
   const defaultMarkup = pricing?.defaultMarkup ?? DEFAULT_MARKUP;
-  // The catalogue is built from the stored SinaLite price matrix (with the
-  // basePrice fallback applied), so its per-product from-price is the same
-  // value used on category cards, the mega menu and the home widgets.
+  // The catalogue's per-product from-price is `basePrice × markup` (basePrice
+  // is the nightly min scan and operator-editable), so it is the same value
+  // used on category cards, the mega menu and the home widgets.
   const fromPrice = fromPriceForProduct(product, catalog, defaultMarkup);
   const storefrontProduct = toStorefrontProduct(product);
 

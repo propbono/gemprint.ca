@@ -633,12 +633,13 @@ async function resolveCatalogItem(
 }
 
 /**
- * Validates + re-prices changed catalog items from the stored matrix and
- * recomputes subtotal/tax/total. Runs on create (manual orders) and on update
- * whenever an item's selection changed, a line was added/removed, or the
- * operator edited `totals.shipping` — so totals never go stale. Partial
- * status/payment updates (and unchanged historical lines) are never blocked by
- * catalogue drift and never rewrite totals.
+ * Validates + re-prices changed catalog items through the shared write-through
+ * quote service (sparse `product-prices` cache; a not-yet-cached combination
+ * is quoted once and stored) and recomputes subtotal/tax/total. Runs on create
+ * (manual orders) and on update whenever an item's selection changed, a line
+ * was added/removed, or the operator edited `totals.shipping` — so totals
+ * never go stale. Partial status/payment updates (and unchanged historical
+ * lines) are never blocked by catalogue drift and never rewrite totals.
  */
 export const recalculateOrderItems: CollectionBeforeChangeHook<
   OrderLike

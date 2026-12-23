@@ -975,7 +975,7 @@ export async function refreshProductPrices(
   counts.productsScanned = phase2.productsScanned;
   counts.scanErrors = phase2.errors;
 
-  if (!phase1.completed || !phase2.completed) {
+  if (!(phase1.completed && phase2.completed)) {
     return partialRefreshResult(counts, phase1.cursor, phase2.cursor);
   }
 
