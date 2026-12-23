@@ -733,7 +733,9 @@ describe("refreshProductPrices", () => {
       products: [{ id: 1, active: true, sinaLiteProductId: "2" }],
       pricing: {},
     });
-    const fetchFn = vi.fn(async () => jsonResponse(page)) as unknown as typeof fetch;
+    const fetchFn = vi.fn(async () =>
+      jsonResponse(page)
+    ) as unknown as typeof fetch;
     const logger = vi.fn();
 
     const result = await refreshProductPrices({

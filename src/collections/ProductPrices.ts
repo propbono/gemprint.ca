@@ -12,7 +12,7 @@ import { isAdminOrOperator } from "../payload/access";
  * never overwrites. `manuallyEdited` mirrors `priceOverride != null` via the
  * beforeChange hook so the two stay consistent.
  *
- * Access is admin/operator only; the storefront/dmin readers use the local API
+ * Access is admin/operator only; the storefront/admin readers use the local API
  * with `overrideAccess: true` in a later slice.
  */
 export const ProductPrices: CollectionConfig = {

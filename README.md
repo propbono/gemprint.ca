@@ -254,7 +254,8 @@ for every operation.
 - `refreshProductPrices({ force?, now?, fetchFn?, payload?, logger?,
   timeBudgetMs? })` reads the `pricing` global and checks the cadence first:
   unless `force` is set, it returns `{ skipped: true, reason }` without calling
-  SinaLite when `now - lastPriceRefreshAt < priceRefreshDays × 24h`.
+  SinaLite when `now - lastPriceRefreshAt < priceRefreshDays × 24h` (a
+  5-minute grace window lets the fixed daily cron fire slightly early).
 - For each **active** product with a `sinaLiteProductId` it fetches the matrix
   and upserts every row by `(product, key)`, writing only `basePrice`,
   `optionIds` and `fetchedAt` — `priceOverride` / `manuallyEdited` are never
