@@ -97,6 +97,50 @@ other than `unpaid`/`pending`/`failed`, or a `paidAt` timestamp) or a Wave invoi
 customer-facing number. Set `jobStatus` to `cancelled` instead. Unpaid,
 un-invoiced orders can still be deleted.
 
+### Orders (operator cockpit)
+
+The order admin is the operator's daily cockpit: scan and find orders in the
+list, then work a single order without leaving its edit view.
+
+**List view.** `orders.admin.defaultColumns` shows the at-a-glance row — order
+number, client, intake `channel`, `jobStatus`, `paymentStatus`, `invoiceStatus`,
+the grand total (`totals.total`), and the created date — sorted newest-first
+(`defaultSort: "-createdAt"`). The four status/select fields (`jobStatus`,
+`paymentStatus`, `invoiceStatus`, `channel`) are filterable through Payload's
+built-in filter UI, so no custom list component is needed. List search
+(`admin.listSearchableFields`) covers `orderNumber`. Payload's built-in search
+builds a `{ like }` query per listed field, which only works for text-like
+fields stored **on `orders`** — so a relationship (`client`) cannot be searched
+by name or email (it stores an id and Payload does not traverse into
+`clients.name` / `clients.email`); filter by client instead.
+
+**Order edit view.** Fields are grouped into collapsible sections read top to
+bottom: **Customer & delivery** (client, billing/shipping addresses, notes),
+**Items & artwork** (each line's product, quantity, options, price/design fee
+and its print file), **Payment** (provider, status, reference, gross/fee,
+`paidAt`, and the read-only Interac confirmation flag (`operatorPaymentConfirmed`)), **Totals**
+(subtotal / HST / shipping / total), and **Invoice (Wave)** (the Wave fields;
+the Wave actions stay in the sidebar panel). Every existing field is kept
+addressable — no field was renamed or dropped.
+
+**Artwork download.** Each item's `printFile` relationship shows the file's
+`displayName` (the `print-files` collection's `useAsTitle`), not the private
+storage key, with a per-line **Download artwork** link to the operator-only
+`GET /api/storefront/uploads/download/[id]` route — see "Print-file storage".
+
+**Job-status actions.** A sidebar panel (`src/components/admin/order-status-panel.tsx`)
+offers only the legal moves for the current `jobStatus`, computed from the same
+pure rules the lifecycle hook enforces (`src/payload/order-status-transition.ts`):
+the next forward step, a one-step back correction, put on hold / resume (via
+`statusBeforeHold`), and cancel. For a pending Interac order it also shows
+**Confirm payment received**, which calls the shared `markOrderPaid` payment
+path and then sets `operatorPaymentConfirmed`. Job-status buttons post to the
+guarded `POST /api/orders/:id/status` endpoint
+(`src/payload/order-status-endpoints.ts`), which performs a normal Payload
+update so `enforceJobStatusLifecycle` stays the single source of truth — a
+refusal is returned verbatim and shown as a toast. Buttons that don't apply to
+the current state are not shown.
+
 ### SinaLite catalogue snapshot & product seed
 
 The storefront catalogue (7 launch products) is sourced from SinaLite's public pricing
@@ -322,9 +366,9 @@ slice) marks it paid — it never claims paid from the redirect alone.
 their own bank to the receiving email, puts the order number (`GEM-####`)
 in the transfer's message/memo field, and the confirmation page shows the
 instructions. There is no gateway session and no webhook: the order stays
-**pending** until an operator ticks `operatorPaymentConfirmed` on the order in
-Payload admin, which routes through the same `markOrderPaid` convergence point
-as the webhook and marks it paid. Interac is on by default (it needs no
+**pending** until an operator clicks **Confirm payment received** on the order
+in Payload admin, which routes through the same `markOrderPaid` convergence
+point as the webhook and marks it paid. Interac is on by default (it needs no
 credentials — only the receiving email); set `INTERAC_ETRANSFER_ENABLED` to
 `false`/`0` to hide it.
 

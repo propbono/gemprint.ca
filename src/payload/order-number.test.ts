@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/payload/order-payment-confirm", () => ({
-  confirmManualPaymentAfterChange: vi.fn(),
-}));
-
 import { Orders } from "@/collections/Orders";
 import {
   assignOrderNumberBeforeValidate,

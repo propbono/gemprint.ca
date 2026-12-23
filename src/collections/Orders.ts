@@ -10,7 +10,7 @@ import {
   assignOrderNumberBeforeValidate,
   validateOrderNumber,
 } from "../payload/order-number";
-import { confirmManualPaymentAfterChange } from "../payload/order-payment-confirm";
+import { orderStatusEndpoints } from "../payload/order-status-endpoints";
 import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
 
 /**
@@ -56,8 +56,27 @@ export const Orders: CollectionConfig = {
   admin: {
     useAsTitle: "orderNumber",
     group: "Orders",
-    defaultColumns: ["orderNumber", "client", "jobStatus", "invoiceStatus"],
+    // At-a-glance operator row: number, client, intake channel, job/payment/
+    // invoice status, the grand total and the created date.
+    defaultColumns: [
+      "orderNumber",
+      "client",
+      "channel",
+      "jobStatus",
+      "paymentStatus",
+      "invoiceStatus",
+      "totals.total",
+      "createdAt",
+    ],
+    // List search. Payload's built-in search builds a `{ like }` query per
+    // listed field, which only works for text-like fields stored on `orders`
+    // — so `orderNumber` is searchable, but a relationship (`client`) is not
+    // (it stores an id, and Payload does not traverse into `clients.name` /
+    // `clients.email`). Filtering by client is still available via the filter
+    // UI. See README "Orders (operator cockpit)".
+    listSearchableFields: ["orderNumber"],
   },
+  defaultSort: "-createdAt",
   access: {
     // Operators see everything. A customer sees only their own client's orders.
     // This read function is the security boundary — Payload ANDs the returned
@@ -72,11 +91,10 @@ export const Orders: CollectionConfig = {
     update: isAdminOrOperator,
     delete: isAdminOrOperator,
   },
-  endpoints: orderWaveEndpoints,
+  endpoints: [...orderWaveEndpoints, ...orderStatusEndpoints],
   hooks: {
     beforeValidate: [assignOrderNumberBeforeValidate],
     beforeChange: [enforceJobStatusLifecycle],
-    afterChange: [confirmManualPaymentAfterChange],
     beforeDelete: [preventDeletingPaidOrInvoicedOrder],
   },
   fields: [
@@ -96,13 +114,6 @@ export const Orders: CollectionConfig = {
         description:
           "Leave blank on create to use the next GEM number (e.g. GEM-1530). Overwrite it if you need a specific number.",
       },
-    },
-    {
-      name: "client",
-      type: "relationship",
-      relationTo: "clients",
-      required: true,
-      index: true,
     },
     {
       name: "channel",
@@ -159,281 +170,6 @@ export const Orders: CollectionConfig = {
       ],
     },
     {
-      name: "waveInvoicingActions",
-      type: "ui",
-      label: "Wave invoice",
-      admin: {
-        position: "sidebar",
-        components: {
-          Field: "@/components/admin/wave-invoice-panel#WaveInvoicePanel",
-        },
-      },
-    },
-    {
-      name: "waveInvoiceId",
-      type: "text",
-      admin: {
-        description: "The Wave invoice id (opaque GraphQL ID).",
-      },
-    },
-    {
-      name: "waveInvoiceNumber",
-      type: "text",
-      admin: {
-        description:
-          "The Wave invoice number (the GEM-Invoice-#### series Gemprint assigns).",
-      },
-    },
-    {
-      name: "waveInvoiceUrl",
-      type: "text",
-      access: {
-        read: isAdminOrOperator,
-      },
-      admin: {
-        description:
-          "Wave viewUrl — a bearer link; operators only, never logged.",
-      },
-    },
-    {
-      name: "wavePdfUrl",
-      type: "text",
-      access: {
-        // The owning customer may read this so the account page can render
-        // the PDF link; everyone else stays operator-only. A bearer link is
-        // never returned for another client's order.
-        read: isOwnClientOrderOrOperator,
-      },
-      admin: {
-        description:
-          "Wave pdfUrl — a bearer link; readable by the owning customer and operators, never logged.",
-      },
-    },
-    {
-      name: "waveInvoicedAt",
-      type: "date",
-      admin: {
-        description: "When the Wave invoice was created.",
-      },
-    },
-    {
-      name: "wavePaymentId",
-      type: "text",
-      access: {
-        read: isAdminOrOperator,
-      },
-      admin: {
-        description:
-          "The Wave invoicePayment id, set when the order's payment was recorded on Wave.",
-      },
-    },
-    {
-      name: "wavePaymentRecordedAt",
-      type: "date",
-      access: {
-        read: isAdminOrOperator,
-      },
-      admin: {
-        description:
-          "When the order's payment was recorded on Wave (the idempotency guard).",
-      },
-    },
-    {
-      name: "waveStatusSyncedAt",
-      type: "date",
-      access: {
-        read: isAdminOrOperator,
-      },
-      admin: {
-        description:
-          "When the order's Wave invoice status was last synced (the sweep cursor).",
-      },
-    },
-    {
-      name: "paymentProvider",
-      type: "text",
-      admin: {
-        description:
-          "Provider id that confirmed this payment (e.g. stripe, interac). Free text so adding a rail never needs a schema change.",
-      },
-    },
-    {
-      name: "paymentStatus",
-      type: "select",
-      required: true,
-      defaultValue: "unpaid",
-      options: [
-        { label: "Unpaid", value: "unpaid" },
-        { label: "Pending", value: "pending" },
-        { label: "Paid", value: "paid" },
-        { label: "Failed", value: "failed" },
-        { label: "Refunded", value: "refunded" },
-      ],
-    },
-    {
-      name: "paymentReference",
-      type: "text",
-      admin: {
-        description:
-          "The provider's session / intent / order id for this payment.",
-      },
-    },
-    {
-      name: "paymentGross",
-      type: "number",
-      admin: {
-        description: "Gross amount the provider reported as paid.",
-      },
-    },
-    {
-      name: "paymentFee",
-      type: "number",
-      admin: {
-        description: "Processing fee the provider reported.",
-      },
-    },
-    {
-      name: "paidAt",
-      type: "date",
-      admin: {
-        description: "When payment was confirmed.",
-      },
-    },
-    {
-      name: "operatorPaymentConfirmed",
-      type: "checkbox",
-      defaultValue: false,
-      access: {
-        read: isAdminOrOperator,
-        create: isAdminOrOperator,
-        update: isAdminOrOperator,
-      },
-      admin: {
-        description:
-          "Tick when the Interac e-Transfer has arrived; the order is marked paid.",
-      },
-    },
-    {
-      name: "items",
-      type: "array",
-      required: true,
-      minRows: 1,
-      fields: [
-        {
-          name: "product",
-          type: "relationship",
-          relationTo: "products",
-          required: true,
-        },
-        {
-          name: "quantity",
-          type: "number",
-          required: true,
-          min: 1,
-          defaultValue: 1,
-        },
-        {
-          name: "options",
-          type: "json",
-        },
-        {
-          name: "unitPrice",
-          type: "number",
-          min: 0,
-        },
-        {
-          name: "lineTotal",
-          type: "number",
-          min: 0,
-          admin: {
-            description:
-              "Print total for this line (excludes the design service fee)",
-          },
-        },
-        {
-          name: "designFee",
-          type: "number",
-          min: 0,
-          admin: {
-            description:
-              "Design service fee (CAD) — invoiced as a separate line",
-          },
-        },
-        {
-          name: "priceSource",
-          type: "select",
-          required: true,
-          defaultValue: "catalog",
-          options: [
-            { label: "Catalog", value: "catalog" },
-            { label: "Manual", value: "manual" },
-          ],
-        },
-        {
-          name: "printFile",
-          type: "relationship",
-          relationTo: "print-files",
-        },
-        {
-          name: "sinaLiteOrderId",
-          type: "text",
-          access: {
-            read: isAdminOrOperator,
-          },
-        },
-        {
-          name: "sinaLiteStatus",
-          type: "text",
-          access: {
-            read: isAdminOrOperator,
-          },
-        },
-      ],
-    },
-    {
-      name: "billingAddress",
-      type: "relationship",
-      relationTo: "addresses",
-    },
-    {
-      name: "shippingAddress",
-      type: "relationship",
-      relationTo: "addresses",
-    },
-    {
-      name: "totals",
-      type: "group",
-      fields: [
-        {
-          name: "subtotal",
-          type: "number",
-          min: 0,
-        },
-        {
-          name: "tax",
-          type: "number",
-          min: 0,
-        },
-        {
-          name: "shipping",
-          type: "number",
-          min: 0,
-        },
-        {
-          name: "total",
-          type: "number",
-          min: 0,
-        },
-      ],
-    },
-    {
-      name: "notes",
-      type: "textarea",
-      access: {
-        read: isAdminOrOperator,
-      },
-    },
-    {
       name: "statusBeforeHold",
       type: "text",
       admin: {
@@ -445,6 +181,340 @@ export const Orders: CollectionConfig = {
         create: () => false,
         update: () => false,
       },
+    },
+    {
+      name: "waveInvoicingActions",
+      type: "ui",
+      label: "Wave invoice",
+      admin: {
+        position: "sidebar",
+        components: {
+          Field: "@/components/admin/wave-invoice-panel#WaveInvoicePanel",
+        },
+      },
+    },
+    {
+      name: "jobStatusActions",
+      type: "ui",
+      label: "Job status",
+      admin: {
+        position: "sidebar",
+        components: {
+          Field: "@/components/admin/order-status-panel#OrderStatusPanel",
+        },
+      },
+    },
+    {
+      type: "collapsible",
+      label: "Customer & delivery",
+      fields: [
+        {
+          name: "client",
+          type: "relationship",
+          relationTo: "clients",
+          required: true,
+          index: true,
+        },
+        {
+          name: "billingAddress",
+          type: "relationship",
+          relationTo: "addresses",
+        },
+        {
+          name: "shippingAddress",
+          type: "relationship",
+          relationTo: "addresses",
+        },
+        {
+          name: "notes",
+          type: "textarea",
+          access: {
+            read: isAdminOrOperator,
+          },
+        },
+      ],
+    },
+    {
+      type: "collapsible",
+      label: "Items & artwork",
+      fields: [
+        {
+          name: "items",
+          type: "array",
+          required: true,
+          minRows: 1,
+          fields: [
+            {
+              name: "product",
+              type: "relationship",
+              relationTo: "products",
+              required: true,
+            },
+            {
+              name: "quantity",
+              type: "number",
+              required: true,
+              min: 1,
+              defaultValue: 1,
+            },
+            {
+              name: "options",
+              type: "json",
+            },
+            {
+              name: "unitPrice",
+              type: "number",
+              min: 0,
+            },
+            {
+              name: "lineTotal",
+              type: "number",
+              min: 0,
+              admin: {
+                description:
+                  "Print total for this line (excludes the design service fee)",
+              },
+            },
+            {
+              name: "designFee",
+              type: "number",
+              min: 0,
+              admin: {
+                description:
+                  "Design service fee (CAD) — invoiced as a separate line",
+              },
+            },
+            {
+              name: "priceSource",
+              type: "select",
+              required: true,
+              defaultValue: "catalog",
+              options: [
+                { label: "Catalog", value: "catalog" },
+                { label: "Manual", value: "manual" },
+              ],
+            },
+            {
+              name: "printFile",
+              type: "relationship",
+              relationTo: "print-files",
+            },
+            {
+              name: "artworkDownload",
+              type: "ui",
+              admin: {
+                components: {
+                  Field:
+                    "@/components/admin/order-item-artwork#OrderItemArtworkDownload",
+                },
+              },
+            },
+            {
+              name: "sinaLiteOrderId",
+              type: "text",
+              access: {
+                read: isAdminOrOperator,
+              },
+            },
+            {
+              name: "sinaLiteStatus",
+              type: "text",
+              access: {
+                read: isAdminOrOperator,
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: "collapsible",
+      label: "Payment",
+      fields: [
+        {
+          name: "paymentProvider",
+          type: "text",
+          admin: {
+            description:
+              "Provider id that confirmed this payment (e.g. stripe, interac). Free text so adding a rail never needs a schema change.",
+          },
+        },
+        {
+          name: "paymentStatus",
+          type: "select",
+          required: true,
+          defaultValue: "unpaid",
+          options: [
+            { label: "Unpaid", value: "unpaid" },
+            { label: "Pending", value: "pending" },
+            { label: "Paid", value: "paid" },
+            { label: "Failed", value: "failed" },
+            { label: "Refunded", value: "refunded" },
+          ],
+        },
+        {
+          name: "paymentReference",
+          type: "text",
+          admin: {
+            description:
+              "The provider's session / intent / order id for this payment.",
+          },
+        },
+        {
+          name: "paymentGross",
+          type: "number",
+          admin: {
+            description: "Gross amount the provider reported as paid.",
+          },
+        },
+        {
+          name: "paymentFee",
+          type: "number",
+          admin: {
+            description: "Processing fee the provider reported.",
+          },
+        },
+        {
+          name: "paidAt",
+          type: "date",
+          admin: {
+            description: "When payment was confirmed.",
+          },
+        },
+        {
+          name: "operatorPaymentConfirmed",
+          type: "checkbox",
+          defaultValue: false,
+          access: {
+            read: isAdminOrOperator,
+            create: isAdminOrOperator,
+            update: isAdminOrOperator,
+          },
+          admin: {
+            readOnly: true,
+            description:
+              "Set automatically by Confirm payment received — the order is marked paid through the shared payment path.",
+          },
+        },
+      ],
+    },
+    {
+      type: "collapsible",
+      label: "Totals",
+      fields: [
+        {
+          name: "totals",
+          type: "group",
+          fields: [
+            {
+              name: "subtotal",
+              type: "number",
+              min: 0,
+            },
+            {
+              name: "tax",
+              type: "number",
+              min: 0,
+            },
+            {
+              name: "shipping",
+              type: "number",
+              min: 0,
+            },
+            {
+              name: "total",
+              type: "number",
+              min: 0,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: "collapsible",
+      label: "Invoice (Wave)",
+      fields: [
+        {
+          name: "waveInvoiceId",
+          type: "text",
+          admin: {
+            description: "The Wave invoice id (opaque GraphQL ID).",
+          },
+        },
+        {
+          name: "waveInvoiceNumber",
+          type: "text",
+          admin: {
+            description:
+              "The Wave invoice number (the GEM-Invoice-#### series Gemprint assigns).",
+          },
+        },
+        {
+          name: "waveInvoiceUrl",
+          type: "text",
+          access: {
+            read: isAdminOrOperator,
+          },
+          admin: {
+            description:
+              "Wave viewUrl — a bearer link; operators only, never logged.",
+          },
+        },
+        {
+          name: "wavePdfUrl",
+          type: "text",
+          access: {
+            // The owning customer may read this so the account page can render
+            // the PDF link; everyone else stays operator-only. A bearer link is
+            // never returned for another client's order.
+            read: isOwnClientOrderOrOperator,
+          },
+          admin: {
+            description:
+              "Wave pdfUrl — a bearer link; readable by the owning customer and operators, never logged.",
+          },
+        },
+        {
+          name: "waveInvoicedAt",
+          type: "date",
+          admin: {
+            description: "When the Wave invoice was created.",
+          },
+        },
+        {
+          name: "wavePaymentId",
+          type: "text",
+          access: {
+            read: isAdminOrOperator,
+          },
+          admin: {
+            description:
+              "The Wave invoicePayment id, set when the order's payment was recorded on Wave.",
+          },
+        },
+        {
+          name: "wavePaymentRecordedAt",
+          type: "date",
+          access: {
+            read: isAdminOrOperator,
+          },
+          admin: {
+            description:
+              "When the order's payment was recorded on Wave (the idempotency guard).",
+          },
+        },
+        {
+          name: "waveStatusSyncedAt",
+          type: "date",
+          access: {
+            read: isAdminOrOperator,
+          },
+          admin: {
+            description:
+              "When the order's Wave invoice status was last synced (the sweep cursor).",
+          },
+        },
+      ],
     },
   ],
 };

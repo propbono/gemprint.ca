@@ -5,8 +5,8 @@
  * Adding a rail means writing one provider module that implements
  * `PaymentProvider`, registering it in `registry.ts`, and setting its env
  * vars. Automatic rails need nothing else; manual (operator-confirmed) rails
- * also wire a confirmation hook on the orders collection (see
- * `payload/order-payment-confirm.ts`). This file is types only — no provider
+ * also wire a confirmation endpoint on the orders collection (see
+ * `payload/order-status-endpoints.ts`). This file is types only — no provider
  * implementation and no gateway SDK lives here (see `providers/stripe.ts` and
  * `providers/interac.ts`).
  */
