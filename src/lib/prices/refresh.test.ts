@@ -242,6 +242,15 @@ describe("evaluateRefreshCadence", () => {
     ).toBe(true);
   });
 
+  it("is due when the cron time lands a few ms before the exact next-due instant", () => {
+    const result = evaluateRefreshCadence({
+      now: new Date("2026-01-10T07:00:00.000Z"),
+      lastRefreshAt: "2026-01-09T07:00:00.250Z",
+      refreshDays: "1",
+    });
+    expect(result.due).toBe(true);
+  });
+
   it("honours the 3-day and 7-day cadences", () => {
     const twoDaysAgo = "2026-01-08T07:00:00.000Z";
     const sixDaysAgo = "2026-01-04T07:00:00.000Z";
@@ -335,6 +344,24 @@ describe("fetchSinaLiteVariants", () => {
 
     expect(result).toHaveLength(2);
     expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it("invokes onTruncated when a full page repeats with no new keys", async () => {
+    const page = [
+      { key: "1-2", price: 1.1 },
+      { key: "1-3", price: 2.2 },
+    ];
+    const fetchFn = vi.fn(async () => jsonResponse(page));
+    const onTruncated = vi.fn();
+
+    const result = await fetchSinaLiteVariants("2", fetchFn as never, {
+      pageSize: 2,
+      onTruncated,
+    });
+
+    expect(result).toHaveLength(2);
+    expect(onTruncated).toHaveBeenCalledTimes(1);
+    expect(onTruncated).toHaveBeenCalledWith({ variantId: "2", offset: 2 });
   });
 
   it("throws a typed http error on non-2xx", async () => {
@@ -695,6 +722,41 @@ describe("refreshProductPrices", () => {
 
     expect(result).toMatchObject({ mismatches: 0, errors: 0 });
     expect(logger).not.toHaveBeenCalled();
+  });
+
+  it("flags and counts a truncated matrix but still upserts the collected rows", async () => {
+    const page = Array.from({ length: 1000 }, (_, index) => ({
+      key: `1-${index}`,
+      price: 1.5,
+    }));
+    const fake = createFakePayload({
+      products: [{ id: 1, active: true, sinaLiteProductId: "2" }],
+      pricing: {},
+    });
+    const fetchFn = vi.fn(async () => jsonResponse(page)) as unknown as typeof fetch;
+    const logger = vi.fn();
+
+    const result = await refreshProductPrices({
+      force: true,
+      fetchFn,
+      payload: fake.payload,
+      logger,
+    });
+
+    expect(result).toMatchObject({
+      skipped: false,
+      completed: true,
+      truncatedMatrices: 1,
+      rowsUpserted: 1000,
+      rowsCreated: 1000,
+      errors: 0,
+    });
+    expect(fake.state.priceRows).toHaveLength(1000);
+    expect(String(fake.state.pricing.lastPriceRefreshSummary)).toContain(
+      "1 truncated matrix(es)"
+    );
+    expect(logger).toHaveBeenCalled();
+    expect(String(logger.mock.calls[0][0])).toContain("truncated matrix");
   });
 
   it("counts a failing product as an error and continues with the rest", async () => {

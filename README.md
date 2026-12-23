@@ -246,7 +246,11 @@ for every operation.
   sends the required `user-agent` header. Non-2xx, invalid JSON, a bad payload
   shape and timeouts surface as a typed `SinaLiteVariantsError`, never a raw
   exception. It also stops when a page contributes no new keys, because the
-  live endpoint has been observed to repeat page 0 regardless of offset.
+  live endpoint has been observed to repeat page 0 regardless of offset. When
+  a full page repeats with no new keys (offset ignored), the matrix is
+  reported as **truncated**: the collected rows are still upserted, the
+  truncation is logged and counted in the summary, so a matrix over 1000 rows
+  is never silently dropped.
 - `refreshProductPrices({ force?, now?, fetchFn?, payload?, logger?,
   timeBudgetMs? })` reads the `pricing` global and checks the cadence first:
   unless `force` is set, it returns `{ skipped: true, reason }` without calling
@@ -266,8 +270,9 @@ for every operation.
   last completed product id) in the `pricing` global so the next run continues.
   When every product has been processed the cursor resets and
   `lastPriceRefreshAt` + `lastPriceRefreshSummary` ("N products processed, M
-  rows upserted, K spot-check mismatch(es)") are written. A product-level
-  fetch failure is logged/counted and the run continues.
+  rows upserted, K spot-check mismatch(es)[, T truncated matrix(es)]") are
+  written. A product-level fetch failure is logged/counted and the run
+  continues.
 
 **Cadence** lives in the `pricing` global: `priceRefreshDays` is a required
 select of `1` / `3` / `7` (default `1`, string values) with description "How

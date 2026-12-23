@@ -123,8 +123,15 @@ function toValidDate(value: string | Date | null | undefined): Date | null {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * Grace window so a fixed daily cron (e.g. `0 7 * * *`) is due even when the
+ * previous run recorded `lastPriceRefreshAt` a few milliseconds after the
+ * cron second (e.g. 07:00:00.250 vs the next day's 07:00:00.000).
+ */
+export const CADENCE_GRACE_MS = 5 * 60 * 1000;
+
+/**
  * Cadence check: due when there is no valid `lastPriceRefreshAt`, otherwise
- * when at least `priceRefreshDays × 24h` has elapsed.
+ * when at least `priceRefreshDays × 24h` has elapsed (within a small grace).
  */
 export function evaluateRefreshCadence({
   now,
@@ -145,7 +152,7 @@ export function evaluateRefreshCadence({
     };
   }
   const nextDueAt = new Date(last.getTime() + days * DAY_MS);
-  if (now.getTime() < nextDueAt.getTime()) {
+  if (now.getTime() < nextDueAt.getTime() - CADENCE_GRACE_MS) {
     return {
       due: false,
       reason: `not due until ${nextDueAt.toISOString()} (cadence ${days} day(s))`,
@@ -273,12 +280,18 @@ async function requestVariantsPage({
  *
  * The live endpoint has been observed to ignore the offset and repeat page 0;
  * pagination therefore also stops when a page contributes no new keys, which
- * keeps a run finite instead of looping forever.
+ * keeps a run finite instead of looping forever. When a full page repeats with
+ * no new keys the matrix is silently truncated, so `onTruncated` is invoked to
+ * let callers surface that instead of dropping rows without a signal.
  */
 export async function fetchSinaLiteVariants(
   variantId: string,
   fetchFn: typeof fetch = fetch,
-  options: { timeoutMs?: number; pageSize?: number } = {}
+  options: {
+    timeoutMs?: number;
+    pageSize?: number;
+    onTruncated?: (info: { variantId: string; offset: number }) => void;
+  } = {}
 ): Promise<SinaLiteVariantRow[]> {
   const timeoutMs = options.timeoutMs ?? SINALITE_VARIANTS_TIMEOUT_MS;
   const pageSize = options.pageSize ?? SINALITE_VARIANTS_PAGE_SIZE;
@@ -298,7 +311,11 @@ export async function fetchSinaLiteVariants(
       if (!collected.has(row.key)) newKeys += 1;
       collected.set(row.key, row);
     }
-    if (rows.length < pageSize || newKeys === 0) break;
+    if (rows.length < pageSize) break;
+    if (newKeys === 0) {
+      options.onTruncated?.({ variantId, offset });
+      break;
+    }
     offset += rows.length;
   }
 
@@ -344,6 +361,7 @@ export type RefreshProductPricesResult =
       rowsUpdated: number;
       mismatches: number;
       errors: number;
+      truncatedMatrices: number;
       cursor: string | null;
       summary: string;
       lastPriceRefreshAt: string | null;
@@ -368,11 +386,16 @@ function formatSummary(counts: {
   rowsUpserted: number;
   mismatches: number;
   errors: number;
+  truncatedMatrices: number;
 }): string {
-  const base = `${counts.productsProcessed} product(s) processed, ${counts.rowsUpserted} row(s) upserted, ${counts.mismatches} spot-check mismatch(es)`;
-  return counts.errors > 0
-    ? `${base}, ${counts.errors} product error(s)`
-    : base;
+  let summary = `${counts.productsProcessed} product(s) processed, ${counts.rowsUpserted} row(s) upserted, ${counts.mismatches} spot-check mismatch(es)`;
+  if (counts.truncatedMatrices > 0) {
+    summary += `, ${counts.truncatedMatrices} truncated matrix(es)`;
+  }
+  if (counts.errors > 0) {
+    summary += `, ${counts.errors} product error(s)`;
+  }
+  return summary;
 }
 
 function parseCursorId(cursor: string | null | undefined): number | null {
@@ -499,7 +522,13 @@ async function spotCheckProduct({
 }
 
 type ProductRefreshOutcome =
-  | { ok: true; created: number; updated: number; mismatches: number }
+  | {
+      ok: true;
+      created: number;
+      updated: number;
+      mismatches: number;
+      truncated: boolean;
+    }
   | { ok: false; error: string };
 
 async function refreshOneProduct({
@@ -519,7 +548,15 @@ async function refreshOneProduct({
 }): Promise<ProductRefreshOutcome> {
   const variantId = product.sinaLiteProductId as string;
   try {
-    const rows = await fetchSinaLiteVariants(variantId, fetchFn);
+    let truncated = false;
+    const rows = await fetchSinaLiteVariants(variantId, fetchFn, {
+      onTruncated: ({ offset }) => {
+        truncated = true;
+        logger(
+          `price refresh truncated matrix for product ${product.id} (${variantId}) at offset ${offset}: full page repeated with no new keys`
+        );
+      },
+    });
     const { created, updated } = await upsertProductRows(
       db,
       product.id,
@@ -534,7 +571,7 @@ async function refreshOneProduct({
       fetchFn,
       logger,
     });
-    return { ok: true, created, updated, mismatches };
+    return { ok: true, created, updated, mismatches, truncated };
   } catch (error) {
     return {
       ok: false,
@@ -560,6 +597,7 @@ type RefreshTally = {
   rowsUpdated: number;
   mismatches: number;
   errors: number;
+  truncatedMatrices: number;
   completed: boolean;
   lastProcessedId: string | null;
 };
@@ -590,6 +628,7 @@ async function processRefreshBatch({
     rowsUpdated: 0,
     mismatches: 0,
     errors: 0,
+    truncatedMatrices: 0,
     completed: true,
     lastProcessedId: cursorId != null ? String(cursorId) : null,
   };
@@ -612,6 +651,7 @@ async function processRefreshBatch({
       tally.rowsCreated += outcome.created;
       tally.rowsUpdated += outcome.updated;
       tally.mismatches += outcome.mismatches;
+      if (outcome.truncated) tally.truncatedMatrices += 1;
     } else {
       tally.errors += 1;
       logger(
@@ -680,6 +720,7 @@ export async function refreshProductPrices(
     rowsUpserted,
     mismatches: tally.mismatches,
     errors: tally.errors,
+    truncatedMatrices: tally.truncatedMatrices,
   });
 
   const baseResult = {
@@ -691,6 +732,7 @@ export async function refreshProductPrices(
     rowsUpdated: tally.rowsUpdated,
     mismatches: tally.mismatches,
     errors: tally.errors,
+    truncatedMatrices: tally.truncatedMatrices,
     cursor: tally.lastProcessedId,
     summary,
   };
