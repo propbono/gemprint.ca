@@ -272,6 +272,32 @@ function RowPrice({
     );
   }
 
+  if (
+    pricing.reason === "no-price" &&
+    typeof row.unitPrice === "number" &&
+    Number.isFinite(row.unitPrice) &&
+    typeof row.lineTotal === "number" &&
+    Number.isFinite(row.lineTotal)
+  ) {
+    const designFee =
+      typeof row.designFee === "number" && Number.isFinite(row.designFee)
+        ? row.designFee
+        : 0;
+    return (
+      <div
+        style={{
+          fontSize: "13px",
+          color: "var(--theme-elevation-800, #1e293b)",
+          lineHeight: 1.5,
+        }}
+      >
+        <strong>Line total: {formatMoney(row.lineTotal)}</strong>
+        {" · "}Unit: {formatMoney(row.unitPrice)}
+        {designFee > 0 ? ` · Design service: ${formatMoney(designFee)}` : ""}
+      </div>
+    );
+  }
+
   const isNoPrice = pricing.reason === "no-price";
   return (
     <div

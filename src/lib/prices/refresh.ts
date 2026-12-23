@@ -13,13 +13,16 @@
  *   2. **From-price min scan** — pages the SinaLite variants matrix per active
  *      product and writes only the cheapest wholesale `price` back to the
  *      product's `basePrice` (2dp). Resumes via `pricing.priceFromCursor`
- *      (`productId:offset`).
+ *      (`productId:offset:minPrice`, carrying the running minimum so a resumed
+ *      product never loses the cheapest price from already-scanned pages).
  *
- * A run stops as soon as the wall-clock budget (`DEFAULT_REFRESH_BUDGET_MS`,
- * well below the Vercel `maxDuration = 60`) is spent and persists both cursors
- * so the next daily cron continues. When both phases finish,
- * `lastPriceRefreshAt` + `lastPriceRefreshSummary` are written and the cursors
- * reset. Operator `priceOverride` / `manuallyEdited` are never written.
+ * Each phase gets an independent share of the wall-clock budget
+ * (`DEFAULT_REFRESH_BUDGET_MS`, well below the Vercel `maxDuration = 60`) so a
+ * large phase-1 backlog cannot starve the from-price scan. Cursors are
+ * persisted after each phase so the next daily cron continues; when both
+ * phases finish, `lastPriceRefreshAt` + `lastPriceRefreshSummary` are written
+ * and the cursors reset. Operator `priceOverride` / `manuallyEdited` are never
+ * written.
  *
  * Everything external is injectable (`fetchFn`, `now`, `payload`, `logger`,
  * `timeBudgetMs`) so the service is unit-testable without network or DB.
@@ -341,15 +344,29 @@ function parseCursorId(cursor: string | null | undefined): number | null {
 function parseFromCursor(cursor: string | null | undefined): {
   productId: number | null;
   offset: number;
+  minPrice: number | null;
 } {
-  if (!cursor) return { productId: null, offset: 0 };
-  const [productPart, offsetPart] = cursor.split(":");
+  if (!cursor) return { productId: null, offset: 0, minPrice: null };
+  const [productPart, offsetPart, minPart] = cursor.split(":");
   const productId = Number(productPart);
   const offset = Number(offsetPart);
+  const minPrice =
+    minPart === undefined || minPart === "" ? null : Number(minPart);
   return {
     productId: Number.isFinite(productId) ? productId : null,
     offset: Number.isFinite(offset) && offset >= 0 ? offset : 0,
+    minPrice: minPrice != null && Number.isFinite(minPrice) ? minPrice : null,
   };
+}
+
+function formatFromCursor(
+  productId: number,
+  offset: number,
+  minPrice: number | null
+): string {
+  return minPrice == null
+    ? `${productId}:${offset}`
+    : `${productId}:${offset}:${minPrice}`;
 }
 
 async function loadActiveProducts(db: Payload): Promise<ProductForScan[]> {
@@ -611,7 +628,7 @@ type FromScanResult = {
 /**
  * Page the variants matrix per product and write the cheapest wholesale price
  * back to the product's `basePrice`. Only the minimum is kept — rows are never
- * stored. Resumes from `productId:offset`.
+ * stored. Resumes from `productId:offset:minPrice`.
  */
 type ScanProductResult = {
   done: boolean;
@@ -674,6 +691,7 @@ async function scanProductFromPrice({
   product,
   variantId,
   resumeOffset,
+  resumeMinPrice,
   fetchFn,
   logger,
   timeBudgetMs,
@@ -683,13 +701,14 @@ async function scanProductFromPrice({
   product: ProductForScan;
   variantId: string;
   resumeOffset: number;
+  resumeMinPrice: number | null;
   fetchFn: typeof fetch;
   logger: (message: string) => void;
   timeBudgetMs: number;
   startedAt: number;
 }): Promise<ScanProductResult> {
   let offset = resumeOffset;
-  let minPrice: number | null = null;
+  let minPrice: number | null = resumeMinPrice;
   const seenKeys = new Set<string>();
 
   for (;;) {
@@ -698,10 +717,10 @@ async function scanProductFromPrice({
         done: false,
         minPrice,
         error: false,
-        cursor: `${product.id}:${offset}`,
+        cursor: formatFromCursor(product.id, offset, minPrice),
       };
     }
-    await saveFromCursor(db, `${product.id}:${offset}`);
+    await saveFromCursor(db, formatFromCursor(product.id, offset, minPrice));
 
     const page = await fetchScanPage({
       product,
@@ -800,7 +819,7 @@ async function scanFromPrices({
   logger: (message: string) => void;
   timeBudgetMs: number;
   startedAt: number;
-  resume: { productId: number | null; offset: number };
+  resume: { productId: number | null; offset: number; minPrice: number | null };
 }): Promise<FromScanResult> {
   const products = await loadActiveProducts(db);
   const startIndex =
@@ -814,11 +833,13 @@ async function scanFromPrices({
 
   for (let i = 0; i < list.length; i += 1) {
     const product = list[i];
+    const isResumeProduct = product.id === resume.productId;
     const outcome = await scanProductFromPrice({
       db,
       product,
       variantId: product.sinaLiteProductId as string,
-      resumeOffset: product.id === resume.productId ? resume.offset : 0,
+      resumeOffset: isResumeProduct ? resume.offset : 0,
+      resumeMinPrice: isResumeProduct ? resume.minPrice : null,
       fetchFn,
       logger,
       timeBudgetMs,
@@ -840,7 +861,7 @@ async function scanFromPrices({
     errors += tally.errors;
 
     const next = list[i + 1];
-    await saveFromCursor(db, next ? `${next.id}:0` : null);
+    await saveFromCursor(db, next ? formatFromCursor(next.id, 0, null) : null);
   }
 
   return { completed: true, productsScanned, errors, cursor: null };
@@ -920,45 +941,42 @@ export async function refreshProductPrices(
     scanErrors: 0,
   };
 
-  // Resume phase 2 only when phase 1 already completed (its cursor cleared).
-  const resumePhase2Only =
-    settings.priceFromCursor != null && settings.priceRefreshCursor == null;
+  // Run both phases each invocation with independent budget shares so a large
+  // phase-1 backlog cannot starve the from-price scan. Each phase persists its
+  // own cursor and the next cron continues whichever one is still in progress.
+  const phase1StartedAt = Date.now();
+  const phase1BudgetMs = Math.floor(timeBudgetMs / 2);
+  const phase1 = await refreshStaleRows({
+    db,
+    thresholdIso,
+    cursorId: parseCursorId(settings.priceRefreshCursor),
+    fetchFn,
+    fetchedAt,
+    logger,
+    timeBudgetMs: phase1BudgetMs,
+    startedAt: phase1StartedAt,
+  });
+  counts.rowsRefreshed = phase1.rowsRefreshed;
+  counts.refreshErrors = phase1.errors;
 
-  if (!resumePhase2Only) {
-    const phase1 = await refreshStaleRows({
-      db,
-      thresholdIso,
-      cursorId: parseCursorId(settings.priceRefreshCursor),
-      fetchFn,
-      fetchedAt,
-      logger,
-      timeBudgetMs,
-      startedAt,
-    });
-    counts.rowsRefreshed = phase1.rowsRefreshed;
-    counts.refreshErrors = phase1.errors;
-    if (!phase1.completed) {
-      return partialRefreshResult(
-        counts,
-        phase1.cursor,
-        settings.priceFromCursor ?? null
-      );
-    }
-  }
-
+  const phase2StartedAt = Date.now();
+  const phase2BudgetMs = Math.max(
+    0,
+    timeBudgetMs - (phase2StartedAt - startedAt)
+  );
   const phase2 = await scanFromPrices({
     db,
     fetchFn,
     logger,
-    timeBudgetMs,
-    startedAt,
+    timeBudgetMs: phase2BudgetMs,
+    startedAt: phase2StartedAt,
     resume: parseFromCursor(settings.priceFromCursor),
   });
   counts.productsScanned = phase2.productsScanned;
   counts.scanErrors = phase2.errors;
 
-  if (!phase2.completed) {
-    return partialRefreshResult(counts, null, phase2.cursor);
+  if (!phase1.completed || !phase2.completed) {
+    return partialRefreshResult(counts, phase1.cursor, phase2.cursor);
   }
 
   const summary = formatRefreshSummary(counts);

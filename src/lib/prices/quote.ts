@@ -41,7 +41,7 @@ export type QuotePriceRow = StoredPriceRow;
 export type QuoteSource = "override" | "cache" | "sina" | null;
 
 export type ResolveCombinationResult = {
-  /** Final retail unit price, or `null` when SinaLite cannot price it. */
+  /** Final retail total price for the quantity break, or `null` when SinaLite cannot price it. */
   price: number | null;
   source: QuoteSource;
   /** True when a brand-new `product-prices` row was written by this call. */

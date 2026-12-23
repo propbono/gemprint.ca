@@ -576,6 +576,33 @@ describe("refreshProductPrices — from-price min scan (phase 2)", () => {
     expect(offsets).toEqual([1000, 2000]);
   });
 
+  it("carries the partial minimum across a mid-scan resume", async () => {
+    const rows = Array.from({ length: 2500 }, (_, index) => ({
+      key: `1-${index}`,
+      price: index === 500 ? 2.5 : 10 + (index % 7),
+    }));
+    const fake = createFakePayload({
+      products: [
+        { id: 1, active: true, sinaLiteProductId: "2", basePrice: 99 },
+      ],
+      pricing: {
+        priceRefreshDays: "7",
+        lastPriceRefreshAt: "2026-01-09T07:00:00.000Z", // not due
+        priceFromCursor: "1:1000:2.5", // carried min from page 0
+      },
+    });
+    const fetchFn = makeFetch({ matrix: new Map([["2", rows]]) });
+
+    const result = await refreshProductPrices({
+      now: new Date("2026-01-10T07:00:00.000Z"),
+      fetchFn,
+      payload: fake.payload,
+    });
+
+    expect(result).toMatchObject({ skipped: false, completed: true });
+    expect(fake.state.products[0].basePrice).toBe(2.5);
+  });
+
   it("counts a per-product fetch error and continues to the next product", async () => {
     const fake = createFakePayload({
       products: [

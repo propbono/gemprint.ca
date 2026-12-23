@@ -459,12 +459,19 @@ resumable, budget-bounded phases and never pulls the full matrix:
 - **Phase 2 — from-price min scan:** pages `GET /variants/{id}/{offset}`
   (1,000 rows/page, `user-agent` required) per active product and writes only
   the cheapest wholesale price back to the product's `basePrice` (2dp) — rows
-  are never stored. Resumes via `pricing.priceFromCursor` (`productId:offset`).
-- **Budget:** a run stops starting new work once `DEFAULT_REFRESH_BUDGET_MS`
-  (30s) is spent and persists both cursors so the next daily cron continues.
-  When both phases finish, `lastPriceRefreshAt` + `lastPriceRefreshSummary`
-  are written and the cursors reset. A per-row/per-product failure is logged
-  and counted, never fatal.
+  are never stored. Resumes via `pricing.priceFromCursor`
+  (`productId:offset:minPrice`), which carries the running minimum so a
+  resumed product never loses the cheapest price from already-scanned pages.
+- **Budget:** each phase gets an independent share of
+  `DEFAULT_REFRESH_BUDGET_MS` (30s) so a large phase-1 backlog cannot starve
+  the from-price scan; both cursors are persisted each invocation so the next
+  daily cron continues. When both phases finish, `lastPriceRefreshAt` +
+  `lastPriceRefreshSummary` are written and the cursors reset. A
+  per-row/per-product failure is logged and counted, never fatal.
+- **Legacy full-matrix rows:** a previous full-mirror sync may have left many
+  stale `product-prices` rows; phase 1 re-prices them over several nightly
+  runs. Operators may instead clear them once before first use
+  (`DELETE FROM product_prices`) — the sparse cache repopulates on demand.
 
 **Cadence** lives in the `pricing` global: `priceRefreshDays` is a required
 select of `1` / `3` / `7` (default `1`, string values); `lastPriceRefreshAt`,

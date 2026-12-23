@@ -123,7 +123,7 @@ export const Pricing: GlobalConfig = {
       admin: {
         readOnly: true,
         description:
-          "Batch continuation cursor (productId:offset) for the nightly from-price min scan.",
+          "Batch continuation cursor (productId:offset:minPrice) for the nightly from-price min scan.",
       },
     },
   ],
