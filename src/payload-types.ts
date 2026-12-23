@@ -304,7 +304,7 @@ export interface Product {
   minQuantity?: number | null;
   maxQuantity?: number | null;
   /**
-   * This SKU's configurable options (size, qty, sides, coating, turnaround, …) with their SinaLite option ids.
+   * This SKU's configurable options (size, qty, sides, coating, turnaround, …) with their SinaLite option ids. Drag order = the stored order = the configurator's display order.
    */
   optionGroups?:
     | {
@@ -313,7 +313,7 @@ export interface Product {
          */
         group: string;
         /**
-         * Human-readable label, e.g. Size, Quantity, Sides.
+         * Human-readable label, e.g. Size, Quantity, Printed Sides.
          */
         label?: string | null;
         values?:
@@ -838,6 +838,7 @@ export interface ProductsSelect<T extends boolean = true> {
   slug?: T;
   category?: T;
   sinaLiteProductId?: T;
+  paperFinish?: T;
   basePrice?: T;
   minQuantity?: T;
   maxQuantity?: T;

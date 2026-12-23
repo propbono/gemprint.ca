@@ -385,7 +385,7 @@ export function defaultOptionId(
 }
 
 /**
- * The widget's default selections for a product: canonical group order,
+ * The widget's default selections for a product: stored group order,
  * business cards default to 3.5 x 2, everything else keeps first-value
  * defaults.
  */

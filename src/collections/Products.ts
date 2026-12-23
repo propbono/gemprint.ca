@@ -114,7 +114,8 @@ export const Products: CollectionConfig = {
           name: "label",
           type: "text",
           admin: {
-            description: "Human-readable label, e.g. Size, Quantity, Sides.",
+            description:
+              "Human-readable label, e.g. Size, Quantity, Printed Sides.",
           },
         },
         {
