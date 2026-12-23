@@ -36,20 +36,20 @@ function runDeleteHook(
 }
 
 describe("hasRecordedPayment", () => {
-  it("is false for unpaid and pending orders (no money on record)", () => {
+  it("is false for unpaid, pending and failed orders (no money on record)", () => {
     expect(hasRecordedPayment(fakeOrder({ paymentStatus: "unpaid" }))).toBe(
       false
     );
     expect(hasRecordedPayment(fakeOrder({ paymentStatus: "pending" }))).toBe(
       false
     );
+    expect(hasRecordedPayment(fakeOrder({ paymentStatus: "failed" }))).toBe(
+      false
+    );
   });
 
-  it("is true for paid, failed and refunded orders", () => {
+  it("is true for paid and refunded orders", () => {
     expect(hasRecordedPayment(fakeOrder({ paymentStatus: "paid" }))).toBe(true);
-    expect(hasRecordedPayment(fakeOrder({ paymentStatus: "failed" }))).toBe(
-      true
-    );
     expect(hasRecordedPayment(fakeOrder({ paymentStatus: "refunded" }))).toBe(
       true
     );
@@ -98,6 +98,9 @@ describe("orderDeleteBlockReason", () => {
     expect(orderDeleteBlockReason(fakeOrder())).toBeNull();
     expect(
       orderDeleteBlockReason(fakeOrder({ paymentStatus: "pending" }))
+    ).toBeNull();
+    expect(
+      orderDeleteBlockReason(fakeOrder({ paymentStatus: "failed" }))
     ).toBeNull();
   });
 
@@ -172,5 +175,16 @@ describe("preventDeletingPaidOrInvoicedOrder", () => {
   it("does not throw when the order no longer exists", async () => {
     const { promise } = runDeleteHook(null);
     await expect(promise).resolves.toBeUndefined();
+  });
+
+  it("propagates a genuine findByID error instead of failing open", async () => {
+    const readError = new Error("database unavailable");
+    const { promise } = runDeleteHook(
+      null,
+      vi.fn(async () => {
+        throw readError;
+      })
+    );
+    await expect(promise).rejects.toBe(readError);
   });
 });

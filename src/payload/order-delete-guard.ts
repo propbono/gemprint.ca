@@ -32,12 +32,13 @@ export type OrderDeleteGuardShape = Pick<
 
 /**
  * `paymentStatus` values that mean no money is on record for the order.
- * Everything else (`paid`, `failed`, `refunded`) is a recorded payment: a
- * provider reference may exist and the order must be cancelled, not deleted.
+ * Everything else (`paid`, `refunded`) is a recorded payment and the order
+ * must be cancelled, not deleted.
  */
 const PAYMENT_STATUSES_WITHOUT_RECORDED_PAYMENT: ReadonlySet<string> = new Set([
   "unpaid",
   "pending",
+  "failed",
 ]);
 
 /** True when the order has a recorded payment (or a confirmed paid date). */
@@ -111,16 +112,14 @@ export function orderDeleteBlockReason(
  */
 export const preventDeletingPaidOrInvoicedOrder: CollectionBeforeDeleteHook =
   async ({ id, req }) => {
-    const order = await req.payload
-      .findByID({
-        collection: "orders",
-        id,
-        depth: 0,
-        overrideAccess: true,
-        disableErrors: true,
-        req,
-      })
-      .catch(() => null);
+    const order = await req.payload.findByID({
+      collection: "orders",
+      id,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+      req,
+    });
 
     // Missing order: let Payload's normal not-found handling answer.
     if (!order) return;

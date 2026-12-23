@@ -87,7 +87,7 @@ validation error — saving again picks the next free number.
 
 **Deleting orders.** A `beforeDelete` hook (`src/payload/order-delete-guard.ts`)
 refuses to hard-delete an order that has a recorded payment (`paymentStatus`
-other than `unpaid`/`pending`, or a `paidAt` timestamp) or a Wave invoice
+other than `unpaid`/`pending`/`failed`, or a `paidAt` timestamp) or a Wave invoice
 (`waveInvoiceId` / `waveInvoiceNumber` / `waveInvoicedAt` present, or
 `invoiceStatus` other than `none`), because that would silently release a
 customer-facing number. Set `jobStatus` to `cancelled` instead. Unpaid,
