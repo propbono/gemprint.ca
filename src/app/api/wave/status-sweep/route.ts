@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
-import { NextResponse } from "next/server";
 import { isWaveEnabled } from "@/lib/wave/client";
 import { sweepWaveInvoiceStatuses } from "@/lib/wave/service";
+import { NextResponse } from "next/server";
 
 function error(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });

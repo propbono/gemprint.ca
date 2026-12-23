@@ -353,19 +353,22 @@ PDF link. `waveInvoiceUrl`/`wavePdfUrl` are bearer links — never logged or
 wrapped in analytics.
 
 **Status sync (manual refresh + automatic sweep).** `orders.invoiceStatus` is a
-mirror of Wave's real invoice status; the admin order view and `/account` read
-it, so it must keep up with Wave (`SENT` → `VIEWED` → `PARTIAL` → `PAID` /
-`OVERDUE`, …). Wave's statuses map 1:1 onto the order select values (an unknown
-status leaves the stored value untouched). Two triggers keep it in step:
+mirror of Wave's real invoice status; the admin order view reads it directly
+and `/account` reads the mirrored `wavePdfUrl`, so both must keep up with Wave
+(`SENT` → `VIEWED` → `PARTIAL` → `PAID` / `OVERDUE`, …). Wave's statuses map
+1:1 onto the order select values (an unknown status leaves the stored value
+untouched). Two triggers keep it in step:
 
 - **Operator refresh** — the "Refresh status" button in the admin order's Wave
   panel (shown once the order has a `waveInvoiceId`) calls the operator-only
   `POST /api/orders/:id/wave-status` (`syncWaveInvoiceStatusForOrder`). It
-  fetches the Wave invoice and writes the order only when something changed
-  (status, plus `waveInvoiceUrl`/`wavePdfUrl` when Wave returns new links and a
-  missing `waveInvoiceNumber`); a Wave error comes back as a message, never a
-  crash. With `WAVE_INVOICING_ENABLED` off / Wave unconfigured it is an inert
-  no-op that makes no Wave call and explains why.
+  fetches the Wave invoice and mirrors back its status and links —
+  `invoiceStatus`, plus `waveInvoiceUrl`/`wavePdfUrl` when Wave returns new
+  links and a missing `waveInvoiceNumber` — writing each mirrored field only
+  when it changed, while every successful read advances the
+  `waveStatusSyncedAt` sweep cursor. A Wave error comes back as a message,
+  never a crash. With `WAVE_INVOICING_ENABLED` off / Wave unconfigured it is an
+  inert no-op that makes no Wave call and explains why.
 - **Automatic sweep** — Vercel cron `GET /api/wave/status-sweep` runs twice
   daily at 13:00 and 21:00 UTC (`0 13,21 * * *` in `vercel.json`; ~9am and 5pm
   Eastern). Same guard as the uploads sweep: `Authorization: Bearer
