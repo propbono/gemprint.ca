@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/actions/account", () => ({
+  loginCustomer: vi.fn(),
   requestCustomerPasswordReset: mocks.requestCustomerPasswordReset,
   resetCustomerPassword: mocks.resetCustomerPassword,
   signupCustomer: vi.fn(),

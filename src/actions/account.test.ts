@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getPayload: vi.fn(),
+  cookieStore: {
+    get: vi.fn(),
+    set: vi.fn(),
+    delete: vi.fn(),
+  },
 }));
 
 vi.mock("payload", async (importOriginal) => {
@@ -10,19 +15,159 @@ vi.mock("payload", async (importOriginal) => {
   return { ...actual, getPayload: mocks.getPayload };
 });
 
+vi.mock("next/headers", () => ({
+  cookies: vi.fn(async () => mocks.cookieStore),
+}));
+
+import {
+  CUSTOMER_AUTH_COOKIE_NAME,
+  CUSTOMER_AUTH_TOKEN_EXPIRATION_SECONDS,
+} from "@/lib/customer-session";
 import {
   CUSTOMER_PASSWORD_RESET_INVALID_TOKEN_MESSAGE,
   CUSTOMER_PASSWORD_RESET_NEUTRAL_MESSAGE,
   CUSTOMER_PASSWORD_RESET_SUCCESS_MESSAGE,
 } from "@/lib/password-reset";
-import { requestCustomerPasswordReset, resetCustomerPassword } from "./account";
+import {
+  loginCustomer,
+  logoutCustomer,
+  requestCustomerPasswordReset,
+  resetCustomerPassword,
+} from "./account";
 
 const forgotPassword = vi.fn();
 const resetPassword = vi.fn();
+const login = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.getPayload.mockResolvedValue({ forgotPassword, resetPassword });
+  mocks.getPayload.mockResolvedValue({ forgotPassword, resetPassword, login });
+});
+
+describe("loginCustomer", () => {
+  it("calls payload.login and sets only the customer session cookie", async () => {
+    login.mockResolvedValue({
+      token: "customer-jwt",
+      user: { id: 10, collection: "customers" },
+    });
+
+    const result = await loginCustomer({
+      email: "  Jane@Example.COM ",
+      password: "password123",
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(login).toHaveBeenCalledWith({
+      collection: "customers",
+      data: { email: "jane@example.com", password: "password123" },
+    });
+    expect(mocks.cookieStore.set).toHaveBeenCalledTimes(1);
+    expect(mocks.cookieStore.set).toHaveBeenCalledWith(
+      CUSTOMER_AUTH_COOKIE_NAME,
+      "customer-jwt",
+      expect.objectContaining({
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: CUSTOMER_AUTH_TOKEN_EXPIRATION_SECONDS,
+      })
+    );
+    expect(mocks.cookieStore.set).not.toHaveBeenCalledWith(
+      "payload-token",
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
+  it("leaves an existing admin payload-token cookie untouched", async () => {
+    const jar = new Map<string, string>([["payload-token", "admin-jwt"]]);
+    mocks.cookieStore.set.mockImplementation((name: string, value: string) => {
+      jar.set(name, value);
+    });
+    login.mockResolvedValue({ token: "customer-jwt" });
+
+    await loginCustomer({ email: "jane@example.com", password: "secret123" });
+
+    expect(jar.get("payload-token")).toBe("admin-jwt");
+    expect(jar.get(CUSTOMER_AUTH_COOKIE_NAME)).toBe("customer-jwt");
+  });
+
+  it("returns Payload's lockout error without setting a cookie", async () => {
+    login.mockRejectedValue(
+      Object.assign(
+        new Error(
+          "This user is locked due to too many failed login attempts. Try again later."
+        ),
+        { name: "LockedAuth", status: 401 }
+      )
+    );
+
+    const result = await loginCustomer({
+      email: "jane@example.com",
+      password: "wrong-password",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error:
+        "This user is locked due to too many failed login attempts. Try again later.",
+    });
+    expect(mocks.cookieStore.set).not.toHaveBeenCalled();
+  });
+
+  it("returns Payload's authentication error message", async () => {
+    login.mockRejectedValue(
+      Object.assign(new Error("The email or password provided is incorrect."), {
+        name: "AuthenticationError",
+        status: 401,
+      })
+    );
+
+    await expect(
+      loginCustomer({ email: "jane@example.com", password: "wrong" })
+    ).resolves.toEqual({
+      ok: false,
+      error: "The email or password provided is incorrect.",
+    });
+  });
+
+  it("rejects invalid input before calling Payload", async () => {
+    const result = await loginCustomer({
+      email: "not-an-email",
+      password: "",
+    });
+
+    expect(result).toEqual({ ok: false, error: "Enter a valid email." });
+    expect(mocks.getPayload).not.toHaveBeenCalled();
+  });
+});
+
+describe("logoutCustomer", () => {
+  it("clears only the customer session cookie", async () => {
+    const jar = new Map<string, string>([
+      ["payload-token", "admin-jwt"],
+      [CUSTOMER_AUTH_COOKIE_NAME, "customer-jwt"],
+    ]);
+    mocks.cookieStore.set.mockImplementation((name: string, value: string) => {
+      jar.set(name, value);
+    });
+
+    await logoutCustomer();
+
+    expect(jar.get("payload-token")).toBe("admin-jwt");
+    expect(jar.get(CUSTOMER_AUTH_COOKIE_NAME)).toBe("");
+    expect(mocks.cookieStore.set).toHaveBeenCalledTimes(1);
+    expect(mocks.cookieStore.set).toHaveBeenCalledWith(
+      CUSTOMER_AUTH_COOKIE_NAME,
+      "",
+      expect.objectContaining({
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 0,
+      })
+    );
+  });
 });
 
 describe("requestCustomerPasswordReset", () => {

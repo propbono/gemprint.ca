@@ -1,10 +1,11 @@
 "use client";
 
+import { logoutCustomer } from "@/actions/account";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
-/** Signs the customer out through Payload's own logout endpoint. */
+/** Signs the customer out by clearing the storefront customer session cookie. */
 export function LogoutButton() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -14,7 +15,11 @@ export function LogoutButton() {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
-    await fetch("/api/customers/logout", { method: "POST" }).catch(() => null);
+    try {
+      await logoutCustomer();
+    } catch {
+      // Best-effort: still take the customer back to the storefront.
+    }
     router.push("/");
     router.refresh();
   }

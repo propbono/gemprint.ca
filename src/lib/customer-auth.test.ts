@@ -3,9 +3,10 @@
  *
  * These lock down the two checkout follow-ups that are not observable through
  * the order action alone:
- *   1. `getCurrentCustomer` must authenticate with the HttpOnly `payload-token`
- *      cookie via a `JWT` Authorization header (never Payload's cookie
- *      extraction, which fails on preview/deploy origins).
+ *   1. `getCurrentCustomer` must authenticate with the HttpOnly
+ *      `gemprint-customer-token` cookie via a `JWT` Authorization header (never
+ *      Payload's cookie extraction, which fails on preview/deploy origins), and
+ *      must ignore the admin `payload-token` cookie.
  *   2. `getSavedAddresses` must return the most recent saved shipping and
  *      billing addresses so checkout can pre-fill them after the first order.
  */
@@ -47,7 +48,7 @@ beforeEach(() => {
 });
 
 describe("getCurrentCustomer (JWT header auth)", () => {
-  it("passes the payload-token cookie as a JWT Authorization header", async () => {
+  it("passes the gemprint-customer-token cookie as a JWT Authorization header", async () => {
     const auth = vi.fn(async (_input: { headers: Headers }) => ({
       user: CUSTOMER,
     }));
@@ -58,17 +59,34 @@ describe("getCurrentCustomer (JWT header auth)", () => {
       findByID,
     });
     mocks.getCookie.mockImplementation((name: string) =>
-      name === "payload-token" ? { value: "jwt-value" } : undefined
+      name === "gemprint-customer-token" ? { value: "jwt-value" } : undefined
     );
 
     await getCurrentCustomer();
 
+    expect(mocks.getCookie).toHaveBeenCalledWith("gemprint-customer-token");
+    expect(mocks.getCookie).not.toHaveBeenCalledWith("payload-token");
     expect(auth).toHaveBeenCalledTimes(1);
     const headers = auth.mock.calls[0][0].headers;
     expect(headers.get("Authorization")).toBe("JWT jwt-value");
   });
 
-  it("returns null when there is no payload-token cookie", async () => {
+  it("ignores the admin payload-token cookie", async () => {
+    const auth = vi.fn();
+    mocks.getPayload.mockResolvedValue({
+      config: { cookiePrefix: "payload" },
+      auth,
+      findByID: vi.fn(),
+    });
+    mocks.getCookie.mockImplementation((name: string) =>
+      name === "payload-token" ? { value: "admin-jwt" } : undefined
+    );
+
+    await expect(getCurrentCustomer()).resolves.toBeNull();
+    expect(auth).not.toHaveBeenCalled();
+  });
+
+  it("returns null when there is no gemprint-customer-token cookie", async () => {
     const auth = vi.fn();
     mocks.getPayload.mockResolvedValue({
       config: { cookiePrefix: "payload" },

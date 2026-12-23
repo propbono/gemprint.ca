@@ -1,9 +1,11 @@
 /**
  * Server-side customer-auth reads for the storefront account + checkout pages.
  *
- * Auth is Payload's own (`customers` auth collection with the HttpOnly
- * `payload-token` cookie) — this module only *reads* the authenticated user and
- * the orders they are allowed to see. It never hand-rolls a session.
+ * Auth is Payload's own (`customers` auth collection) — the storefront session
+ * lives in the dedicated HttpOnly `gemprint-customer-token` cookie (see
+ * `src/lib/customer-session.ts`) so it never collides with `/admin`'s
+ * `payload-token`. This module only *reads* the authenticated user and the
+ * orders they are allowed to see. It never hand-rolls a session.
  *
  * Reads degrade to `null` / `[]` when the database is unreachable, matching the
  * other storefront server reads in `src/lib/payload-data.ts`.
@@ -14,6 +16,7 @@ import { cookies as nextCookies } from "next/headers";
 import { getPayload } from "payload";
 import { cache } from "react";
 import config from "../../payload.config";
+import { CUSTOMER_AUTH_COOKIE_NAME } from "./customer-session";
 
 /**
  * The signed-in customer, or `null` when anonymous or the DB is down.
@@ -29,9 +32,7 @@ export const getCurrentCustomer = cache(async (): Promise<Customer | null> => {
   try {
     const payload = await getPayload({ config });
     const cookieStore = await nextCookies();
-    const token = cookieStore.get(
-      `${payload.config.cookiePrefix}-token`
-    )?.value;
+    const token = cookieStore.get(CUSTOMER_AUTH_COOKIE_NAME)?.value;
     if (!token) return null;
     const { user } = await payload.auth({
       headers: new Headers({ Authorization: `JWT ${token}` }),

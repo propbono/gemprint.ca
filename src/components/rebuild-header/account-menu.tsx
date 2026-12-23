@@ -1,23 +1,29 @@
 "use client";
 
+import { logoutCustomer } from "@/actions/account";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { LuChevronDown, LuUser } from "react-icons/lu";
+import type { HeaderAccount } from "./types";
 
-const ACCOUNT_ITEMS = [
-  { href: "/account", label: "Sign in / Create account" },
-  { href: "/account", label: "Track an order" },
-  { href: "/account", label: "Reorder" },
-];
+function accountLabel(account: HeaderAccount): string {
+  const firstName = account?.name.trim().split(/\s+/)[0];
+  return firstName || "My account";
+}
 
 /**
- * Header account entry. All entries route to `/account`, which renders the
- * sign-in form when logged out and the order list (track/reorder) when in —
- * so none of the dropdown items is a dead link.
+ * Header account entry. Signed out it offers a single sign-in/create-account
+ * link; signed in it shows the customer's first name and links to the account
+ * (orders, reorder and sign-out all live there or in this menu).
  */
-export function AccountMenu() {
+export function AccountMenu({ account = null }: { account?: HeaderAccount }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const signingOutRef = useRef(false);
+  const signedIn = account?.signedIn === true;
 
   useEffect(() => {
     if (!open) return;
@@ -31,6 +37,22 @@ export function AccountMenu() {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [open]);
 
+  async function handleSignOut() {
+    if (signingOutRef.current) return;
+    signingOutRef.current = true;
+    setSigningOut(true);
+    try {
+      await logoutCustomer();
+      setOpen(false);
+      router.refresh();
+    } catch {
+      // The menu stays open so the customer can retry.
+    } finally {
+      signingOutRef.current = false;
+      setSigningOut(false);
+    }
+  }
+
   return (
     <div className="relative">
       <button
@@ -43,8 +65,8 @@ export function AccountMenu() {
       >
         <LuUser className="size-5" aria-hidden="true" />
         <span className="hidden flex-col items-start leading-tight lg:flex">
-          <span className="text-xs font-normal text-muted-foreground">
-            Sign in
+          <span className="max-w-[9rem] truncate text-xs font-normal text-muted-foreground">
+            {signedIn ? accountLabel(account) : "Sign in"}
           </span>
           <span className="text-sm leading-none">Account</span>
         </span>
@@ -65,17 +87,36 @@ export function AccountMenu() {
             role="menu"
             className="absolute right-0 top-full z-50 mt-2 w-56 rounded-xl border bg-card p-1.5 shadow-lg"
           >
-            {ACCOUNT_ITEMS.map((item) => (
+            {signedIn ? (
+              <>
+                <Link
+                  href="/account"
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                  className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted"
+                >
+                  My account &amp; orders
+                </Link>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleSignOut}
+                  disabled={signingOut}
+                  className="block w-full rounded-lg px-3 py-2 text-left text-sm font-medium hover:bg-muted disabled:opacity-60"
+                >
+                  {signingOut ? "Signing out…" : "Sign out"}
+                </button>
+              </>
+            ) : (
               <Link
-                key={item.label}
-                href={item.href}
+                href="/account"
                 role="menuitem"
                 onClick={() => setOpen(false)}
                 className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted"
               >
-                {item.label}
+                Sign in / Create account
               </Link>
-            ))}
+            )}
           </div>
         </>
       )}

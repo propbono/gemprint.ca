@@ -1,6 +1,6 @@
 "use client";
 
-import { signupCustomer } from "@/actions/account";
+import { loginCustomer, signupCustomer } from "@/actions/account";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -23,21 +23,11 @@ import { z } from "zod";
 type Mode = "signin" | "signup";
 
 async function login(email: string, password: string): Promise<string | null> {
-  const response = await fetch("/api/customers/login", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+  const result = await loginCustomer({
+    email: email.trim().toLowerCase(),
+    password,
   });
-  if (response.ok) return null;
-  const data = (await response.json().catch(() => null)) as {
-    errors?: { message?: string }[];
-    message?: string;
-  } | null;
-  return (
-    data?.errors?.[0]?.message ??
-    data?.message ??
-    "Sign in failed — check your email and password."
-  );
+  return result.ok ? null : result.error;
 }
 
 const signinSchema = z.object({

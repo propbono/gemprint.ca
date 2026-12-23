@@ -88,7 +88,7 @@ export default async function AccountPage({
               return (
                 <li
                   key={order.id}
-                  className="relative rounded-xl border bg-card p-4 transition-colors hover:border-primary/50 focus-within:border-primary/50 sm:p-5"
+                  className="relative rounded-xl border bg-card p-4 transition-colors hover:border-primary hover:bg-muted/30 focus-within:border-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 sm:p-5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -120,8 +120,8 @@ export default async function AccountPage({
                       </p>
                     </div>
                   </div>
-                  {order.wavePdfUrl ? (
-                    <div className="relative z-10 mt-3">
+                  <div className="relative z-10 mt-4 flex flex-wrap items-center justify-between gap-3">
+                    {order.wavePdfUrl ? (
                       <a
                         href={order.wavePdfUrl}
                         target="_blank"
@@ -130,8 +130,19 @@ export default async function AccountPage({
                       >
                         Download invoice (PDF)
                       </a>
-                    </div>
-                  ) : null}
+                    ) : (
+                      <span />
+                    )}
+                    {orderNumber ? (
+                      <Link
+                        href={orderDetailHref(orderNumber)}
+                        aria-label={`View details for order ${orderNumber}`}
+                        className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium text-foreground transition-colors hover:border-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                      >
+                        View details <span aria-hidden="true">&rarr;</span>
+                      </Link>
+                    ) : null}
+                  </div>
                 </li>
               );
             })}

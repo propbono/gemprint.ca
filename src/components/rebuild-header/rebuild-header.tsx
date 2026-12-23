@@ -1,5 +1,4 @@
-"use client";
-
+import { getCurrentCustomer } from "@/lib/customer-auth";
 import { cn } from "@/utils/cn";
 import { EMAIL, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Image from "next/image";
@@ -10,7 +9,7 @@ import { RebuildCartLink } from "./cart-link";
 import { CategoryNav } from "./category-nav";
 import { MobileMenu } from "./mobile-menu";
 import { SearchForm } from "./search-form";
-import type { RebuildHeaderProps } from "./types";
+import type { HeaderAccount, RebuildHeaderProps } from "./types";
 
 /**
  * The rebuild-kit site header, rendered only when the storefront is enabled:
@@ -18,11 +17,20 @@ import type { RebuildHeaderProps } from "./types";
  * h-12 category row) with pill search, "Request quote", account dropdown and a
  * ghost cart with an ink count badge.
  */
-export const RebuildHeader = ({
+export const RebuildHeader = async ({
   categories,
   storefrontEnabled = true,
   className,
 }: RebuildHeaderProps) => {
+  const customer = storefrontEnabled ? await getCurrentCustomer() : null;
+  const account: HeaderAccount = customer
+    ? {
+        signedIn: true,
+        name: customer.name ?? customer.email,
+        email: customer.email,
+      }
+    : null;
+
   return (
     <>
       {/* Ink announcement bar — scrolls away. */}
@@ -66,6 +74,7 @@ export const RebuildHeader = ({
           <MobileMenu
             categories={categories}
             storefrontEnabled={storefrontEnabled}
+            account={account}
             className="lg:hidden"
           />
           <Link href="/" aria-label="Gemprint" className="shrink-0">
@@ -88,7 +97,7 @@ export const RebuildHeader = ({
               <LuMessageSquare className="size-4" aria-hidden="true" />
               Request quote
             </Link>
-            <AccountMenu />
+            {storefrontEnabled && <AccountMenu account={account} />}
             <RebuildCartLink />
           </div>
         </div>

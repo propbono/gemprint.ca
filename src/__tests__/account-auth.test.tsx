@@ -12,10 +12,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/actions/account", () => ({
+  loginCustomer: vi.fn(),
   signupCustomer: vi.fn(),
 }));
 
-import { signupCustomer } from "@/actions/account";
+import { loginCustomer, signupCustomer } from "@/actions/account";
 
 function switchToSignup() {
   fireEvent.click(screen.getByRole("tab", { name: "Create account" }));
@@ -111,12 +112,53 @@ describe("AccountAuth sign-up", () => {
     expect(signupCustomer).not.toHaveBeenCalled();
   });
 
+  it("signs in through the server action and follows returnTo", async () => {
+    vi.mocked(loginCustomer).mockResolvedValue({ ok: true });
+
+    render(<AccountAuth returnTo="/checkout" />);
+
+    fireEvent.change(screen.getByLabelText("Email *"), {
+      target: { value: "test@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password *"), {
+      target: { value: "password123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => {
+      expect(loginCustomer).toHaveBeenCalledWith({
+        email: "test@example.com",
+        password: "password123",
+      });
+    });
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/checkout"));
+  });
+
+  it("shows the server action's sign-in error", async () => {
+    vi.mocked(loginCustomer).mockResolvedValue({
+      ok: false,
+      error: "The email or password provided is incorrect.",
+    });
+
+    render(<AccountAuth returnTo="/account" />);
+
+    fireEvent.change(screen.getByLabelText("Email *"), {
+      target: { value: "test@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password *"), {
+      target: { value: "wrong-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The email or password provided is incorrect."
+    );
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
   it("submits the sign-up without the confirm-password field when they match", async () => {
     vi.mocked(signupCustomer).mockResolvedValue({ ok: true, customerId: 7 });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => ({ ok: true, json: async () => ({}) }))
-    );
+    vi.mocked(loginCustomer).mockResolvedValue({ ok: true });
 
     render(<AccountAuth returnTo="/checkout" />);
     switchToSignup();
@@ -147,6 +189,12 @@ describe("AccountAuth sign-up", () => {
       });
     });
 
+    await waitFor(() => {
+      expect(loginCustomer).toHaveBeenCalledWith({
+        email: "test@example.com",
+        password: "password123",
+      });
+    });
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/checkout"));
   });
 });
