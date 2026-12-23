@@ -40,6 +40,7 @@ import type {
   WaveInvoiceCreateInput,
   WaveInvoicePaymentCreateManualInput,
   WaveInvoiceSettings,
+  WaveInvoiceStatus,
   WavePaymentMethod,
 } from "./types";
 
@@ -587,7 +588,7 @@ type CreatedWaveInvoice =
       storedNumber: string;
       viewUrl: string | null;
       pdfUrl: string | null;
-      status: string | null;
+      status: WaveInvoiceStatus | null;
     };
 
 async function performInvoiceCreate(
@@ -645,7 +646,7 @@ async function finalizeInvoice(
     storedNumber: string;
     viewUrl: string | null;
     pdfUrl: string | null;
-    status: string | null;
+    status: WaveInvoiceStatus | null;
   }
 ): Promise<InvoiceFinalization> {
   // Store the link FIRST — email/payment must never block storing it.
