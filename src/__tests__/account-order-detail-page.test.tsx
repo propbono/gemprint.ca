@@ -184,6 +184,23 @@ describe("account order detail page", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("hides the tracking block until the order is shipped or delivered", async () => {
+    mocks.getMyOrderByNumber.mockResolvedValue({
+      ...ORDER,
+      jobStatus: "in_production",
+      trackingCarrier: "Canada Post",
+      trackingNumber: "CP123456789",
+      trackingUrl: "https://www.canadapost-postescanada.ca/track/CP123456789",
+    });
+
+    await renderPage();
+
+    expect(
+      screen.queryByRole("heading", { name: "Tracking" })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("CP123456789")).not.toBeInTheDocument();
+  });
+
   it("never renders an unsafe tracking URL as a link", async () => {
     mocks.getMyOrderByNumber.mockResolvedValue({
       ...ORDER,

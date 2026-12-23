@@ -330,11 +330,13 @@ export default async function AccountOrderDetailPage({
           </dl>
         </div>
 
-        <TrackingCard
-          carrier={trackingCarrier}
-          number={trackingNumber}
-          url={trackingUrl}
-        />
+        {order.jobStatus === "shipped" || order.jobStatus === "delivered" ? (
+          <TrackingCard
+            carrier={trackingCarrier}
+            number={trackingNumber}
+            url={trackingUrl}
+          />
+        ) : null}
 
         {addressLines.length > 0 ? (
           <div className="mb-8 rounded-xl border bg-card p-4 sm:p-5">
