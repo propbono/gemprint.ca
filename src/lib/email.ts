@@ -1,8 +1,8 @@
 /**
  * Email configuration helpers shared by the Payload email adapter.
  *
- * Payload sends its own transactional emails (starting with the admin
- * `/admin/forgot-password` reset link) through the configured `email` adapter.
+ * Payload sends its own transactional emails (the admin and customer
+ * password-reset links) through the configured `email` adapter.
  * We use Resend when `RESEND_API_KEY` is present and fall back to Payload's
  * console adapter when it is missing, so local dev, CI and builds without
  * runtime envs still work.
@@ -29,7 +29,7 @@ function isPlausibleAddress(value: string): boolean {
 /**
  * Parse an `EMAIL_FROM` value in `Name <address>` (or bare `address`) form.
  * Missing or malformed values fall back to the Gemprint defaults so a bad
- * env var never breaks the admin password-reset flow.
+ * env var never breaks Payload's password-reset flows.
  */
 export function parseFromAddress(raw: string | null | undefined): EmailFrom {
   const value = (raw ?? "").trim();
