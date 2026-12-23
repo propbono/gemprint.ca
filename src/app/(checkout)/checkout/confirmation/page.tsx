@@ -10,6 +10,7 @@ import {
 import {
   INTERAC_PROVIDER_ID,
   buildInteracDetails,
+  interacInstructionsText,
 } from "@/lib/payments/providers/interac";
 import {
   getEnabledPaymentProviders,
@@ -195,6 +196,7 @@ export default async function ConfirmationPage({
               email={interacDetails.email}
               amountLabel={interacDetails.amountLabel}
               orderNumber={order.orderNumber}
+              summary={interacInstructionsText(interacDetails)}
               paid={order.paymentStatus === "paid"}
             />
           )}

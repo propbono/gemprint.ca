@@ -64,7 +64,11 @@ describe("shouldConfirmManualPayment guard", () => {
   it("fires only on the false -> true tick of operatorPaymentConfirmed", () => {
     expect(
       shouldConfirmManualPayment(
-        { operatorPaymentConfirmed: true, paymentStatus: "pending" },
+        {
+          operatorPaymentConfirmed: true,
+          paymentStatus: "pending",
+          paymentProvider: "interac",
+        },
         { operatorPaymentConfirmed: false }
       )
     ).toBe(true);
@@ -73,7 +77,11 @@ describe("shouldConfirmManualPayment guard", () => {
   it("does not fire again for the nested update (checkbox already true)", () => {
     expect(
       shouldConfirmManualPayment(
-        { operatorPaymentConfirmed: true, paymentStatus: "pending" },
+        {
+          operatorPaymentConfirmed: true,
+          paymentStatus: "pending",
+          paymentProvider: "interac",
+        },
         { operatorPaymentConfirmed: true }
       )
     ).toBe(false);
@@ -82,13 +90,44 @@ describe("shouldConfirmManualPayment guard", () => {
   it("does not fire when the checkbox is unticked or already paid", () => {
     expect(
       shouldConfirmManualPayment(
-        { operatorPaymentConfirmed: false, paymentStatus: "pending" },
+        {
+          operatorPaymentConfirmed: false,
+          paymentStatus: "pending",
+          paymentProvider: "interac",
+        },
         { operatorPaymentConfirmed: false }
       )
     ).toBe(false);
     expect(
       shouldConfirmManualPayment(
-        { operatorPaymentConfirmed: true, paymentStatus: "paid" },
+        {
+          operatorPaymentConfirmed: true,
+          paymentStatus: "paid",
+          paymentProvider: "interac",
+        },
+        { operatorPaymentConfirmed: false }
+      )
+    ).toBe(false);
+  });
+
+  it("does not fire for a non-Interac payment provider", () => {
+    expect(
+      shouldConfirmManualPayment(
+        {
+          operatorPaymentConfirmed: true,
+          paymentStatus: "pending",
+          paymentProvider: "stripe",
+        },
+        { operatorPaymentConfirmed: false }
+      )
+    ).toBe(false);
+    expect(
+      shouldConfirmManualPayment(
+        {
+          operatorPaymentConfirmed: true,
+          paymentStatus: "pending",
+          paymentProvider: undefined,
+        },
         { operatorPaymentConfirmed: false }
       )
     ).toBe(false);
@@ -134,6 +173,28 @@ describe("confirmManualPaymentAfterChange hook", () => {
 
     expect(updates).toHaveLength(1);
     expect(updates[0].data).not.toHaveProperty("invoiceStatus");
+  });
+
+  it("does not mark a non-Interac order paid when the operator ticks the box", async () => {
+    const before = fakeOrder({
+      operatorPaymentConfirmed: false,
+      paymentStatus: "pending",
+      paymentProvider: "stripe",
+      paymentReference: "cs_test_123",
+    });
+    const after = fakeOrder({
+      operatorPaymentConfirmed: true,
+      paymentStatus: "pending",
+      paymentProvider: "stripe",
+      paymentReference: "cs_test_123",
+    });
+    const { payload } = makePayload(before);
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = (await runHook(after, before)) as Order;
+
+    expect(payload.update).not.toHaveBeenCalled();
+    expect(result).toBe(after);
   });
 
   it("is idempotent: an already-paid order is not updated", async () => {

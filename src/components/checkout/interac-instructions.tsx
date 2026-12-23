@@ -16,22 +16,16 @@ export function InteracInstructions({
   email,
   amountLabel,
   orderNumber,
+  summary,
   paid,
 }: {
   email: string;
   amountLabel: string;
   orderNumber: string;
+  summary: string;
   paid: boolean;
 }) {
   const [copied, setCopied] = useState(false);
-
-  const summary = [
-    "Interac e-Transfer payment details",
-    `Send to: ${email}`,
-    `Amount: ${amountLabel}`,
-    `Message (memo): ${orderNumber}`,
-    "Auto-deposit is on — no security question or answer is needed.",
-  ].join("\n");
 
   async function handleCopy() {
     try {

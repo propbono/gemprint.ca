@@ -33,11 +33,20 @@ export const DEFAULT_INTERAC_ETRANSFER_EMAIL = "maimuna.gabeyre@gemprint.ca";
  * Interac e-Transfer is on by default (it needs no third-party credentials —
  * the receiving email is the whole configuration). `INTERAC_ETRANSFER_ENABLED`
  * can turn it off: "false" / "0" disables it, any other non-empty value (or an
- * unset value) keeps it on. `INTERAC_ETRANSFER_EMAIL` overrides the receiver.
+ * unset value) keeps it on. The global `PAYMENTS_ENABLED` dark-kill switch also
+ * disables it when set to "false" / "0". `INTERAC_ETRANSFER_EMAIL` overrides
+ * the receiver.
  */
 export function interacEnabled(
   env: Record<string, string | undefined> = process.env
 ): boolean {
+  const globalFlag = env.PAYMENTS_ENABLED;
+  if (globalFlag != null && globalFlag.trim() !== "") {
+    const normalizedGlobal = globalFlag.trim().toLowerCase();
+    if (normalizedGlobal === "false" || normalizedGlobal === "0") {
+      return false;
+    }
+  }
   const flag = env.INTERAC_ETRANSFER_ENABLED;
   if (flag == null || flag.trim() === "") return true;
   const normalized = flag.trim().toLowerCase();

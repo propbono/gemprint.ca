@@ -1,4 +1,5 @@
 import { markOrderPaid } from "@/lib/payments/mark-order-paid";
+import { INTERAC_PROVIDER_ID } from "@/lib/payments/providers/interac";
 import type { Order } from "@/payload-types";
 import type { CollectionAfterChangeHook } from "payload";
 
@@ -20,7 +21,10 @@ import type { CollectionAfterChangeHook } from "payload";
 
 export function shouldConfirmManualPayment(
   doc:
-    | Pick<Order, "operatorPaymentConfirmed" | "paymentStatus">
+    | Pick<
+        Order,
+        "operatorPaymentConfirmed" | "paymentStatus" | "paymentProvider"
+      >
     | null
     | undefined,
   previousDoc: Pick<Order, "operatorPaymentConfirmed"> | null | undefined
@@ -28,6 +32,7 @@ export function shouldConfirmManualPayment(
   if (!doc || doc.operatorPaymentConfirmed !== true) return false;
   if (previousDoc?.operatorPaymentConfirmed === true) return false;
   if (doc.paymentStatus === "paid") return false;
+  if (doc.paymentProvider !== INTERAC_PROVIDER_ID) return false;
   return true;
 }
 
@@ -42,7 +47,7 @@ export async function confirmManualPaymentAfterChange({
   }
 
   const result = await markOrderPaid(order.id, {
-    provider: "interac",
+    provider: INTERAC_PROVIDER_ID,
     reference: order.orderNumber,
     gross: order.totals?.total ?? undefined,
   });

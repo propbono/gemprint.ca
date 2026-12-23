@@ -57,6 +57,20 @@ describe("interac enabled() switch", () => {
     expect(interacEnabled({ INTERAC_ETRANSFER_ENABLED: "1" })).toBe(true);
   });
 
+  it("respects the global PAYMENTS_ENABLED dark-kill switch", () => {
+    expect(interacEnabled({ PAYMENTS_ENABLED: "false" })).toBe(false);
+    expect(interacEnabled({ PAYMENTS_ENABLED: "FALSE" })).toBe(false);
+    expect(interacEnabled({ PAYMENTS_ENABLED: "0" })).toBe(false);
+    expect(interacEnabled({ PAYMENTS_ENABLED: "true" })).toBe(true);
+    expect(interacEnabled({ PAYMENTS_ENABLED: "" })).toBe(true);
+    expect(
+      interacEnabled({
+        PAYMENTS_ENABLED: "false",
+        INTERAC_ETRANSFER_ENABLED: "true",
+      })
+    ).toBe(false);
+  });
+
   it("reads the receiving email from env with the captain's address as default", () => {
     expect(interacReceiverEmail({})).toBe(DEFAULT_INTERAC_ETRANSFER_EMAIL);
     expect(DEFAULT_INTERAC_ETRANSFER_EMAIL).toBe("maimuna.gabeyre@gemprint.ca");
