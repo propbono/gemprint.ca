@@ -1,9 +1,9 @@
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
 import { postgresAdapter } from "@payloadcms/db-postgres";
 import { lexicalEditor } from "@payloadcms/richtext-lexical";
-import { buildConfig, type Payload } from "payload";
+import { type Payload, buildConfig } from "payload";
 import { isNextBuild } from "payload/shared";
 import sharp from "sharp";
 import { Addresses } from "./src/collections/Addresses";
@@ -17,6 +17,7 @@ import { ProductCategories } from "./src/collections/ProductCategories";
 import { Products } from "./src/collections/Products";
 import { Users } from "./src/collections/Users";
 import { Pricing } from "./src/globals/Pricing";
+import { WaveSettings } from "./src/globals/WaveSettings";
 import { isStorefrontEnabled } from "./src/lib/storefront";
 
 const filename = fileURLToPath(import.meta.url);
@@ -100,7 +101,7 @@ export default buildConfig({
     PendingUploads,
     PaymentEvents,
   ],
-  globals: [Pricing],
+  globals: [Pricing, WaveSettings],
   editor: lexicalEditor(),
   onInit: ensureAutoLoginUser,
   secret: payloadSecret || "",

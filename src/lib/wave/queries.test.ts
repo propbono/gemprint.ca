@@ -1,0 +1,295 @@
+import { WaveSettings } from "@/globals/WaveSettings";
+import { describe, expect, it } from "vitest";
+import {
+  addDaysToIsoDate,
+  buildInvoiceInputFromOrder,
+  buildInvoiceItems,
+  getInvoice,
+  invoiceApprove,
+  invoiceCreate,
+  invoicePaymentCreateManual,
+  invoiceSend,
+  moneyToDecimalString,
+  quantityToDecimalString,
+  toIsoDate,
+} from "./queries";
+import type { WaveInvoiceSettings, WaveOrderLike } from "./types";
+
+const SETTINGS: WaveInvoiceSettings = {
+  businessId: "business-1",
+  productId: "product-1",
+  hstSalesTaxId: "sales-tax-hst-13",
+  dueDays: 0,
+};
+
+const ORDER: WaveOrderLike = {
+  orderNumber: "GP-2026-0042",
+  items: [
+    {
+      description: "Business Cards · 3.5 x 1.75 — 250 × 1 Side",
+      lineTotal: 88.5,
+      designFee: 25,
+    },
+    {
+      description: "Postcards · 4 x 6 — 100 × 2-sided",
+      lineTotal: 25,
+      designFee: 0,
+    },
+  ],
+  shipping: 20,
+};
+
+describe("date helpers", () => {
+  it("formats a UTC date as YYYY-MM-DD", () => {
+    expect(toIsoDate(new Date("2026-12-25T15:30:00.000Z"))).toBe("2026-12-25");
+  });
+
+  it("adds days across month/year boundaries", () => {
+    expect(addDaysToIsoDate("2026-12-25", 0)).toBe("2026-12-25");
+    expect(addDaysToIsoDate("2026-12-25", 14)).toBe("2027-01-08");
+  });
+});
+
+describe("buildInvoiceItems", () => {
+  it("maps each line to an item with the HST tax and quantity 1", () => {
+    const items = buildInvoiceItems(ORDER, SETTINGS);
+
+    expect(items).toHaveLength(4);
+
+    expect(items[0]).toEqual({
+      productId: "product-1",
+      description: "Business Cards · 3.5 x 1.75 — 250 × 1 Side",
+      quantity: "1",
+      unitPrice: "88.50",
+      taxes: [{ salesTaxId: "sales-tax-hst-13" }],
+    });
+    expect(items[1].unitPrice).toBe("25.00");
+  });
+
+  it("sums design fees into one Design service line", () => {
+    const items = buildInvoiceItems(ORDER, SETTINGS);
+
+    expect(items[2]).toEqual({
+      productId: "product-1",
+      description: "Design service",
+      quantity: "1",
+      unitPrice: "25.00",
+      taxes: [{ salesTaxId: "sales-tax-hst-13" }],
+    });
+  });
+
+  it("adds a Delivery line only when shipping is non-zero", () => {
+    expect(buildInvoiceItems(ORDER, SETTINGS)[3]).toEqual({
+      productId: "product-1",
+      description: "Delivery",
+      quantity: "1",
+      unitPrice: "20.00",
+      taxes: [{ salesTaxId: "sales-tax-hst-13" }],
+    });
+
+    const pickup = buildInvoiceItems({ ...ORDER, shipping: 0 }, SETTINGS);
+    expect(pickup).toHaveLength(3);
+  });
+
+  it("omits the design line when every fee is zero", () => {
+    const noDesign = buildInvoiceItems(
+      {
+        ...ORDER,
+        items: ORDER.items.map((line) => ({ ...line, designFee: 0 })),
+      },
+      SETTINGS
+    );
+    expect(noDesign.map((item) => item.description)).not.toContain(
+      "Design service"
+    );
+  });
+});
+
+describe("buildInvoiceInputFromOrder", () => {
+  it("builds the Wave input: poNumber = order number, CAD, invoiceNumber omitted", () => {
+    const input = buildInvoiceInputFromOrder({
+      order: ORDER,
+      customerId: "customer-1",
+      settings: SETTINGS,
+      invoiceDate: "2026-12-25",
+    });
+
+    expect(input.businessId).toBe("business-1");
+    expect(input.customerId).toBe("customer-1");
+    expect(input.currency).toBe("CAD");
+    expect(input.exchangeRate).toBe("1");
+    expect(input.status).toBe("SAVED");
+    expect(input.poNumber).toBe("GP-2026-0042");
+    expect(input.invoiceNumber).toBeUndefined();
+    expect(input.invoiceDate).toBe("2026-12-25");
+    expect(input.dueDate).toBe("2026-12-25");
+    expect(input.items).toHaveLength(4);
+    for (const item of input.items) {
+      expect(item.taxes).toEqual([{ salesTaxId: "sales-tax-hst-13" }]);
+    }
+  });
+
+  it("defaults dueDate to invoiceDate + dueDays", () => {
+    const input = buildInvoiceInputFromOrder({
+      order: ORDER,
+      customerId: "customer-1",
+      settings: { ...SETTINGS, dueDays: 14 },
+      invoiceDate: "2026-12-25",
+    });
+    expect(input.dueDate).toBe("2027-01-08");
+  });
+
+  it("honours an explicit dueDate and status override", () => {
+    const input = buildInvoiceInputFromOrder({
+      order: ORDER,
+      customerId: "customer-1",
+      settings: SETTINGS,
+      invoiceDate: "2026-12-25",
+      dueDate: "2027-01-31",
+      status: "DRAFT",
+      memo: "Thanks for your order",
+    });
+    expect(input.dueDate).toBe("2027-01-31");
+    expect(input.status).toBe("DRAFT");
+    expect(input.memo).toBe("Thanks for your order");
+  });
+});
+
+describe("operation gate", () => {
+  it("invoiceCreate is a skipped no-op when invoicing is off", async () => {
+    const result = await invoiceCreate(
+      buildInvoiceInputFromOrder({
+        order: ORDER,
+        customerId: "customer-1",
+        settings: SETTINGS,
+      }),
+      { env: {} }
+    );
+    expect(result).toEqual({ skipped: true });
+  });
+});
+
+describe("decimal string helpers", () => {
+  it("serializes money as a fixed two-decimal string", () => {
+    expect(moneyToDecimalString(88.5)).toBe("88.50");
+    expect(moneyToDecimalString(25)).toBe("25.00");
+    expect(moneyToDecimalString(0.1 + 0.2)).toBe("0.30");
+    expect(moneyToDecimalString(Number.NaN)).toBe("0.00");
+  });
+
+  it("serializes quantities as natural decimal strings", () => {
+    expect(quantityToDecimalString(1)).toBe("1");
+    expect(quantityToDecimalString(1.5)).toBe("1.5");
+  });
+});
+
+type FetchInit = {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+  signal?: AbortSignal | null;
+};
+
+function fakeFetch(body: unknown) {
+  const calls: { url: string; init: FetchInit }[] = [];
+  const fetchFn = async (url: string, init: FetchInit) => {
+    calls.push({ url, init });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => body,
+    } as unknown as Response;
+  };
+  return { fetchFn: fetchFn as unknown as typeof fetch, calls };
+}
+
+describe("operation gate forwards businessId", () => {
+  const ENABLED = { WAVE_INVOICING_ENABLED: "true", WAVE_ACCESS_TOKEN: "t" };
+
+  it("invoiceApprove forwards the business id to the gate", async () => {
+    const { fetchFn, calls } = fakeFetch({
+      data: { invoiceApprove: { didSucceed: true } },
+    });
+    const result = await invoiceApprove(
+      "business-1",
+      { invoiceId: "i1" },
+      { env: ENABLED, fetchFn }
+    );
+    expect(result).toEqual({
+      skipped: false,
+      ok: true,
+      data: { invoiceApprove: { didSucceed: true } },
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("invoiceSend forwards the business id to the gate", async () => {
+    const { fetchFn, calls } = fakeFetch({
+      data: { invoiceSend: { didSucceed: true } },
+    });
+    const result = await invoiceSend(
+      "business-1",
+      { invoiceId: "i1", to: ["a@b.c"] },
+      { env: ENABLED, fetchFn }
+    );
+    expect(result).toMatchObject({ skipped: false, ok: true });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("invoicePaymentCreateManual forwards the business id to the gate", async () => {
+    const { fetchFn, calls } = fakeFetch({
+      data: {
+        invoicePaymentCreateManual: {
+          didSucceed: true,
+          invoicePayment: { id: "p1" },
+        },
+      },
+    });
+    const result = await invoicePaymentCreateManual(
+      "business-1",
+      {
+        invoiceId: "i1",
+        paymentAccountId: "acct-1",
+        amount: "123.45",
+        paymentDate: "2026-12-25",
+        paymentMethod: "OTHER",
+        exchangeRate: "1",
+      },
+      { env: ENABLED, fetchFn }
+    );
+    expect(result).toMatchObject({ skipped: false, ok: true });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("getInvoice forwards the business id to the gate", async () => {
+    const { fetchFn, calls } = fakeFetch({ data: { invoice: { id: "i1" } } });
+    const result = await getInvoice("business-1", "i1", {
+      env: ENABLED,
+      fetchFn,
+    });
+    expect(result).toMatchObject({ skipped: false, ok: true });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("skips without hitting the network when the business id is absent", async () => {
+    const { fetchFn, calls } = fakeFetch({ data: {} });
+    const result = await getInvoice("", "i1", { env: ENABLED, fetchFn });
+    expect(result).toEqual({ skipped: true });
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("WaveSettings global defaults", () => {
+  const fieldByName = (name: string) =>
+    (WaveSettings.fields ?? []).find(
+      (field) => (field as { name?: string }).name === name
+    ) as { defaultValue?: unknown } | undefined;
+
+  it("sendEmail defaults to true", () => {
+    expect(fieldByName("sendEmail")?.defaultValue).toBe(true);
+  });
+
+  it("dueDays defaults to 0 (due on receipt)", () => {
+    expect(fieldByName("dueDays")?.defaultValue).toBe(0);
+  });
+});

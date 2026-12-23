@@ -106,9 +106,11 @@ export interface Config {
   fallbackLocale: null;
   globals: {
     pricing: Pricing;
+    'wave-settings': WaveSettings;
   };
   globalsSelect: {
     pricing: PricingSelect<false> | PricingSelect<true>;
+    'wave-settings': WaveSettingsSelect<false> | WaveSettingsSelect<true>;
   };
   locale: null;
   widgets: {
@@ -363,7 +365,27 @@ export interface Order {
     | 'delivered'
     | 'on_hold'
     | 'cancelled';
-  invoiceStatus: 'none' | 'DRAFT' | 'UNSENT' | 'SENT' | 'VIEWED' | 'PARTIAL' | 'PAID' | 'OVERDUE' | 'OVERPAID';
+  invoiceStatus: 'none' | 'DRAFT' | 'SAVED' | 'UNSENT' | 'SENT' | 'VIEWED' | 'PARTIAL' | 'PAID' | 'UNPAID' | 'OVERDUE' | 'OVERPAID';
+  /**
+   * The Wave invoice id (opaque GraphQL ID).
+   */
+  waveInvoiceId?: string | null;
+  /**
+   * The Wave invoice number (Wave owns the sequence).
+   */
+  waveInvoiceNumber?: string | null;
+  /**
+   * Wave viewUrl — a bearer link; operators only, never logged.
+   */
+  waveInvoiceUrl?: string | null;
+  /**
+   * Wave pdfUrl — a bearer link; operators only, never logged.
+   */
+  wavePdfUrl?: string | null;
+  /**
+   * When the Wave invoice was created.
+   */
+  waveInvoicedAt?: string | null;
   /**
    * Provider id that confirmed this payment (e.g. stripe, interac). Free text so adding a rail never needs a schema change.
    */
@@ -777,6 +799,11 @@ export interface OrdersSelect<T extends boolean = true> {
   createdBy?: T;
   jobStatus?: T;
   invoiceStatus?: T;
+  waveInvoiceId?: T;
+  waveInvoiceNumber?: T;
+  waveInvoiceUrl?: T;
+  wavePdfUrl?: T;
+  waveInvoicedAt?: T;
   paymentProvider?: T;
   paymentStatus?: T;
   paymentReference?: T;
@@ -933,6 +960,54 @@ export interface PricingSelect<T extends boolean = true> {
   shippingFlatRateOntario?: T;
   freeShippingThreshold?: T;
   shippingNote?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "wave-settings".
+ */
+export interface WaveSettings {
+  id: number;
+  /**
+   * The Wave business id (opaque GraphQL ID). Falls back to the WAVE_BUSINESS_ID env var when empty.
+   */
+  businessId?: string | null;
+  /**
+   * The Wave SalesTax id for HST 13% (Ontario, place of supply = delivery province).
+   */
+  hstSalesTaxId?: string | null;
+  /**
+   * The one generic Wave product ("Print order") used for every invoice line.
+   */
+  productId?: string | null;
+  /**
+   * The Wave account (CASH_AND_BANK or a clearing account) to record payments against.
+   */
+  paymentAccountId?: string | null;
+  /**
+   * Send the invoice/receipt email from Wave when invoicing runs. Requires Business.emailSendEnabled in Wave.
+   */
+  sendEmail?: boolean | null;
+  /**
+   * Due in N days from the invoice date. 0 = due on receipt (invoice date).
+   */
+  dueDays?: number | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "wave-settings_select".
+ */
+export interface WaveSettingsSelect<T extends boolean = true> {
+  businessId?: T;
+  hstSalesTaxId?: T;
+  productId?: T;
+  paymentAccountId?: T;
+  sendEmail?: T;
+  dueDays?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;
