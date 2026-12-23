@@ -242,6 +242,57 @@ old quote-only behaviour and never breaks.
 | `INTERAC_ETRANSFER_ENABLED` | Interac-only dark-kill switch (default on — no credentials needed). Set to `false`/`0` to hide the option; also disabled when `PAYMENTS_ENABLED` is `false`/`0`. |
 | `INTERAC_ETRANSFER_EMAIL` | Interac e-Transfer receiving address (default `maimuna.gabeyre@gemprint.ca`; auto-deposit is ON). |
 
+### Wave invoicing (foundation)
+
+Invoicing is issued from **Wave Accounting** through its public GraphQL API. This
+slice is the **foundation only — it creates no invoices**. It ships the feature-gated
+client, the `wave-settings` global, and the order fields that link an order to its
+Wave invoice; the next slice wires the order-confirmed flow (customer upsert →
+`invoiceCreate` → approve → record payment → email) into `src/lib/wave/`.
+
+`src/lib/wave/` holds: `client.ts` (plain-`fetch` GraphQL transport, bearer auth,
+timeout, normalised errors), `queries.ts` (the typed operations +
+`buildInvoiceInputFromOrder`), and `types.ts` (Wave schema shapes). The token is
+used **only** in the `Authorization` header and is never logged or stored.
+
+**Safety switch.** Every Wave operation is a no-op returning `{ skipped: true }`
+unless `WAVE_INVOICING_ENABLED` is set **and** a token + business id are present —
+so nothing breaks while the flag is off. `WAVE_BUSINESS_ID` is only a fallback for
+the `waveConfigured()` check; the authoritative ids live in the `wave-settings`
+global (Admin → Payments → Wave Invoicing):
+
+| Field | What it is |
+| --- | --- |
+| `businessId` | The Wave business id (opaque GraphQL ID). Falls back to `WAVE_BUSINESS_ID`. |
+| `hstSalesTaxId` | The Wave SalesTax id for **HST 13%** (Ontario; place of supply = delivery province). |
+| `productId` | The one generic Wave product **"Print order"** used for every invoice line. |
+| `paymentAccountId` | The Wave account (CASH_AND_BANK or a clearing account) to record payments against. |
+| `sendEmail` | Send the invoice/receipt from Wave (default **true**; needs `Business.emailSendEnabled`). |
+| `dueDays` | Due in N days from the invoice date (default **0** = due on receipt). |
+
+No secrets are stored in the DB — the API token lives only in
+`WAVE_ACCESS_TOKEN`. The order fields `waveInvoiceId` / `waveInvoiceNumber` /
+`waveInvoiceUrl` / `wavePdfUrl` / `waveInvoicedAt` mirror the created invoice;
+`invoiceStatus` (already on `orders`) is the mirror of Wave's invoice `status`
+(`none` / `DRAFT` / `UNSENT` / `SENT` / `VIEWED` / `PARTIAL` / `PAID` / `OVERDUE` /
+`OVERPAID`). `waveInvoiceUrl`/`wavePdfUrl` are bearer links — operator-read only,
+never logged or wrapped in analytics.
+
+| Variable | Purpose |
+| --- | --- |
+| `WAVE_ACCESS_TOKEN` | Wave **Full Access** token (server-only). Absent ⇒ every operation is a `{ skipped: true }` no-op. |
+| `WAVE_INVOICING_ENABLED` | Feature switch, **default off**. Set `true`/`1` to allow Wave calls. |
+| `WAVE_BUSINESS_ID` | Fallback business id for `waveConfigured()`; the `wave-settings` global is authoritative. |
+| `WAVE_API_URL` | Override the endpoint (default `https://gql.waveapps.com/graphql/public`). |
+
+**What the captain configures in Wave** (once, before the first automated invoice):
+complete the business profile (legal/trading name, address, HST registration
+number, invoice template), create the **HST 13%** sales tax with the tax number and
+"show tax ID on invoices", create the one generic **"Print order"** product, and
+create a **Full Access** token in the Wave Developer Portal (Manage applications →
+Create token). Wave lets the invoice number auto-increment — Gemprint puts the
+order number in `poNumber` and omits `invoiceNumber`.
+
 ### Storefront conversion funnel analytics
 
 The storefront captures conversion-funnel events with PostHog (capture wrapper

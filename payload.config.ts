@@ -17,6 +17,7 @@ import { ProductCategories } from "./src/collections/ProductCategories";
 import { Products } from "./src/collections/Products";
 import { Users } from "./src/collections/Users";
 import { Pricing } from "./src/globals/Pricing";
+import { WaveSettings } from "./src/globals/WaveSettings";
 import { isStorefrontEnabled } from "./src/lib/storefront";
 
 const filename = fileURLToPath(import.meta.url);
@@ -100,7 +101,7 @@ export default buildConfig({
     PendingUploads,
     PaymentEvents,
   ],
-  globals: [Pricing],
+  globals: [Pricing, WaveSettings],
   editor: lexicalEditor(),
   onInit: ensureAutoLoginUser,
   secret: payloadSecret || "",

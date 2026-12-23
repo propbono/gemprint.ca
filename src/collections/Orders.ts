@@ -125,6 +125,49 @@ export const Orders: CollectionConfig = {
       ],
     },
     {
+      name: "waveInvoiceId",
+      type: "text",
+      admin: {
+        description: "The Wave invoice id (opaque GraphQL ID).",
+      },
+    },
+    {
+      name: "waveInvoiceNumber",
+      type: "text",
+      admin: {
+        description: "The Wave invoice number (Wave owns the sequence).",
+      },
+    },
+    {
+      name: "waveInvoiceUrl",
+      type: "text",
+      access: {
+        read: isAdminOrOperator,
+      },
+      admin: {
+        description:
+          "Wave viewUrl — a bearer link; operators only, never logged.",
+      },
+    },
+    {
+      name: "wavePdfUrl",
+      type: "text",
+      access: {
+        read: isAdminOrOperator,
+      },
+      admin: {
+        description:
+          "Wave pdfUrl — a bearer link; operators only, never logged.",
+      },
+    },
+    {
+      name: "waveInvoicedAt",
+      type: "date",
+      admin: {
+        description: "When the Wave invoice was created.",
+      },
+    },
+    {
       name: "paymentProvider",
       type: "text",
       admin: {

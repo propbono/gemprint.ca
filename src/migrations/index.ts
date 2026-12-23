@@ -6,6 +6,7 @@ import * as migration_20261221_000000_print_file_claim_token from './20261221_00
 import * as migration_20261222_000000_pending_uploads from './20261222_000000_pending_uploads';
 import * as migration_20261223_000000_payments from './20261223_000000_payments';
 import * as migration_20261224_000000_design_service_fee from './20261224_000000_design_service_fee';
+import * as migration_20261225_000000_wave_foundation from './20261225_000000_wave_foundation';
 
 export const migrations = [
   {
@@ -47,5 +48,10 @@ export const migrations = [
     up: migration_20261224_000000_design_service_fee.up,
     down: migration_20261224_000000_design_service_fee.down,
     name: '20261224_000000_design_service_fee'
+  },
+  {
+    up: migration_20261225_000000_wave_foundation.up,
+    down: migration_20261225_000000_wave_foundation.down,
+    name: '20261225_000000_wave_foundation'
   },
 ];
