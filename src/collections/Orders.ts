@@ -62,7 +62,7 @@ export const Orders: CollectionConfig = {
       unique: true,
       index: true,
       admin: {
-        description: "e.g. GP-2026-0001",
+        description: "e.g. GEM-1530",
       },
     },
     {

@@ -128,22 +128,35 @@ export function computeTotals(subtotal: number, shipping: number): OrderTotals {
   };
 }
 
-/** `GP-2026-0001` from a year and a per-year sequence number. */
-export function formatOrderNumber(year: number, sequence: number): string {
-  return `GP-${year}-${String(sequence).padStart(4, "0")}`;
+/**
+ * Last order number used by the legacy order-management system. The Payload
+ * storefront continues the same single `GEM-####` series after it, so
+ * `GEM-1530` is the first online order even on an empty orders table.
+ * Overridable via the `ORDER_NUMBER_FLOOR` environment variable.
+ */
+export const ORDER_NUMBER_FLOOR = 1529;
+
+function orderNumberFloor(): number {
+  const raw =
+    typeof process !== "undefined" ? process.env.ORDER_NUMBER_FLOOR : undefined;
+  const parsed = Number.parseInt(raw ?? "", 10);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : ORDER_NUMBER_FLOOR;
+}
+
+/** `GEM-1530` from a single sequence number (zero-padded to 4 digits). */
+export function formatOrderNumber(sequence: number): string {
+  return `GEM-${String(sequence).padStart(4, "0")}`;
 }
 
 /**
- * Next per-year sequence: the maximum sequence already used for that year plus
- * one (malformed or other-year numbers are ignored). The caller retries on a
- * unique-constraint collision.
+ * Next sequence in the single `GEM-####` series: the maximum existing GEM
+ * sequence plus one, floored at the legacy system's last number (so the first
+ * order is `GEM-1530`). Legacy `GP-…` and malformed numbers are ignored. The
+ * caller retries on a unique-constraint collision.
  */
-export function computeNextOrderNumber(
-  existingOrderNumbers: string[],
-  year: number
-): string {
-  const pattern = new RegExp(`^GP-${year}-(\\d+)$`);
-  let maxSequence = 0;
+export function computeNextOrderNumber(existingOrderNumbers: string[]): string {
+  const pattern = /^GEM-(\d+)$/;
+  let maxSequence = orderNumberFloor();
   for (const number of existingOrderNumbers) {
     const match = pattern.exec(number);
     if (!match) continue;
@@ -152,7 +165,7 @@ export function computeNextOrderNumber(
       maxSequence = sequence;
     }
   }
-  return formatOrderNumber(year, maxSequence + 1);
+  return formatOrderNumber(maxSequence + 1);
 }
 
 export const checkoutLineSchema = z.object({

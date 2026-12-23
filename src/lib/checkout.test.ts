@@ -170,33 +170,45 @@ describe("roundMoney", () => {
 });
 
 describe("order numbers", () => {
-  it("formats a year + sequence", () => {
-    expect(formatOrderNumber(2026, 1)).toBe("GP-2026-0001");
-    expect(formatOrderNumber(2026, 999)).toBe("GP-2026-0999");
-    expect(formatOrderNumber(2026, 1000)).toBe("GP-2026-1000");
+  it("formats a sequence as GEM-####", () => {
+    expect(formatOrderNumber(1530)).toBe("GEM-1530");
+    expect(formatOrderNumber(999)).toBe("GEM-0999");
+    expect(formatOrderNumber(1000)).toBe("GEM-1000");
   });
 
-  it("starts at 0001 for an empty year", () => {
-    expect(computeNextOrderNumber([], 2026)).toBe("GP-2026-0001");
+  it("grows past 9999 without truncating", () => {
+    expect(formatOrderNumber(10000)).toBe("GEM-10000");
+    expect(computeNextOrderNumber(["GEM-9999"])).toBe("GEM-10000");
   });
 
-  it("increments the max sequence for the year", () => {
+  it("starts at GEM-1530 for an empty orders table (legacy floor)", () => {
+    expect(computeNextOrderNumber([])).toBe("GEM-1530");
+  });
+
+  it("increments the max GEM sequence", () => {
+    expect(computeNextOrderNumber(["GEM-1530", "GEM-1531", "GEM-1532"])).toBe(
+      "GEM-1533"
+    );
+  });
+
+  it("applies the floor when existing GEM numbers are below it", () => {
+    expect(computeNextOrderNumber(["GEM-0001", "GEM-0100"])).toBe("GEM-1530");
+  });
+
+  it("ignores legacy GP numbers and malformed values", () => {
     expect(
-      computeNextOrderNumber(
-        ["GP-2026-0001", "GP-2026-0002", "GP-2025-0099"],
-        2026
-      )
-    ).toBe("GP-2026-0003");
-  });
-
-  it("ignores malformed and other-year numbers", () => {
-    expect(
-      computeNextOrderNumber(["GP-2025-0005", "MANUAL-1", "GP-2026-"], 2026)
-    ).toBe("GP-2026-0001");
+      computeNextOrderNumber([
+        "GP-2026-0001",
+        "GP-2026-0005",
+        "MANUAL-1",
+        "GEM-",
+        "GEM-abc",
+      ])
+    ).toBe("GEM-1530");
   });
 
   it("carries across 9", () => {
-    expect(computeNextOrderNumber(["GP-2026-0009"], 2026)).toBe("GP-2026-0010");
+    expect(computeNextOrderNumber(["GEM-1539"])).toBe("GEM-1540");
   });
 });
 

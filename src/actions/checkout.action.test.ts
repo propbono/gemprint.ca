@@ -168,7 +168,7 @@ describe("placeOrder (signed-in customer -> orders row)", () => {
     expect(result).toEqual({
       ok: true,
       orderId: 999,
-      orderNumber: "GP-2026-0001",
+      orderNumber: "GEM-1530",
       totals: { subtotal: 100, tax: 15.6, shipping: 20, total: 135.6 },
     });
 
@@ -179,7 +179,7 @@ describe("placeOrder (signed-in customer -> orders row)", () => {
       channel: "site",
       jobStatus: "quote",
       invoiceStatus: "none",
-      orderNumber: "GP-2026-0001",
+      orderNumber: "GEM-1530",
       billingAddress: 500,
       shippingAddress: 500,
       totals: { subtotal: 100, tax: 15.6, shipping: 20, total: 135.6 },
@@ -241,7 +241,7 @@ describe("placeOrder (signed-in customer -> orders row)", () => {
     expect(result).toEqual({
       ok: true,
       orderId: 999,
-      orderNumber: "GP-2026-0001",
+      orderNumber: "GEM-1530",
       totals: { subtotal: 125, tax: 18.85, shipping: 20, total: 163.85 },
     });
 
@@ -341,13 +341,30 @@ describe("placeOrder (signed-in customer -> orders row)", () => {
     expect(items.map((item) => item.designFee)).toEqual([25, 40]);
   });
 
-  it("sequences the next order number after existing orders for the year", async () => {
-    const { payload } = makePayload({ existingOrderNumbers: ["GP-2026-0005"] });
+  it("sequences the next GEM order number after existing online orders", async () => {
+    const { payload, calls } = makePayload({
+      existingOrderNumbers: ["GEM-1530", "GEM-1531"],
+    });
     mocks.getPayload.mockResolvedValue(payload);
 
     const result = await placeOrder(VALID_PAYLOAD);
 
-    expect(result).toMatchObject({ ok: true, orderNumber: "GP-2026-0006" });
+    expect(result).toMatchObject({ ok: true, orderNumber: "GEM-1532" });
+    const ordersFind = calls.find.find((c) => c.collection === "orders");
+    expect(ordersFind?.where).toEqual({
+      orderNumber: { like: "GEM-%" },
+    });
+  });
+
+  it("starts at GEM-1530 on an empty table and ignores legacy GP numbers", async () => {
+    const { payload } = makePayload({
+      existingOrderNumbers: ["GP-2026-0001", "GP-2026-0002"],
+    });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder(VALID_PAYLOAD);
+
+    expect(result).toMatchObject({ ok: true, orderNumber: "GEM-1530" });
   });
 
   it("refuses anonymous checkout before touching the orders collection", async () => {

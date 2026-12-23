@@ -345,7 +345,7 @@ export interface Product {
 export interface Order {
   id: number;
   /**
-   * e.g. GP-2026-0001
+   * e.g. GEM-1530
    */
   orderNumber: string;
   client: number | Client;
