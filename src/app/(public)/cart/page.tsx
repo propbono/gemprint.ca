@@ -12,6 +12,7 @@ export function generateMetadata(): Metadata {
     title,
     description,
     alternates: { canonical: "/cart" },
+    robots: { index: false },
     openGraph: {
       title: `${title} | Gemprint`,
       description,

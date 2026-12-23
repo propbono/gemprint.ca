@@ -18,6 +18,7 @@ export function generateMetadata(): Metadata {
     title: "Account",
     description: "Sign in to view your orders and account details.",
     alternates: { canonical: "/account" },
+    robots: { index: false },
   };
 }
 

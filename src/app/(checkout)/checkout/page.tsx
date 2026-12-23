@@ -14,6 +14,7 @@ export function generateMetadata(): Metadata {
     title: "Checkout",
     description: "Review your order and enter your shipping details.",
     alternates: { canonical: "/checkout" },
+    robots: { index: false },
   };
 }
 
