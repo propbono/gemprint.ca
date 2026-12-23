@@ -12,10 +12,9 @@ import type { CollectionAfterChangeHook } from "payload";
  * point the webhook router uses — no second "mark paid" path.
  *
  * Idempotent and recursion-safe:
- * - Fires whenever `operatorPaymentConfirmed` is ticked and the order is not yet
- *   `paymentStatus: "paid"`, so a failed attempt can be retried in place.
- * - The nested update `markOrderPaid` performs sets `paymentStatus: "paid"`,
- *   which short-circuits the guard — the hook cannot recurse.
+ * - Only fires on the false -> true tick of `operatorPaymentConfirmed`, so the
+ *   nested update `markOrderPaid` performs (which keeps the checkbox true) is
+ *   ignored — the hook cannot recurse.
  * - An order that is already `paymentStatus: "paid"` is left untouched.
  * - `invoiceStatus` is never set directly (Wave owns that axis; `markOrderPaid`
  *   may refresh it from Wave when mirroring the payment).
@@ -28,9 +27,11 @@ export function shouldConfirmManualPayment(
         "operatorPaymentConfirmed" | "paymentStatus" | "paymentProvider"
       >
     | null
-    | undefined
+    | undefined,
+  previousDoc: Pick<Order, "operatorPaymentConfirmed"> | null | undefined
 ): boolean {
   if (!doc || doc.operatorPaymentConfirmed !== true) return false;
+  if (previousDoc?.operatorPaymentConfirmed === true) return false;
   if (doc.paymentStatus === "paid") return false;
   if (doc.paymentProvider !== INTERAC_PROVIDER_ID) return false;
   return true;
@@ -38,10 +39,11 @@ export function shouldConfirmManualPayment(
 
 export async function confirmManualPaymentAfterChange({
   doc,
+  previousDoc,
   req,
 }: Parameters<CollectionAfterChangeHook>[0]): Promise<unknown> {
   const order = doc as Order;
-  if (!shouldConfirmManualPayment(order)) {
+  if (!shouldConfirmManualPayment(order, previousDoc as Order | undefined)) {
     return doc;
   }
 
