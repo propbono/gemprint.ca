@@ -1,22 +1,27 @@
 /**
- * Nightly SinaLite price matrix refresh (server-only).
+ * Nightly SinaLite price refresh (server-only).
  *
- * Pulls the full SinaLite price matrix (`GET /variants/{id}/{offset}` — 1000
- * rows per call) for every active product and upserts it into the
- * `product-prices` collection keyed by `(product, key)`. `basePrice`,
- * `optionIds` and `fetchedAt` are written; `priceOverride` / `manuallyEdited`
- * are never touched, so an operator's manual price override survives every
- * refresh. Rows that disappear from the matrix are intentionally left alone
- * (see README "Price catalogue").
+ * The `product-prices` collection is a **sparse write-through cache**, not a
+ * full mirror of the SinaLite matrix (`GET /variants/{id}/{offset}` can return
+ * ~21,000 rows per product). This module therefore never pulls the full
+ * matrix. It runs two resumable, budget-bounded phases:
  *
- * Cadence: the `pricing` global's `priceRefreshDays` (1 / 3 / 7) plus
- * `lastPriceRefreshAt` gate the run. `?force` is not exposed on the cron route;
- * only an in-process caller (tests / a guarded admin action) can force a run.
+ *   1. **Stale stored rows** — re-prices only the `product-prices` rows whose
+ *      `fetchedAt` is older than the `pricing.priceRefreshDays` cadence
+ *      (1/3/7), skipping operator overrides and counting failures. Resumes via
+ *      `pricing.priceRefreshCursor` (last processed row id).
+ *   2. **From-price min scan** — pages the SinaLite variants matrix per active
+ *      product and writes only the cheapest wholesale `price` back to the
+ *      product's `basePrice` (2dp). Resumes via `pricing.priceFromCursor`
+ *      (`productId:offset:minPrice`, carrying the running minimum so a resumed
+ *      product never loses the cheapest price from already-scanned pages).
  *
- * Batching: a run stops starting new products once the ~40s time budget is
- * used and persists `priceRefreshCursor` (the last completed product id) so the
- * next run continues where this one stopped. When every product is processed
- * the cursor resets and `lastPriceRefreshAt` + `lastPriceRefreshSummary` are
+ * Each phase gets an independent share of the wall-clock budget
+ * (`DEFAULT_REFRESH_BUDGET_MS`, well below the Vercel `maxDuration = 60`) so a
+ * large phase-1 backlog cannot starve the from-price scan. Cursors are
+ * persisted after each phase so the next daily cron continues; when both
+ * phases finish, `lastPriceRefreshAt` + `lastPriceRefreshSummary` are written
+ * and the cursors reset. Operator `priceOverride` / `manuallyEdited` are never
  * written.
  *
  * Everything external is injectable (`fetchFn`, `now`, `payload`, `logger`,
@@ -26,6 +31,7 @@
 import { type Payload, type Where, getPayload } from "payload";
 import config from "../../../payload.config";
 import { SINALITE_API_BASE, fetchSinaLitePrice } from "../sinalite";
+import { rowOptionIds } from "./storefront-prices";
 
 /** Rows per `GET /variants/{id}/{offset}` page. */
 export const SINALITE_VARIANTS_PAGE_SIZE = 1000;
@@ -33,14 +39,15 @@ export const SINALITE_VARIANTS_PAGE_SIZE = 1000;
 /** Per-request timeout for the variants matrix call. */
 export const SINALITE_VARIANTS_TIMEOUT_MS = 15_000;
 
-/** Default wall-clock budget for one refresh run (~40s, below function limits). */
-export const DEFAULT_REFRESH_BUDGET_MS = 40_000;
+/**
+ * Default wall-clock budget for one refresh run. Kept well below the route's
+ * `maxDuration = 60` (Vercel Hobby max) so a large phase can never overrun the
+ * function even with the remaining work of the loop checks.
+ */
+export const DEFAULT_REFRESH_BUDGET_MS = 30_000;
 
-/** How many rows per product are re-priced through POST /price as a spot-check. */
-export const SPOT_CHECK_SAMPLE_SIZE = 3;
-
-/** Allowed difference between the matrix price and the live engine price. */
-export const SPOT_CHECK_TOLERANCE = 0.01;
+/** Rows pulled per `product-prices` page during the stale-row phase. */
+const STALE_ROW_PAGE_SIZE = 100;
 
 const USER_AGENT = "gemprint-price-refresh/1.0";
 
@@ -55,6 +62,7 @@ export type PricingRefreshSettings = {
   lastPriceRefreshAt?: string | Date | null;
   lastPriceRefreshSummary?: string | null;
   priceRefreshCursor?: string | null;
+  priceFromCursor?: string | null;
 };
 
 export type SinaLiteVariantRow = {
@@ -270,76 +278,6 @@ async function requestVariantsPage({
   }
 }
 
-/**
- * Fetch the full SinaLite price matrix for one product variant.
- *
- * Pages `GET /variants/{variantId}/{offset}` (1000 rows per call) until a page
- * comes back short/empty. The API rejects requests without a `user-agent`
- * header, so every call sends one. Non-2xx, invalid JSON, a bad payload shape
- * or a timeout all surface as `SinaLiteVariantsError`.
- *
- * The live endpoint has been observed to ignore the offset and repeat page 0;
- * pagination therefore also stops when a page contributes no new keys, which
- * keeps a run finite instead of looping forever. When a full page repeats with
- * no new keys the matrix is silently truncated, so `onTruncated` is invoked to
- * let callers surface that instead of dropping rows without a signal.
- */
-export async function fetchSinaLiteVariants(
-  variantId: string,
-  fetchFn: typeof fetch = fetch,
-  options: {
-    timeoutMs?: number;
-    pageSize?: number;
-    onTruncated?: (info: { variantId: string; offset: number }) => void;
-  } = {}
-): Promise<SinaLiteVariantRow[]> {
-  const timeoutMs = options.timeoutMs ?? SINALITE_VARIANTS_TIMEOUT_MS;
-  const pageSize = options.pageSize ?? SINALITE_VARIANTS_PAGE_SIZE;
-
-  const collected = new Map<string, SinaLiteVariantRow>();
-  let offset = 0;
-
-  for (;;) {
-    const rows = await requestVariantsPage({
-      variantId,
-      offset,
-      fetchFn,
-      timeoutMs,
-    });
-    let newKeys = 0;
-    for (const row of rows) {
-      if (!collected.has(row.key)) newKeys += 1;
-      collected.set(row.key, row);
-    }
-    if (rows.length < pageSize) break;
-    if (newKeys === 0) {
-      options.onTruncated?.({ variantId, offset });
-      break;
-    }
-    offset += rows.length;
-  }
-
-  return [...collected.values()];
-}
-
-/**
- * Deterministically pick up to `max` rows evenly spread across the matrix for
- * the POST /price spot-check.
- */
-export function selectSpotCheckRows(
-  rows: SinaLiteVariantRow[],
-  max: number = SPOT_CHECK_SAMPLE_SIZE
-): SinaLiteVariantRow[] {
-  if (rows.length === 0 || max <= 0) return [];
-  if (rows.length <= max) return rows.slice();
-  const picked = new Set<number>();
-  for (let i = 0; i < max; i += 1) {
-    const index = Math.round((i * (rows.length - 1)) / (max - 1));
-    picked.add(index);
-  }
-  return [...picked].sort((a, b) => a - b).map((index) => rows[index]);
-}
-
 export type RefreshProductPricesOptions = {
   force?: boolean;
   now?: Date;
@@ -347,7 +285,6 @@ export type RefreshProductPricesOptions = {
   payload?: Payload;
   logger?: (message: string) => void;
   timeBudgetMs?: number;
-  spotCheckSampleSize?: number;
 };
 
 export type RefreshProductPricesResult =
@@ -355,47 +292,47 @@ export type RefreshProductPricesResult =
   | {
       skipped: false;
       completed: boolean;
-      productsProcessed: number;
-      rowsUpserted: number;
-      rowsCreated: number;
-      rowsUpdated: number;
-      mismatches: number;
-      errors: number;
-      truncatedMatrices: number;
+      rowsRefreshed: number;
+      refreshErrors: number;
+      productsScanned: number;
+      scanErrors: number;
       cursor: string | null;
+      fromCursor: string | null;
       summary: string;
       lastPriceRefreshAt: string | null;
     };
 
-type ProductForRefresh = {
+type ProductForScan = {
   id: number;
   sinaLiteProductId?: string | null;
 };
 
-type ExistingPriceRow = {
+type StalePriceRow = {
   id: number;
-  key: string;
+  product:
+    | number
+    | { id?: number | string; sinaLiteProductId?: string | null }
+    | null;
+  optionIds?: unknown;
+  key?: string | null;
 };
 
 function defaultLogger(message: string): void {
   process.stderr.write(`${message}\n`);
 }
 
-function formatSummary(counts: {
-  productsProcessed: number;
-  rowsUpserted: number;
-  mismatches: number;
-  errors: number;
-  truncatedMatrices: number;
+function formatRefreshSummary(counts: {
+  rowsRefreshed: number;
+  refreshErrors: number;
+  productsScanned: number;
+  scanErrors: number;
 }): string {
-  let summary = `${counts.productsProcessed} product(s) processed, ${counts.rowsUpserted} row(s) upserted, ${counts.mismatches} spot-check mismatch(es)`;
-  if (counts.truncatedMatrices > 0) {
-    summary += `, ${counts.truncatedMatrices} truncated matrix(es)`;
-  }
-  if (counts.errors > 0) {
-    summary += `, ${counts.errors} product error(s)`;
-  }
-  return summary;
+  return [
+    `${counts.rowsRefreshed} stored row(s) refreshed`,
+    `${counts.refreshErrors} refresh error(s)`,
+    `${counts.productsScanned} product(s) from-price scanned`,
+    `${counts.scanErrors} scan error(s)`,
+  ].join(", ");
 }
 
 function parseCursorId(cursor: string | null | undefined): number | null {
@@ -404,180 +341,48 @@ function parseCursorId(cursor: string | null | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-async function loadProductsForRefresh(
-  db: Payload,
-  cursorId: number | null
-): Promise<ProductForRefresh[]> {
-  const where: Where[] = [
-    { active: { equals: true } },
-    { sinaLiteProductId: { exists: true } },
-  ];
-  if (cursorId != null) {
-    where.push({ id: { greater_than: cursorId } });
-  }
+function parseFromCursor(cursor: string | null | undefined): {
+  productId: number | null;
+  offset: number;
+  minPrice: number | null;
+} {
+  if (!cursor) return { productId: null, offset: 0, minPrice: null };
+  const [productPart, offsetPart, minPart] = cursor.split(":");
+  const productId = Number(productPart);
+  const offset = Number(offsetPart);
+  const minPrice =
+    minPart === undefined || minPart === "" ? null : Number(minPart);
+  return {
+    productId: Number.isFinite(productId) ? productId : null,
+    offset: Number.isFinite(offset) && offset >= 0 ? offset : 0,
+    minPrice: minPrice != null && Number.isFinite(minPrice) ? minPrice : null,
+  };
+}
+
+function formatFromCursor(
+  productId: number,
+  offset: number,
+  minPrice: number | null
+): string {
+  return minPrice == null
+    ? `${productId}:${offset}`
+    : `${productId}:${offset}:${minPrice}`;
+}
+
+async function loadActiveProducts(db: Payload): Promise<ProductForScan[]> {
   const found = await db.find({
     collection: "products",
-    where: { and: where },
+    where: { active: { equals: true }, sinaLiteProductId: { exists: true } },
     sort: "id",
     depth: 0,
     pagination: false,
     overrideAccess: true,
   });
-  return (found.docs as ProductForRefresh[]).filter(
+  return (found.docs as ProductForScan[]).filter(
     (product) =>
       typeof product.sinaLiteProductId === "string" &&
       product.sinaLiteProductId.trim() !== ""
   );
-}
-
-async function upsertProductRows(
-  db: Payload,
-  productId: number,
-  rows: SinaLiteVariantRow[],
-  fetchedAt: string
-): Promise<{ created: number; updated: number }> {
-  const existing = await db.find({
-    collection: "product-prices",
-    where: { product: { equals: productId } },
-    depth: 0,
-    pagination: false,
-    overrideAccess: true,
-  });
-  const existingByKey = new Map<string, number>();
-  for (const doc of existing.docs as ExistingPriceRow[]) {
-    existingByKey.set(doc.key, doc.id);
-  }
-
-  let created = 0;
-  let updated = 0;
-  for (const row of rows) {
-    const optionIds = parseOptionIds(row.key);
-    const basePrice = roundPrice(row.price);
-    const existingId = existingByKey.get(row.key);
-    if (existingId != null) {
-      // Only the SinaLite-owned fields are written — priceOverride and
-      // manuallyEdited are never part of this update.
-      await db.update({
-        collection: "product-prices",
-        id: existingId,
-        data: { basePrice, optionIds, fetchedAt },
-        depth: 0,
-        overrideAccess: true,
-      });
-      updated += 1;
-    } else {
-      await db.create({
-        collection: "product-prices",
-        data: {
-          product: productId,
-          key: row.key,
-          optionIds,
-          basePrice,
-          fetchedAt,
-        },
-        depth: 0,
-        overrideAccess: true,
-      });
-      created += 1;
-    }
-  }
-  return { created, updated };
-}
-
-/**
- * Spot-check a small sample through the live POST /price engine. A mismatch is
- * logged and counted, never fatal.
- */
-async function spotCheckProduct({
-  productId,
-  variantId,
-  rows,
-  sampleSize,
-  fetchFn,
-  logger,
-}: {
-  productId: number;
-  variantId: string;
-  rows: SinaLiteVariantRow[];
-  sampleSize: number;
-  fetchFn: typeof fetch;
-  logger: (message: string) => void;
-}): Promise<number> {
-  let mismatches = 0;
-  for (const row of selectSpotCheckRows(rows, sampleSize)) {
-    const spotPrice = await fetchSinaLitePrice(
-      variantId,
-      parseOptionIds(row.key),
-      fetchFn
-    );
-    if (spotPrice == null) continue;
-    if (Math.abs(spotPrice - row.price) > SPOT_CHECK_TOLERANCE) {
-      mismatches += 1;
-      logger(
-        `price refresh spot-check mismatch: product ${productId} key ${row.key} matrix ${row.price} vs engine ${spotPrice}`
-      );
-    }
-  }
-  return mismatches;
-}
-
-type ProductRefreshOutcome =
-  | {
-      ok: true;
-      created: number;
-      updated: number;
-      mismatches: number;
-      truncated: boolean;
-    }
-  | { ok: false; error: string };
-
-async function refreshOneProduct({
-  db,
-  product,
-  fetchFn,
-  fetchedAt,
-  spotCheckSize,
-  logger,
-}: {
-  db: Payload;
-  product: ProductForRefresh;
-  fetchFn: typeof fetch;
-  fetchedAt: string;
-  spotCheckSize: number;
-  logger: (message: string) => void;
-}): Promise<ProductRefreshOutcome> {
-  const variantId = product.sinaLiteProductId as string;
-  try {
-    let truncated = false;
-    const rows = await fetchSinaLiteVariants(variantId, fetchFn, {
-      onTruncated: ({ offset }) => {
-        truncated = true;
-        logger(
-          `price refresh truncated matrix for product ${product.id} (${variantId}) at offset ${offset}: full page repeated with no new keys`
-        );
-      },
-    });
-    const { created, updated } = await upsertProductRows(
-      db,
-      product.id,
-      rows,
-      fetchedAt
-    );
-    const mismatches = await spotCheckProduct({
-      productId: product.id,
-      variantId,
-      rows,
-      sampleSize: spotCheckSize,
-      fetchFn,
-      logger,
-    });
-    return { ok: true, created, updated, mismatches, truncated };
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : String(error),
-    };
-  }
 }
 
 async function saveRefreshCursor(
@@ -591,85 +396,511 @@ async function saveRefreshCursor(
   });
 }
 
-type RefreshTally = {
-  productsProcessed: number;
-  rowsCreated: number;
-  rowsUpdated: number;
-  mismatches: number;
-  errors: number;
-  truncatedMatrices: number;
+async function saveFromCursor(
+  db: Payload,
+  cursor: string | null
+): Promise<void> {
+  await db.updateGlobal({
+    slug: "pricing",
+    data: { priceFromCursor: cursor },
+    overrideAccess: true,
+  });
+}
+
+type StaleRowPhaseResult = {
   completed: boolean;
-  lastProcessedId: string | null;
+  rowsRefreshed: number;
+  errors: number;
+  cursor: string | null;
 };
 
-async function processRefreshBatch({
+function budgetExceeded(startedAt: number, timeBudgetMs: number): boolean {
+  return Date.now() - startedAt >= timeBudgetMs;
+}
+
+/** Re-price one stale row; returns whether it refreshed or failed. */
+async function refreshStaleRow({
   db,
-  products,
-  cursorId,
+  row,
   fetchFn,
   fetchedAt,
-  timeBudgetMs,
-  spotCheckSize,
   logger,
 }: {
   db: Payload;
-  products: ProductForRefresh[];
+  row: StalePriceRow;
+  fetchFn: typeof fetch;
+  fetchedAt: string;
+  logger: (message: string) => void;
+}): Promise<{ refreshed: boolean; failed: boolean }> {
+  const product = row.product;
+  const variantId =
+    product && typeof product === "object"
+      ? (product.sinaLiteProductId ?? null)
+      : null;
+  const optionIds = rowOptionIds(row);
+
+  if (
+    typeof variantId !== "string" ||
+    variantId === "" ||
+    optionIds.length === 0
+  ) {
+    logger(
+      `price refresh: cannot re-price row ${row.id} (missing SinaLite id or option ids)`
+    );
+    return { refreshed: false, failed: true };
+  }
+
+  const price = await fetchSinaLitePrice(variantId, optionIds, fetchFn);
+  if (price == null) {
+    logger(`price refresh: stale row ${row.id} re-price failed`);
+    return { refreshed: false, failed: true };
+  }
+
+  try {
+    await db.update({
+      collection: "product-prices",
+      id: row.id,
+      data: { basePrice: roundPrice(price), fetchedAt },
+      depth: 0,
+      overrideAccess: true,
+    });
+    return { refreshed: true, failed: false };
+  } catch {
+    logger(`price refresh: stale row ${row.id} update failed`);
+    return { refreshed: false, failed: true };
+  }
+}
+
+function buildStaleRowsWhere(
+  thresholdIso: string,
+  cursorId: number | null
+): Where {
+  return {
+    and: [
+      {
+        or: [
+          { manuallyEdited: { equals: false } },
+          { manuallyEdited: { exists: false } },
+        ],
+      },
+      { priceOverride: { exists: false } },
+      { fetchedAt: { less_than: thresholdIso } },
+      ...(cursorId != null ? [{ id: { greater_than: cursorId } }] : []),
+    ],
+  };
+}
+
+type StaleRowsState = {
+  rowsRefreshed: number;
+  errors: number;
+  lastId: number | null;
+};
+
+/** Re-price one page of stale rows; true when the budget stopped the page. */
+async function processStalePage({
+  db,
+  docs,
+  fetchFn,
+  fetchedAt,
+  logger,
+  startedAt,
+  timeBudgetMs,
+  state,
+}: {
+  db: Payload;
+  docs: StalePriceRow[];
+  fetchFn: typeof fetch;
+  fetchedAt: string;
+  logger: (message: string) => void;
+  startedAt: number;
+  timeBudgetMs: number;
+  state: StaleRowsState;
+}): Promise<boolean> {
+  for (const row of docs) {
+    if (budgetExceeded(startedAt, timeBudgetMs)) return true;
+    const outcome = await refreshStaleRow({
+      db,
+      row,
+      fetchFn,
+      fetchedAt,
+      logger,
+    });
+    if (outcome.refreshed) state.rowsRefreshed += 1;
+    if (outcome.failed) state.errors += 1;
+    state.lastId = row.id;
+  }
+  return false;
+}
+
+/** Persist the phase-1 cursor and return the partial result. */
+async function stopStaleRows(
+  db: Payload,
+  state: StaleRowsState
+): Promise<StaleRowPhaseResult> {
+  const cursor = state.lastId == null ? null : String(state.lastId);
+  await saveRefreshCursor(db, cursor);
+  return {
+    completed: false,
+    rowsRefreshed: state.rowsRefreshed,
+    errors: state.errors,
+    cursor,
+  };
+}
+
+/** Re-price only stored rows older than the cadence threshold. */
+async function refreshStaleRows({
+  db,
+  thresholdIso,
+  cursorId,
+  fetchFn,
+  fetchedAt,
+  logger,
+  timeBudgetMs,
+  startedAt,
+}: {
+  db: Payload;
+  thresholdIso: string;
   cursorId: number | null;
   fetchFn: typeof fetch;
   fetchedAt: string;
-  timeBudgetMs: number;
-  spotCheckSize: number;
   logger: (message: string) => void;
-}): Promise<RefreshTally> {
-  const startedAt = Date.now();
-  const tally: RefreshTally = {
-    productsProcessed: 0,
-    rowsCreated: 0,
-    rowsUpdated: 0,
-    mismatches: 0,
+  timeBudgetMs: number;
+  startedAt: number;
+}): Promise<StaleRowPhaseResult> {
+  const where = buildStaleRowsWhere(thresholdIso, cursorId);
+  const state: StaleRowsState = {
+    rowsRefreshed: 0,
     errors: 0,
-    truncatedMatrices: 0,
-    completed: true,
-    lastProcessedId: cursorId != null ? String(cursorId) : null,
+    lastId: cursorId,
   };
 
-  for (const product of products) {
-    if (tally.productsProcessed > 0 && Date.now() - startedAt >= timeBudgetMs) {
-      tally.completed = false;
-      break;
+  for (;;) {
+    if (budgetExceeded(startedAt, timeBudgetMs)) {
+      return stopStaleRows(db, state);
     }
 
-    const outcome = await refreshOneProduct({
+    const page = await db.find({
+      collection: "product-prices",
+      where,
+      sort: "id",
+      limit: STALE_ROW_PAGE_SIZE,
+      depth: 1,
+      overrideAccess: true,
+    });
+    const docs = page.docs as StalePriceRow[];
+    if (docs.length === 0) break;
+
+    const stopped = await processStalePage({
       db,
-      product,
+      docs,
       fetchFn,
       fetchedAt,
-      spotCheckSize,
       logger,
+      startedAt,
+      timeBudgetMs,
+      state,
     });
-    if (outcome.ok) {
-      tally.rowsCreated += outcome.created;
-      tally.rowsUpdated += outcome.updated;
-      tally.mismatches += outcome.mismatches;
-      if (outcome.truncated) tally.truncatedMatrices += 1;
-    } else {
-      tally.errors += 1;
-      logger(
-        `price refresh failed for product ${product.id}: ${outcome.error}`
-      );
-    }
-    tally.productsProcessed += 1;
-    tally.lastProcessedId = String(product.id);
-    await saveRefreshCursor(db, tally.lastProcessedId);
+    if (stopped) return stopStaleRows(db, state);
+
+    await saveRefreshCursor(
+      db,
+      state.lastId == null ? null : String(state.lastId)
+    );
+    if (docs.length < STALE_ROW_PAGE_SIZE) break;
   }
 
-  return tally;
+  await saveRefreshCursor(db, null);
+  return {
+    completed: true,
+    rowsRefreshed: state.rowsRefreshed,
+    errors: state.errors,
+    cursor: null,
+  };
+}
+
+type FromScanResult = {
+  completed: boolean;
+  productsScanned: number;
+  errors: number;
+  cursor: string | null;
+};
+
+/**
+ * Page the variants matrix per product and write the cheapest wholesale price
+ * back to the product's `basePrice`. Only the minimum is kept — rows are never
+ * stored. Resumes from `productId:offset:minPrice`.
+ */
+type ScanProductResult = {
+  done: boolean;
+  minPrice: number | null;
+  error: boolean;
+  cursor: string | null;
+};
+
+/** Page one product's matrix to find its cheapest wholesale price. */
+type ScanPageResult = { ok: true; rows: SinaLiteVariantRow[] } | { ok: false };
+
+async function fetchScanPage({
+  product,
+  variantId,
+  offset,
+  fetchFn,
+  logger,
+}: {
+  product: ProductForScan;
+  variantId: string;
+  offset: number;
+  fetchFn: typeof fetch;
+  logger: (message: string) => void;
+}): Promise<ScanPageResult> {
+  try {
+    const rows = await requestVariantsPage({
+      variantId,
+      offset,
+      fetchFn,
+      timeoutMs: SINALITE_VARIANTS_TIMEOUT_MS,
+    });
+    return { ok: true, rows };
+  } catch (error) {
+    logger(
+      `price refresh: from-price scan failed for product ${product.id} (${variantId}): ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return { ok: false };
+  }
+}
+
+function accumulatePageMin(
+  rows: SinaLiteVariantRow[],
+  seenKeys: Set<string>,
+  minPrice: number | null
+): { minPrice: number | null; newKeys: number } {
+  let newKeys = 0;
+  let nextMin = minPrice;
+  for (const row of rows) {
+    if (!seenKeys.has(row.key)) newKeys += 1;
+    seenKeys.add(row.key);
+    if (nextMin == null || row.price < nextMin) nextMin = row.price;
+  }
+  return { minPrice: nextMin, newKeys };
+}
+
+async function scanProductFromPrice({
+  db,
+  product,
+  variantId,
+  resumeOffset,
+  resumeMinPrice,
+  fetchFn,
+  logger,
+  timeBudgetMs,
+  startedAt,
+}: {
+  db: Payload;
+  product: ProductForScan;
+  variantId: string;
+  resumeOffset: number;
+  resumeMinPrice: number | null;
+  fetchFn: typeof fetch;
+  logger: (message: string) => void;
+  timeBudgetMs: number;
+  startedAt: number;
+}): Promise<ScanProductResult> {
+  let offset = resumeOffset;
+  let minPrice: number | null = resumeMinPrice;
+  const seenKeys = new Set<string>();
+
+  for (;;) {
+    if (budgetExceeded(startedAt, timeBudgetMs)) {
+      return {
+        done: false,
+        minPrice,
+        error: false,
+        cursor: formatFromCursor(product.id, offset, minPrice),
+      };
+    }
+    await saveFromCursor(db, formatFromCursor(product.id, offset, minPrice));
+
+    const page = await fetchScanPage({
+      product,
+      variantId,
+      offset,
+      fetchFn,
+      logger,
+    });
+    if (!page.ok) {
+      return { done: true, minPrice: null, error: true, cursor: null };
+    }
+
+    const accumulated = accumulatePageMin(page.rows, seenKeys, minPrice);
+    minPrice = accumulated.minPrice;
+
+    if (page.rows.length < SINALITE_VARIANTS_PAGE_SIZE) {
+      return { done: true, minPrice, error: false, cursor: null };
+    }
+    // The live endpoint has been observed to ignore the offset and repeat
+    // page 0; stop when a full page contributes no new keys so the scan is
+    // finite instead of spinning forever.
+    if (accumulated.newKeys === 0) {
+      logger(
+        `price refresh: from-price scan truncated for product ${product.id} at offset ${offset} (full page repeated with no new keys)`
+      );
+      return { done: true, minPrice, error: false, cursor: null };
+    }
+    offset += page.rows.length;
+  }
+}
+
+/** Write a product's cheapest wholesale price back to `basePrice`. */
+async function writeProductMinPrice({
+  db,
+  productId,
+  minPrice,
+  logger,
+}: {
+  db: Payload;
+  productId: number;
+  minPrice: number;
+  logger: (message: string) => void;
+}): Promise<boolean> {
+  try {
+    await db.update({
+      collection: "products",
+      id: productId,
+      data: { basePrice: roundPrice(minPrice) },
+      depth: 0,
+      overrideAccess: true,
+    });
+    return true;
+  } catch (error) {
+    logger(
+      `price refresh: from-price write failed for product ${productId}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return false;
+  }
+}
+
+/** Apply a finished product scan to the run tally (write basePrice). */
+async function recordScanOutcome({
+  db,
+  product,
+  outcome,
+  logger,
+}: {
+  db: Payload;
+  product: ProductForScan;
+  outcome: ScanProductResult;
+  logger: (message: string) => void;
+}): Promise<{ scanned: number; errors: number }> {
+  if (outcome.error) return { scanned: 0, errors: 1 };
+  if (outcome.minPrice == null) return { scanned: 0, errors: 0 };
+  const wrote = await writeProductMinPrice({
+    db,
+    productId: product.id,
+    minPrice: outcome.minPrice,
+    logger,
+  });
+  return wrote ? { scanned: 1, errors: 0 } : { scanned: 0, errors: 1 };
+}
+
+async function scanFromPrices({
+  db,
+  fetchFn,
+  logger,
+  timeBudgetMs,
+  startedAt,
+  resume,
+}: {
+  db: Payload;
+  fetchFn: typeof fetch;
+  logger: (message: string) => void;
+  timeBudgetMs: number;
+  startedAt: number;
+  resume: { productId: number | null; offset: number; minPrice: number | null };
+}): Promise<FromScanResult> {
+  const products = await loadActiveProducts(db);
+  const startIndex =
+    resume.productId == null
+      ? 0
+      : products.findIndex((product) => product.id === resume.productId);
+  const list = startIndex === -1 ? products : products.slice(startIndex);
+
+  let productsScanned = 0;
+  let errors = 0;
+
+  for (let i = 0; i < list.length; i += 1) {
+    const product = list[i];
+    const isResumeProduct = product.id === resume.productId;
+    const outcome = await scanProductFromPrice({
+      db,
+      product,
+      variantId: product.sinaLiteProductId as string,
+      resumeOffset: isResumeProduct ? resume.offset : 0,
+      resumeMinPrice: isResumeProduct ? resume.minPrice : null,
+      fetchFn,
+      logger,
+      timeBudgetMs,
+      startedAt,
+    });
+
+    if (!outcome.done) {
+      await saveFromCursor(db, outcome.cursor);
+      return {
+        completed: false,
+        productsScanned,
+        errors,
+        cursor: outcome.cursor,
+      };
+    }
+
+    const tally = await recordScanOutcome({ db, product, outcome, logger });
+    productsScanned += tally.scanned;
+    errors += tally.errors;
+
+    const next = list[i + 1];
+    await saveFromCursor(db, next ? formatFromCursor(next.id, 0, null) : null);
+  }
+
+  return { completed: true, productsScanned, errors, cursor: null };
+}
+
+function isResuming(settings: PricingRefreshSettings): boolean {
+  return (
+    settings.priceRefreshCursor != null || settings.priceFromCursor != null
+  );
+}
+
+type RefreshCounts = {
+  rowsRefreshed: number;
+  refreshErrors: number;
+  productsScanned: number;
+  scanErrors: number;
+};
+
+function partialRefreshResult(
+  counts: RefreshCounts,
+  cursor: string | null,
+  fromCursor: string | null
+): Extract<RefreshProductPricesResult, { skipped: false }> {
+  return {
+    skipped: false,
+    completed: false,
+    ...counts,
+    cursor,
+    fromCursor,
+    summary: formatRefreshSummary(counts),
+    lastPriceRefreshAt: null,
+  };
 }
 
 /**
- * Refresh the SinaLite price matrix into `product-prices`.
+ * Refresh the SinaLite price cache.
  *
- * See the module docblock for cadence, batching and override invariants.
+ * See the module docblock for cadence, batching, cursors and override
+ * invariants.
  */
 export async function refreshProductPrices(
   options: RefreshProductPricesOptions = {}
@@ -678,8 +909,6 @@ export async function refreshProductPrices(
   const fetchFn = options.fetchFn ?? fetch;
   const logger = options.logger ?? defaultLogger;
   const timeBudgetMs = options.timeBudgetMs ?? DEFAULT_REFRESH_BUDGET_MS;
-  const spotCheckSize = options.spotCheckSampleSize ?? SPOT_CHECK_SAMPLE_SIZE;
-
   const db = options.payload ?? (await getPayload({ config }));
 
   const settings = (await db.findGlobal({
@@ -688,7 +917,7 @@ export async function refreshProductPrices(
     overrideAccess: true,
   })) as PricingRefreshSettings;
 
-  if (!options.force) {
+  if (!(options.force || isResuming(settings))) {
     const cadence = evaluateRefreshCadence({
       now,
       lastRefreshAt: settings.lastPriceRefreshAt,
@@ -699,52 +928,63 @@ export async function refreshProductPrices(
     }
   }
 
-  const cursorId = parseCursorId(settings.priceRefreshCursor);
-  const products = await loadProductsForRefresh(db, cursorId);
+  const startedAt = Date.now();
   const fetchedAt = now.toISOString();
+  const thresholdIso = new Date(
+    now.getTime() - resolvePriceRefreshDays(settings.priceRefreshDays) * DAY_MS
+  ).toISOString();
 
-  const tally = await processRefreshBatch({
-    db,
-    products,
-    cursorId,
-    fetchFn,
-    fetchedAt,
-    timeBudgetMs,
-    spotCheckSize,
-    logger,
-  });
-
-  const rowsUpserted = tally.rowsCreated + tally.rowsUpdated;
-  const summary = formatSummary({
-    productsProcessed: tally.productsProcessed,
-    rowsUpserted,
-    mismatches: tally.mismatches,
-    errors: tally.errors,
-    truncatedMatrices: tally.truncatedMatrices,
-  });
-
-  const baseResult = {
-    skipped: false as const,
-    completed: tally.completed,
-    productsProcessed: tally.productsProcessed,
-    rowsUpserted,
-    rowsCreated: tally.rowsCreated,
-    rowsUpdated: tally.rowsUpdated,
-    mismatches: tally.mismatches,
-    errors: tally.errors,
-    truncatedMatrices: tally.truncatedMatrices,
-    cursor: tally.lastProcessedId,
-    summary,
+  const counts: RefreshCounts = {
+    rowsRefreshed: 0,
+    refreshErrors: 0,
+    productsScanned: 0,
+    scanErrors: 0,
   };
 
-  if (!tally.completed) {
-    return { ...baseResult, lastPriceRefreshAt: null };
+  // Run both phases each invocation with independent budget shares so a large
+  // phase-1 backlog cannot starve the from-price scan. Each phase persists its
+  // own cursor and the next cron continues whichever one is still in progress.
+  const phase1StartedAt = Date.now();
+  const phase1BudgetMs = Math.floor(timeBudgetMs / 2);
+  const phase1 = await refreshStaleRows({
+    db,
+    thresholdIso,
+    cursorId: parseCursorId(settings.priceRefreshCursor),
+    fetchFn,
+    fetchedAt,
+    logger,
+    timeBudgetMs: phase1BudgetMs,
+    startedAt: phase1StartedAt,
+  });
+  counts.rowsRefreshed = phase1.rowsRefreshed;
+  counts.refreshErrors = phase1.errors;
+
+  const phase2StartedAt = Date.now();
+  const phase2BudgetMs = Math.max(
+    0,
+    timeBudgetMs - (phase2StartedAt - startedAt)
+  );
+  const phase2 = await scanFromPrices({
+    db,
+    fetchFn,
+    logger,
+    timeBudgetMs: phase2BudgetMs,
+    startedAt: phase2StartedAt,
+    resume: parseFromCursor(settings.priceFromCursor),
+  });
+  counts.productsScanned = phase2.productsScanned;
+  counts.scanErrors = phase2.errors;
+
+  if (!(phase1.completed && phase2.completed)) {
+    return partialRefreshResult(counts, phase1.cursor, phase2.cursor);
   }
 
+  const summary = formatRefreshSummary(counts);
   await db.updateGlobal({
     slug: "pricing",
     data: {
       priceRefreshCursor: null,
+      priceFromCursor: null,
       lastPriceRefreshAt: fetchedAt,
       lastPriceRefreshSummary: summary,
     },
@@ -752,8 +992,12 @@ export async function refreshProductPrices(
   });
 
   return {
-    ...baseResult,
+    skipped: false,
+    completed: true,
+    ...counts,
     cursor: null,
+    fromCursor: null,
+    summary,
     lastPriceRefreshAt: fetchedAt,
   };
 }

@@ -115,7 +115,7 @@ describe("categoryFromPrice", () => {
     expect(categoryFromPrice([], 1.6)).toBeNull();
   });
 
-  it("prefers an already-computed fromPrice (stored cheapest) over basePrice", () => {
+  it("prefers an already-computed fromPrice over basePrice", () => {
     expect(
       categoryFromPrice(
         [
@@ -159,46 +159,27 @@ describe("buildCatalog", () => {
     expect(withoutResolver[0].image).toBe("/images/flyer.webp");
   });
 
-  it("computes from-price from stored rows, falling back to basePrice when missing", () => {
+  it("computes from-price from basePrice × markup (never from stored rows)", () => {
     const categories = [category(1, "flyers", "Flyers")];
     const products = [
       product(10, { category: 1, basePrice: 100, markup: null }),
       product(11, { category: 1, basePrice: 10, markup: null }),
     ];
-    const priceRowsByProduct = new Map([
-      [
-        10,
-        [
-          { optionIds: [1], basePrice: 20, priceOverride: null }, // 32
-          { optionIds: [2], basePrice: 5, priceOverride: null }, // 8
-        ],
-      ],
-    ]);
-    const catalog = buildCatalog({
-      categories,
-      products,
-      priceRowsByProduct,
-    });
+    const catalog = buildCatalog({ categories, products });
     const byId = new Map(
       catalog[0].products.map((item) => [item.id, item.fromPrice])
     );
-    expect(byId.get(10)).toBe(8); // cheapest stored row (5 × 1.6)
-    expect(byId.get(11)).toBe(16); // no rows → basePrice 10 × 1.6
-    expect(catalog[0].fromPrice).toBe(8);
+    expect(byId.get(10)).toBe(160); // 100 × 1.6
+    expect(byId.get(11)).toBe(16); // 10 × 1.6
+    expect(catalog[0].fromPrice).toBe(16);
   });
 
-  it("uses priceOverride as the final retail from-price without markup", () => {
+  it("applies the product markup over the default for the from-price", () => {
     const categories = [category(1, "flyers", "Flyers")];
     const products = [product(10, { category: 1, basePrice: 100, markup: 2 })];
-    const catalog = buildCatalog({
-      categories,
-      products,
-      priceRowsByProduct: new Map([
-        [10, [{ optionIds: [1], basePrice: 10, priceOverride: 13 }]],
-      ]),
-    });
-    expect(catalog[0].products[0].fromPrice).toBe(13);
-    expect(catalog[0].fromPrice).toBe(13);
+    const catalog = buildCatalog({ categories, products });
+    expect(catalog[0].products[0].fromPrice).toBe(200); // 100 × 2
+    expect(catalog[0].fromPrice).toBe(200);
   });
 
   it("orders featured categories before more-products before the rest", () => {

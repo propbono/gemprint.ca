@@ -1,7 +1,3 @@
-import {
-  type StoredPriceRow,
-  productFromPriceWithRows,
-} from "@/lib/prices/storefront-prices";
 import { CATEGORY_IMAGES, PRODUCT_IMAGES } from "@/lib/product-images";
 import {
   DEFAULT_MARKUP,
@@ -20,9 +16,10 @@ import type { Product, ProductCategory } from "@/payload-types";
  * Everything here is side-effect free: it maps Payload `Product` /
  * `ProductCategory` rows into the shapes the frontend renders, and computes
  * the honest "from $X" (per product, and the cheapest price across a
- * category) from the stored SinaLite price matrix (`product-prices`), falling
- * back to `basePrice × markup` when a product has no stored rows. No Payload,
- * no SinaLite, no database — so it is unit-testable in isolation.
+ * category) from `basePrice × markup`. The sparse `product-prices` cache is
+ * deliberately NOT used for the from-price: `products.basePrice` is kept at
+ * the cheapest wholesale price by the nightly min scan. No Payload, no
+ * SinaLite, no database — so it is unit-testable in isolation.
  */
 
 /** Canonical display order for the six featured categories (matches the kit). */
@@ -99,7 +96,7 @@ export const CATEGORY_BLURBS: Record<string, string> = {
 export type CatalogProduct = StorefrontProduct & {
   image: string | null;
   description: string | null;
-  /** The cheapest stored retail price for this product (basePrice × markup fallback). */
+  /** The "from $X" price = basePrice × markup (basePrice is the nightly min). */
   fromPrice?: number | null;
 };
 
@@ -140,14 +137,13 @@ export function toStorefrontProduct(product: Product): StorefrontProduct {
 /** Maps a Payload product row into the catalogue product shape the surfaces render. */
 export function toCatalogProduct(
   product: Product,
-  defaultMarkup: number = DEFAULT_MARKUP,
-  priceRows?: StoredPriceRow[] | null
+  defaultMarkup: number = DEFAULT_MARKUP
 ): CatalogProduct {
   return {
     ...toStorefrontProduct(product),
     image: product.image ?? null,
     description: product.description ?? null,
-    fromPrice: productFromPriceWithRows(product, priceRows, defaultMarkup),
+    fromPrice: productFromPrice(product, defaultMarkup),
   };
 }
 
@@ -207,20 +203,15 @@ export function buildCatalog(args: {
   products: Product[];
   defaultMarkup?: number;
   imageFor?: (slug: string) => string | null;
-  /** Stored price-matrix rows grouped by product id (one batch query upstream). */
-  priceRowsByProduct?: Map<number, StoredPriceRow[]> | null;
 }): CatalogCategory[] {
   const markup = args.defaultMarkup ?? DEFAULT_MARKUP;
   const imageFor = args.imageFor ?? (() => null);
-  const priceRowsByProduct = args.priceRowsByProduct;
 
   return args.categories
     .map((category) => {
       const products = args.products
         .filter((product) => categoryIdOf(product) === category.id)
-        .map((product) =>
-          toCatalogProduct(product, markup, priceRowsByProduct?.get(product.id))
-        )
+        .map((product) => toCatalogProduct(product, markup))
         .sort((a, b) => a.name.localeCompare(b.name));
       const resolvedImage =
         imageFor(category.slug) ??

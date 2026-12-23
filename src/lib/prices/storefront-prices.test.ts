@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   canonicalOptionIds,
-  cheapestStoredRetailPrice,
   findStoredPriceRow,
   optionIdsKey,
-  productFromPriceWithRows,
   rowOptionIds,
   rowRetailPrice,
   storedCombinationPrice,
@@ -59,76 +57,5 @@ describe("rowRetailPrice", () => {
   it("returns null when the row has no usable price", () => {
     expect(rowRetailPrice({ basePrice: null }, 1.6)).toBeNull();
     expect(rowRetailPrice({}, 1.6)).toBeNull();
-  });
-});
-
-describe("cheapestStoredRetailPrice", () => {
-  it("returns the cheapest retail price across rows", () => {
-    const rows = [
-      { optionIds: [1], basePrice: 20, priceOverride: null }, // 32
-      { optionIds: [2], basePrice: 10, priceOverride: null }, // 16
-      { optionIds: [3], basePrice: 5, priceOverride: 40 }, // override 40
-    ];
-    expect(cheapestStoredRetailPrice(rows, 1.6)).toBe(16);
-  });
-
-  it("uses overrides without markup when computing the cheapest", () => {
-    const rows = [
-      { optionIds: [1], basePrice: 20, priceOverride: null }, // 32
-      { optionIds: [2], basePrice: 100, priceOverride: 9.5 }, // override 9.5
-    ];
-    expect(cheapestStoredRetailPrice(rows, 1.6)).toBe(9.5);
-  });
-
-  it("returns null for no rows or no usable prices", () => {
-    expect(cheapestStoredRetailPrice([], 1.6)).toBeNull();
-    expect(cheapestStoredRetailPrice(null, 1.6)).toBeNull();
-    expect(
-      cheapestStoredRetailPrice([{ optionIds: [1], basePrice: null }], 1.6)
-    ).toBeNull();
-  });
-});
-
-describe("productFromPriceWithRows", () => {
-  it("uses the cheapest stored retail price when rows exist", () => {
-    const rows = [
-      { optionIds: [1], basePrice: 12, priceOverride: null }, // 19
-      { optionIds: [2], basePrice: 8, priceOverride: null }, // 13
-    ];
-    expect(
-      productFromPriceWithRows({ basePrice: 999, markup: null }, rows, 1.6)
-    ).toBe(13);
-  });
-
-  it("resolves the product markup over the default", () => {
-    const rows = [{ optionIds: [1], basePrice: 10, priceOverride: null }];
-    expect(
-      productFromPriceWithRows({ basePrice: 1, markup: 2 }, rows, 1.6)
-    ).toBe(20);
-    expect(
-      productFromPriceWithRows({ basePrice: 1, markup: null }, rows, 1.6)
-    ).toBe(16);
-  });
-
-  it("keeps an override untouched when it is the cheapest", () => {
-    const rows = [
-      { optionIds: [1], basePrice: 30, priceOverride: null }, // 48
-      { optionIds: [2], basePrice: 30, priceOverride: 7 }, // override 7
-    ];
-    expect(
-      productFromPriceWithRows({ basePrice: 30, markup: null }, rows, 1.6)
-    ).toBe(7);
-  });
-
-  it("falls back to basePrice × markup when the product has no stored rows", () => {
-    expect(
-      productFromPriceWithRows({ basePrice: 10, markup: null }, [], 1.6)
-    ).toBe(16);
-    expect(
-      productFromPriceWithRows({ basePrice: 10, markup: 2 }, undefined, 1.6)
-    ).toBe(20);
-    expect(
-      productFromPriceWithRows({ basePrice: null, markup: null }, null, 1.6)
-    ).toBeNull();
   });
 });

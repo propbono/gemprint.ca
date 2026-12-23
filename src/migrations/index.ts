@@ -13,6 +13,7 @@ import * as migration_20261228_000000_wave_status_sync from './20261228_000000_w
 import * as migration_20261229_000000_product_prices from './20261229_000000_product_prices';
 import * as migration_20261230_000000_product_paper_finish from './20261230_000000_product_paper_finish';
 import * as migration_20261230_000000_wave_send_email_default_false from './20261230_000000_wave_send_email_default_false';
+import * as migration_20261231_000000_price_from_cursor from './20261231_000000_price_from_cursor';
 
 export const migrations = [
   {
@@ -89,5 +90,10 @@ export const migrations = [
     up: migration_20261230_000000_wave_send_email_default_false.up,
     down: migration_20261230_000000_wave_send_email_default_false.down,
     name: '20261230_000000_wave_send_email_default_false'
+  },
+  {
+    up: migration_20261231_000000_price_from_cursor.up,
+    down: migration_20261231_000000_price_from_cursor.down,
+    name: '20261231_000000_price_from_cursor'
   },
 ];

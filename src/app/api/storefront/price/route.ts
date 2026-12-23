@@ -1,18 +1,8 @@
-import {
-  getActiveProductById,
-  getPricing,
-  getProductPriceRows,
-} from "@/lib/payload-data";
-import { storedCombinationPrice } from "@/lib/prices/storefront-prices";
+import { getActiveProductById, getPricing } from "@/lib/payload-data";
+import { resolveCombinationRetailPrice } from "@/lib/prices/quote";
 import { extractClientIp } from "@/lib/rate-limit";
 import {
-  createPriceCache,
-  fetchSinaLitePrice,
-  priceCacheKey,
-} from "@/lib/sinalite";
-import {
   DEFAULT_MARKUP,
-  computeStorefrontPrice,
   isStorefrontEnabled,
   resolveMarkup,
   validateCombination,
@@ -20,14 +10,6 @@ import {
 } from "@/lib/storefront";
 import { checkStorefrontPriceRateLimit } from "@/lib/storefront-rate-limit";
 import { NextResponse } from "next/server";
-
-/**
- * Per-instance price cache. Bounded + LRU evicted (see `createPriceCache`) so the
- * public endpoint cannot grow memory without bound, and single-flight per key so
- * concurrent identical requests cost SinaLite one call. It is not shared across
- * serverless instances; no shared store is provisioned.
- */
-const priceCache = createPriceCache();
 
 type PriceTier = {
   price: number | null;
@@ -179,35 +161,21 @@ async function resolvePrice(input: Exclude<ParsedRequest, { ok: false }>) {
     pricing?.defaultMarkup ?? DEFAULT_MARKUP
   );
 
-  // One Payload query per product for its stored SinaLite price matrix rows;
-  // combinations are matched in memory by option-id set. A missing row (e.g.
-  // catalogue not yet refreshed, or a brand-new combination) falls back to the
-  // live SinaLite quote so the storefront never breaks.
-  const priceRows = await getProductPriceRows(product.id);
-
+  // Every tier goes through the shared write-through quote service: a stored
+  // `product-prices` row (with `priceOverride` winning) is served from
+  // Payload, otherwise SinaLite is quoted once and the row is stored.
   const tiers = await Promise.all(
     quantities.map(async (quantity, index) => {
       const combination = combinations[index];
-      const storedPrice = storedCombinationPrice(
-        priceRows,
-        combination,
-        markup
-      );
-      if (storedPrice !== null) {
-        return tierResponse(storedPrice, quantity);
-      }
-
-      const cacheKey = priceCacheKey(product.sinaLiteProductId, combination);
-      const price = await priceCache.getOrFetch(cacheKey, async () => {
-        const sinaLitePrice = await fetchSinaLitePrice(
-          product.sinaLiteProductId,
-          combination
-        );
-        return sinaLitePrice === null
-          ? null
-          : computeStorefrontPrice(sinaLitePrice, markup);
+      const { price } = await resolveCombinationRetailPrice({
+        product: {
+          id: product.id,
+          sinaLiteProductId: product.sinaLiteProductId,
+        },
+        optionIds: combination,
+        markup,
+        priceRefreshDays: pricing?.priceRefreshDays,
       });
-
       return tierResponse(price, quantity);
     })
   );

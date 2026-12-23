@@ -1,15 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ValidationError } from "payload";
+import { resolveCombinationRetailPrice } from "@/lib/prices/quote";
 import {
   preserveReadOnlyOrderFields,
   recalculateOrderItems,
 } from "./order-items-pricing";
+
+vi.mock("@/lib/prices/quote", () => ({
+  resolveCombinationRetailPrice: vi.fn(),
+}));
 
 const PRODUCT = {
   id: 10,
   name: "Gloss Business Cards",
   active: true,
   category: 5,
+  sinaLiteProductId: "SKU-10",
   markup: null,
   minQuantity: 100,
   maxQuantity: 500,
@@ -106,6 +112,11 @@ function itemError(error: unknown): string {
 describe("recalculateOrderItems — price recompute", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(resolveCombinationRetailPrice).mockResolvedValue({
+      price: 120,
+      source: "sina",
+      recorded: true,
+    });
   });
 
   it("recomputes lineTotal/unitPrice from the stored matrix and ignores client prices", async () => {
@@ -236,7 +247,40 @@ describe("recalculateOrderItems — price recompute", () => {
     }
   });
 
-  it("rejects a combination with no stored price row", async () => {
+  it("quotes a not-yet-cached combination through the shared service", async () => {
+    const args = makeArgs({
+      data: {
+        channel: "manual",
+        items: [
+          {
+            product: 10,
+            quantity: 250,
+            options: { optionIds: [100, 200] },
+            priceSource: "catalog",
+          },
+        ],
+      },
+      payload: makePayload({ priceRows: [PRICE_ROWS[0]] }),
+    });
+
+    const result = (await recalculateOrderItems(args)) as {
+      items: Record<string, unknown>[];
+    };
+
+    expect(resolveCombinationRetailPrice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        product: { id: 10, sinaLiteProductId: "SKU-10" },
+        optionIds: [100, 200, 301],
+      })
+    );
+    expect(result.items[0]).toMatchObject({ lineTotal: 120, unitPrice: 0.48 });
+  });
+
+  it("rejects a combination SinaLite cannot price", async () => {
+    vi.mocked(resolveCombinationRetailPrice).mockResolvedValue({
+      price: null,
+      source: null,
+    });
     const args = makeArgs({
       data: {
         channel: "manual",
@@ -256,9 +300,7 @@ describe("recalculateOrderItems — price recompute", () => {
       await recalculateOrderItems(args);
       throw new Error("expected rejection");
     } catch (error) {
-      const message = itemError(error);
-      expect(message).toContain("No stored price");
-      expect(message).toContain("price refresh");
+      expect(itemError(error)).toContain("could not price");
     }
   });
 

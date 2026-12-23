@@ -3,6 +3,7 @@
 import { Button, useAllFormFields, useConfig, useForm } from "@payloadcms/ui";
 import {
   type CatalogueSnapshot,
+  type ItemCombinationPricing,
   categoryFromSnapshot,
   defaultQuantityForProduct,
   designFeeForCategory,
@@ -168,23 +169,116 @@ function labelStyle(): CSSProperties {
   };
 }
 
+function NoPriceBlock({
+  onQuote,
+  quoting,
+  quoteError,
+}: {
+  onQuote?: () => void;
+  quoting?: boolean;
+  quoteError?: string | null;
+}) {
+  if (!onQuote) return null;
+  return (
+    <div
+      style={{
+        marginTop: "6px",
+        display: "flex",
+        alignItems: "center",
+        gap: "8px",
+        flexWrap: "wrap",
+      }}
+    >
+      <Button
+        type="button"
+        buttonStyle="secondary"
+        size="small"
+        disabled={quoting}
+        onClick={onQuote}
+      >
+        {quoting ? "Quoting…" : "Quote price"}
+      </Button>
+      {quoteError ? (
+        <span
+          style={{ fontSize: "12px", color: "var(--theme-error-500, #dc2626)" }}
+        >
+          {quoteError}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function ManualPriceNote({ row }: { row: ItemRow }) {
+  return (
+    <div style={{ fontSize: "13px", color: "var(--theme-elevation-600)" }}>
+      Manual price: {formatMoney(row.lineTotal)}{" "}
+      {typeof row.unitPrice === "number"
+        ? `(unit ${formatMoney(row.unitPrice)})`
+        : ""}{" "}
+      — preserved as-is on save.
+    </div>
+  );
+}
+
+function PriceLine({
+  lineTotal,
+  unitPrice,
+  designFee,
+}: {
+  lineTotal: number;
+  unitPrice: number;
+  designFee: number;
+}) {
+  return (
+    <div
+      style={{
+        fontSize: "13px",
+        color: "var(--theme-elevation-800, #1e293b)",
+        lineHeight: 1.5,
+      }}
+    >
+      <strong>Line total: {formatMoney(lineTotal)}</strong>
+      {" · "}Unit: {formatMoney(unitPrice)}
+      {designFee > 0 ? ` · Design service: ${formatMoney(designFee)}` : ""}
+    </div>
+  );
+}
+
+function hasStoredFallback(
+  pricing: Extract<ItemCombinationPricing, { ok: false }>,
+  row: ItemRow
+): row is ItemRow & { unitPrice: number; lineTotal: number } {
+  return (
+    pricing.reason === "no-price" &&
+    typeof row.unitPrice === "number" &&
+    Number.isFinite(row.unitPrice) &&
+    typeof row.lineTotal === "number" &&
+    Number.isFinite(row.lineTotal)
+  );
+}
+
+function fallbackDesignFee(row: ItemRow): number {
+  return typeof row.designFee === "number" && Number.isFinite(row.designFee)
+    ? row.designFee
+    : 0;
+}
+
 function RowPrice({
   row,
   snapshot,
+  onQuote,
+  quoting,
+  quoteError,
 }: {
   row: ItemRow;
   snapshot: CatalogueSnapshot | null;
+  onQuote?: () => void;
+  quoting?: boolean;
+  quoteError?: string | null;
 }) {
   if (row.priceSource === "manual") {
-    return (
-      <div style={{ fontSize: "13px", color: "var(--theme-elevation-600)" }}>
-        Manual price: {formatMoney(row.lineTotal)}{" "}
-        {typeof row.unitPrice === "number"
-          ? `(unit ${formatMoney(row.unitPrice)})`
-          : ""}{" "}
-        — preserved as-is on save.
-      </div>
-    );
+    return <ManualPriceNote row={row} />;
   }
 
   if (!snapshot) return null;
@@ -210,19 +304,21 @@ function RowPrice({
 
   if (pricing.ok) {
     return (
-      <div
-        style={{
-          fontSize: "13px",
-          color: "var(--theme-elevation-800, #1e293b)",
-          lineHeight: 1.5,
-        }}
-      >
-        <strong>Line total: {formatMoney(pricing.lineTotal)}</strong>
-        {" · "}Unit: {formatMoney(pricing.unitPrice)}
-        {pricing.designFee > 0
-          ? ` · Design service: ${formatMoney(pricing.designFee)}`
-          : ""}
-      </div>
+      <PriceLine
+        lineTotal={pricing.lineTotal}
+        unitPrice={pricing.unitPrice}
+        designFee={pricing.designFee}
+      />
+    );
+  }
+
+  if (hasStoredFallback(pricing, row)) {
+    return (
+      <PriceLine
+        lineTotal={row.lineTotal}
+        unitPrice={row.unitPrice}
+        designFee={fallbackDesignFee(row)}
+      />
     );
   }
 
@@ -238,7 +334,14 @@ function RowPrice({
         lineHeight: 1.5,
       }}
     >
-      {pricing.error}
+      <div>{pricing.error}</div>
+      {isNoPrice ? (
+        <NoPriceBlock
+          onQuote={onQuote}
+          quoting={quoting}
+          quoteError={quoteError}
+        />
+      ) : null}
     </div>
   );
 }
@@ -593,6 +696,9 @@ type ItemRowEditorProps = {
   ) => void;
   onPrintFileChange: (index: number, value: string) => void;
   onRemove: (index: number) => void;
+  onQuote: (index: number, row: ItemRow) => void;
+  quotingIndex: number | null;
+  quoteError: string | null;
 };
 
 function ItemRowEditor({
@@ -610,6 +716,9 @@ function ItemRowEditor({
   onDesignChange,
   onPrintFileChange,
   onRemove,
+  onQuote,
+  quotingIndex,
+  quoteError,
 }: ItemRowEditorProps) {
   const key = rowKey(row, index);
   const productId = relationshipId(row.product);
@@ -705,7 +814,13 @@ function ItemRowEditor({
         }
       />
 
-      <RowPrice row={row} snapshot={snapshot} />
+      <RowPrice
+        row={row}
+        snapshot={snapshot}
+        onQuote={() => onQuote(index, row)}
+        quoting={quotingIndex === index}
+        quoteError={quotingIndex === index ? quoteError : null}
+      />
       <RowPrintFilePicker
         row={row}
         keyPrefix={key}
@@ -742,6 +857,8 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
   const [snapshot, setSnapshot] = useState<CatalogueSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [quotingIndex, setQuotingIndex] = useState<number | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
 
   const loadSnapshot = useCallback(async () => {
     setLoading(true);
@@ -1013,6 +1130,53 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
     [patchRow]
   );
 
+  const quoteItem = useCallback(
+    async (index: number, row: ItemRow) => {
+      const productId = relationshipId(row.product);
+      if (productId == null) return;
+      const optionIds = optionIdsFromStoredOptions(row.options);
+      const quantity = Number(row.quantity);
+      setQuotingIndex(index);
+      setQuoteError(null);
+      try {
+        const response = await fetch(`${apiRoute}/orders/quote-item`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            productId: Number(productId),
+            optionIds,
+            quantity,
+          }),
+        });
+        const data = (await response.json().catch(() => null)) as {
+          ok?: boolean;
+          message?: string;
+          unitPrice?: number;
+          lineTotal?: number;
+        } | null;
+        if (!(response.ok && data?.ok)) {
+          throw new Error(
+            data?.message ?? `Could not quote (${response.status})`
+          );
+        }
+        patchRow(index, {
+          unitPrice: data.unitPrice ?? null,
+          lineTotal: data.lineTotal ?? null,
+        });
+      } catch (caught) {
+        setQuoteError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not quote this combination."
+        );
+      } finally {
+        setQuotingIndex(null);
+      }
+    },
+    [apiRoute, patchRow]
+  );
+
   if (loading && !snapshot) {
     return (
       <div
@@ -1106,6 +1270,9 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
           onDesignChange={onDesignChange}
           onPrintFileChange={onPrintFileChange}
           onRemove={removeRow}
+          onQuote={quoteItem}
+          quotingIndex={quotingIndex}
+          quoteError={quoteError}
         />
       ))}
 

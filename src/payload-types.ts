@@ -404,7 +404,7 @@ export interface Order {
   shippingAddress?: (number | null) | Address;
   notes?: string | null;
   /**
-   * Pick each line from the catalogue: Category → Product → options → Quantity. The price is calculated from the stored price matrix and re-checked on save.
+   * Pick each line from the catalogue: Category → Product → options → Quantity. The price is calculated from the sparse price cache (quoted once if missing) and re-checked on save.
    */
   items: {
     product: number | Product;
@@ -1069,21 +1069,25 @@ export interface Pricing {
    */
   shippingNote?: string | null;
   /**
-   * How often the nightly SinaLite price refresh pulls fresh prices.
+   * How often the nightly refresh re-prices cached rows and updates from-prices.
    */
   priceRefreshDays: '1' | '3' | '7';
   /**
-   * When the last full SinaLite price refresh completed.
+   * When the last SinaLite price-cache refresh completed.
    */
   lastPriceRefreshAt?: string | null;
   /**
-   * Summary of the last completed refresh (products, rows, spot-check mismatches).
+   * Summary of the last completed refresh (rows refreshed, errors, products scanned).
    */
   lastPriceRefreshSummary?: string | null;
   /**
-   * Batch continuation cursor (last processed product id) for large catalogues.
+   * Batch continuation cursor (last processed row id) for the stale-row refresh phase.
    */
   priceRefreshCursor?: string | null;
+  /**
+   * Batch continuation cursor (productId:offset:minPrice) for the nightly from-price min scan.
+   */
+  priceFromCursor?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -1136,6 +1140,7 @@ export interface PricingSelect<T extends boolean = true> {
   lastPriceRefreshAt?: T;
   lastPriceRefreshSummary?: T;
   priceRefreshCursor?: T;
+  priceFromCursor?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

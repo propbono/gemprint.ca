@@ -1,0 +1,294 @@
+import { describe, expect, it, vi } from "vitest";
+import { createPriceCache } from "../sinalite";
+import {
+  type PersistPriceRowInput,
+  type QuotePriceRow,
+  type ResolveCombinationInput,
+  resolveCombinationRetailPrice,
+} from "./quote";
+
+function makeDeps(
+  overrides: {
+    getPriceRows?: (productId: number) => Promise<QuotePriceRow[]>;
+    persistPriceRow?: (
+      input: PersistPriceRowInput
+    ) => Promise<QuotePriceRow | null>;
+    fetchSinaLitePrice?: (
+      variantId: string,
+      optionIds: number[]
+    ) => Promise<number | null>;
+    cache?: ReturnType<typeof createPriceCache>;
+  } = {}
+) {
+  const getPriceRows =
+    overrides.getPriceRows ?? vi.fn(async () => [] as QuotePriceRow[]);
+  const persistPriceRow =
+    overrides.persistPriceRow ??
+    vi.fn(async (input: PersistPriceRowInput) => ({
+      id: 1,
+      basePrice: input.mode === "refresh" ? input.basePrice : input.basePrice,
+      priceOverride: null,
+      manuallyEdited: false,
+    }));
+  const fetchSinaLitePrice =
+    overrides.fetchSinaLitePrice ?? vi.fn(async () => 10);
+  const cache = overrides.cache ?? createPriceCache();
+  return { getPriceRows, persistPriceRow, fetchSinaLitePrice, cache };
+}
+
+function input(
+  overrides: Partial<ResolveCombinationInput> = {}
+): ResolveCombinationInput {
+  return {
+    product: { id: 1, sinaLiteProductId: "2" },
+    optionIds: [4, 9],
+    markup: 1.6,
+    ...overrides,
+  };
+}
+
+describe("resolveCombinationRetailPrice — cached hit", () => {
+  it("serves a stored row from the cache without calling SinaLite", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => [
+        {
+          id: 10,
+          optionIds: [4, 9],
+          basePrice: 12,
+          priceOverride: null,
+          fetchedAt: "2026-01-09T12:00:00.000Z",
+        },
+      ]),
+    });
+
+    const result = await resolveCombinationRetailPrice(
+      input({ now: new Date("2026-01-10T00:00:00.000Z"), deps })
+    );
+
+    expect(result).toEqual({ price: 19, source: "cache", recorded: false });
+    expect(deps.fetchSinaLitePrice).not.toHaveBeenCalled();
+    expect(deps.persistPriceRow).not.toHaveBeenCalled();
+  });
+
+  it("matches the stored row regardless of option-id order", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => [
+        { optionIds: [9, 4], basePrice: 12, priceOverride: null },
+      ]),
+    });
+
+    const result = await resolveCombinationRetailPrice(input({ deps }));
+    expect(result.price).toBe(19);
+    expect(deps.fetchSinaLitePrice).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveCombinationRetailPrice — operator override", () => {
+  it("wins as-is and never calls SinaLite or persists", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => [
+        {
+          id: 10,
+          optionIds: [4, 9],
+          basePrice: 12,
+          priceOverride: 25.5,
+          manuallyEdited: true,
+          fetchedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+    });
+
+    const result = await resolveCombinationRetailPrice(
+      input({ now: new Date("2026-01-10T00:00:00.000Z"), deps })
+    );
+
+    expect(result).toEqual({
+      price: 25.5,
+      source: "override",
+      recorded: false,
+    });
+    expect(deps.fetchSinaLitePrice).not.toHaveBeenCalled();
+    expect(deps.persistPriceRow).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveCombinationRetailPrice — stale row self-heal", () => {
+  it("refreshes an old non-overridden row and uses the fresh price", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => [
+        {
+          id: 10,
+          optionIds: [4, 9],
+          basePrice: 12,
+          priceOverride: null,
+          manuallyEdited: false,
+          fetchedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+      fetchSinaLitePrice: vi.fn(async () => 20),
+      persistPriceRow: vi.fn(async (p) => ({
+        id: 10,
+        basePrice: p.mode === "refresh" ? 20 : p.basePrice,
+        priceOverride: null,
+        manuallyEdited: false,
+      })),
+    });
+
+    const result = await resolveCombinationRetailPrice(
+      input({
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        priceRefreshDays: "1",
+        deps,
+      })
+    );
+
+    expect(result).toEqual({ price: 32, source: "cache", recorded: false });
+    expect(deps.fetchSinaLitePrice).toHaveBeenCalledTimes(1);
+    expect(deps.persistPriceRow).toHaveBeenCalledWith({
+      mode: "refresh",
+      rowId: 10,
+      basePrice: 20,
+      fetchedAt: "2026-01-10T00:00:00.000Z",
+    });
+  });
+
+  it("falls back to the stored row when the live refresh fails", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => [
+        {
+          id: 10,
+          optionIds: [4, 9],
+          basePrice: 12,
+          priceOverride: null,
+          manuallyEdited: false,
+          fetchedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+      fetchSinaLitePrice: vi.fn(async () => null),
+    });
+
+    const result = await resolveCombinationRetailPrice(
+      input({
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        priceRefreshDays: "1",
+        deps,
+      })
+    );
+
+    expect(result).toEqual({ price: 19, source: "cache", recorded: false });
+    expect(deps.persistPriceRow).not.toHaveBeenCalled();
+  });
+
+  it("does not refresh a fresh non-overridden row", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => [
+        {
+          id: 10,
+          optionIds: [4, 9],
+          basePrice: 12,
+          priceOverride: null,
+          manuallyEdited: false,
+          fetchedAt: "2026-01-09T08:00:00.000Z",
+        },
+      ]),
+    });
+
+    const result = await resolveCombinationRetailPrice(
+      input({
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        priceRefreshDays: "1",
+        deps,
+      })
+    );
+
+    expect(result.price).toBe(19);
+    expect(deps.fetchSinaLitePrice).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveCombinationRetailPrice — miss → live + insert", () => {
+  it("quotes SinaLite once, inserts a sparse row, and returns the retail price", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => []),
+      fetchSinaLitePrice: vi.fn(async () => 10),
+      persistPriceRow: vi.fn(async (p) => ({
+        id: 5,
+        basePrice: p.mode === "insert" ? 10 : p.basePrice,
+        priceOverride: null,
+        manuallyEdited: false,
+      })),
+    });
+
+    const result = await resolveCombinationRetailPrice(
+      input({ now: new Date("2026-01-10T00:00:00.000Z"), deps })
+    );
+
+    expect(result).toEqual({ price: 16, source: "sina", recorded: true });
+    expect(deps.persistPriceRow).toHaveBeenCalledWith({
+      mode: "insert",
+      productId: 1,
+      key: "4-9",
+      optionIds: [4, 9],
+      basePrice: 10,
+      fetchedAt: "2026-01-10T00:00:00.000Z",
+    });
+  });
+
+  it("resolves a unique race by using the re-read operator override", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => []),
+      fetchSinaLitePrice: vi.fn(async () => 10),
+      persistPriceRow: vi.fn(async () => ({
+        id: 5,
+        basePrice: 30,
+        priceOverride: 40,
+        manuallyEdited: true,
+      })),
+    });
+
+    const result = await resolveCombinationRetailPrice(input({ deps }));
+
+    expect(result).toEqual({ price: 40, source: "override", recorded: true });
+  });
+
+  it("returns null when SinaLite cannot price the combination", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => []),
+      fetchSinaLitePrice: vi.fn(async () => null),
+    });
+
+    const result = await resolveCombinationRetailPrice(input({ deps }));
+
+    expect(result).toEqual({ price: null, source: null, recorded: false });
+    expect(deps.persistPriceRow).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveCombinationRetailPrice — single-flight", () => {
+  it("collapses concurrent identical quotes into one SinaLite call", async () => {
+    let resolvePrice: ((price: number | null) => void) | undefined;
+    const fetchSinaLitePrice = vi.fn(
+      () =>
+        new Promise<number | null>((resolve) => {
+          resolvePrice = resolve;
+        })
+    );
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => []),
+      fetchSinaLitePrice,
+      cache: createPriceCache(),
+    });
+
+    const args = input({ deps });
+    const first = resolveCombinationRetailPrice(args);
+    const second = resolveCombinationRetailPrice(args);
+
+    await vi.waitFor(() => expect(fetchSinaLitePrice).toHaveBeenCalled());
+    resolvePrice?.(10);
+
+    const [a, b] = await Promise.all([first, second]);
+    expect(fetchSinaLitePrice).toHaveBeenCalledTimes(1);
+    expect(a.price).toBe(16);
+    expect(b.price).toBe(16);
+  });
+});

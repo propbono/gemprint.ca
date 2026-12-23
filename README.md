@@ -105,8 +105,9 @@ it to the public site URL in production. Both pages are gated by
 in `src/payload/order-lifecycle.ts`), `product-categories` (each with an editable
 `designFee`, CAD), `print-files` (artwork uploads),
 `payment-events` (operator-readable webhook dedupe/audit store for the payments
-foundation), `product-prices` (the SinaLite price matrix, one row per product ×
-option key — see "Price catalogue" below), and `pending-uploads` (hidden,
+foundation), `product-prices` (the SinaLite price cache, one sparse row per
+product × option combination actually quoted — see "Price catalogue" below),
+and `pending-uploads` (hidden,
 DB-backed quota/sweep state for the upload flow — see "Print-file storage"
 below). A `pricing` global stores the default markup, the GTA/Ontario flat-rate
 shipping numbers and the price-refresh cadence/status. Access control is in `src/payload/access.ts` — operators see
@@ -202,10 +203,13 @@ the pricing global's `defaultMarkup`. The snapshot is built in five queries
 pure helpers in `src/lib/order-items.ts`
 (`productsForCategory`, `optionSelectionFromOptionIds`,
 `selectedOptionIdsFromSelection`, `priceSnapshotItem`). The live price line
-looks up the stored row by option-id set via `storefront-prices.ts`
+looks up the cached row by option-id set via `storefront-prices.ts`
 (`priceOverride` wins, otherwise `basePrice × markup`) and shows line total,
-unit price and design fee — or a clear "No stored price for this combination —
-… run the price refresh" message. Stored rows keep the checkout item shape
+unit price and design fee; when a combination has no cached row it shows a
+**Quote price** button that calls the operator-only
+`POST /api/orders/quote-item` (see "Price catalogue"), which runs the shared
+write-through quote service and returns the price. Stored rows keep the
+checkout item shape
 (`product`, `quantity`, `options: { optionIds, labels }`, `unitPrice`,
 `lineTotal`, `designFee`, `priceSource: "catalog"`); existing `printFile` and
 `sinaLite*` values are preserved and the row still shows the artwork download
@@ -215,11 +219,12 @@ link.
 (`src/payload/order-items-pricing.ts`, `beforeChange`) re-validates every
 changed catalog item on save: the product must exist and be active, the option
 ids must be valid members of its option groups with one option per non-qty
-group plus a valid quantity break, and the price is recomputed from the stored
-`product-prices` matrix with the shared helpers — client-submitted `unitPrice`
-/ `lineTotal` / `designFee` are never trusted. A combination with no stored row
-is rejected with a `ValidationError` telling the operator to pick another
-combination or run the price refresh. `designFee` is the category's flat fee
+group plus a valid quantity break, and the price is recomputed through the
+shared write-through quote service (`src/lib/prices/quote.ts`): a cached row is
+used, and a not-yet-cached combination is quoted once from SinaLite and stored
+— client-submitted `unitPrice` / `lineTotal` / `designFee` are never trusted. A
+combination SinaLite cannot price is rejected with a `ValidationError` telling
+the operator to contact us for a quote. `designFee` is the category's flat fee
 when the design add-on is chosen (0 otherwise), `unitPrice = lineTotal /
 quantity`, and `priceSource` is set to `catalog`. `totals.subtotal` = sum of
 `lineTotal` + `designFee`, HST 13% on subtotal + shipping via the shared
@@ -253,9 +258,9 @@ the current state are not shown.
 The storefront catalogue (7 launch categories) is sourced from SinaLite's public pricing
 API and cached in `src/data/sinalite-catalog.json`. The snapshot only **seeds** the
 `products` collection (each SKU's option groups plus its `basePrice`, the
-minimum-configuration "from" price) — runtime prices come from the stored
-`product-prices` matrix with the live SinaLite engine as fallback (see
-"Price catalogue"), so the snapshot is never read at request time.
+minimum-configuration "from" price) — runtime prices come from the sparse
+write-through `product-prices` cache (see "Price catalogue"), so the snapshot
+is never read at request time.
 
 ```bash
 npm run sync:catalog     # re-fetch the curated snapshot from https://liveapi.sinalite.com (store 6 = Canada)
@@ -294,7 +299,7 @@ npm run seed:products    # idempotently upsert products + product-categories int
   `bootstrap-seed`, which creates the full catalogue only when it is empty.
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
   existing snapshot untouched — this only affects re-seeding products/`basePrice`;
-  runtime prices keep coming from the stored `product-prices` matrix (see
+  runtime prices keep coming from the sparse `product-prices` cache (see
   "Price catalogue"). If the API's shape changes (new options, new price keys), fix
   the sync script, re-run it, and re-run `seed:products`.
 
@@ -312,26 +317,23 @@ site keeps its pre-storefront behaviour and the new storefront routes return
 - Product pages live at `/print-products/<category>/<product>` and read the
   seeded `products` collection (active products only). Category pages list
   those products with a "from" price.
-- Prices come from Payload's stored SinaLite price matrix (`product-prices`,
-  see "Price catalogue") via `POST /api/storefront/price` — both the live quote
+- Prices come from the sparse write-through `product-prices` cache via
+  `POST /api/storefront/price` (see "Price catalogue") — both the live quote
   used by the configurator/cart and the "From $X" prices on product, category,
-  home and mega-menu surfaces. The endpoint validates the combination, looks
-  up the matching stored row by its set of option ids (one Payload query per
-  product, order-independent), and returns the retail price: `priceOverride`
-  if set (already a final retail unit price, never multiplied by markup),
-  otherwise `round(basePrice × markup)` where `markup` is the product's
-  per-product override or the `pricing` global's `defaultMarkup`.
-  "From $X" is the cheapest retail price across a product's stored rows
-  (`priceOverride ?? round(basePrice × markup)`), fetched for all products in
-  one batch query; a category's cheapest is the min of its products' from
+  home and mega-menu surfaces. The endpoint validates the combination and
+  returns the retail price: `priceOverride` if set (already a final retail
+  unit price, never multiplied by markup), otherwise `round(basePrice ×
+  markup)` where `markup` is the product's per-product override or the
+  `pricing` global's `defaultMarkup`. "From $X" is `basePrice × markup`
+  (never the sparse stored rows) — `products.basePrice` is kept at the
+  cheapest wholesale price by the nightly min scan and remains
+  operator-editable; a category's cheapest is the min of its products' from
   prices.
-- **Fallback:** when no stored row matches a combination (catalogue not yet
-  refreshed, or a brand-new combination) the endpoint falls back to the live
-  SinaLite `POST /price/{id}/6` engine, cached in memory for a short TTL, so
-  the storefront never breaks. A product with no stored rows falls back to
-  `basePrice × markup` for its "From $X". When neither a stored row nor a live
-  quote yields a price (SinaLite down/returns none), the configurator shows
-  "Price on request" with a contact link — it never fabricates a number.
+- **Fallback:** a combination with no cached row is quoted once through the
+  live SinaLite `POST /price/{id}/6` engine and the row is stored, so the
+  storefront never breaks and later lookups hit Payload. When SinaLite is down
+  or returns no price, the configurator shows "Price on request" with a
+  contact link — it never fabricates a number.
 - `POST /api/storefront/price` is unauthenticated (flag-gated only), so it is
   rate limited per client IP (the first hop of `x-vercel-forwarded-for`, else
   the first hop of `x-forwarded-for`, else `x-real-ip` — Vercel's client-first
@@ -436,83 +438,96 @@ backfills the launch fees on existing categories.
 
 ### Price catalogue
 
-The SinaLite price matrix lives in Payload in the `product-prices` collection —
-one row per (product × option combination), keyed by the SinaLite option key
-(`4-5-30-79-93-540` etc., the `key` returned by `GET /variants/{id}/{offset}`)
-and unique on `(product, key)` (enforced by a migration index, and the upsert
-updates rather than duplicates). Each row stores `optionIds` (the key split into
-ids), `basePrice` (wholesale CAD, 2dp), `fetchedAt`, and an optional
-`priceOverride` (a final retail unit price in CAD). `basePrice` and `fetchedAt`
-are read-only in admin; `priceOverride` is editable with the description
-"Leave empty to use basePrice × markup; set a final retail price to override,
-refresh never overwrites it". `manuallyEdited` is derived from
-`priceOverride != null` by a `beforeChange` hook. Access is admin/operator only
-for every operation.
+The SinaLite price matrix is far too large to mirror fully in Payload —
+`GET /variants/{id}/{offset}` returns 1,000 rows per page and several launch
+products have ~21,000 variants each (~250k combinations across the catalogue).
+The `product-prices` collection is therefore a **sparse write-through cache**,
+not a full mirror: one row per (product × option combination) that has actually
+been quoted, keyed by the SinaLite option key (`4-5-30-79-93-540` etc.) and
+unique on `(product, key)` (enforced by a migration index). Each row stores
+`optionIds` (the key split into ids), `basePrice` (wholesale CAD, 2dp),
+`fetchedAt`, and an optional `priceOverride` (a final retail unit price in
+CAD). `basePrice` and `fetchedAt` are read-only in admin; `priceOverride` is
+editable with the description "Leave empty to use basePrice × markup; set a
+final retail price to override, refresh never overwrites it". `manuallyEdited`
+is derived from `priceOverride != null` by a `beforeChange` hook. Access is
+admin/operator only for every operation.
 
-**Refresh service** (`src/lib/prices/refresh.ts`, server-only):
+**Write-through quote service** (`src/lib/prices/quote.ts`, server-only):
 
-- `fetchSinaLiteVariants(variantId, fetchFn?)` pages
-  `GET /variants/{id}/{offset}` (1000 rows/call) until a short/empty page and
-  sends the required `user-agent` header. Non-2xx, invalid JSON, a bad payload
-  shape and timeouts surface as a typed `SinaLiteVariantsError`, never a raw
-  exception. It also stops when a page contributes no new keys, because the
-  live endpoint has been observed to repeat page 0 regardless of offset. When
-  a full page repeats with no new keys (offset ignored), the matrix is
-  reported as **truncated**: the collected rows are still upserted, the
-  truncation is logged and counted in the summary, so a matrix over 1000 rows
-  is never silently dropped.
-- `refreshProductPrices({ force?, now?, fetchFn?, payload?, logger?,
-  timeBudgetMs? })` reads the `pricing` global and checks the cadence first:
-  unless `force` is set, it returns `{ skipped: true, reason }` without calling
-  SinaLite when `now - lastPriceRefreshAt < priceRefreshDays × 24h` (a
-  5-minute grace window lets the fixed daily cron fire slightly early).
-- For each **active** product with a `sinaLiteProductId` it fetches the matrix
-  and upserts every row by `(product, key)`, writing only `basePrice`,
-  `optionIds` and `fetchedAt` — `priceOverride` / `manuallyEdited` are never
-  touched, so an operator override survives every refresh. Rows that disappear
-  from SinaLite's matrix are **not deleted** (safest choice: a stale row may
-  still carry an override; nothing is marked).
-- **Spot-check:** 3 evenly-spread rows per product are re-priced through the
-  live `POST /price/{id}/6` engine (`fetchSinaLitePrice`) and compared with the
-  matrix price (tolerance $0.01). Mismatches are logged and counted in the
-  summary; they never fail the run.
-- **Batching:** a run stops starting new products once the ~40s budget
-  (`DEFAULT_REFRESH_BUDGET_MS`) is spent and persists `priceRefreshCursor` (the
-  last completed product id) in the `pricing` global so the next run continues.
-  When every product has been processed the cursor resets and
-  `lastPriceRefreshAt` + `lastPriceRefreshSummary` ("N products processed, M
-  rows upserted, K spot-check mismatch(es)[, T truncated matrix(es)]") are
-  written. A product-level fetch failure is logged/counted and the run
-  continues.
+- `resolveCombinationRetailPrice({ product, optionIds, markup, now?,
+  priceRefreshDays?, deps? })` is the single pricing algorithm shared by the
+  storefront price endpoint, the checkout re-quote, the manual-order server
+  recompute and the guarded admin quote endpoint.
+- A stored row with an operator `priceOverride` wins as-is (`source:
+  "override"`) and is never overwritten. Otherwise the row is served from the
+  cache (`source: "cache"`): `round(basePrice × markup)`.
+- A non-overridden row older than `priceRefreshDays` self-heals on use: it is
+  re-quoted once through `POST /price/{id}/6` (single-flight in-process) and
+  only `basePrice`/`fetchedAt` are updated — never `priceOverride`/
+  `manuallyEdited`. On failure/null the stored price is used as-is.
+- No stored row → one live `POST /price/{id}/6` quote (`source: "sina"`), and a
+  new sparse row is inserted (`basePrice`, `optionIds`, `key`, `fetchedAt`). A
+  `(product, key)` unique race is resolved by re-reading + updating the
+  existing row (never an operator override). An unpriceable combination returns
+  `{ price: null, source: null }` and callers keep "Price on request".
+- The manual-order admin form (`src/components/admin/order-items.tsx`) shows
+  cached prices from the preloaded snapshot; when the chosen combination has no
+  cached row it calls `POST /api/orders/quote-item` (operator-only,
+  `isAdminOrOperator`) which runs the same service, writes the row and returns
+  the retail price — the storefront price route is never used from the admin.
+
+**Nightly refresh** (`src/lib/prices/refresh.ts`, server-only) runs two
+resumable, budget-bounded phases and never pulls the full matrix:
+
+- **Phase 1 — stale stored rows:** re-prices only `product-prices` rows whose
+  `fetchedAt` is older than the cadence threshold, skipping operator overrides
+  and counting failures. Resumes via `pricing.priceRefreshCursor` (last
+  processed row id).
+- **Phase 2 — from-price min scan:** pages `GET /variants/{id}/{offset}`
+  (1,000 rows/page, `user-agent` required) per active product and writes only
+  the cheapest wholesale price back to the product's `basePrice` (2dp) — rows
+  are never stored. Resumes via `pricing.priceFromCursor`
+  (`productId:offset:minPrice`), which carries the running minimum so a
+  resumed product never loses the cheapest price from already-scanned pages.
+- **Budget:** each phase gets an independent share of
+  `DEFAULT_REFRESH_BUDGET_MS` (30s) so a large phase-1 backlog cannot starve
+  the from-price scan; both cursors are persisted each invocation so the next
+  daily cron continues. When both phases finish, `lastPriceRefreshAt` +
+  `lastPriceRefreshSummary` are written and the cursors reset. A
+  per-row/per-product failure is logged and counted, never fatal.
+- **Legacy full-matrix rows:** a previous full-mirror sync may have left many
+  stale `product-prices` rows; phase 1 re-prices them over several nightly
+  runs. Operators may instead clear them once before first use
+  (`DELETE FROM product_prices`) — the sparse cache repopulates on demand.
 
 **Cadence** lives in the `pricing` global: `priceRefreshDays` is a required
-select of `1` / `3` / `7` (default `1`, string values) with description "How
-often the nightly SinaLite price refresh pulls fresh prices";
-`lastPriceRefreshAt`, `lastPriceRefreshSummary` and `priceRefreshCursor` are
-admin read-only.
+select of `1` / `3` / `7` (default `1`, string values); `lastPriceRefreshAt`,
+`lastPriceRefreshSummary`, `priceRefreshCursor` and `priceFromCursor` are admin
+read-only. If a phase cursor is set the run resumes regardless of the cadence
+(so an interrupted run always continues).
 
-**Cron:** `GET /api/prices/refresh` follows the existing sweep pattern — it
-requires `Authorization: Bearer <CRON_SECRET>` (timing-safe compare), returns
-**401** for a missing/wrong header or an unconfigured `CRON_SECRET`, and returns
-the refresh JSON summary (or `{ skipped: true, reason }` when not due). There is
+**Cron:** `GET /api/prices/refresh` exports `maxDuration = 60` (Vercel Hobby
+max) and keeps its 30s budget comfortably inside it. It requires
+`Authorization: Bearer <CRON_SECRET>` (timing-safe compare), returns **401**
+for a missing/wrong header or an unconfigured `CRON_SECRET`, and returns the
+refresh JSON summary (or `{ skipped: true, reason }` when not due). There is
 **no** `?force=1` on the route (a query param bot could call it); cron runs
 respect `priceRefreshDays`. `vercel.json` schedules it once daily at `0 7 * * *`
-UTC (Hobby plans allow only once-per-day crons). An operator "Refresh prices
-now" admin button is intentionally left for a follow-up — it needs a guarded
-operator-auth route plus admin UI machinery that is out of scope here.
+UTC (Hobby plans allow only once-per-day crons).
 
-The migration is `src/migrations/20261229_000000_product_prices.ts` (additive
-and idempotent: `product_prices` table + unique `(product_id, key)` index +
-`pricing` columns).
+The migrations are `src/migrations/20261229_000000_product_prices.ts`
+(`product_prices` table + unique `(product_id, key)` index + `pricing` columns)
+and `src/migrations/20261231_000000_price_from_cursor.ts` (`pricing
+price_from_cursor`), both additive and idempotent.
 
-**Storefront reads** (`src/lib/prices/storefront-prices.ts`, pure helpers):
-`POST /api/storefront/price`, the checkout line re-quote
-(`src/lib/order-pricing.ts`) and the "From $X" catalogue builders all read
-`product-prices` (one query per product for a quote, one batch query for the
-catalogue). `priceOverride` wins as-is; otherwise
-`round(basePrice × markup)`. A missing stored row falls back to the live
-SinaLite quote (or `basePrice × markup` for a product with no rows), so the
-storefront keeps working before the first refresh completes.
+**Storefront reads:** `POST /api/storefront/price`, the checkout line re-quote
+(`src/lib/order-pricing.ts`) and the manual-order recompute all price through
+the shared write-through quote service. The "From $X" catalogue price is **not**
+computed from stored rows (the cache is sparse) — it is always
+`basePrice × markup` (`productFromPrice`), and `products.basePrice` is kept at
+the cheapest wholesale price by the nightly min scan (and remains
+operator-editable).
 
 ### Payments
 

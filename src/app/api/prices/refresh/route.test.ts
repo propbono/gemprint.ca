@@ -8,7 +8,7 @@ vi.mock("@/lib/prices/refresh", () => ({
   refreshProductPrices: mocks.refreshProductPrices,
 }));
 
-import { GET as refreshGet } from "./route";
+import { GET as refreshGet, maxDuration } from "./route";
 
 function refreshRequest(authorization = "Bearer test-secret") {
   return new Request("http://localhost/api/prices/refresh", {
@@ -21,15 +21,14 @@ beforeEach(() => {
   mocks.refreshProductPrices.mockResolvedValue({
     skipped: false,
     completed: true,
-    productsProcessed: 7,
-    rowsUpserted: 120,
-    rowsCreated: 100,
-    rowsUpdated: 20,
-    mismatches: 0,
-    errors: 0,
+    rowsRefreshed: 120,
+    refreshErrors: 0,
+    productsScanned: 7,
+    scanErrors: 0,
     cursor: null,
+    fromCursor: null,
     summary:
-      "7 product(s) processed, 120 row(s) upserted, 0 spot-check mismatch(es)",
+      "120 stored row(s) refreshed, 0 refresh error(s), 7 product(s) from-price scanned, 0 scan error(s)",
     lastPriceRefreshAt: "2026-01-10T07:00:00.000Z",
   });
 });
@@ -41,6 +40,10 @@ afterEach(() => {
 });
 
 describe("price refresh cron", () => {
+  it("exports maxDuration = 60 for the Vercel Hobby function limit", () => {
+    expect(maxDuration).toBe(60);
+  });
+
   it("returns the refresh summary", async () => {
     const response = await refreshGet(refreshRequest());
 
@@ -48,8 +51,8 @@ describe("price refresh cron", () => {
     expect(await response.json()).toMatchObject({
       skipped: false,
       completed: true,
-      productsProcessed: 7,
-      rowsUpserted: 120,
+      rowsRefreshed: 120,
+      productsScanned: 7,
     });
     expect(mocks.refreshProductPrices).toHaveBeenCalledTimes(1);
     // The cron route never forces a run — it respects the cadence.

@@ -81,9 +81,9 @@ export function computeStorefrontPrice(
   return Math.round(sinaLitePrice * markup);
 }
 
-/** The legacy "from" price fallback (`basePrice × markup`), used when a product
- * has no stored `product-prices` rows. The stored-price cheapest
- * (`productFromPriceWithRows`) is the primary source on catalogue surfaces. */
+/** The catalogue "from $X" price (`basePrice × markup`). `products.basePrice`
+ * is kept at the cheapest wholesale price by the nightly min scan and remains
+ * operator-editable — the sparse `product-prices` cache is never used here. */
 export function productFromPrice(
   product: Pick<StorefrontProduct, "basePrice" | "markup">,
   defaultMarkup: number

@@ -84,7 +84,7 @@ export type SnapshotPrintFile = {
 export type CatalogueSnapshot = {
   categories: SnapshotCategory[];
   products: SnapshotProduct[];
-  /** Stored price-matrix rows keyed by product id (string). */
+  /** Stored sparse `product-prices` cache rows keyed by product id (string). */
   prices: Record<string, SnapshotPriceRow[]>;
   defaultMarkup: number;
   /** Operator-attachable artwork (id + display name only). */
