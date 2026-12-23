@@ -1,12 +1,14 @@
 /**
- * DB-backed pending-upload records for the unauthenticated storefront artwork
- * upload flow.
+ * DB-backed pending-upload records for the storefront artwork upload flow and
+ * the operator manual-order artwork upload flow.
  *
  * `init` creates a `pending` record keyed by the storage key it just minted,
  * `finalize` promotes it to `ready` once the object is verified and recorded,
- * and the quota counts only non-expired `pending` records per client. Because
- * these records live in Postgres (not a process-local Map), `init`, `finalize`,
- * and the sweep all see the same state across serverless instances.
+ * and the quota counts only non-expired `pending` records per client key (the
+ * storefront uses the client IP; the manual-order form uses `operator:<id>`).
+ * Because these records live in Postgres (not a process-local Map), `init`,
+ * `finalize`, and the sweep all see the same state across serverless
+ * instances.
  *
  * The sweep deletes only expired `pending` records — a `ready` record means the
  * upload was finalized, so its stored object is never swept.
