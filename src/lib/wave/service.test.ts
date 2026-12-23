@@ -1,13 +1,13 @@
 import type { Order } from "@/payload-types";
 import { describe, expect, it } from "vitest";
 import {
+  type WavePaymentGuardShape,
+  type WaveSettingsShape,
   hasRecordedWavePayment,
   isWaveSettingsComplete,
   shouldCreateWaveInvoice,
   shouldRecordWavePayment,
   toWaveAddress,
-  type WavePaymentGuardShape,
-  type WaveSettingsShape,
   waveInvoicingEnabledError,
   wavePaymentMethodForProvider,
 } from "./service";

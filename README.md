@@ -218,7 +218,7 @@ backfills the launch fees on existing categories.
 - On the order, `orders.items[].unitPrice` / `lineTotal` stay the **print** price and
   `orders.items[].designFee` (CAD, 0 when not chosen) is stored separately. The
   design fee is included in `orders.totals.subtotal`, so
-  `subtotal = Σ lineTotal + Σ designFee` — the future Wave invoice bills `Σ designFee`
+  `subtotal = Σ lineTotal + Σ designFee` — the Wave invoice bills `Σ designFee`
   as its own "Design service" line. The add-on is storefront-only (flag-gated as
   before).
 

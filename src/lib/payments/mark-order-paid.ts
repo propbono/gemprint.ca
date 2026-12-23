@@ -16,7 +16,8 @@ import config from "../../../payload.config";
  * - Advances `jobStatus` `quote -> paid` through the normal Payload update, so
  *   the `enforceJobStatusLifecycle` beforeChange hook still runs and anything
  *   that would bypass the lifecycle is rejected.
- * - Does NOT touch `invoiceStatus` — Wave owns that axis later.
+ * - Does NOT set `invoiceStatus` directly — Wave owns that axis; the
+ *   best-effort Wave payment mirror may refresh it from Wave's value.
  * - Never logs secrets or card data (there is none by construction).
  */
 

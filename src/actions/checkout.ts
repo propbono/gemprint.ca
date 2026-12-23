@@ -159,8 +159,8 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     const notes = buildOrderNotes(deliveryMethod, quotedLines);
 
     // `unitPrice`/`lineTotal` stay the PRINT price; the design-service fee is
-    // stored separately on the item so the future Wave invoice can bill the sum
-    // of `designFee` as its own "Design service" line. `totals.subtotal`
+    // stored separately on the item so the Wave invoice bills the sum of
+    // `designFee` as its own "Design service" line. `totals.subtotal`
     // includes it, so subtotal = sum(lineTotal) + sum(designFee).
     const items: Order["items"] = quotedLines.map((entry) => ({
       product: entry.productId,

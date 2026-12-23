@@ -2,11 +2,11 @@
  * Wave GraphQL operations — every document in one place, one typed wrapper
  * per operation, and the pure order -> invoice-input builders.
  *
- * All shapes follow Wave's public GraphQL schema. No operation creates
- * an invoice in this slice; these are the typed call surfaces the next slice
- * wires into the order-confirmed flow. Every wrapper goes through
- * `runWaveOperation`, so with invoicing off/unconfigured each returns
- * `{ skipped: true }` and never hits the network.
+ * All shapes follow Wave's public GraphQL schema. These are the typed call
+ * surfaces `service.ts` orchestrates (customer upsert, invoice create/send,
+ * invoice listing for the `GEM-Invoice-####` series, and payment recording).
+ * Every wrapper goes through `runWaveOperation`, so with invoicing
+ * off/unconfigured each returns `{ skipped: true }` and never hits the network.
  */
 
 import { roundMoney } from "@/lib/checkout";
@@ -270,7 +270,7 @@ export function salesTaxes(
   );
 }
 
-/** Create the invoice (no invoice is created in this slice — call surface only). */
+/** Create the invoice. */
 export function invoiceCreate(
   input: WaveInvoiceCreateInput,
   options: WaveOperationOptions = {}
