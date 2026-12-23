@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
 import { ProductPrices } from "@/collections/ProductPrices";
 import { Pricing } from "@/globals/Pricing";
 import { isAdminOrOperator } from "@/payload/access";
+import { describe, expect, it } from "vitest";
 
 type FieldLike = {
   name?: string;
