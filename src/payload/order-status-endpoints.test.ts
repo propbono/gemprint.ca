@@ -110,7 +110,7 @@ describe("POST /api/orders/:id/status", () => {
   });
 
   it("confirms an Interac payment by ticking operatorPaymentConfirmed", async () => {
-    const update = vi.fn().mockResolvedValue({});
+    const update = vi.fn().mockResolvedValue({ paymentStatus: "paid" });
     const req = makeReq({ body: { confirmPayment: true }, update });
 
     const response = await status.handler(req);
@@ -125,6 +125,20 @@ describe("POST /api/orders/:id/status", () => {
       id: "7",
       data: { operatorPaymentConfirmed: true },
       req,
+    });
+  });
+
+  it("rejects a confirm-payment update that did not mark the order paid", async () => {
+    const update = vi.fn().mockResolvedValue({ paymentStatus: "pending" });
+    const req = makeReq({ body: { confirmPayment: true }, update });
+
+    const response = await status.handler(req);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      ok: false,
+      message:
+        "Payment confirmation did not mark the order paid; please try again.",
     });
   });
 

@@ -66,12 +66,17 @@ export const orderStatusEndpoints: Endpoint[] = [
       // "Confirm payment received" for a pending Interac order.
       if (raw.confirmPayment === true) {
         try {
-          await payload.update({
+          const updated = (await payload.update({
             collection: "orders",
             id,
             data: { operatorPaymentConfirmed: true },
             req,
-          });
+          })) as { paymentStatus?: string } | null | undefined;
+          if (updated?.paymentStatus !== "paid") {
+            return badRequest(
+              "Payment confirmation did not mark the order paid; please try again."
+            );
+          }
           return Response.json({ ok: true, message: "Payment confirmed" });
         } catch (error) {
           return badRequest(
