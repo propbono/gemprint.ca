@@ -583,3 +583,4 @@ to run (including both scopes above) and what to fix.
 issues) is **not available in the API**. The script reports search analytics + sitemaps only; use the
 Search Console UI for indexing status. The script's self-tests run with
 `node --test scripts/gsc-report.selftest.mjs`.
+
