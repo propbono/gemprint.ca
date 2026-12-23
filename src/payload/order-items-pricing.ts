@@ -28,9 +28,9 @@ import { ValidationError } from "payload";
  * - `totals.subtotal` / `tax` / `total` are recomputed with the same
  *   `computeTotals` math checkout uses; `totals.shipping` stays the operator's
  *   value (0 when blank).
- * - Site-checkout creates (`channel: "site"`) are skipped — checkout already
- *   re-priced and validated those lines, and its live-quote fallback must stay
- *   unchanged.
+ * - Storefront checkout creates (no operator user on the local-API request)
+ *   are skipped — checkout already re-priced and validated those lines, and
+ *   its live-quote fallback must stay unchanged.
  *
  * `preserveReadOnlyOrderFields` keeps system-populated fields intact on update:
  * the admin renders them read-only (so they may be omitted from submitted

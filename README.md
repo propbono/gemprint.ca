@@ -160,10 +160,11 @@ Quantity**, plus **Design it for me** when the category has a design fee > 0.
 On mount it fetches ONE compact snapshot from the operator-only
 `GET /api/orders/order-catalogue` (`src/payload/order-catalogue-endpoints.ts`,
 guarded by `isAdminOrOperator`, 401 for anonymous/customers): categories,
-active products with their `optionGroups`, the stored `product-prices` rows
-grouped by product, and the pricing global's `defaultMarkup`. The snapshot is
-built in four queries (no cascading N+1) and the browser cascades/prices
-locally with the shared pure helpers in `src/lib/order-items.ts`
+active products with their `optionGroups`, the operator-attachable print files
+(id + display name), the stored `product-prices` rows grouped by product, and
+the pricing global's `defaultMarkup`. The snapshot is built in five queries
+(no cascading N+1) and the browser cascades/prices locally with the shared
+pure helpers in `src/lib/order-items.ts`
 (`productsForCategory`, `optionSelectionFromOptionIds`,
 `selectedOptionIdsFromSelection`, `priceSnapshotItem`). The live price line
 looks up the stored row by option-id set via `storefront-prices.ts`
@@ -190,8 +191,9 @@ quantity`, and `priceSource` is set to `catalog`. `totals.subtotal` = sum of
 `computeTotals` math, and `totals.total` are recomputed; `totals.shipping`
 stays the operator's value (0 when blank). Items with `priceSource: "manual"`
 are preserved untouched, unchanged historical lines are not revalidated by
-partial status/payment updates, and site-checkout creates (`channel: "site"`)
-are skipped so storefront checkout behaviour is unchanged.
+partial status/payment updates, and storefront checkout creates (no operator
+user on the local-API request) are skipped so storefront checkout behaviour is
+unchanged.
 
 **Artwork download.** Each item's `printFile` relationship shows the file's
 `displayName` (the `print-files` collection's `useAsTitle`), not the private

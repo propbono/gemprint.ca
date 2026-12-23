@@ -52,7 +52,7 @@ import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
  * bills the sum of `designFee` as a separate "Design service" line.
  *
  * The items array is rendered by `OrderItemsField`
- * (`src/components/admin/order-items-field.tsx`), which loads ONE catalogue
+ * (`src/components/admin/order-items.tsx`), which loads ONE catalogue
  * snapshot (`GET /api/orders/order-catalogue`) and cascades Category ->
  * Product -> option groups -> Quantity in the browser. The server re-validates
  * the combination and recomputes the price from `product-prices` in
