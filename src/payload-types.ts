@@ -404,6 +404,18 @@ export interface Order {
   shippingAddress?: (number | null) | Address;
   notes?: string | null;
   /**
+   * Shipping carrier (e.g. Canada Post, UPS, Purolator). Fill in when the order ships.
+   */
+  trackingCarrier?: string | null;
+  /**
+   * The carrier's tracking number, shown to the customer once the order ships.
+   */
+  trackingNumber?: string | null;
+  /**
+   * Optional tracking link (must start with http:// or https://). Shown to the customer as a Track shipment link.
+   */
+  trackingUrl?: string | null;
+  /**
    * Pick each line from the catalogue: Category → Product → options → Quantity. The price is calculated from the sparse price cache (quoted once if missing) and re-checked on save.
    */
   items: {
@@ -442,15 +454,7 @@ export interface Order {
   /**
    * Use the Job status panel for lifecycle moves; this select stays available for corrections.
    */
-  jobStatus:
-    | 'quote'
-    | 'paid'
-    | 'sent_to_sinalite'
-    | 'in_production'
-    | 'shipped'
-    | 'delivered'
-    | 'on_hold'
-    | 'cancelled';
+  jobStatus: 'quote' | 'paid' | 'in_production' | 'shipped' | 'delivered' | 'on_hold' | 'cancelled';
   /**
    * Set automatically when an order is put on hold.
    */
@@ -917,6 +921,9 @@ export interface OrdersSelect<T extends boolean = true> {
   billingAddress?: T;
   shippingAddress?: T;
   notes?: T;
+  trackingCarrier?: T;
+  trackingNumber?: T;
+  trackingUrl?: T;
   items?:
     | T
     | {

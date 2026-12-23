@@ -120,7 +120,7 @@ export const orderStatusEndpoints: Endpoint[] = [
       const target = raw.jobStatus;
       if (!isJobStatus(target)) {
         return badRequest(
-          `jobStatus must be one of: paid, sent_to_sinalite, in_production, shipped, delivered, on_hold, cancelled (received: ${JSON.stringify(target)})`
+          `jobStatus must be one of: paid, in_production, shipped, delivered, on_hold, cancelled (received: ${JSON.stringify(target)})`
         );
       }
 

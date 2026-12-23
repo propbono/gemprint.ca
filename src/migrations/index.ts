@@ -15,6 +15,8 @@ import * as migration_20261230_000000_product_paper_finish from './20261230_0000
 import * as migration_20261230_000000_wave_send_email_default_false from './20261230_000000_wave_send_email_default_false';
 import * as migration_20261231_000000_price_from_cursor from './20261231_000000_price_from_cursor';
 import * as migration_20261231_000000_pricing_outside_ontario from './20261231_000000_pricing_outside_ontario';
+import * as migration_20270101_000000_drop_sent_to_sinalite from './20270101_000000_drop_sent_to_sinalite';
+import * as migration_20270102_000000_order_tracking from './20270102_000000_order_tracking';
 
 export const migrations = [
   {
@@ -101,5 +103,15 @@ export const migrations = [
     up: migration_20261231_000000_pricing_outside_ontario.up,
     down: migration_20261231_000000_pricing_outside_ontario.down,
     name: '20261231_000000_pricing_outside_ontario'
+  },
+  {
+    up: migration_20270101_000000_drop_sent_to_sinalite.up,
+    down: migration_20270101_000000_drop_sent_to_sinalite.down,
+    name: '20270101_000000_drop_sent_to_sinalite'
+  },
+  {
+    up: migration_20270102_000000_order_tracking.up,
+    down: migration_20270102_000000_order_tracking.down,
+    name: '20270102_000000_order_tracking'
   },
 ];

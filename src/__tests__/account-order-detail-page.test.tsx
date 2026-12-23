@@ -134,6 +134,91 @@ describe("account order detail page", () => {
     ).toHaveAttribute("href", "/account");
   });
 
+  it("renders a tracking block with carrier, number and a Track shipment link", async () => {
+    mocks.getMyOrderByNumber.mockResolvedValue({
+      ...ORDER,
+      jobStatus: "shipped",
+      trackingCarrier: "Canada Post",
+      trackingNumber: "CP123456789",
+      trackingUrl: "https://www.canadapost-postescanada.ca/track/CP123456789",
+    });
+
+    await renderPage();
+
+    expect(
+      screen.getByRole("heading", { name: "Tracking" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Canada Post")).toBeInTheDocument();
+    expect(screen.getByText("CP123456789")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Track shipment" });
+    expect(link).toHaveAttribute(
+      "href",
+      "https://www.canadapost-postescanada.ca/track/CP123456789"
+    );
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("renders carrier and number without a link when no tracking URL is set", async () => {
+    mocks.getMyOrderByNumber.mockResolvedValue({
+      ...ORDER,
+      jobStatus: "shipped",
+      trackingCarrier: "UPS",
+      trackingNumber: "1Z999AA1",
+    });
+
+    await renderPage();
+
+    expect(screen.getByText("UPS")).toBeInTheDocument();
+    expect(screen.getByText("1Z999AA1")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Track shipment" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides the tracking block when no tracking info is present", async () => {
+    await renderPage();
+
+    expect(
+      screen.queryByRole("heading", { name: "Tracking" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides the tracking block until the order is shipped or delivered", async () => {
+    mocks.getMyOrderByNumber.mockResolvedValue({
+      ...ORDER,
+      jobStatus: "in_production",
+      trackingCarrier: "Canada Post",
+      trackingNumber: "CP123456789",
+      trackingUrl: "https://www.canadapost-postescanada.ca/track/CP123456789",
+    });
+
+    await renderPage();
+
+    expect(
+      screen.queryByRole("heading", { name: "Tracking" })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("CP123456789")).not.toBeInTheDocument();
+  });
+
+  it("never renders an unsafe tracking URL as a link", async () => {
+    mocks.getMyOrderByNumber.mockResolvedValue({
+      ...ORDER,
+      jobStatus: "shipped",
+      trackingCarrier: "Canada Post",
+      trackingNumber: "CP123456789",
+      trackingUrl: "javascript:alert(1)",
+    });
+
+    await renderPage();
+
+    expect(screen.getByText("Canada Post")).toBeInTheDocument();
+    expect(screen.getByText("CP123456789")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Track shipment" })
+    ).not.toBeInTheDocument();
+  });
+
   it("404s another customer's order (ownership-check lookup returns null)", async () => {
     mocks.getMyOrderByNumber.mockResolvedValue(null);
 

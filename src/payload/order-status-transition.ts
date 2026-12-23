@@ -16,7 +16,6 @@
 export type JobStatus =
   | "quote"
   | "paid"
-  | "sent_to_sinalite"
   | "in_production"
   | "shipped"
   | "delivered"
@@ -27,7 +26,6 @@ export type JobStatus =
 export const FORWARD_FLOW: JobStatus[] = [
   "quote",
   "paid",
-  "sent_to_sinalite",
   "in_production",
   "shipped",
   "delivered",
@@ -44,7 +42,6 @@ export const JOB_STATUS_VALUES: readonly JobStatus[] = [
 export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   quote: "Quote",
   paid: "Paid",
-  sent_to_sinalite: "Sent to SinaLite",
   in_production: "In production",
   shipped: "Shipped",
   delivered: "Delivered",
@@ -55,13 +52,10 @@ export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
 /** Button labels for the forward steps (the destination verb, not the noun). */
 const FORWARD_ACTION_LABELS: Partial<Record<JobStatus, string>> = {
   paid: "Mark paid",
-  sent_to_sinalite: "Sent to SinaLite",
   in_production: "In production",
   shipped: "Shipped",
   delivered: "Delivered",
 };
-
-const TERMINAL: JobStatus[] = ["cancelled"];
 
 export type JobStatusTransitionInput = {
   previousStatus?: string | null;
@@ -123,6 +117,35 @@ function validateInitialStatus(
 }
 
 /**
+ * Terminal statuses: `cancelled` never changes; `delivered` only allows an
+ * operator's one-step back correction to `shipped`. Returns the result for a
+ * terminal `from`, or `null` when `from` is still a workable status.
+ */
+function validateTerminalMove(
+  from: JobStatus,
+  to: JobStatus | null,
+  actorCollection: string | null | undefined
+): JobStatusTransitionResult | null {
+  if (from === "cancelled") {
+    return {
+      ok: false,
+      message: `Order status "cancelled" is terminal and cannot change.`,
+    };
+  }
+
+  if (from === "delivered") {
+    return actorCollection === "users" && to === "shipped"
+      ? { ok: true }
+      : {
+          ok: false,
+          message: `Order status "delivered" is terminal and cannot change.`,
+        };
+  }
+
+  return null;
+}
+
+/**
  * Validate a `jobStatus` change. Pure and side-effect free so it can be unit
  * tested independently of Payload.
  */
@@ -143,12 +166,10 @@ export function validateJobStatusTransition({
     return { ok: true };
   }
 
-  if (TERMINAL.includes(from)) {
-    return {
-      ok: false,
-      message: `Order status "${from}" is terminal and cannot change.`,
-    };
-  }
+  // `cancelled` and `delivered` are terminal (delivered keeps the operator's
+  // one-step back correction to `shipped`).
+  const terminalMove = validateTerminalMove(from, to, actorCollection);
+  if (terminalMove) return terminalMove;
 
   // Entering on_hold pauses the job at whatever non-terminal status it had.
   if (to === "on_hold") {
@@ -242,6 +263,7 @@ function addIfLegal(
  * (with `actorCollection: "users"` so one-step backward corrections count).
  *
  * - `cancelled` → no actions (terminal).
+ * - `delivered` → only the operator's one-step back correction to `shipped`.
  * - `on_hold` → resume to the stored status (when present) and cancel.
  * - a working status → forward step, one-step back, put on hold, cancel.
  */
@@ -252,6 +274,11 @@ export function legalJobStatusActions(
   if (!current || current === "cancelled") return [];
 
   const actions: JobStatusAction[] = [];
+
+  if (current === "delivered") {
+    addIfLegal(actions, current, "shipped", "backward");
+    return actions;
+  }
 
   if (current === "on_hold") {
     if (statusBeforeHold && isJobStatus(statusBeforeHold)) {

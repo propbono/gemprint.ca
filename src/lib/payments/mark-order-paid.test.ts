@@ -188,6 +188,70 @@ describe("markOrderPaid", () => {
     expect(calls.update[0].data).not.toHaveProperty("jobStatus");
   });
 
+  it("leaves an already-advanced job status untouched", async () => {
+    for (const jobStatus of [
+      "paid",
+      "in_production",
+      "shipped",
+      "delivered",
+    ] as const) {
+      const { payload, calls } = makePayload(
+        fakeOrder({
+          jobStatus,
+          totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
+        })
+      );
+      mocks.getPayload.mockResolvedValue(payload);
+
+      const result = await markOrderPaid(1, {
+        provider: "stripe",
+        reference: "pi_123",
+        gross: 100,
+      });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.alreadyPaid).toBe(false);
+      expect(calls.update[0].data).toMatchObject({ paymentStatus: "paid" });
+      expect(calls.update[0].data).not.toHaveProperty("jobStatus");
+    }
+  });
+
+  it("is idempotent when called twice for the same quote order", async () => {
+    let current = fakeOrder({
+      jobStatus: "quote",
+      totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
+    });
+    const update = vi.fn(async (args: { data: Record<string, unknown> }) => {
+      current = { ...current, ...args.data } as Order;
+      return current;
+    });
+    const payload = {
+      findByID: vi.fn(async () => current),
+      update,
+    };
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const first = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_123",
+      gross: 100,
+    });
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(first.alreadyPaid).toBe(false);
+
+    const second = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_123",
+      gross: 100,
+    });
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.alreadyPaid).toBe(true);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
   it("does not touch invoiceStatus", async () => {
     const { payload, calls } = makePayload(fakeOrder({ jobStatus: "quote" }));
     mocks.getPayload.mockResolvedValue(payload);

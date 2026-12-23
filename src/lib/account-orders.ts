@@ -10,7 +10,6 @@ import type { Order } from "@/payload-types";
 const JOB_STATUS_LABELS: Record<Order["jobStatus"], string> = {
   quote: "Quote",
   paid: "Paid",
-  sent_to_sinalite: "Sent to SinaLite",
   in_production: "In production",
   shipped: "Shipped",
   delivered: "Delivered",

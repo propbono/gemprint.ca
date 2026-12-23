@@ -29,7 +29,8 @@ describe("storedOptionLabels", () => {
 
 describe("account order labels", () => {
   it("labels job, payment and invoice statuses in customer-friendly text", () => {
-    expect(jobStatusLabel("sent_to_sinalite")).toBe("Sent to SinaLite");
+    expect(jobStatusLabel("in_production")).toBe("In production");
+    expect(jobStatusLabel("delivered")).toBe("Delivered");
     expect(paymentStatusLabel("pending")).toBe("Payment pending");
     expect(invoiceStatusLabel("PARTIAL")).toBe("Partially paid");
     expect(invoiceStatusLabel("none")).toBe("Not invoiced");

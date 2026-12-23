@@ -101,4 +101,28 @@ describe("validateJobStatusTransition", () => {
     });
     expect(result.ok).toBe(false);
   });
+
+  it("treats delivered as terminal except an operator one-step back", () => {
+    expect(
+      validateJobStatusTransition({
+        previousStatus: "delivered",
+        nextStatus: "on_hold",
+        actorCollection: "users",
+      }).ok
+    ).toBe(false);
+    expect(
+      validateJobStatusTransition({
+        previousStatus: "delivered",
+        nextStatus: "cancelled",
+        actorCollection: "users",
+      }).ok
+    ).toBe(false);
+    expect(
+      validateJobStatusTransition({
+        previousStatus: "delivered",
+        nextStatus: "shipped",
+        actorCollection: "users",
+      })
+    ).toEqual({ ok: true });
+  });
 });
