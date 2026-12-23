@@ -267,6 +267,145 @@ export function optionLabelsForIds(
   return labels;
 }
 
+export type SingletonSelectionState = {
+  /** Resolved category (singleton preselected when there is only one). */
+  categoryId: number | "";
+  /** Resolved product (singleton preselected for the chosen category). */
+  productId: number | null;
+  /** Per-group option selection after singleton groups are filled in. */
+  selection: OptionSelection;
+  /** Selected non-qty option ids in canonical group order. */
+  optionIds: number[];
+  /** Resolved quantity break (singleton preselected when only one step). */
+  quantity: number | null;
+};
+
+export type SingletonSelectionInput = {
+  snapshot: CatalogueSnapshot;
+  categoryId?: number | string | "" | null;
+  productId?: number | string | null;
+  selection?: OptionSelection | null;
+  quantity?: number | string | null;
+};
+
+function resolveSingletonCategory(
+  snapshot: CatalogueSnapshot,
+  requested: number | string | "" | null | undefined
+): number | "" {
+  const id = Number(requested);
+  if (
+    Number.isInteger(id) &&
+    snapshot.categories.some((category) => category.id === id)
+  ) {
+    return id;
+  }
+  return snapshot.categories.length === 1 ? snapshot.categories[0].id : "";
+}
+
+function resolveSingletonProduct(
+  snapshot: CatalogueSnapshot,
+  categoryId: number | "",
+  requested: number | string | null | undefined
+): { categoryId: number | ""; product: SnapshotProduct | null } {
+  const id = Number(requested);
+  if (Number.isInteger(id)) {
+    const candidate = productFromSnapshot(snapshot, id);
+    if (candidate) {
+      const resolvedCategory =
+        categoryId === "" ? (candidate.categoryId ?? "") : categoryId;
+      if (
+        candidate.categoryId == null ||
+        candidate.categoryId === resolvedCategory
+      ) {
+        return { categoryId: resolvedCategory, product: candidate };
+      }
+    }
+  }
+  const categoryProducts = productsForCategory(snapshot, categoryId);
+  return {
+    categoryId,
+    product: categoryProducts.length === 1 ? categoryProducts[0] : null,
+  };
+}
+
+function resolveGroupSelection(
+  product: SnapshotProduct | null,
+  incoming: OptionSelection
+): OptionSelection {
+  if (!product) return {};
+  const selection: OptionSelection = {};
+  for (const group of orderedOptionGroups(product.optionGroups)) {
+    const values = group.values ?? [];
+    const existing = incoming[group.group];
+    if (
+      typeof existing === "number" &&
+      values.some((option) => option.optionId === existing)
+    ) {
+      selection[group.group] = existing;
+    } else if (values.length === 1) {
+      selection[group.group] = values[0].optionId;
+    }
+  }
+  return selection;
+}
+
+function resolveSingletonQuantity(
+  product: SnapshotProduct | null,
+  requested: number | string | null | undefined
+): number | null {
+  if (!product) return null;
+  const steps = quantityChoices(product);
+  const quantity = Number(requested);
+  if (Number.isFinite(quantity) && steps.includes(quantity)) {
+    return quantity;
+  }
+  return steps.length === 1 ? steps[0] : null;
+}
+
+/**
+ * Preselects every single-option step of the Category -> Product -> option
+ * groups -> Quantity cascade and drops dependent choices that are no longer
+ * valid when a parent changes.
+ *
+ * Rules (all pure, no React/Payload):
+ *  - category: keep the requested category when it exists in the snapshot;
+ *    otherwise auto-select the only category when there is exactly one.
+ *  - product: keep the requested product when it belongs to the resolved
+ *    category; otherwise auto-select the category's only product.
+ *  - option groups: keep an existing pick when it is still a member of that
+ *    group's values; otherwise select the group's value when it has exactly
+ *    one (multi-value groups without a valid pick stay unselected).
+ *  - quantity: keep the requested quantity when it is a valid price-break step
+ *    for the product; otherwise select the only step when there is exactly one.
+ *
+ * Callers pass an empty `selection` / `productId` after a parent change to
+ * reset dependents before this re-evaluates the singletons; existing saved
+ * rows are never run through this on load.
+ */
+export function applySingletonSelections(
+  input: SingletonSelectionInput
+): SingletonSelectionState {
+  const resolvedCategory = resolveSingletonCategory(
+    input.snapshot,
+    input.categoryId
+  );
+  const { categoryId, product } = resolveSingletonProduct(
+    input.snapshot,
+    resolvedCategory,
+    input.productId
+  );
+  const selection = resolveGroupSelection(product, input.selection ?? {});
+  return {
+    categoryId,
+    productId: product?.id ?? null,
+    selection,
+    optionIds: product
+      ? selectedOptionIdsFromSelection(product, selection)
+      : [],
+    quantity: resolveSingletonQuantity(product, input.quantity),
+  };
+}
+
 /**
  * Validates the chosen non-qty option ids + quantity against the product and
  * returns the complete SinaLite combination (one option id per non-qty group,

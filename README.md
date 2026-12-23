@@ -205,7 +205,13 @@ the pricing global's `defaultMarkup`. The snapshot is built in five queries
 (no cascading N+1) and the browser cascades/prices locally with the shared
 pure helpers in `src/lib/order-items.ts`
 (`productsForCategory`, `optionSelectionFromOptionIds`,
-`selectedOptionIdsFromSelection`, `priceSnapshotItem`). The live price line
+`selectedOptionIdsFromSelection`, `priceSnapshotItem`). Single-option steps in
+the cascade are preselected automatically by the pure
+`applySingletonSelections` helper on new rows and whenever a parent changes:
+a category/product list with exactly one entry, any option group with a single
+value, and a quantity step list with a single break are filled in; multi-value
+steps are left for the operator and saved existing picks are kept when still
+valid. Existing rows loaded with saved values keep those values. The live price line
 looks up the cached row by option-id set via `storefront-prices.ts`
 (`priceOverride` wins, otherwise `basePrice × markup`) and shows line total,
 unit price and design fee; when a combination has no cached row it shows a
@@ -217,6 +223,21 @@ checkout item shape
 `lineTotal`, `designFee`, `priceSource: "catalog"`); existing `printFile` and
 `sinaLite*` values are preserved and the row still shows the artwork download
 link.
+
+**New artwork from the order form.** Each item row's artwork picker keeps the
+existing print-files select (including **No artwork** to clear it) and adds an
+**Upload new artwork (PDF)** file input. It posts `multipart/form-data` to the
+operator-only `POST /api/orders/artwork-upload`
+(`src/payload/order-artwork-endpoints.ts`, guarded by `isAdminOrOperator`, 401
+for anonymous/customers), which validates the PDF MIME type, size (≤ 64 MB) and
+real `%PDF-` magic bytes, writes the bytes through the configured upload driver
+(S3/R2 or local `media/print-files`) under a server-generated private key,
+creates the `print-files` record (sanitised `displayName`, `uploadedBy`, no
+customer claim token) and returns `{ ok, id, displayName }`. On success the new
+file is added to the row's select, attached to `items.N.printFile` and the
+row's **Download artwork** link works for it immediately; upload failures show
+an inline error. This is separate from — and does not weaken — the customer
+direct-upload flow, sharing the same driver, limits and validation helpers.
 
 **Server authority for order items.** `recalculateOrderItems`
 (`src/payload/order-items-pricing.ts`, `beforeChange`) re-validates every
@@ -239,8 +260,9 @@ user on the local-API request) are skipped so storefront checkout behaviour is
 unchanged.
 
 **Artwork download.** Each item's `printFile` relationship shows the file's
-`displayName` (the `print-files` collection's `useAsTitle`), not the private
-storage key, with a per-line **Download artwork** link to the operator-only
+`displayName` (the `print-files` collection's `useAsTitle`, including files
+just uploaded from the row), not the private storage key, with a per-line
+**Download artwork** link to the operator-only
 `GET /api/storefront/uploads/download/[id]` route — see "Print-file storage".
 The route authenticates the operator by reading the admin `payload-token`
 cookie straight from the request and verifying it as a `JWT` Authorization

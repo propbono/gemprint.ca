@@ -6,6 +6,7 @@ import {
   generateStorageKey,
   isPdfMagicBytes,
   isValidStorageKey,
+  sanitizeArtworkDisplayName,
   validateFinalize,
   validateUploadInit,
 } from "./uploads";
@@ -152,5 +153,33 @@ describe("artworkGuidance", () => {
   it("falls back to the standard print guidance", () => {
     expect(artworkGuidance("business-cards")).toMatch(/300 dpi/i);
     expect(artworkGuidance(null)).toMatch(/3mm bleed/i);
+  });
+});
+
+describe("sanitizeArtworkDisplayName", () => {
+  it("strips directory segments and keeps a safe PDF name", () => {
+    expect(sanitizeArtworkDisplayName("../../uploads\\My Artwork.pdf")).toBe(
+      "My Artwork.pdf"
+    );
+    expect(sanitizeArtworkDisplayName("/tmp/order/logo.PDF")).toBe("logo.PDF");
+  });
+
+  it("adds a .pdf suffix when the original name has none", () => {
+    expect(sanitizeArtworkDisplayName("business card")).toBe(
+      "business card.pdf"
+    );
+  });
+
+  it("replaces control/unsafe characters and falls back for empty names", () => {
+    expect(sanitizeArtworkDisplayName("a\u0000b<>c d.pdf")).toBe("ab__c d.pdf");
+    expect(sanitizeArtworkDisplayName("../..")).toBe("artwork.pdf");
+    expect(sanitizeArtworkDisplayName("")).toBe("artwork.pdf");
+    expect(sanitizeArtworkDisplayName(null)).toBe("artwork.pdf");
+  });
+
+  it("caps very long names", () => {
+    const result = sanitizeArtworkDisplayName(`${"a".repeat(300)}.pdf`);
+    expect(result.length).toBe(200);
+    expect(result.endsWith(".pdf")).toBe(true);
   });
 });
