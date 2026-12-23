@@ -141,6 +141,7 @@ beforeEach(() => {
   mocks.getPricing.mockResolvedValue({
     shippingFlatRateGTA: 20,
     shippingFlatRateOntario: 25,
+    shippingFlatRateOutsideOntario: 75,
     freeShippingThreshold: 250,
   });
   mocks.quoteStorefrontLine.mockResolvedValue({
@@ -381,22 +382,38 @@ describe("placeOrder (signed-in customer -> orders row)", () => {
     expect(calls.create.find((c) => c.collection === "orders")).toBeUndefined();
   });
 
-  it("blocks checkout to an address outside Ontario", async () => {
-    const { payload } = makePayload();
+  it("accepts checkout to an address outside Ontario at the $75 flat rate", async () => {
+    const { payload, calls } = makePayload();
     mocks.getPayload.mockResolvedValue(payload);
 
     const result = await placeOrder({
       ...VALID_PAYLOAD,
       shippingAddress: {
         ...VALID_PAYLOAD.shippingAddress,
+        city: "Vancouver",
+        province: "BC",
         postalCode: "V6B 1A1",
       },
     });
 
+    // Subtotal 100 + shipping 75 -> HST 13% on 175 = 22.75; total 197.75.
     expect(result).toEqual({
-      ok: false,
-      error:
-        "We do not ship outside Ontario yet — please contact us for a shipping quote.",
+      ok: true,
+      orderId: 999,
+      orderNumber: "GEM-1530",
+      totals: {
+        subtotal: 100,
+        tax: 22.75,
+        shipping: 75,
+        total: 197.75,
+      },
+    });
+    const orderCreate = calls.create.find((c) => c.collection === "orders");
+    expect(orderCreate?.data.totals).toEqual({
+      subtotal: 100,
+      tax: 22.75,
+      shipping: 75,
+      total: 197.75,
     });
   });
 

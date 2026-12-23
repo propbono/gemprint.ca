@@ -546,9 +546,7 @@ export function deliveryLabel(
 ): string {
   if (deliveryMethod === "pickup") return "Free pickup";
   if (!shipping.ok) {
-    return shipping.reason === "outside-ontario"
-      ? "Contact us for a quote"
-      : "Enter postal code to see the shipping rate";
+    return "Enter postal code to see the shipping rate";
   }
   if (shipping.waived) return "Free";
   return `$${shipping.rate.toFixed(2)}`;
@@ -971,7 +969,7 @@ export function CheckoutForm({
                     Standard shipping
                   </span>
                   <span className="text-sm text-muted-foreground">
-                    Ontario only
+                    Across Canada
                   </span>
                 </span>
                 <span className="text-right text-sm font-medium tabular-nums">

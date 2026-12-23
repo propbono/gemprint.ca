@@ -1061,6 +1061,10 @@ export interface Pricing {
    */
   shippingFlatRateOntario: number;
   /**
+   * Flat shipping cost (CAD) for Canadian addresses outside Ontario.
+   */
+  shippingFlatRateOutsideOntario: number;
+  /**
    * Order subtotal at or above which shipping is waived.
    */
   freeShippingThreshold: number;
@@ -1134,6 +1138,7 @@ export interface PricingSelect<T extends boolean = true> {
   defaultMarkup?: T;
   shippingFlatRateGTA?: T;
   shippingFlatRateOntario?: T;
+  shippingFlatRateOutsideOntario?: T;
   freeShippingThreshold?: T;
   shippingNote?: T;
   priceRefreshDays?: T;

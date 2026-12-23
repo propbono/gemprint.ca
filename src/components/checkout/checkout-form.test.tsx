@@ -271,7 +271,7 @@ describe("CheckoutForm billing + pre-fill", () => {
     expect(within(summary).getByText("Free")).toBeInTheDocument();
   });
 
-  it("asks outside-Ontario customers for a quote in the shipping row and summary", () => {
+  it("charges the $75 outside-Ontario flat rate in the shipping row and summary", () => {
     renderForm({ savedShipping: null, savedBilling: null });
 
     fireEvent.change(screen.getByLabelText("Postal code *"), {
@@ -281,13 +281,9 @@ describe("CheckoutForm billing + pre-fill", () => {
     const shippingRow = screen.getByRole("button", {
       name: /standard shipping/i,
     });
-    expect(
-      within(shippingRow).getByText("Contact us for a quote")
-    ).toBeInTheDocument();
+    expect(within(shippingRow).getByText("$75.00")).toBeInTheDocument();
     const summary = screen.getByRole("complementary");
-    expect(
-      within(summary).getByText("Contact us for a quote")
-    ).toBeInTheDocument();
+    expect(within(summary).getByText("$75.00")).toBeInTheDocument();
   });
 
   it("shows Free pickup in the summary when pickup is selected", () => {
@@ -309,7 +305,7 @@ describe("CheckoutForm billing + pre-fill", () => {
     expect(within(shippingRow).getByText("$20.00")).toBeInTheDocument();
   });
 
-  it("keeps the outside-Ontario quote in the shipping row after switching to pickup", () => {
+  it("keeps the outside-Ontario rate in the shipping row after switching to pickup", () => {
     renderForm({ savedShipping: null, savedBilling: null });
 
     fireEvent.change(screen.getByLabelText("Postal code *"), {
@@ -319,15 +315,11 @@ describe("CheckoutForm billing + pre-fill", () => {
     const shippingRow = screen.getByRole("button", {
       name: /standard shipping/i,
     });
-    expect(
-      within(shippingRow).getByText("Contact us for a quote")
-    ).toBeInTheDocument();
+    expect(within(shippingRow).getByText("$75.00")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /pickup in toronto/i }));
 
-    expect(
-      within(shippingRow).getByText("Contact us for a quote")
-    ).toBeInTheDocument();
+    expect(within(shippingRow).getByText("$75.00")).toBeInTheDocument();
   });
 
   it("shows the design-service line and taxes it in the checkout summary", () => {
@@ -423,10 +415,15 @@ describe("deliveryLabel", () => {
     ).toBe("Enter postal code to see the shipping rate");
   });
 
-  it("asks outside-Ontario customers to contact us for a quote", () => {
+  it("formats the outside-Ontario flat rate to two decimals", () => {
     expect(
-      deliveryLabel("shipping", { ok: false, reason: "outside-ontario" })
-    ).toBe("Contact us for a quote");
+      deliveryLabel("shipping", {
+        ok: true,
+        band: "outside",
+        rate: 75,
+        waived: false,
+      })
+    ).toBe("$75.00");
   });
 
   it("says Free when the shipping rate is waived", () => {

@@ -223,10 +223,7 @@ function resolveShipping(input: {
   if (!shipping.ok) {
     return {
       ok: false,
-      error:
-        shipping.reason === "outside-ontario"
-          ? "We do not ship outside Ontario yet — please contact us for a shipping quote."
-          : "Please enter a valid Ontario postal code.",
+      error: "Please enter a valid Canadian postal code.",
     };
   }
   return { ok: true, rate: shipping.rate };
