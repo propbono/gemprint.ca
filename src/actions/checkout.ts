@@ -56,27 +56,14 @@ export type PlaceOrderResult =
   | { ok: false; error: string };
 
 /**
- * PAYMENT INTEGRATION POINT (not wired in this slice).
- *
  * `placeOrder` only creates the order (`jobStatus: "quote"`, `paymentStatus:
- * "unpaid"`). The payments-foundation slice adds the provider contract and
- * registry but deliberately does NOT change the checkout UI, so nothing here
- * changes yet. When the checkout page grows a payment-method picker, the
- * caller resolves the chosen rail from the registry and starts it:
- *
- *   import { getPaymentProvider } from "@/lib/payments/registry";
- *   const provider = getPaymentProvider(chosenProviderId);
- *   if (!provider) return { ok: false, error: "That payment method is unavailable." };
- *   const result = await provider.start(
- *     { id: order.id, orderNumber: order.orderNumber, totals: order.totals },
- *     { requestOrigin }
- *   );
- *   // result.kind === "redirect"      -> send the customer to result.url
- *   // result.kind === "instructions"   -> render them (manual rail, e.g. Interac)
- *   // result.kind === "error"          -> surface result.message
- *
- * Adding a rail later = one provider file + one registry entry + env vars;
- * this action, the order lifecycle, and the webhook router stay untouched.
+ * "unpaid"`). Starting a payment is a separate step owned by
+ * `src/actions/payment.ts` (`startPayment`), which resolves the chosen rail
+ * from the registry and calls `provider.start` with the server-computed order
+ * totals; automatic rails return a redirect URL and manual rails render
+ * instructions. Adding a rail later = one provider file + one registry entry
+ * + env vars — this action, the order lifecycle, and the webhook router stay
+ * untouched.
  */
 
 /**

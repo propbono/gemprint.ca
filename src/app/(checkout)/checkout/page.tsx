@@ -2,6 +2,7 @@ import { CheckoutForm } from "@/components/checkout/checkout-form";
 import { CheckoutHeader } from "@/components/checkout/checkout-header";
 import { DEFAULT_SHIPPING_PRICING } from "@/lib/checkout";
 import { getCurrentCustomer, getSavedAddresses } from "@/lib/customer-auth";
+import { getPaymentMethodOptions } from "@/lib/payments/registry";
 import { getPricing } from "@/lib/payload-data";
 import { isStorefrontEnabled } from "@/lib/storefront";
 import type { Metadata } from "next";
@@ -25,6 +26,7 @@ export default async function CheckoutPage() {
   const customer = await getCurrentCustomer();
   const saved = customer ? await getSavedAddresses(customer) : null;
   const pricing = await getPricing();
+  const paymentMethods = getPaymentMethodOptions();
 
   return (
     <>
@@ -54,6 +56,7 @@ export default async function CheckoutPage() {
             savedShipping={saved?.shipping ?? null}
             savedBilling={saved?.billing ?? null}
             shippingPricing={pricing ?? DEFAULT_SHIPPING_PRICING}
+            paymentMethods={paymentMethods}
           />
         )}
       </div>

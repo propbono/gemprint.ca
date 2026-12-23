@@ -1,11 +1,21 @@
 import { CheckoutHeader } from "@/components/checkout/checkout-header";
+import { PayNowButton } from "@/components/checkout/pay-now-button";
 import { StepCircle } from "@/components/rebuild-ui";
-import { getCurrentCustomer, getMyOrder } from "@/lib/customer-auth";
+import {
+  getCurrentCustomer,
+  getMyOrder,
+  getMyOrderByNumber,
+} from "@/lib/customer-auth";
+import {
+  getEnabledPaymentProviders,
+  getPaymentProvider,
+} from "@/lib/payments/registry";
 import { isStorefrontEnabled } from "@/lib/storefront";
+import type { Order } from "@/payload-types";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { LuBadgeCheck } from "react-icons/lu";
+import { LuBadgeCheck, LuClock } from "react-icons/lu";
 
 export const dynamic = "force-dynamic";
 
@@ -25,21 +35,105 @@ const TIMELINE = [
   { title: "Ready", detail: "Pickup in Toronto or shipped to you" },
 ];
 
+function PaymentStatus({
+  paymentStatus,
+  cancelled,
+}: {
+  paymentStatus: Order["paymentStatus"];
+  cancelled: boolean;
+}) {
+  if (paymentStatus === "pending") {
+    if (cancelled) return null;
+    return (
+      <p className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm">
+        <LuClock
+          className="mt-0.5 size-4 shrink-0 text-foreground"
+          aria-hidden="true"
+        />
+        <span>
+          Payment is <strong>pending</strong> — we&apos;ll confirm your order as
+          paid as soon as the payment clears.
+        </span>
+      </p>
+    );
+  }
+  if (paymentStatus === "paid") {
+    return (
+      <p className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm">
+        <LuBadgeCheck
+          className="mt-0.5 size-4 shrink-0 text-primary"
+          aria-hidden="true"
+        />
+        <span>
+          Payment <strong>received</strong> — thank you!
+        </span>
+      </p>
+    );
+  }
+  if (paymentStatus === "failed") {
+    return (
+      <p className="rounded-lg bg-muted p-3 text-sm">
+        Your payment could not be completed — you can try again below.
+      </p>
+    );
+  }
+  if (paymentStatus === "refunded") {
+    return (
+      <p className="rounded-lg bg-muted p-3 text-sm">
+        This order has been <strong>refunded</strong>.
+      </p>
+    );
+  }
+  // unpaid — the quote note below already explains the next steps.
+  return null;
+}
+
+function resolveRetryProvider(
+  cancelled: string | undefined,
+  order: Order
+): string | null {
+  const payable =
+    order.paymentStatus === "unpaid" ||
+    order.paymentStatus === "failed" ||
+    (order.paymentStatus === "pending" && cancelled === "1");
+  if (!payable) return null;
+
+  if (order.paymentProvider) {
+    return getPaymentProvider(order.paymentProvider)?.enabled()
+      ? order.paymentProvider
+      : null;
+  }
+
+  const automatic = getEnabledPaymentProviders().find(
+    (provider) => provider.mode === "automatic"
+  );
+  return automatic?.id ?? null;
+}
+
 export default async function ConfirmationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ order?: string }>;
+  searchParams: Promise<{ order?: string; cancelled?: string }>;
 }) {
   if (!isStorefrontEnabled()) notFound();
 
-  const { order: orderParam } = await searchParams;
-  const orderId = Number(orderParam);
+  const { order: orderParam, cancelled: cancelledParam } = await searchParams;
   const customer = await getCurrentCustomer();
 
   if (!customer) notFound();
-  if (!Number.isInteger(orderId) || orderId <= 0) notFound();
-  const order = await getMyOrder(customer, orderId);
+
+  // `order` is either the numeric order id (checkout redirect) or the order
+  // number string (Stripe success/cancel redirects).
+  const numericId = Number(orderParam);
+  const order =
+    Number.isInteger(numericId) && numericId > 0
+      ? await getMyOrder(customer, numericId)
+      : orderParam
+        ? await getMyOrderByNumber(customer, orderParam)
+        : null;
   if (!order) notFound();
+
+  const retryProviderId = resolveRetryProvider(cancelledParam, order);
 
   return (
     <>
@@ -64,11 +158,28 @@ export default async function ConfirmationPage({
         </div>
 
         <div className="mt-8 rounded-2xl border p-6">
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            We have received your order. It is currently a{" "}
-            <strong className="text-foreground">quote</strong> — our team will
-            review your artwork and follow up with an invoice before production.
-          </p>
+          <PaymentStatus
+            paymentStatus={order.paymentStatus}
+            cancelled={cancelledParam === "1"}
+          />
+
+          {retryProviderId && (
+            <div className="mt-4 rounded-lg border p-4">
+              <p className="text-sm text-muted-foreground">
+                Your payment was not completed — you can try again.
+              </p>
+              <PayNowButton orderId={order.id} providerId={retryProviderId} />
+            </div>
+          )}
+
+          {order.paymentStatus === "unpaid" && !retryProviderId && (
+            <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+              We have received your order. It is currently a{" "}
+              <strong className="text-foreground">quote</strong> — our team will
+              review your artwork and follow up with an invoice before
+              production.
+            </p>
+          )}
 
           <ol className="mt-6 grid gap-4">
             {TIMELINE.map((step, index) => (

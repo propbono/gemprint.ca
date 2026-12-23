@@ -34,7 +34,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/components/cart/cart-provider", () => ({
-  useCart: () => ({ state: mocks.mockState(), dispatch: mocks.mockDispatch }),
+  useCart: () => ({
+    state: mocks.mockState(),
+    dispatch: mocks.mockDispatch,
+    hydrated: true,
+  }),
 }));
 
 vi.mock("@/actions/checkout", () => ({
@@ -42,7 +46,15 @@ vi.mock("@/actions/checkout", () => ({
 }));
 
 import type { CartLine } from "@/lib/cart";
+
+vi.mock("@/actions/payment", () => ({
+  startPayment: vi.fn(async () => ({ ok: false, error: "unused" })),
+}));
+
+import { placeOrder } from "@/actions/checkout";
+import { startPayment } from "@/actions/payment";
 import { DEFAULT_SHIPPING_PRICING, type ShippingResult } from "@/lib/checkout";
+import type { PaymentMethodOption } from "@/lib/payments/types";
 import { CheckoutForm, deliveryLabel } from "./checkout-form";
 
 // Only used to emit a reviewer-visible HTML artifact during no-mistakes runs;
@@ -99,6 +111,7 @@ function renderForm(props: {
   savedShipping?: typeof SAVED_SHIPPING | null;
   savedBilling?: typeof SAVED_BILLING | null;
   lines?: CartLine[];
+  paymentMethods?: PaymentMethodOption[];
 }) {
   mocks.mockState.mockReturnValue({ lines: props.lines ?? [CART_LINE] });
   render(
@@ -107,6 +120,7 @@ function renderForm(props: {
       savedShipping={props.savedShipping ?? null}
       savedBilling={props.savedBilling ?? null}
       shippingPricing={DEFAULT_SHIPPING_PRICING}
+      paymentMethods={props.paymentMethods ?? []}
     />
   );
 }
@@ -114,6 +128,7 @@ function renderForm(props: {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.mockPlaceOrder.mockResolvedValue({ ok: false, error: "unused" });
+  window.sessionStorage.clear();
 });
 
 afterEach(() => {
@@ -434,5 +449,187 @@ describe("deliveryLabel", () => {
         waived: false,
       })
     ).toBe("$25.00");
+  });
+});
+
+const PAYMENT_METHODS: PaymentMethodOption[] = [
+  {
+    id: "stripe",
+    label: "Card — Stripe",
+    description: "Pay securely with a credit or debit card.",
+    mode: "automatic",
+  },
+];
+
+const PLACED_TOTALS = { subtotal: 100, tax: 13, shipping: 20, total: 133 };
+
+describe("CheckoutForm payment step", () => {
+  const locationAssign = vi.fn();
+
+  beforeEach(() => {
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      writable: true,
+      value: { assign: locationAssign, href: "" },
+    });
+    locationAssign.mockClear();
+  });
+
+  it("keeps the quote-only flow when no payment provider is enabled", () => {
+    renderForm({ savedShipping: SAVED_SHIPPING, paymentMethods: [] });
+
+    expect(
+      screen.getByRole("button", { name: /place order/i })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.getByText(/no payment is taken now/i)).toBeInTheDocument();
+  });
+
+  it("shows the payment step after the order is placed", async () => {
+    vi.mocked(placeOrder).mockResolvedValue({
+      ok: true,
+      orderId: 1,
+      orderNumber: "GP-2026-0001",
+      totals: PLACED_TOTALS,
+    });
+
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      paymentMethods: PAYMENT_METHODS,
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /continue to payment/i })
+    );
+
+    expect(
+      await screen.findByRole("radio", { name: /card — stripe/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /pay now/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/GP-2026-0001/)).toBeInTheDocument();
+  });
+
+  it("redirects to the hosted checkout after choosing a method", async () => {
+    vi.mocked(placeOrder).mockResolvedValue({
+      ok: true,
+      orderId: 1,
+      orderNumber: "GP-2026-0001",
+      totals: PLACED_TOTALS,
+    });
+    vi.mocked(startPayment).mockResolvedValue({
+      ok: true,
+      redirectTo: "https://checkout.stripe.com/pay/cs_1",
+    });
+
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      paymentMethods: PAYMENT_METHODS,
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /continue to payment/i })
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /pay now/i }));
+
+    await waitFor(() => {
+      expect(startPayment).toHaveBeenCalledWith({
+        orderId: 1,
+        providerId: "stripe",
+      });
+      expect(locationAssign).toHaveBeenCalledWith(
+        "https://checkout.stripe.com/pay/cs_1"
+      );
+    });
+  });
+
+  it("shows the provider error and keeps the order on failure", async () => {
+    vi.mocked(placeOrder).mockResolvedValue({
+      ok: true,
+      orderId: 1,
+      orderNumber: "GP-2026-0001",
+      totals: PLACED_TOTALS,
+    });
+    vi.mocked(startPayment).mockResolvedValue({
+      ok: false,
+      error: "That payment method is unavailable.",
+    });
+
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      paymentMethods: PAYMENT_METHODS,
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /continue to payment/i })
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /pay now/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That payment method is unavailable."
+    );
+    expect(locationAssign).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: /pay now/i })
+    ).toBeInTheDocument();
+  });
+
+  it("restores a placed order for the same customer and can cancel it", async () => {
+    window.sessionStorage.setItem(
+      "gemprint:checkout:placed-order",
+      JSON.stringify({
+        customerEmail: CUSTOMER.email,
+        order: {
+          orderId: 1,
+          orderNumber: "GP-2026-0001",
+          totals: PLACED_TOTALS,
+        },
+      })
+    );
+
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      paymentMethods: PAYMENT_METHODS,
+      lines: [],
+    });
+
+    expect(
+      await screen.findByRole("button", { name: /pay now/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/GP-2026-0001/)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /cancel payment and start over/i })
+    );
+
+    expect(screen.getByText(/your cart is empty/i)).toBeInTheDocument();
+    expect(
+      window.sessionStorage.getItem("gemprint:checkout:placed-order")
+    ).toBeNull();
+  });
+
+  it("ignores a placed order stored for a different customer", () => {
+    window.sessionStorage.setItem(
+      "gemprint:checkout:placed-order",
+      JSON.stringify({
+        customerEmail: "someone-else@example.com",
+        order: {
+          orderId: 1,
+          orderNumber: "GP-2026-0001",
+          totals: PLACED_TOTALS,
+        },
+      })
+    );
+
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      paymentMethods: PAYMENT_METHODS,
+      lines: [],
+    });
+
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.getByText(/your cart is empty/i)).toBeInTheDocument();
+    expect(
+      window.sessionStorage.getItem("gemprint:checkout:placed-order")
+    ).toBeNull();
   });
 });

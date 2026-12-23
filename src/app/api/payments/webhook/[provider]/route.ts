@@ -9,9 +9,10 @@ function error(message: string, status: number) {
 /**
  * Shared payment webhook endpoint.
  *
- * `[provider]` is resolved against the payment provider registry — no provider
- * is registered in this slice, so the route answers 404 until Stripe (next
- * slice) registers its webhook verification. Flag-gated like the other
+ * `[provider]` is resolved against the payment provider registry: unknown or
+ * disabled providers answer 404. Stripe is registered; until its signature
+ * verification ships (next slice) its stubbed `verifyAndParseWebhook` returns
+ * null, so the route answers 400 for Stripe. Flag-gated like the other
  * storefront routes: when `STOREFRONT_ENABLED` is off it 404s.
  */
 export async function POST(

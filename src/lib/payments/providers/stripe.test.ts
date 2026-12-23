@@ -1,0 +1,312 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  getEnabledPaymentProviders,
+  registerPaymentProvider,
+  resetPaymentProviders,
+} from "../registry";
+import type { PaymentOrder } from "../types";
+import {
+  buildCheckoutLineItems,
+  statementDescriptorSuffix,
+  stripeEnabled,
+  stripeProvider,
+  toCents,
+} from "./stripe";
+
+const mocks = vi.hoisted(() => ({
+  getPayload: vi.fn(),
+  sessionsCreate: vi.fn(),
+  Stripe: vi.fn(),
+}));
+
+vi.mock("stripe", () => ({ default: mocks.Stripe }));
+vi.mock("payload", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("payload")>();
+  return { ...actual, getPayload: mocks.getPayload };
+});
+
+function makeOrder(overrides: Partial<PaymentOrder> = {}): PaymentOrder {
+  return {
+    id: 1,
+    orderNumber: "GP-2026-0001",
+    items: [
+      {
+        name: "Business Cards · 3.5 x 1.75",
+        description: "250 × 1 Side, Gloss AQ",
+        quantity: 250,
+        lineTotal: 88.5,
+      },
+      {
+        name: "Postcards · 4 x 6",
+        description: "100 × 2-sided",
+        quantity: 100,
+        lineTotal: 25,
+      },
+    ],
+    totals: { subtotal: 113.5, tax: 17.36, shipping: 20, total: 150.86 },
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  resetPaymentProviders();
+  mocks.Stripe.mockImplementation(() => ({
+    checkout: { sessions: { create: mocks.sessionsCreate } },
+  }));
+  mocks.sessionsCreate.mockResolvedValue({
+    id: "cs_123",
+    url: "https://checkout.stripe.com/pay/cs_123",
+  });
+  mocks.getPayload.mockResolvedValue({
+    update: vi.fn(async () => ({ id: 1 })),
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("toCents", () => {
+  it("converts 2dp dollar amounts to integer minor units", () => {
+    expect(toCents(88.5)).toBe(8850);
+    expect(toCents(1.13)).toBe(113);
+    expect(toCents(0.29)).toBe(29);
+    expect(toCents(113.14)).toBe(11314);
+    expect(toCents(Number.NaN)).toBe(0);
+  });
+});
+
+describe("stripeEnabled", () => {
+  it("is false without a secret key", () => {
+    expect(stripeEnabled({ STRIPE_SECRET_KEY: "" })).toBe(false);
+    expect(stripeEnabled({})).toBe(false);
+  });
+
+  it("is true with a key and no explicit opt-out", () => {
+    expect(stripeEnabled({ STRIPE_SECRET_KEY: "sk_test_123" })).toBe(true);
+    expect(
+      stripeEnabled({ STRIPE_SECRET_KEY: "sk_test_123", PAYMENTS_ENABLED: "" })
+    ).toBe(true);
+  });
+
+  it("can be darkened with either flag", () => {
+    expect(
+      stripeEnabled({
+        STRIPE_SECRET_KEY: "sk_test_123",
+        STRIPE_PAYMENTS_ENABLED: "false",
+      })
+    ).toBe(false);
+    expect(
+      stripeEnabled({
+        STRIPE_SECRET_KEY: "sk_test_123",
+        PAYMENTS_ENABLED: "0",
+      })
+    ).toBe(false);
+  });
+});
+
+describe("statementDescriptorSuffix", () => {
+  it("defaults to GEMPRINT", () => {
+    expect(statementDescriptorSuffix({})).toBe("GEMPRINT");
+    expect(statementDescriptorSuffix({ STRIPE_STATEMENT_SUFFIX: "" })).toBe(
+      "GEMPRINT"
+    );
+  });
+
+  it("accepts a valid suffix and uppercases it", () => {
+    expect(
+      statementDescriptorSuffix({ STRIPE_STATEMENT_SUFFIX: "gemprintca" })
+    ).toBe("GEMPRINTCA");
+  });
+
+  it("falls back to GEMPRINT for invalid suffixes", () => {
+    expect(
+      statementDescriptorSuffix({ STRIPE_STATEMENT_SUFFIX: "BAD SUFFIX!" })
+    ).toBe("GEMPRINT");
+    expect(
+      statementDescriptorSuffix({ STRIPE_STATEMENT_SUFFIX: "12345" })
+    ).toBe("GEMPRINT");
+    expect(
+      statementDescriptorSuffix({ STRIPE_STATEMENT_SUFFIX: "A".repeat(23) })
+    ).toBe("GEMPRINT");
+  });
+});
+
+describe("buildCheckoutLineItems", () => {
+  it("prices every line in CAD as a quantity-1 line at its line total", () => {
+    const lineItems = buildCheckoutLineItems(makeOrder());
+    expect(lineItems).toHaveLength(4);
+    for (const item of lineItems) {
+      expect(item.quantity).toBe(1);
+      expect(item.price_data.currency).toBe("cad");
+    }
+    expect(lineItems[0].price_data.unit_amount).toBe(8850);
+    expect(lineItems[0].price_data.product_data).toMatchObject({
+      name: "Business Cards · 3.5 x 1.75",
+      description: "250 × 1 Side, Gloss AQ",
+    });
+  });
+
+  it("adds delivery and HST lines whose sum equals the order total", () => {
+    const lineItems = buildCheckoutLineItems(makeOrder());
+    const sum = lineItems.reduce(
+      (acc, item) => acc + item.price_data.unit_amount,
+      0
+    );
+    expect(sum).toBe(toCents(150.86));
+    expect(lineItems[2].price_data.product_data.name).toBe("Delivery");
+    expect(lineItems[3].price_data.product_data.name).toBe("HST (13%)");
+  });
+
+  it("omits delivery and tax lines when they are zero", () => {
+    const lineItems = buildCheckoutLineItems(
+      makeOrder({
+        items: [{ name: "Flyers", quantity: 100, lineTotal: 50 }],
+        totals: { subtotal: 50, tax: 0, shipping: 0, total: 50 },
+      })
+    );
+    expect(lineItems).toHaveLength(1);
+  });
+
+  it("omits a description when none is provided", () => {
+    const lineItems = buildCheckoutLineItems(
+      makeOrder({
+        items: [{ name: "Flyers", quantity: 100, lineTotal: 50 }],
+        totals: { subtotal: 50, tax: 0, shipping: 0, total: 50 },
+      })
+    );
+    expect(lineItems[0].price_data.product_data.description).toBeUndefined();
+  });
+});
+
+describe("stripeProvider.start", () => {
+  it("creates a Checkout Session and stores pending state on the order", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+
+    const result = await stripeProvider.start(makeOrder(), {
+      requestOrigin: "https://gemprint.ca/",
+    });
+
+    expect(result).toEqual({
+      kind: "redirect",
+      url: "https://checkout.stripe.com/pay/cs_123",
+      reference: "cs_123",
+    });
+
+    const [params, options] = mocks.sessionsCreate.mock.calls[0];
+    expect(params.mode).toBe("payment");
+    expect(
+      params.line_items.reduce(
+        (acc: number, item: { price_data: { unit_amount: number } }) =>
+          acc + item.price_data.unit_amount,
+        0
+      )
+    ).toBe(toCents(150.86));
+    expect(
+      params.line_items.map(
+        (item: { price_data: { currency: string } }) => item.price_data.currency
+      )
+    ).toEqual(["cad", "cad", "cad", "cad"]);
+    expect(params.success_url).toBe(
+      "https://gemprint.ca/checkout/confirmation?order=GP-2026-0001"
+    );
+    expect(params.cancel_url).toBe(
+      "https://gemprint.ca/checkout/confirmation?order=GP-2026-0001&cancelled=1"
+    );
+    expect(params.client_reference_id).toBe("1");
+    expect(params.metadata).toEqual({
+      orderId: "1",
+      orderNumber: "GP-2026-0001",
+    });
+    expect(params.payment_intent_data.statement_descriptor_suffix).toBe(
+      "GEMPRINT"
+    );
+    expect(options).toEqual({ idempotencyKey: "order-1" });
+
+    const payload = await mocks.getPayload.mock.results[0].value;
+    expect(payload.update).toHaveBeenCalledWith({
+      collection: "orders",
+      id: 1,
+      overrideAccess: true,
+      data: {
+        paymentProvider: "stripe",
+        paymentStatus: "pending",
+        paymentReference: "cs_123",
+      },
+    });
+  });
+
+  it("uses the configured statement descriptor suffix", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+    vi.stubEnv("STRIPE_STATEMENT_SUFFIX", "gemprint");
+
+    await stripeProvider.start(makeOrder(), {
+      requestOrigin: "https://gemprint.ca",
+    });
+
+    const [params] = mocks.sessionsCreate.mock.calls[0];
+    expect(params.payment_intent_data.statement_descriptor_suffix).toBe(
+      "GEMPRINT"
+    );
+  });
+
+  it("returns an error when Stripe rejects the session", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+    mocks.sessionsCreate.mockRejectedValue(new Error("card declined"));
+
+    const result = await stripeProvider.start(makeOrder(), {
+      requestOrigin: "https://gemprint.ca",
+    });
+
+    expect(result).toEqual({
+      kind: "error",
+      message: "We could not start your payment — please try again.",
+    });
+  });
+
+  it("refuses to mint a session when line items do not reconcile to the total", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+
+    const result = await stripeProvider.start(
+      makeOrder({
+        totals: { subtotal: 113.5, tax: 17.36, shipping: 20, total: 1 },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result).toEqual({
+      kind: "error",
+      message: "The order total does not match its line items.",
+    });
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+  });
+
+  it("is disabled and errors cleanly without a secret key", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+
+    expect(stripeProvider.enabled()).toBe(false);
+    expect(await stripeProvider.start(makeOrder(), {})).toEqual({
+      kind: "error",
+      message: "Stripe is not configured.",
+    });
+  });
+});
+
+describe("stripe provider registration", () => {
+  it("shows stripe only when the secret key is present", () => {
+    registerPaymentProvider(stripeProvider);
+
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+    vi.stubEnv("STRIPE_PAYMENTS_ENABLED", "");
+    vi.stubEnv("PAYMENTS_ENABLED", "");
+    expect(getEnabledPaymentProviders().map((provider) => provider.id)).toEqual(
+      []
+    );
+
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+    expect(getEnabledPaymentProviders().map((provider) => provider.id)).toEqual(
+      ["stripe"]
+    );
+  });
+});
