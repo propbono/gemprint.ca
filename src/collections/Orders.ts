@@ -115,11 +115,13 @@ export const Orders: CollectionConfig = {
       options: [
         { label: "None", value: "none" },
         { label: "Draft", value: "DRAFT" },
+        { label: "Saved", value: "SAVED" },
         { label: "Unsent", value: "UNSENT" },
         { label: "Sent", value: "SENT" },
         { label: "Viewed", value: "VIEWED" },
         { label: "Partial", value: "PARTIAL" },
         { label: "Paid", value: "PAID" },
+        { label: "Unpaid", value: "UNPAID" },
         { label: "Overdue", value: "OVERDUE" },
         { label: "Overpaid", value: "OVERPAID" },
       ],

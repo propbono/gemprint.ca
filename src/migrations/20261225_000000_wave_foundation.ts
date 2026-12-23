@@ -13,7 +13,10 @@ import { MigrateDownArgs, MigrateUpArgs, sql } from "@payloadcms/db-postgres";
  */
 export async function up({ db }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
-   ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "wave_invoice_id" varchar;
+   ALTER TYPE "public"."enum_orders_invoice_status" ADD VALUE IF NOT EXISTS 'SAVED';
+  ALTER TYPE "public"."enum_orders_invoice_status" ADD VALUE IF NOT EXISTS 'UNPAID';
+
+  ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "wave_invoice_id" varchar;
   ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "wave_invoice_number" varchar;
   ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "wave_invoice_url" varchar;
   ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "wave_pdf_url" varchar;

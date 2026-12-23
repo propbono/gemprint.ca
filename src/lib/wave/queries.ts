@@ -255,38 +255,54 @@ export function invoiceCreate(
 
 /** Approve a DRAFT invoice. */
 export function invoiceApprove(
+  businessId: string,
   input: WaveInvoiceApproveInput,
   options: WaveOperationOptions = {}
 ): Promise<WaveOperationResult<InvoiceApproveData>> {
-  return runWaveOperation(DOCUMENTS.invoiceApprove, { input }, options);
+  return runWaveOperation(
+    DOCUMENTS.invoiceApprove,
+    { input },
+    { ...options, businessId: options.businessId ?? businessId }
+  );
 }
 
 /** Email the invoice (requires `Business.emailSendEnabled`). */
 export function invoiceSend(
+  businessId: string,
   input: WaveInvoiceSendInput,
   options: WaveOperationOptions = {}
 ): Promise<WaveOperationResult<InvoiceSendData>> {
-  return runWaveOperation(DOCUMENTS.invoiceSend, { input }, options);
+  return runWaveOperation(
+    DOCUMENTS.invoiceSend,
+    { input },
+    { ...options, businessId: options.businessId ?? businessId }
+  );
 }
 
 /** Record a manual payment (e.g. an e-transfer that landed). */
 export function invoicePaymentCreateManual(
+  businessId: string,
   input: WaveInvoicePaymentCreateManualInput,
   options: WaveOperationOptions = {}
 ): Promise<WaveOperationResult<InvoicePaymentCreateManualData>> {
   return runWaveOperation(
     DOCUMENTS.invoicePaymentCreateManual,
     { input },
-    options
+    { ...options, businessId: options.businessId ?? businessId }
   );
 }
 
 /** Read one invoice (status mirror pull). */
 export function getInvoice(
+  businessId: string,
   id: string,
   options: WaveOperationOptions = {}
 ): Promise<WaveOperationResult<InvoiceData>> {
-  return runWaveOperation(DOCUMENTS.invoice, { id }, options);
+  return runWaveOperation(
+    DOCUMENTS.invoice,
+    { id },
+    { ...options, businessId: options.businessId ?? businessId }
+  );
 }
 
 // ── Order -> invoice input builders (pure, unit-tested) ─────────────────────
@@ -301,6 +317,18 @@ export function addDaysToIsoDate(isoDate: string, days: number): string {
   const date = new Date(`${isoDate}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return toIsoDate(date);
+}
+
+/**
+ * Wave serializes its `Decimal` scalar as a string. Money is fixed-point with
+ * two decimals ("12.34"); quantities keep their natural decimal form ("1").
+ */
+export function moneyToDecimalString(value: number): string {
+  return roundMoney(value).toFixed(2);
+}
+
+export function quantityToDecimalString(value: number): string {
+  return String(Number.isFinite(value) ? value : 0);
 }
 
 /**
@@ -320,8 +348,8 @@ export function buildInvoiceItems(
   const items: WaveInvoiceItemInput[] = order.items.map((line) => ({
     productId: settings.productId,
     description: line.description,
-    quantity: 1,
-    unitPrice: roundMoney(line.lineTotal),
+    quantity: quantityToDecimalString(1),
+    unitPrice: moneyToDecimalString(line.lineTotal),
     taxes: tax,
   }));
 
@@ -332,8 +360,8 @@ export function buildInvoiceItems(
     items.push({
       productId: settings.productId,
       description: "Design service",
-      quantity: 1,
-      unitPrice: designFeeTotal,
+      quantity: quantityToDecimalString(1),
+      unitPrice: moneyToDecimalString(designFeeTotal),
       taxes: tax,
     });
   }
@@ -343,8 +371,8 @@ export function buildInvoiceItems(
     items.push({
       productId: settings.productId,
       description: "Delivery",
-      quantity: 1,
-      unitPrice: shipping,
+      quantity: quantityToDecimalString(1),
+      unitPrice: moneyToDecimalString(shipping),
       taxes: tax,
     });
   }
@@ -384,6 +412,7 @@ export function buildInvoiceInputFromOrder(
     customerId: args.customerId,
     status: args.status ?? "SAVED",
     currency: "CAD",
+    exchangeRate: "1",
     poNumber: args.order.orderNumber,
     invoiceDate,
     dueDate,

@@ -4,7 +4,13 @@ import {
   addDaysToIsoDate,
   buildInvoiceInputFromOrder,
   buildInvoiceItems,
+  getInvoice,
+  invoiceApprove,
   invoiceCreate,
+  invoicePaymentCreateManual,
+  invoiceSend,
+  moneyToDecimalString,
+  quantityToDecimalString,
   toIsoDate,
 } from "./queries";
 import type { WaveInvoiceSettings, WaveOrderLike } from "./types";
@@ -53,11 +59,11 @@ describe("buildInvoiceItems", () => {
     expect(items[0]).toEqual({
       productId: "product-1",
       description: "Business Cards · 3.5 x 1.75 — 250 × 1 Side",
-      quantity: 1,
-      unitPrice: 88.5,
+      quantity: "1",
+      unitPrice: "88.50",
       taxes: [{ salesTaxId: "sales-tax-hst-13" }],
     });
-    expect(items[1].unitPrice).toBe(25);
+    expect(items[1].unitPrice).toBe("25.00");
   });
 
   it("sums design fees into one Design service line", () => {
@@ -66,8 +72,8 @@ describe("buildInvoiceItems", () => {
     expect(items[2]).toEqual({
       productId: "product-1",
       description: "Design service",
-      quantity: 1,
-      unitPrice: 25,
+      quantity: "1",
+      unitPrice: "25.00",
       taxes: [{ salesTaxId: "sales-tax-hst-13" }],
     });
   });
@@ -76,8 +82,8 @@ describe("buildInvoiceItems", () => {
     expect(buildInvoiceItems(ORDER, SETTINGS)[3]).toEqual({
       productId: "product-1",
       description: "Delivery",
-      quantity: 1,
-      unitPrice: 20,
+      quantity: "1",
+      unitPrice: "20.00",
       taxes: [{ salesTaxId: "sales-tax-hst-13" }],
     });
 
@@ -111,6 +117,7 @@ describe("buildInvoiceInputFromOrder", () => {
     expect(input.businessId).toBe("business-1");
     expect(input.customerId).toBe("customer-1");
     expect(input.currency).toBe("CAD");
+    expect(input.exchangeRate).toBe("1");
     expect(input.status).toBe("SAVED");
     expect(input.poNumber).toBe("GP-2026-0042");
     expect(input.invoiceNumber).toBeUndefined();
@@ -159,6 +166,93 @@ describe("operation gate", () => {
       { env: {} }
     );
     expect(result).toEqual({ skipped: true });
+  });
+});
+
+describe("decimal string helpers", () => {
+  it("serializes money as a fixed two-decimal string", () => {
+    expect(moneyToDecimalString(88.5)).toBe("88.50");
+    expect(moneyToDecimalString(25)).toBe("25.00");
+    expect(moneyToDecimalString(0.1 + 0.2)).toBe("0.30");
+    expect(moneyToDecimalString(Number.NaN)).toBe("0.00");
+  });
+
+  it("serializes quantities as natural decimal strings", () => {
+    expect(quantityToDecimalString(1)).toBe("1");
+    expect(quantityToDecimalString(1.5)).toBe("1.5");
+  });
+});
+
+type FetchInit = {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+  signal?: AbortSignal | null;
+};
+
+function fakeFetch(body: unknown) {
+  const calls: { url: string; init: FetchInit }[] = [];
+  const fetchFn = async (url: string, init: FetchInit) => {
+    calls.push({ url, init });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => body,
+    } as unknown as Response;
+  };
+  return { fetchFn: fetchFn as unknown as typeof fetch, calls };
+}
+
+describe("operation gate forwards businessId", () => {
+  const ENABLED = { WAVE_INVOICING_ENABLED: "true", WAVE_ACCESS_TOKEN: "t" };
+
+  it("invoiceApprove forwards the business id to the gate", async () => {
+    const { fetchFn, calls } = fakeFetch({
+      data: { invoiceApprove: { didSucceed: true } },
+    });
+    const result = await invoiceApprove("business-1", { invoiceId: "i1" }, { env: ENABLED, fetchFn });
+    expect(result).toEqual({
+      skipped: false,
+      ok: true,
+      data: { invoiceApprove: { didSucceed: true } },
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("invoiceSend forwards the business id to the gate", async () => {
+    const { fetchFn, calls } = fakeFetch({
+      data: { invoiceSend: { didSucceed: true } },
+    });
+    const result = await invoiceSend("business-1", { invoiceId: "i1", to: ["a@b.c"] }, { env: ENABLED, fetchFn });
+    expect(result).toMatchObject({ skipped: false, ok: true });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("invoicePaymentCreateManual forwards the business id to the gate", async () => {
+    const { fetchFn, calls } = fakeFetch({
+      data: { invoicePaymentCreateManual: { didSucceed: true, invoicePayment: { id: "p1" } } },
+    });
+    const result = await invoicePaymentCreateManual(
+      "business-1",
+      { invoiceId: "i1", paymentAccountId: "acct-1", amount: "123.45" },
+      { env: ENABLED, fetchFn }
+    );
+    expect(result).toMatchObject({ skipped: false, ok: true });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("getInvoice forwards the business id to the gate", async () => {
+    const { fetchFn, calls } = fakeFetch({ data: { invoice: { id: "i1" } } });
+    const result = await getInvoice("business-1", "i1", { env: ENABLED, fetchFn });
+    expect(result).toMatchObject({ skipped: false, ok: true });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("skips without hitting the network when the business id is absent", async () => {
+    const { fetchFn, calls } = fakeFetch({ data: {} });
+    const result = await getInvoice("", "i1", { env: ENABLED, fetchFn });
+    expect(result).toEqual({ skipped: true });
+    expect(calls).toHaveLength(0);
   });
 });
 

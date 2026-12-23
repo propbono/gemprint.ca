@@ -365,7 +365,7 @@ export interface Order {
     | 'delivered'
     | 'on_hold'
     | 'cancelled';
-  invoiceStatus: 'none' | 'DRAFT' | 'UNSENT' | 'SENT' | 'VIEWED' | 'PARTIAL' | 'PAID' | 'OVERDUE' | 'OVERPAID';
+  invoiceStatus: 'none' | 'DRAFT' | 'SAVED' | 'UNSENT' | 'SENT' | 'VIEWED' | 'PARTIAL' | 'PAID' | 'UNPAID' | 'OVERDUE' | 'OVERPAID';
   /**
    * The Wave invoice id (opaque GraphQL ID).
    */

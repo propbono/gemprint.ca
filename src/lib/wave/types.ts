@@ -46,11 +46,13 @@ export type WaveMoney = {
  */
 export type WaveInvoiceStatus =
   | "DRAFT"
+  | "SAVED"
   | "UNSENT"
   | "SENT"
   | "VIEWED"
   | "PARTIAL"
   | "PAID"
+  | "UNPAID"
   | "OVERDUE"
   | "OVERPAID";
 
@@ -107,9 +109,10 @@ export type WaveInvoiceItemInput = {
   /** Required by Wave; Gemprint always uses the one generic product. */
   productId: WaveId;
   description?: string | null;
-  quantity?: number | null;
-  /** Pre-tax unit price (CAD). */
-  unitPrice?: number | null;
+  /** Wave's `Decimal` scalar serializes as a string. */
+  quantity?: string | null;
+  /** Pre-tax unit price (CAD) — Wave's `Decimal` scalar serializes as a string. */
+  unitPrice?: string | null;
   /** `undefined` falls back to the product's default tax — always set explicitly. */
   taxes?: { salesTaxId: WaveId }[] | null;
 };
@@ -124,6 +127,8 @@ export type WaveInvoiceCreateInput = {
   customerId: WaveId;
   status?: "DRAFT" | "SAVED" | null;
   currency?: string | null;
+  /** Wave's `Decimal` scalar: "1" for the home currency (CAD). */
+  exchangeRate: string;
   invoiceNumber?: string | null;
   poNumber?: string | null;
   invoiceDate?: string | null;
@@ -157,8 +162,8 @@ export type WavePaymentMethod =
 export type WaveInvoicePaymentCreateManualInput = {
   invoiceId: WaveId;
   paymentAccountId: WaveId;
-  /** Gross amount in CAD. */
-  amount: number;
+  /** Gross amount in CAD — Wave's `Decimal` scalar serializes as a string. */
+  amount: string;
   paymentDate?: string | null;
   paymentMethod?: WavePaymentMethod | null;
   memo?: string | null;

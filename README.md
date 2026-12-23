@@ -274,8 +274,8 @@ No secrets are stored in the DB — the API token lives only in
 `WAVE_ACCESS_TOKEN`. The order fields `waveInvoiceId` / `waveInvoiceNumber` /
 `waveInvoiceUrl` / `wavePdfUrl` / `waveInvoicedAt` mirror the created invoice;
 `invoiceStatus` (already on `orders`) is the mirror of Wave's invoice `status`
-(`none` / `DRAFT` / `UNSENT` / `SENT` / `VIEWED` / `PARTIAL` / `PAID` / `OVERDUE` /
-`OVERPAID`). `waveInvoiceUrl`/`wavePdfUrl` are bearer links — operator-read only,
+(`none` / `DRAFT` / `SAVED` / `UNSENT` / `SENT` / `VIEWED` / `PARTIAL` / `PAID` /
+`UNPAID` / `OVERDUE` / `OVERPAID`). `waveInvoiceUrl`/`wavePdfUrl` are bearer links — operator-read only,
 never logged or wrapped in analytics.
 
 | Variable | Purpose |
