@@ -50,7 +50,12 @@ function makeStubDriver(kind: "local" | "s3" = "local") {
   return {
     kind,
     init: vi.fn(async () => ({ url: "https://storage.example/put" })),
-    verify: vi.fn(async () => ({ size: PDF_BYTES.length, head: PDF_BYTES })),
+    verify: vi.fn(
+      async (): Promise<{ size: number; head: Uint8Array } | null> => ({
+        size: PDF_BYTES.length,
+        head: PDF_BYTES,
+      })
+    ),
     delete: vi.fn(async () => undefined),
   };
 }

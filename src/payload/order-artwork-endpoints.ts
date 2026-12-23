@@ -8,14 +8,9 @@ import {
   validateFinalize,
   validateUploadInit,
 } from "@/lib/uploads";
-import {
-  demotePendingUpload,
-  getPendingUploadStatus,
-  promotePendingUpload,
-  releasePendingUpload,
-  reservePendingUpload,
-  type PendingUploadStatus,
-  type ReservePendingUploadResult,
+import type {
+  PendingUploadStatus,
+  ReservePendingUploadResult,
 } from "@/lib/upload-pending";
 import { resolvePendingUploadConfig } from "@/lib/upload-limits";
 import {
@@ -82,6 +77,15 @@ function operatorClientKey(user: unknown): string {
   return id != null ? `operator:${id}` : "operator";
 }
 
+/**
+ * Lazy import keeps the DB-backed pending-upload helper (which imports
+ * `payload.config`) out of the static Orders → endpoint → config cycle, the
+ * same pattern used by the quote and Wave endpoints.
+ */
+async function loadUploadPending() {
+  return import("@/lib/upload-pending");
+}
+
 type ParsedJsonBody =
   | { ok: true; value: unknown }
   | { ok: false; response: Response };
@@ -145,6 +149,8 @@ export const orderArtworkEndpoints: Endpoint[] = [
 
       const key = generateStorageKey();
       const expiresAt = Date.now() + resolvePendingUploadConfig().ttlMs;
+      const { reservePendingUpload, releasePendingUpload } =
+        await loadUploadPending();
 
       let reservation: ReservePendingUploadResult;
       try {
@@ -202,6 +208,13 @@ export const orderArtworkEndpoints: Endpoint[] = [
       if (!driver) {
         return unavailable("artwork upload is currently unavailable");
       }
+
+      const {
+        getPendingUploadStatus,
+        promotePendingUpload,
+        releasePendingUpload,
+        demotePendingUpload,
+      } = await loadUploadPending();
 
       const cleanup = async (): Promise<void> => {
         if (!driver.delete) return;
