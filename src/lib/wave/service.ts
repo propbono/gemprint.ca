@@ -650,6 +650,12 @@ export async function createWaveInvoiceForOrder(
  * Record the order's payment on its Wave invoice. Idempotent: an order that
  * already has a recorded Wave payment is a no-op. The order's own
  * `paymentStatus` is never changed here — this only mirrors money onto Wave.
+ *
+ * `invoicePaymentCreateManual` has no idempotency key: if Wave records the
+ * payment but the response is lost (or the follow-up order update fails), the
+ * `wavePaymentRecordedAt` / `wavePaymentId` guard is never written, so a
+ * retry could double-record the same payment — check Wave before retrying a
+ * lost response.
  */
 export async function recordWavePaymentForOrder(
   orderId: number | string

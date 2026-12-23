@@ -339,6 +339,13 @@ carries an id) never duplicates, but a retry after a lost response could —
 because the create succeeded but its response was dropped — so treat a lost
 response as "check Wave before retrying".
 
+`invoicePaymentCreateManual` has no idempotency key either. The
+`wavePaymentRecordedAt` / `wavePaymentId` guard is written only after the
+payment mutation returns **and** the order update succeeds, so if Wave records
+the payment but the response is lost (or the follow-up order update fails), a
+retry could double-record the same payment — check Wave before retrying a lost
+response.
+
 **Invoice PDF.** The owning customer can download `wavePdfUrl` from `/account`
 (rendered only for that customer's own orders via a field-access ownership
 check), and the admin order view shows the invoice number/status and the same
