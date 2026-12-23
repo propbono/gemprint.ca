@@ -174,16 +174,17 @@ describe("syncWaveInvoiceStatusForOrder", () => {
     });
     expect(mocks.getInvoice).toHaveBeenCalledWith("biz-1", "inv-1");
     expect(updates).toHaveLength(1);
-    expect(updates[0].data).toEqual({
+    expect(updates[0].data).toMatchObject({
       invoiceStatus: "PAID",
       waveInvoiceUrl: "https://wave.example/view",
       wavePdfUrl: "https://wave.example/pdf",
     });
+    expect(typeof updates[0].data.waveStatusSyncedAt).toBe("string");
   });
 
-  it("does not write when Wave matches the stored values", async () => {
+  it("still advances the sweep cursor when Wave matches the stored values", async () => {
     enableWave();
-    const { payload } = makePayload(
+    const { payload, updates } = makePayload(
       fakeOrder({
         waveInvoiceId: "inv-1",
         waveInvoiceNumber: "GEM-Invoice-0001",
@@ -203,7 +204,9 @@ describe("syncWaveInvoiceStatusForOrder", () => {
       changed: false,
       reason: null,
     });
-    expect(payload.update).not.toHaveBeenCalled();
+    expect(payload.update).toHaveBeenCalledTimes(1);
+    expect(updates[0].data).not.toHaveProperty("invoiceStatus");
+    expect(typeof updates[0].data.waveStatusSyncedAt).toBe("string");
   });
 
   it("fills a missing invoice number but never overwrites a stored one", async () => {
@@ -223,7 +226,9 @@ describe("syncWaveInvoiceStatusForOrder", () => {
     const result = await syncWaveInvoiceStatusForOrder(7);
 
     expect(result).toMatchObject({ ok: true, changed: true });
-    expect(updates[0].data).toEqual({ waveInvoiceNumber: "GEM-Invoice-0001" });
+    expect(updates[0].data).toMatchObject({
+      waveInvoiceNumber: "GEM-Invoice-0001",
+    });
   });
 
   it("returns an error result instead of throwing on a Wave error", async () => {
@@ -319,7 +324,7 @@ describe("sweepWaveInvoiceStatuses", () => {
 
     expect(result).toEqual({ active: true, checked: 3, updated: 1, errors: 1 });
     expect(mocks.getInvoice).toHaveBeenCalledTimes(3);
-    expect(payload.update).toHaveBeenCalledTimes(1);
+    expect(payload.update).toHaveBeenCalledTimes(2);
   });
 
   it("caps the requested limit when a smaller one is passed", async () => {

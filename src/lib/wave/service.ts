@@ -93,9 +93,9 @@ export type SyncWaveInvoiceStatusResult =
       ok: true;
       /** The order's `invoiceStatus` after the sync. */
       invoiceStatus: OrderInvoiceStatus | null;
-      /** True only when the order document was written. */
+      /** True only when a mirrored field changed; the sweep cursor write is not counted. */
       changed: boolean;
-      /** Why the sync was a no-op (nothing written), or `null`. */
+      /** Why no mirrored field changed, or `null`. */
       reason: string | null;
     }
   | { ok: false; error: string };
@@ -548,9 +548,11 @@ function waveStatusChangesForOrder(
 }
 
 /**
- * Read the Wave invoice and write the mirrored fields back onto the order,
- * but only when something actually changed. Wave failures are returned as
- * `{ ok: false }`, never thrown.
+ * Read the Wave invoice and mirror its status (and links) back onto the
+ * order. A successful read always advances the `waveStatusSyncedAt` sweep
+ * cursor, which also bumps `updatedAt` so the sweep rotates unchanged orders;
+ * `changed` is true only when a mirrored field actually changed. Wave
+ * failures are returned as `{ ok: false }`, never thrown.
  */
 async function syncInvoiceStatusFromWave(
   payload: Payload,
@@ -584,28 +586,27 @@ async function syncInvoiceStatusFromWave(
   }
 
   const invoiceStatus = orderInvoiceStatusForWaveStatus(invoice.status);
-  if (!invoiceStatus) {
-    return {
-      ok: true,
-      invoiceStatus: order.invoiceStatus ?? null,
-      changed: false,
-      reason: "Wave returned no recognized invoice status",
-    };
-  }
-
-  const data = waveStatusChangesForOrder(order, invoice, invoiceStatus);
-  if (Object.keys(data).length === 0) {
-    return { ok: true, invoiceStatus, changed: false, reason: null };
-  }
+  const changes = invoiceStatus
+    ? waveStatusChangesForOrder(order, invoice, invoiceStatus)
+    : {};
+  const changed = Object.keys(changes).length > 0;
 
   await payload.update({
     collection: "orders",
     id: order.id,
     overrideAccess: true,
-    data,
+    data: {
+      waveStatusSyncedAt: new Date().toISOString(),
+      ...changes,
+    },
   });
 
-  return { ok: true, invoiceStatus, changed: true, reason: null };
+  return {
+    ok: true,
+    invoiceStatus: invoiceStatus ?? order.invoiceStatus ?? null,
+    changed,
+    reason: invoiceStatus ? null : "Wave returned no recognized invoice status",
+  };
 }
 
 /**
@@ -694,8 +695,9 @@ export async function sweepWaveInvoiceStatuses(
       ],
     },
     limit,
-    // Least-recently-updated first: each sync bumps `updatedAt`, so every open
-    // order rotates to the front across runs even with a small batch cap.
+    // Least-recently-updated first. Every successful poll advances the
+    // `waveStatusSyncedAt` cursor (which bumps `updatedAt`), so unchanged
+    // orders also rotate to the back and every open order is reached.
     sort: "updatedAt",
     depth: 0,
     overrideAccess: true,
