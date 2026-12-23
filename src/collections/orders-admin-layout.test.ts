@@ -1,0 +1,79 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { Orders } from "./Orders";
+
+type AnyField = {
+  name?: string;
+  type: string;
+  label?: string;
+  admin?: {
+    position?: string;
+    condition?: unknown;
+    components?: { Field?: string };
+  };
+  fields?: AnyField[];
+};
+
+const fields = Orders.fields as AnyField[];
+
+function findField(list: AnyField[], name: string): AnyField | undefined {
+  for (const field of list) {
+    if (field.name === name) return field;
+    if (field.fields) {
+      const nested = findField(field.fields, name);
+      if (nested) return nested;
+    }
+  }
+  return undefined;
+}
+
+function collapsibleContaining(
+  list: AnyField[],
+  name: string
+): AnyField | undefined {
+  return list.find(
+    (field) =>
+      field.type === "collapsible" &&
+      (field.fields ?? []).some((child) => child.name === name)
+  );
+}
+
+describe("Orders admin layout", () => {
+  it("renders the Job status panel in the sidebar on update", () => {
+    const field = fields.find((f) => f.name === "jobStatusActions");
+    expect(field?.type).toBe("ui");
+    expect(field?.admin?.position).toBe("sidebar");
+    expect(field?.admin?.condition).toBeTypeOf("function");
+    expect(field?.admin?.components?.Field).toBe(
+      "@/components/admin/order-status-panel#OrderStatusPanel"
+    );
+  });
+
+  it("renders the Wave invoicing panel in the sidebar on update", () => {
+    const field = fields.find((f) => f.name === "waveInvoicingActions");
+    expect(field?.type).toBe("ui");
+    expect(field?.admin?.position).toBe("sidebar");
+    expect(field?.admin?.condition).toBeTypeOf("function");
+    expect(field?.admin?.components?.Field).toBe(
+      "@/components/admin/wave-invoice-panel#WaveInvoicePanel"
+    );
+  });
+
+  it("keeps the Wave action panel out of the main-column collapsible", () => {
+    expect(
+      collapsibleContaining(fields, "waveInvoicingActions")
+    ).toBeUndefined();
+  });
+
+  it("keeps the Wave invoice fields in the main-column collapsible", () => {
+    const collapsible = collapsibleContaining(fields, "invoiceStatus");
+    expect(collapsible).toBeDefined();
+    expect(collapsible?.fields?.some((f) => f.name === "waveInvoiceId")).toBe(
+      true
+    );
+    expect(
+      collapsible?.fields?.some((f) => f.name === "waveInvoiceNumber")
+    ).toBe(true);
+    expect(findField(fields, "wavePdfUrl")).toBeDefined();
+  });
+});

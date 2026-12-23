@@ -5,6 +5,12 @@ const mocks = vi.hoisted(() => ({
   getPrintFileById: vi.fn(),
   isStorefrontEnabled: vi.fn(),
   resolveUploadDriver: vi.fn(),
+  readFile: vi.fn(),
+}));
+
+vi.mock("node:fs/promises", () => ({
+  default: { readFile: mocks.readFile },
+  readFile: mocks.readFile,
 }));
 
 vi.mock("@/lib/payload-data", () => ({
@@ -21,9 +27,9 @@ vi.mock("@/lib/upload-storage", () => ({
 
 import { GET } from "./route";
 
-function request() {
+function request(init?: { headers?: Record<string, string> }) {
   return new Request("http://localhost/api/storefront/uploads/download/1", {
-    headers: { authorization: "Bearer test" },
+    headers: init?.headers ?? { authorization: "Bearer test" },
   });
 }
 
@@ -80,6 +86,63 @@ describe("GET /api/storefront/uploads/download/[id] (operator artwork download)"
     expect(response.headers.get("location")).toBe(
       "https://example.com/presigned-object"
     );
+  });
+
+  it("accepts a cookie-only operator navigation (no Origin/Sec-Fetch) and redirects", async () => {
+    mocks.authenticateOperator.mockResolvedValue(true);
+    mocks.getPrintFileById.mockResolvedValue({
+      filename: "print-files/2026/12/artwork.pdf",
+      displayName: "customer-artwork.pdf",
+    });
+    mocks.resolveUploadDriver.mockReturnValue({
+      kind: "s3",
+      createDownloadUrl: vi
+        .fn()
+        .mockResolvedValue("https://example.com/presigned-object"),
+    });
+
+    const cookieOnly = request({
+      headers: { cookie: "payload-token=operator-token" },
+    });
+    const response = await GET(cookieOnly, {
+      params: Promise.resolve({ id: "1" }),
+    });
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "https://example.com/presigned-object"
+    );
+    expect(mocks.authenticateOperator).toHaveBeenCalledWith(cookieOnly.headers);
+  });
+
+  it("streams the local PDF for an operator in dev", async () => {
+    mocks.authenticateOperator.mockResolvedValue(true);
+    mocks.getPrintFileById.mockResolvedValue({
+      filename: "print-files/2026/12/artwork.pdf",
+      displayName: "customer-artwork.pdf",
+    });
+    mocks.resolveUploadDriver.mockReturnValue({ kind: "local" });
+    mocks.readFile.mockResolvedValue(Buffer.from("%PDF-1.7"));
+
+    const response = await GET(request(), {
+      params: Promise.resolve({ id: "1" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/pdf");
+    expect(response.headers.get("content-disposition")).toContain(
+      'filename="customer-artwork.pdf"'
+    );
+  });
+
+  it("returns 404 when the storefront flag is off", async () => {
+    mocks.isStorefrontEnabled.mockReturnValue(false);
+
+    const response = await GET(request(), {
+      params: Promise.resolve({ id: "1" }),
+    });
+    expect(response.status).toBe(404);
+    expect(mocks.authenticateOperator).not.toHaveBeenCalled();
   });
 
   it("returns 404 for an unknown print-file id", async () => {
