@@ -1,3 +1,4 @@
+import { interacProvider } from "./providers/interac";
 import { stripeProvider } from "./providers/stripe";
 import type {
   PaymentMethodOption,
@@ -17,6 +18,7 @@ import type {
 const registry = new Map<PaymentProviderId, PaymentProvider>();
 
 registerPaymentProvider(stripeProvider);
+registerPaymentProvider(interacProvider);
 
 /** Register a provider. Throws if its id is already taken. */
 export function registerPaymentProvider(provider: PaymentProvider): void {

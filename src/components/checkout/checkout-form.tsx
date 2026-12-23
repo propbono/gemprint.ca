@@ -449,6 +449,8 @@ function PaymentMethodStep({
   paying: boolean;
   error: string | null;
 }) {
+  const selectedMethod = methods.find((method) => method.id === selectedId);
+  const manual = selectedMethod?.mode === "manual";
   return (
     <div className="rounded-2xl border p-6 md:p-8">
       <div className="flex items-center gap-2 text-xl font-bold tracking-tight">
@@ -513,7 +515,11 @@ function PaymentMethodStep({
         className="mt-6 h-12 w-full rounded-lg text-base font-bold"
         disabled={paying}
       >
-        {paying ? "Starting payment…" : "Pay now"}
+        {paying
+          ? "Starting payment…"
+          : manual
+            ? "Continue to payment instructions"
+            : "Pay now"}
       </Button>
       <Button
         type="button"
@@ -526,8 +532,9 @@ function PaymentMethodStep({
       </Button>
       <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
         <LuLock className="size-3.5" aria-hidden="true" />
-        You&apos;ll be redirected to a secure hosted page — we never see or
-        store your card details.
+        {manual
+          ? "You'll get instructions for sending your payment on the next screen."
+          : "You'll be redirected to a secure hosted page — we never see or store your card details."}
       </p>
     </div>
   );

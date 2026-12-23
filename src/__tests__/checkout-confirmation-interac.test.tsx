@@ -1,0 +1,144 @@
+import type { Order } from "@/payload-types";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getCurrentCustomer: vi.fn(),
+  getMyOrder: vi.fn(),
+  getMyOrderByNumber: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+}));
+vi.mock("next/image", () => ({
+  default: () => null,
+}));
+vi.mock("@/lib/storefront", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/storefront")>();
+  return { ...actual, isStorefrontEnabled: () => true };
+});
+vi.mock("@/lib/customer-auth", () => ({
+  getCurrentCustomer: mocks.getCurrentCustomer,
+  getMyOrder: mocks.getMyOrder,
+  getMyOrderByNumber: mocks.getMyOrderByNumber,
+}));
+vi.mock("@/components/checkout/pay-now-button", () => ({
+  PayNowButton: () => <button type="button">stub pay now</button>,
+}));
+
+import ConfirmationPage from "@/app/(checkout)/checkout/confirmation/page";
+
+const CUSTOMER = { id: 10, name: "Jane Doe", email: "jane@example.com" };
+
+function fakeOrder(overrides: Partial<Order> = {}): Order {
+  return {
+    id: 1,
+    orderNumber: "GP-2026-0001",
+    client: 42,
+    channel: "site",
+    jobStatus: "paid",
+    invoiceStatus: "none",
+    items: [],
+    paymentProvider: "interac",
+    paymentStatus: "pending",
+    totals: { subtotal: 133.5, tax: 17.36, shipping: 0, total: 150.86 },
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    ...overrides,
+  } as Order;
+}
+
+async function renderPage(order: Order) {
+  mocks.getMyOrderByNumber.mockResolvedValue(order);
+  mocks.getMyOrder.mockResolvedValue(order);
+  const element = await ConfirmationPage({
+    searchParams: Promise.resolve({ order: order.orderNumber }),
+  });
+  return render(element);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.getCurrentCustomer.mockResolvedValue(CUSTOMER);
+});
+
+describe("checkout confirmation — Interac e-Transfer instructions", () => {
+  it("renders the instructions block for a pending interac order", async () => {
+    await renderPage(fakeOrder());
+
+    const block = screen.getByRole("region", {
+      name: /pay by interac e-transfer/i,
+    });
+    expect(block).toHaveTextContent("maimuna.gabeyre@gemprint.ca");
+    expect(block).toHaveTextContent("$150.86 CAD");
+    expect(block).toHaveTextContent("GP-2026-0001");
+    expect(block).toHaveTextContent(/message \(memo\)/i);
+    expect(block).toHaveTextContent(/auto-deposit is on/i);
+    expect(block).toHaveTextContent(/no security question/i);
+    expect(block).toHaveTextContent(/awaiting payment/i);
+    expect(block).not.toHaveTextContent(/production starts now/i);
+    // The whole order number appears in the page header too.
+    expect(screen.getAllByText(/GP-2026-0001/).length).toBeGreaterThan(0);
+  });
+
+  it("switches to the paid state when the order's paymentStatus is paid", async () => {
+    await renderPage(
+      fakeOrder({
+        paymentStatus: "paid",
+        jobStatus: "paid",
+        paidAt: "2026-01-02T00:00:00.000Z",
+      })
+    );
+
+    const block = screen.getByRole("region", {
+      name: /pay by interac e-transfer/i,
+    });
+    expect(block).toHaveTextContent(/^Pay by Interac e-Transfer/);
+    expect(block).toHaveTextContent(/\bpaid\b/i);
+    expect(block).toHaveTextContent(/production starts now/i);
+    expect(block).not.toHaveTextContent(/awaiting payment/i);
+    expect(document.body).toHaveTextContent(/payment received/i);
+  });
+
+  it("copies the payment details to the clipboard", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    await renderPage(fakeOrder());
+    fireEvent.click(
+      screen.getByRole("button", { name: /copy payment details/i })
+    );
+
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining("maimuna.gabeyre@gemprint.ca")
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining("$150.86 CAD")
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining("GP-2026-0001")
+    );
+    expect(
+      await screen.findByRole("button", { name: /copied payment details/i })
+    ).toBeInTheDocument();
+  });
+
+  it("does not render interac instructions for an automatic Stripe order", async () => {
+    await renderPage(
+      fakeOrder({ paymentProvider: "stripe", paymentStatus: "pending" })
+    );
+
+    expect(
+      screen.queryByRole("region", { name: /pay by interac e-transfer/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/maimuna.gabeyre@gemprint.ca/)
+    ).not.toBeInTheDocument();
+  });
+});
