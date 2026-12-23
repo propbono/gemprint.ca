@@ -65,9 +65,11 @@ before `next build` — see [Migrations](#migrations).
 in `src/payload/order-lifecycle.ts`), `product-categories` (each with an editable
 `designFee`, CAD), `print-files` (artwork uploads),
 `payment-events` (operator-readable webhook dedupe/audit store for the payments
-foundation), and `pending-uploads` (hidden, DB-backed quota/sweep state for the
-upload flow — see "Print-file storage" below). A `pricing` global stores the default markup and the GTA/Ontario flat-rate
-shipping numbers. Access control is in `src/payload/access.ts` — operators see
+foundation), `product-prices` (the SinaLite price matrix, one row per product ×
+option key — see "Price catalogue" below), and `pending-uploads` (hidden,
+DB-backed quota/sweep state for the upload flow — see "Print-file storage"
+below). A `pricing` global stores the default markup, the GTA/Ontario flat-rate
+shipping numbers and the price-refresh cadence/status. Access control is in `src/payload/access.ts` — operators see
 everything; customers may only read their own client's orders.
 
 `orders.orderNumber` is the single `GEM-####` series for both site and manual
@@ -221,6 +223,80 @@ backfills the launch fees on existing categories.
   `subtotal = Σ lineTotal + Σ designFee` — the Wave invoice bills `Σ designFee`
   as its own "Design service" line. The add-on is storefront-only (flag-gated as
   before).
+
+### Price catalogue
+
+The SinaLite price matrix lives in Payload in the `product-prices` collection —
+one row per (product × option combination), keyed by the SinaLite option key
+(`4-5-30-79-93-540` etc., the `key` returned by `GET /variants/{id}/{offset}`)
+and unique on `(product, key)` (enforced by a migration index, and the upsert
+updates rather than duplicates). Each row stores `optionIds` (the key split into
+ids), `basePrice` (wholesale CAD, 2dp), `fetchedAt`, and an optional
+`priceOverride` (a final retail unit price in CAD). `basePrice` and `fetchedAt`
+are read-only in admin; `priceOverride` is editable with the description
+"Leave empty to use basePrice × markup; set a final retail price to override,
+refresh never overwrites it". `manuallyEdited` is derived from
+`priceOverride != null` by a `beforeChange` hook. Access is admin/operator only
+for every operation.
+
+**Refresh service** (`src/lib/prices/refresh.ts`, server-only):
+
+- `fetchSinaLiteVariants(variantId, fetchFn?)` pages
+  `GET /variants/{id}/{offset}` (1000 rows/call) until a short/empty page and
+  sends the required `user-agent` header. Non-2xx, invalid JSON, a bad payload
+  shape and timeouts surface as a typed `SinaLiteVariantsError`, never a raw
+  exception. It also stops when a page contributes no new keys, because the
+  live endpoint has been observed to repeat page 0 regardless of offset. When
+  a full page repeats with no new keys (offset ignored), the matrix is
+  reported as **truncated**: the collected rows are still upserted, the
+  truncation is logged and counted in the summary, so a matrix over 1000 rows
+  is never silently dropped.
+- `refreshProductPrices({ force?, now?, fetchFn?, payload?, logger?,
+  timeBudgetMs? })` reads the `pricing` global and checks the cadence first:
+  unless `force` is set, it returns `{ skipped: true, reason }` without calling
+  SinaLite when `now - lastPriceRefreshAt < priceRefreshDays × 24h` (a
+  5-minute grace window lets the fixed daily cron fire slightly early).
+- For each **active** product with a `sinaLiteProductId` it fetches the matrix
+  and upserts every row by `(product, key)`, writing only `basePrice`,
+  `optionIds` and `fetchedAt` — `priceOverride` / `manuallyEdited` are never
+  touched, so an operator override survives every refresh. Rows that disappear
+  from SinaLite's matrix are **not deleted** (safest choice: a stale row may
+  still carry an override; nothing is marked).
+- **Spot-check:** 3 evenly-spread rows per product are re-priced through the
+  live `POST /price/{id}/6` engine (`fetchSinaLitePrice`) and compared with the
+  matrix price (tolerance $0.01). Mismatches are logged and counted in the
+  summary; they never fail the run.
+- **Batching:** a run stops starting new products once the ~40s budget
+  (`DEFAULT_REFRESH_BUDGET_MS`) is spent and persists `priceRefreshCursor` (the
+  last completed product id) in the `pricing` global so the next run continues.
+  When every product has been processed the cursor resets and
+  `lastPriceRefreshAt` + `lastPriceRefreshSummary` ("N products processed, M
+  rows upserted, K spot-check mismatch(es)[, T truncated matrix(es)]") are
+  written. A product-level fetch failure is logged/counted and the run
+  continues.
+
+**Cadence** lives in the `pricing` global: `priceRefreshDays` is a required
+select of `1` / `3` / `7` (default `1`, string values) with description "How
+often the nightly SinaLite price refresh pulls fresh prices";
+`lastPriceRefreshAt`, `lastPriceRefreshSummary` and `priceRefreshCursor` are
+admin read-only.
+
+**Cron:** `GET /api/prices/refresh` follows the existing sweep pattern — it
+requires `Authorization: Bearer <CRON_SECRET>` (timing-safe compare), returns
+**401** for a missing/wrong header or an unconfigured `CRON_SECRET`, and returns
+the refresh JSON summary (or `{ skipped: true, reason }` when not due). There is
+**no** `?force=1` on the route (a query param bot could call it); cron runs
+respect `priceRefreshDays`. `vercel.json` schedules it once daily at `0 7 * * *`
+UTC (Hobby plans allow only once-per-day crons). An operator "Refresh prices
+now" admin button is intentionally left for a follow-up — it needs a guarded
+operator-auth route plus admin UI machinery that is out of scope here.
+
+The migration is `src/migrations/20261229_000000_product_prices.ts` (additive
+and idempotent: `product_prices` table + unique `(product_id, key)` index +
+`pricing` columns). **Scope note:** this slice only builds the catalogue and
+the refresh; `POST /api/storefront/price` and the storefront/manual-order
+pricing still quote SinaLite live. A follow-up slice switches both to read
+from `product-prices` (with `priceOverride` winning over `basePrice × markup`).
 
 ### Payments
 

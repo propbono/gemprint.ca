@@ -74,6 +74,7 @@ export interface Config {
     addresses: Address;
     'product-categories': ProductCategory;
     products: Product;
+    'product-prices': ProductPrice;
     orders: Order;
     'print-files': PrintFile;
     'pending-uploads': PendingUpload;
@@ -91,6 +92,7 @@ export interface Config {
     addresses: AddressesSelect<false> | AddressesSelect<true>;
     'product-categories': ProductCategoriesSelect<false> | ProductCategoriesSelect<true>;
     products: ProductsSelect<false> | ProductsSelect<true>;
+    'product-prices': ProductPricesSelect<false> | ProductPricesSelect<true>;
     orders: OrdersSelect<false> | OrdersSelect<true>;
     'print-files': PrintFilesSelect<false> | PrintFilesSelect<true>;
     'pending-uploads': PendingUploadsSelect<false> | PendingUploadsSelect<true>;
@@ -106,7 +108,7 @@ export interface Config {
   fallbackLocale: null;
   globals: {
     pricing: Pricing;
-    'wave-settings': WaveSettings;
+    'wave-settings': WaveSetting;
   };
   globalsSelect: {
     pricing: PricingSelect<false> | PricingSelect<true>;
@@ -342,6 +344,48 @@ export interface Product {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "product-prices".
+ */
+export interface ProductPrice {
+  id: number;
+  product: number | Product;
+  /**
+   * The SinaLite option key exactly as returned by GET /variants/{id}/{offset}, e.g. 4-5-30-79-93-540.
+   */
+  key: string;
+  /**
+   * The SinaLite option ids from `key`, in order (e.g. [4, 5, 30, 79, 93, 540]).
+   */
+  optionIds?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Wholesale SinaLite price (CAD, 2dp). Written by the nightly refresh only.
+   */
+  basePrice: number;
+  /**
+   * Leave empty to use basePrice × markup; set a final retail price to override, refresh never overwrites it.
+   */
+  priceOverride?: number | null;
+  /**
+   * True whenever priceOverride is set (derived automatically).
+   */
+  manuallyEdited?: boolean | null;
+  /**
+   * When the refresh last wrote this row's basePrice.
+   */
+  fetchedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "orders".
  */
 export interface Order {
@@ -365,7 +409,18 @@ export interface Order {
     | 'delivered'
     | 'on_hold'
     | 'cancelled';
-  invoiceStatus: 'none' | 'DRAFT' | 'SAVED' | 'UNSENT' | 'SENT' | 'VIEWED' | 'PARTIAL' | 'PAID' | 'UNPAID' | 'OVERDUE' | 'OVERPAID';
+  invoiceStatus:
+    | 'none'
+    | 'DRAFT'
+    | 'SAVED'
+    | 'UNSENT'
+    | 'SENT'
+    | 'VIEWED'
+    | 'PARTIAL'
+    | 'PAID'
+    | 'UNPAID'
+    | 'OVERDUE'
+    | 'OVERPAID';
   /**
    * The Wave invoice id (opaque GraphQL ID).
    */
@@ -597,6 +652,10 @@ export interface PayloadLockedDocument {
         value: number | Product;
       } | null)
     | ({
+        relationTo: 'product-prices';
+        value: number | ProductPrice;
+      } | null)
+    | ({
         relationTo: 'orders';
         value: number | Order;
       } | null)
@@ -802,6 +861,21 @@ export interface ProductsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "product-prices_select".
+ */
+export interface ProductPricesSelect<T extends boolean = true> {
+  product?: T;
+  key?: T;
+  optionIds?: T;
+  basePrice?: T;
+  priceOverride?: T;
+  manuallyEdited?: T;
+  fetchedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "orders_select".
  */
 export interface OrdersSelect<T extends boolean = true> {
@@ -962,28 +1036,32 @@ export interface Pricing {
    * Short coverage wording shown alongside shipping rates.
    */
   shippingNote?: string | null;
+  /**
+   * How often the nightly SinaLite price refresh pulls fresh prices.
+   */
+  priceRefreshDays: '1' | '3' | '7';
+  /**
+   * When the last full SinaLite price refresh completed.
+   */
+  lastPriceRefreshAt?: string | null;
+  /**
+   * Summary of the last completed refresh (products, rows, spot-check mismatches).
+   */
+  lastPriceRefreshSummary?: string | null;
+  /**
+   * Batch continuation cursor (last processed product id) for large catalogues.
+   */
+  priceRefreshCursor?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
 /**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "pricing_select".
- */
-export interface PricingSelect<T extends boolean = true> {
-  defaultMarkup?: T;
-  shippingFlatRateGTA?: T;
-  shippingFlatRateOntario?: T;
-  freeShippingThreshold?: T;
-  shippingNote?: T;
-  updatedAt?: T;
-  createdAt?: T;
-  globalType?: T;
-}
-/**
+ * Wave Accounting ids used to create invoices. The API token lives in the WAVE_ACCESS_TOKEN env var, never here.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "wave-settings".
  */
-export interface WaveSettings {
+export interface WaveSetting {
   id: number;
   /**
    * The Wave business id (opaque GraphQL ID). Falls back to the WAVE_BUSINESS_ID env var when empty.
@@ -1011,6 +1089,24 @@ export interface WaveSettings {
   dueDays?: number | null;
   updatedAt?: string | null;
   createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "pricing_select".
+ */
+export interface PricingSelect<T extends boolean = true> {
+  defaultMarkup?: T;
+  shippingFlatRateGTA?: T;
+  shippingFlatRateOntario?: T;
+  freeShippingThreshold?: T;
+  shippingNote?: T;
+  priceRefreshDays?: T;
+  lastPriceRefreshAt?: T;
+  lastPriceRefreshSummary?: T;
+  priceRefreshCursor?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

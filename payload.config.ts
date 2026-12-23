@@ -14,6 +14,7 @@ import { PaymentEvents } from "./src/collections/PaymentEvents";
 import { PendingUploads } from "./src/collections/PendingUploads";
 import { PrintFiles } from "./src/collections/PrintFiles";
 import { ProductCategories } from "./src/collections/ProductCategories";
+import { ProductPrices } from "./src/collections/ProductPrices";
 import { Products } from "./src/collections/Products";
 import { Users } from "./src/collections/Users";
 import { Pricing } from "./src/globals/Pricing";
@@ -96,6 +97,7 @@ export default buildConfig({
     Addresses,
     ProductCategories,
     Products,
+    ProductPrices,
     Orders,
     PrintFiles,
     PendingUploads,
