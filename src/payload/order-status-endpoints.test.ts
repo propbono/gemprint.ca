@@ -242,7 +242,9 @@ describe("Orders collection config", () => {
         field.type === "collapsible" &&
         "label" in field &&
         field.label === "Payment"
-    ) as { fields?: Array<{ name?: string; admin?: { readOnly?: boolean } }> } | undefined;
+    ) as
+      | { fields?: Array<{ name?: string; admin?: { readOnly?: boolean } }> }
+      | undefined;
 
     const field = paymentCollapsible?.fields?.find(
       (candidate) => candidate.name === "operatorPaymentConfirmed"

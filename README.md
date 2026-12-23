@@ -118,7 +118,7 @@ by name or email (it stores an id and Payload does not traverse into
 bottom: **Customer & delivery** (client, billing/shipping addresses, notes),
 **Items & artwork** (each line's product, quantity, options, price/design fee
 and its print file), **Payment** (provider, status, reference, gross/fee,
-`paidAt`, and the manual Interac confirmation checkbox), **Totals**
+`paidAt`, and the read-only Interac confirmation flag (`operatorPaymentConfirmed`)), **Totals**
 (subtotal / HST / shipping / total), and **Invoice (Wave)** (the Wave fields;
 the Wave actions stay in the sidebar panel). Every existing field is kept
 addressable — no field was renamed or dropped.

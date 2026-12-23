@@ -89,8 +89,7 @@ export function OrderStatusPanel() {
   const actions = legalJobStatusActions(data.jobStatus, data.statusBeforeHold);
 
   const showConfirmPayment =
-    data.paymentProvider === "interac" &&
-    data.paymentStatus === "pending";
+    data.paymentProvider === "interac" && data.paymentStatus === "pending";
 
   const post = useCallback(
     async (body: { jobStatus?: JobStatus; confirmPayment?: boolean }) => {

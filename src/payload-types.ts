@@ -394,7 +394,6 @@ export interface Order {
    * Leave blank on create to use the next GEM number (e.g. GEM-1530). Overwrite it if you need a specific number.
    */
   orderNumber?: string | null;
-  client: number | Client;
   channel: 'site' | 'manual';
   /**
    * Operator who created this order (null for site orders).
@@ -421,6 +420,72 @@ export interface Order {
     | 'UNPAID'
     | 'OVERDUE'
     | 'OVERPAID';
+  /**
+   * Set automatically when an order is put on hold.
+   */
+  statusBeforeHold?: string | null;
+  client: number | Client;
+  billingAddress?: (number | null) | Address;
+  shippingAddress?: (number | null) | Address;
+  notes?: string | null;
+  items: {
+    product: number | Product;
+    quantity: number;
+    options?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
+    unitPrice?: number | null;
+    /**
+     * Print total for this line (excludes the design service fee)
+     */
+    lineTotal?: number | null;
+    /**
+     * Design service fee (CAD) — invoiced as a separate line
+     */
+    designFee?: number | null;
+    priceSource: 'catalog' | 'manual';
+    printFile?: (number | null) | PrintFile;
+    sinaLiteOrderId?: string | null;
+    sinaLiteStatus?: string | null;
+    id?: string | null;
+  }[];
+  /**
+   * Provider id that confirmed this payment (e.g. stripe, interac). Free text so adding a rail never needs a schema change.
+   */
+  paymentProvider?: string | null;
+  paymentStatus: 'unpaid' | 'pending' | 'paid' | 'failed' | 'refunded';
+  /**
+   * The provider's session / intent / order id for this payment.
+   */
+  paymentReference?: string | null;
+  /**
+   * Gross amount the provider reported as paid.
+   */
+  paymentGross?: number | null;
+  /**
+   * Processing fee the provider reported.
+   */
+  paymentFee?: number | null;
+  /**
+   * When payment was confirmed.
+   */
+  paidAt?: string | null;
+  /**
+   * Set automatically by Confirm payment received — the order is marked paid through the shared payment path.
+   */
+  operatorPaymentConfirmed?: boolean | null;
+  totals?: {
+    subtotal?: number | null;
+    tax?: number | null;
+    shipping?: number | null;
+    total?: number | null;
+  };
   /**
    * The Wave invoice id (opaque GraphQL ID).
    */
@@ -453,71 +518,6 @@ export interface Order {
    * When the order's Wave invoice status was last synced (the sweep cursor).
    */
   waveStatusSyncedAt?: string | null;
-  /**
-   * Provider id that confirmed this payment (e.g. stripe, interac). Free text so adding a rail never needs a schema change.
-   */
-  paymentProvider?: string | null;
-  paymentStatus: 'unpaid' | 'pending' | 'paid' | 'failed' | 'refunded';
-  /**
-   * The provider's session / intent / order id for this payment.
-   */
-  paymentReference?: string | null;
-  /**
-   * Gross amount the provider reported as paid.
-   */
-  paymentGross?: number | null;
-  /**
-   * Processing fee the provider reported.
-   */
-  paymentFee?: number | null;
-  /**
-   * When payment was confirmed.
-   */
-  paidAt?: string | null;
-  /**
-   * Tick when the Interac e-Transfer has arrived; the order is marked paid.
-   */
-  operatorPaymentConfirmed?: boolean | null;
-  items: {
-    product: number | Product;
-    quantity: number;
-    options?:
-      | {
-          [k: string]: unknown;
-        }
-      | unknown[]
-      | string
-      | number
-      | boolean
-      | null;
-    unitPrice?: number | null;
-    /**
-     * Print total for this line (excludes the design service fee)
-     */
-    lineTotal?: number | null;
-    /**
-     * Design service fee (CAD) — invoiced as a separate line
-     */
-    designFee?: number | null;
-    priceSource: 'catalog' | 'manual';
-    printFile?: (number | null) | PrintFile;
-    sinaLiteOrderId?: string | null;
-    sinaLiteStatus?: string | null;
-    id?: string | null;
-  }[];
-  billingAddress?: (number | null) | Address;
-  shippingAddress?: (number | null) | Address;
-  totals?: {
-    subtotal?: number | null;
-    tax?: number | null;
-    shipping?: number | null;
-    total?: number | null;
-  };
-  notes?: string | null;
-  /**
-   * Set automatically when an order is put on hold.
-   */
-  statusBeforeHold?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -880,26 +880,15 @@ export interface ProductPricesSelect<T extends boolean = true> {
  */
 export interface OrdersSelect<T extends boolean = true> {
   orderNumber?: T;
-  client?: T;
   channel?: T;
   createdBy?: T;
   jobStatus?: T;
   invoiceStatus?: T;
-  waveInvoiceId?: T;
-  waveInvoiceNumber?: T;
-  waveInvoiceUrl?: T;
-  wavePdfUrl?: T;
-  waveInvoicedAt?: T;
-  wavePaymentId?: T;
-  wavePaymentRecordedAt?: T;
-  waveStatusSyncedAt?: T;
-  paymentProvider?: T;
-  paymentStatus?: T;
-  paymentReference?: T;
-  paymentGross?: T;
-  paymentFee?: T;
-  paidAt?: T;
-  operatorPaymentConfirmed?: T;
+  statusBeforeHold?: T;
+  client?: T;
+  billingAddress?: T;
+  shippingAddress?: T;
+  notes?: T;
   items?:
     | T
     | {
@@ -915,8 +904,13 @@ export interface OrdersSelect<T extends boolean = true> {
         sinaLiteStatus?: T;
         id?: T;
       };
-  billingAddress?: T;
-  shippingAddress?: T;
+  paymentProvider?: T;
+  paymentStatus?: T;
+  paymentReference?: T;
+  paymentGross?: T;
+  paymentFee?: T;
+  paidAt?: T;
+  operatorPaymentConfirmed?: T;
   totals?:
     | T
     | {
@@ -925,8 +919,14 @@ export interface OrdersSelect<T extends boolean = true> {
         shipping?: T;
         total?: T;
       };
-  notes?: T;
-  statusBeforeHold?: T;
+  waveInvoiceId?: T;
+  waveInvoiceNumber?: T;
+  waveInvoiceUrl?: T;
+  wavePdfUrl?: T;
+  waveInvoicedAt?: T;
+  wavePaymentId?: T;
+  wavePaymentRecordedAt?: T;
+  waveStatusSyncedAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }
