@@ -900,6 +900,48 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
 
+## SEO: robots.txt, sitemap & reindexing
+
+`src/app/robots.ts` serves `/robots.txt`: it allows the whole public site, points crawlers at
+`https://gemprint.ca/sitemap.xml`, and disallows private/utility paths — `/admin/`, `/api/`,
+`/account` (login, order history), `/cart` and `/checkout` (including checkout confirmation). Those
+private pages also set `robots: { index: false }` in their page metadata. Robots rules only affect
+crawlers; customers can still reach every one of those routes.
+
+`src/app/sitemap.ts` builds `/sitemap.xml` from the live Payload catalogue (revalidated hourly):
+
+- Main pages: `/`, `/about`, `/contact-us`, `/print-products`, `/faq`.
+- Category pages `/print-products/<category>` for the categories that actually exist in the
+  database (intersected with the storefront's routed categories, so legacy slugs like
+  `election-signs` / `promotional-products` are only listed if they exist in the catalogue).
+- Product pages `/print-products/<category>/<product>` for every **active** product that has a
+  known category — inactive or uncategorised products are skipped.
+- Private pages (account, cart, checkout, confirmation) are never included. `lastModified` uses the
+  record's real `updatedAt`/`createdAt` (falling back to the current time), and if the database is
+  unreachable at build/request time the sitemap degrades to the five main pages instead of failing.
+
+### Post-deploy reindex steps (Google Search Console)
+
+Do this after a deploy that changes the storefront URLs/catalogue:
+
+1. Open **Google Search Console** for the `gemprint.ca` property → **Indexing → Sitemaps**, and submit
+   (or resubmit) `https://gemprint.ca/sitemap.xml`. Confirm the reported status is *Success* and the
+   discovered URL count matches the live catalogue (categories + active products).
+2. Use **URL Inspection** on the homepage (`https://gemprint.ca/`) plus the key category and product
+   URLs (e.g. `/print-products/business-cards` and a flagship product page), then click **Request
+   indexing** for each. Old legacy paths (e.g. stale category slugs or retired product URLs) drop out
+   of the sitemap and get recrawled as redirects/404s.
+3. After a few days, verify the refreshed status from the CLI:
+
+   ```bash
+   node scripts/gsc-report.mjs
+   ```
+
+   It reports Search Console sitemap status and search analytics (top pages/queries) — see the
+   setup section below if you have not authenticated yet. The Indexing report itself is UI-only.
+4. Optional: submit the same `https://gemprint.ca/sitemap.xml` in **Bing Webmaster Tools** (Bing
+   also powers some other search surfaces); no extra code changes are needed.
+
 ## Google Search Console report
 
 `scripts/gsc-report.mjs` pulls Search Console search analytics and sitemap status for gemprint.ca and

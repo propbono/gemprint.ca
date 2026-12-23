@@ -158,8 +158,9 @@ positioning decision is captain action **B4** (launch shortlist / local position
 | 6 | No product/city query impressions | Storefront content + local copy + clickable product cards | `gemprint-storefront` (A5, A8), `gemprint-seo-technical-fixes` (A3); captain decision **B4** |
 | 7 | Noise (device split, sitemap `indexed`) | No action — monitor only | — |
 
-One thing that is **not** broken: crawling and the sitemap. Submitted 2026-12-05, downloaded
-2026-12-10, 0 errors/warnings, 14 URLs — do not spend time on robots/sitemap plumbing.
+One thing that was **not** broken as of 2026-12-15: crawling and the sitemap (submitted 2026-12-05,
+downloaded 2026-12-10, 0 errors/warnings, 14 URLs). The sitemap has since been rebuilt from the live
+catalogue — see README "SEO: robots.txt, sitemap & reindexing".
 
 ## 3. What to watch after the fixes land
 

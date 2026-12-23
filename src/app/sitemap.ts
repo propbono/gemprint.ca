@@ -1,62 +1,32 @@
-import type { CategorySlug } from "@/utils/tempt-types";
+import { getActiveCategories, getActiveProducts } from "@/lib/payload-data";
+import { buildSitemapEntries } from "@/lib/sitemap";
+import { CATEGORIES } from "@/utils/constants";
 import type { MetadataRoute } from "next";
 
-const categories: CategorySlug[] = [
-  "business-cards",
-  "flyers",
-  "postcards",
-  "brochures",
-  "real-estate-signs",
-  "election-signs",
-  "banners-signage",
-  "promotional-products",
-  "ncr-forms",
-];
+/**
+ * Live storefront sitemap: main pages, every existing catalogue category and
+ * every active product (`/print-products/<category>/<product>`). Revalidated
+ * hourly so catalogue edits appear without a redeploy. If the database is
+ * unreachable during a build or request, the builder degrades to the static
+ * main pages instead of failing.
+ */
+export const revalidate = 3600;
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = "https://gemprint.ca";
-
-  // Main pages
-  const mainPages: MetadataRoute.Sitemap = [
-    {
-      url: baseUrl,
-      lastModified: new Date(),
-      changeFrequency: "weekly",
-      priority: 1,
-    },
-    {
-      url: `${baseUrl}/about`,
-      lastModified: new Date(),
-      changeFrequency: "monthly",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/contact-us`,
-      lastModified: new Date(),
-      changeFrequency: "monthly",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/print-products`,
-      lastModified: new Date(),
-      changeFrequency: "weekly",
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}/faq`,
-      lastModified: new Date(),
-      changeFrequency: "monthly",
-      priority: 0.7,
-    },
-  ];
-
-  // Product category pages
-  const productPages: MetadataRoute.Sitemap = categories.map((category) => ({
-    url: `${baseUrl}/print-products/${category}`,
-    lastModified: new Date(),
-    changeFrequency: "weekly",
-    priority: 0.9,
-  }));
-
-  return [...mainPages, ...productPages];
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  // Only category slugs that have a real storefront route (and thus return
+  // 200) are eligible; anything else in the DB would be a 404 in the sitemap.
+  const allowedCategorySlugs = CATEGORIES.map((category) => category.category);
+  try {
+    const [categories, products] = await Promise.all([
+      getActiveCategories(),
+      getActiveProducts(),
+    ]);
+    return buildSitemapEntries({
+      categories,
+      products,
+      allowedCategorySlugs,
+    });
+  } catch {
+    return buildSitemapEntries({ allowedCategorySlugs });
+  }
 }
