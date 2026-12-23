@@ -368,8 +368,14 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   customer cannot attach someone else's artwork by guessing its id. Accounts
   live at `/account` and use Payload's own
   `customers` auth (login/logout via `/api/customers/login`); sign-up creates
-  the customer plus a `clients` row. Forgot password at
-  `/account/forgot-password` emails a link to `/account/reset-password`
+  the customer plus a `clients` row. `/account` lists the signed-in customer's
+  own orders (scoped by their `client`) and links each to
+  `/account/orders/[orderNumber]`, an ownership-checked detail view with items,
+  statuses, totals, shipping address, notes and the invoice PDF link. **Order
+  again** rebuilds cart lines from the current catalogue and re-quotes every
+  line through `/api/storefront/price` (never the old order prices), skipping
+  items whose product or option combination no longer exists. Forgot password
+  at `/account/forgot-password` emails a link to `/account/reset-password`
   (Payload's own reset token, 1-hour expiry, single use). Checkout asks for a
   delivery method —
   free in-shop pickup in Toronto, or standard Ontario-only shipping — and

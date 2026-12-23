@@ -2,10 +2,15 @@ import { AccountAuth } from "@/components/account/account-auth";
 import { LogoutButton } from "@/components/account/logout-button";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
+import {
+  formatOrderDate,
+  jobStatusLabel,
+  orderDetailHref,
+} from "@/lib/account-orders";
 import { getCurrentCustomer, getMyOrders } from "@/lib/customer-auth";
 import { isStorefrontEnabled } from "@/lib/storefront";
-import type { Order } from "@/payload-types";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -17,20 +22,6 @@ export function generateMetadata(): Metadata {
     description: "Sign in to view your orders and account details.",
     alternates: { canonical: "/account" },
   };
-}
-
-function statusLabel(status: Order["jobStatus"]): string {
-  const labels: Record<Order["jobStatus"], string> = {
-    quote: "Quote",
-    paid: "Paid",
-    sent_to_sinalite: "Sent to SinaLite",
-    in_production: "In production",
-    shipped: "Shipped",
-    delivered: "Delivered",
-    on_hold: "On hold",
-    cancelled: "Cancelled",
-  };
-  return labels[status] ?? status;
 }
 
 export default async function AccountPage({
@@ -92,50 +83,58 @@ export default async function AccountPage({
           </p>
         ) : (
           <ul className="grid gap-4">
-            {orders.map((order) => (
-              <li
-                key={order.id}
-                className="rounded-xl border bg-card p-4 sm:p-5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="font-mono font-semibold text-foreground">
-                      {order.orderNumber}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {new Date(order.createdAt).toLocaleDateString("en-CA", {
-                        year: "numeric",
-                        month: "long",
-                        day: "numeric",
-                      })}
-                      {" · "}
-                      {order.items.length}{" "}
-                      {order.items.length === 1 ? "item" : "items"}
-                    </p>
+            {orders.map((order) => {
+              const orderNumber = order.orderNumber;
+              return (
+                <li
+                  key={order.id}
+                  className="relative rounded-xl border bg-card p-4 transition-colors hover:border-primary/50 focus-within:border-primary/50 sm:p-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="font-mono font-semibold text-foreground">
+                        {orderNumber ? (
+                          <Link
+                            href={orderDetailHref(orderNumber)}
+                            className="rounded-sm underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 after:absolute after:inset-0 after:rounded-xl after:content-['']"
+                          >
+                            {orderNumber}
+                          </Link>
+                        ) : (
+                          `Order #${order.id}`
+                        )}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {formatOrderDate(order.createdAt)}
+                        {" · "}
+                        {order.items.length}{" "}
+                        {order.items.length === 1 ? "item" : "items"}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-mono font-semibold text-foreground">
+                        ${(order.totals?.total ?? 0).toFixed(2)} CAD
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {jobStatusLabel(order.jobStatus)}
+                      </p>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <p className="font-mono font-semibold text-foreground">
-                      ${(order.totals?.total ?? 0).toFixed(2)} CAD
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {statusLabel(order.jobStatus)}
-                    </p>
-                  </div>
-                </div>
-                {order.wavePdfUrl ? (
-                  <div className="mt-3">
-                    <a
-                      href={order.wavePdfUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
-                    >
-                      Download invoice (PDF)
-                    </a>
-                  </div>
-                ) : null}
-              </li>
-            ))}
+                  {order.wavePdfUrl ? (
+                    <div className="relative z-10 mt-3">
+                      <a
+                        href={order.wavePdfUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
+                      >
+                        Download invoice (PDF)
+                      </a>
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

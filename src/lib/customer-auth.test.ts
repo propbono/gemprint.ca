@@ -34,7 +34,11 @@ vi.mock("react", async (importOriginal) => {
   return { ...actual, cache: (fn: (...args: never[]) => unknown) => fn };
 });
 
-import { getCurrentCustomer, getSavedAddresses } from "./customer-auth";
+import {
+  getCurrentCustomer,
+  getMyOrderByNumber,
+  getSavedAddresses,
+} from "./customer-auth";
 
 const CUSTOMER = { id: 10, collection: "customers", client: 42 };
 
@@ -175,6 +179,64 @@ describe("getSavedAddresses", () => {
     await expect(
       getSavedAddresses({ id: 10, client: null } as never)
     ).resolves.toEqual({ shipping: null, billing: null });
+    expect(find).not.toHaveBeenCalled();
+  });
+});
+
+describe("getMyOrderByNumber", () => {
+  const order = {
+    id: 500,
+    orderNumber: "GEM-1530",
+    client: 42,
+  };
+
+  it("scopes the lookup to the authenticated customer and returns their own order", async () => {
+    const find = vi.fn(async () => ({ docs: [order] }));
+    mocks.getPayload.mockResolvedValue({ find });
+
+    const result = await getMyOrderByNumber(
+      { id: 10, collection: "customers", client: 42 } as never,
+      "GEM-1530"
+    );
+
+    expect(result).toEqual(order);
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: "orders",
+        where: { orderNumber: { equals: "GEM-1530" } },
+        overrideAccess: false,
+        user: expect.objectContaining({
+          id: 10,
+          client: 42,
+          collection: "customers",
+        }),
+      })
+    );
+  });
+
+  it("returns null when the matched order belongs to another client", async () => {
+    mocks.getPayload.mockResolvedValue({
+      find: vi.fn(async () => ({ docs: [{ ...order, client: 99 }] })),
+    });
+
+    await expect(
+      getMyOrderByNumber(
+        { id: 10, collection: "customers", client: 42 } as never,
+        "GEM-9999"
+      )
+    ).resolves.toBeNull();
+  });
+
+  it("returns null without querying when the customer has no linked client", async () => {
+    const find = vi.fn();
+    mocks.getPayload.mockResolvedValue({ find });
+
+    await expect(
+      getMyOrderByNumber(
+        { id: 10, collection: "customers", client: null } as never,
+        "GEM-1530"
+      )
+    ).resolves.toBeNull();
     expect(find).not.toHaveBeenCalled();
   });
 });
