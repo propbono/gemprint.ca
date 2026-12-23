@@ -88,7 +88,6 @@ const unpricedFlyer = {
 } as unknown as Product;
 
 beforeEach(() => {
-  process.env.STOREFRONT_ENABLED = "true";
   vi.mocked(getActiveCategories).mockResolvedValue([
     businessCardsCategory,
     flyersCategory,
@@ -105,11 +104,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env.STOREFRONT_ENABLED = undefined;
   vi.clearAllMocks();
 });
 
-describe("category page (rebuild kit v2, storefront enabled)", () => {
+describe("category page (rebuild kit v2)", () => {
   it("renders the kit layout with live prices, seeded links, feature band and rail", async () => {
     const element = await Category({
       params: Promise.resolve({ category: "business-cards" }),
@@ -236,7 +234,7 @@ describe("category page (rebuild kit v2, storefront enabled)", () => {
     ).toHaveAttribute("href", "/print-products/flyers/flyers-100lb-gloss-text");
   });
 
-  it("uses the kit copy for metadata while storefront is enabled", async () => {
+  it("uses the kit copy for metadata", async () => {
     const metadata = await generateMetadata({
       params: Promise.resolve({ category: "business-cards" }),
     });
@@ -247,28 +245,5 @@ describe("category page (rebuild kit v2, storefront enabled)", () => {
     expect(metadata.alternates?.canonical).toBe(
       "/print-products/business-cards"
     );
-  });
-});
-
-describe("category page (storefront flag off)", () => {
-  beforeEach(() => {
-    process.env.STOREFRONT_ENABLED = undefined;
-  });
-
-  it("keeps the legacy category page", async () => {
-    const element = await Category({
-      params: Promise.resolve({ category: "flyers" }),
-    });
-    render(element);
-
-    expect(
-      screen.getByRole("heading", { name: "Flyer Printing in Toronto" })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", {
-        name: "Explore other print categories",
-      })
-    ).not.toBeInTheDocument();
-    expect(getActiveCategories).not.toHaveBeenCalled();
   });
 });

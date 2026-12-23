@@ -154,7 +154,6 @@ function seedPendingRow(
 }
 
 beforeEach(() => {
-  vi.stubEnv("STOREFRONT_ENABLED", "true");
   vi.mocked(createPrintFileRecord).mockClear();
   pendingState.reset();
   resetUploadLimits();

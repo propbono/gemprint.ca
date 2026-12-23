@@ -7,8 +7,7 @@ import { useCart } from "../cart/cart-provider";
 
 /**
  * Rebuild header cart entry: ghost (no cyan fill) with an ink count badge,
- * per the approved rebuild design. Rendered only when the storefront is
- * enabled (the rebuild header itself is storefront-gated).
+ * per the approved rebuild design.
  */
 export function RebuildCartLink() {
   const { state } = useCart();

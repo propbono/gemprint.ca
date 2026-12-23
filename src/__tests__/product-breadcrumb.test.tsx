@@ -33,13 +33,11 @@ const product = {
 
 describe("ProductPage breadcrumb", () => {
   beforeEach(() => {
-    process.env.STOREFRONT_ENABLED = "true";
     vi.mocked(getActiveProductBySlug).mockResolvedValue(product);
     vi.mocked(getPricing).mockResolvedValue(null);
   });
 
   afterEach(() => {
-    process.env.STOREFRONT_ENABLED = undefined;
     vi.clearAllMocks();
   });
 

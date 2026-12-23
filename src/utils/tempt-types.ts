@@ -23,12 +23,3 @@ export type ProductsCategory = {
     items: { title: string; content: string }[];
   };
 };
-
-export type Product = {
-  name: string;
-  category: CategorySlug;
-  image: {
-    href: string;
-    alt: string;
-  };
-};

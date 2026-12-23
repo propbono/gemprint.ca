@@ -4,15 +4,12 @@ import { DEFAULT_SHIPPING_PRICING } from "@/lib/checkout";
 import { getCurrentCustomer, getSavedAddresses } from "@/lib/customer-auth";
 import { getPaymentMethodOptions } from "@/lib/payments/registry";
 import { getPricing } from "@/lib/payload-data";
-import { isStorefrontEnabled } from "@/lib/storefront";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
 export function generateMetadata(): Metadata {
-  if (!isStorefrontEnabled()) notFound();
   return {
     title: "Checkout",
     description: "Review your order and enter your shipping details.",
@@ -21,8 +18,6 @@ export function generateMetadata(): Metadata {
 }
 
 export default async function CheckoutPage() {
-  if (!isStorefrontEnabled()) notFound();
-
   const customer = await getCurrentCustomer();
   const saved = customer ? await getSavedAddresses(customer) : null;
   const pricing = await getPricing();

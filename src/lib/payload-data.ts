@@ -18,8 +18,7 @@ import config from "../../payload.config";
  * `cache` so `generateMetadata` and the page body share one query per request.
  *
  * Every function degrades to `null`/`[]` when the database is unreachable, so a
- * missing `DATABASE_URI` still lets the public site build and serve (the
- * storefront flag gates whether these are even called).
+ * missing `DATABASE_URI` still lets the public site build and serve.
  */
 
 export const getActiveProductBySlug = cache(

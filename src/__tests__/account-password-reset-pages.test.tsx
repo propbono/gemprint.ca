@@ -1,20 +1,11 @@
 import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const mocks = vi.hoisted(() => ({
-  isStorefrontEnabled: vi.fn(),
-}));
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
 }));
-
-vi.mock("@/lib/storefront", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/storefront")>();
-  return { ...actual, isStorefrontEnabled: mocks.isStorefrontEnabled };
-});
 
 vi.mock("@/actions/account", () => ({
   loginCustomer: vi.fn(),
@@ -23,20 +14,11 @@ vi.mock("@/actions/account", () => ({
   signupCustomer: vi.fn(),
 }));
 
-import ForgotPasswordPage, {
-  generateMetadata as forgotMetadata,
-} from "@/app/(public)/account/forgot-password/page";
-import ResetPasswordPage, {
-  generateMetadata as resetMetadata,
-} from "@/app/(public)/account/reset-password/page";
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  mocks.isStorefrontEnabled.mockReturnValue(true);
-});
+import ForgotPasswordPage from "@/app/(public)/account/forgot-password/page";
+import ResetPasswordPage from "@/app/(public)/account/reset-password/page";
 
 describe("account password-reset pages", () => {
-  it("renders the forgot-password page when the storefront is enabled", () => {
+  it("renders the forgot-password page", () => {
     render(<ForgotPasswordPage />);
 
     expect(
@@ -73,18 +55,5 @@ describe("account password-reset pages", () => {
     expect(
       screen.getByRole("link", { name: "Request a new reset link" })
     ).toHaveAttribute("href", "/account/forgot-password");
-  });
-
-  it("404s both pages and their metadata when the storefront flag is off", async () => {
-    mocks.isStorefrontEnabled.mockReturnValue(false);
-
-    expect(() => ForgotPasswordPage()).toThrow("NEXT_NOT_FOUND");
-    expect(() => forgotMetadata()).toThrow("NEXT_NOT_FOUND");
-    await expect(
-      ResetPasswordPage({
-        searchParams: Promise.resolve({ token: "tok123" }),
-      })
-    ).rejects.toThrow("NEXT_NOT_FOUND");
-    expect(() => resetMetadata()).toThrow("NEXT_NOT_FOUND");
   });
 });

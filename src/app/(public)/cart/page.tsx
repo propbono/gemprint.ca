@@ -1,13 +1,10 @@
 import { CartView } from "@/components/cart";
-import { isStorefrontEnabled } from "@/lib/storefront";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
 export function generateMetadata(): Metadata {
-  if (!isStorefrontEnabled()) notFound();
   const title = "Your Cart";
   const description =
     "Review the print products in your cart. Prices are re-quoted at checkout; HST and shipping are added at checkout.";
@@ -31,8 +28,6 @@ export function generateMetadata(): Metadata {
 }
 
 export default function CartPage() {
-  if (!isStorefrontEnabled()) notFound();
-
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-8 md:px-6 md:py-12">
       <h1 className="text-4xl font-bold tracking-tight">Your cart</h1>

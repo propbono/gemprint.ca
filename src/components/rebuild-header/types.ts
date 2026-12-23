@@ -19,7 +19,6 @@ export type RebuildHeaderCategory = {
 
 export type RebuildHeaderProps = {
   categories: RebuildHeaderCategory[];
-  storefrontEnabled?: boolean;
   className?: string;
 };
 

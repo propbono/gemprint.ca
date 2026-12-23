@@ -16,7 +16,6 @@ import {
   getEnabledPaymentProviders,
   getPaymentProvider,
 } from "@/lib/payments/registry";
-import { isStorefrontEnabled } from "@/lib/storefront";
 import type { Order } from "@/payload-types";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -26,7 +25,6 @@ import { LuBadgeCheck, LuClock } from "react-icons/lu";
 export const dynamic = "force-dynamic";
 
 export function generateMetadata(): Metadata {
-  if (!isStorefrontEnabled()) notFound();
   return {
     title: "Order confirmation",
     description: "Your order has been placed.",
@@ -144,8 +142,6 @@ export default async function ConfirmationPage({
 }: {
   searchParams: Promise<{ order?: string; cancelled?: string }>;
 }) {
-  if (!isStorefrontEnabled()) notFound();
-
   const { order: orderParam, cancelled: cancelledParam } = await searchParams;
   const customer = await getCurrentCustomer();
 

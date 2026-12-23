@@ -1,7 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
-import { isStorefrontEnabled } from "@/lib/storefront";
 import {
   MAX_SWEEP_DELETIONS,
   deletePendingUploadRows,
@@ -32,10 +31,6 @@ function safeEqual(a: string, b: string): boolean {
  * header Vercel attaches to cron requests.
  */
 export async function GET(request: Request) {
-  if (!isStorefrontEnabled()) {
-    return error("not found", 404);
-  }
-
   const expected = process.env.CRON_SECRET;
   if (!expected) {
     return error("not found", 404);

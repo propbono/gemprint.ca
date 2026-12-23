@@ -1,14 +1,11 @@
 import { ForgotPasswordForm } from "@/components/account/forgot-password-form";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
-import { isStorefrontEnabled } from "@/lib/storefront";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
 export function generateMetadata(): Metadata {
-  if (!isStorefrontEnabled()) notFound();
   return {
     title: "Forgot password",
     description: "Request a password reset link for your Gemprint account.",
@@ -17,8 +14,6 @@ export function generateMetadata(): Metadata {
 }
 
 export default function ForgotPasswordPage() {
-  if (!isStorefrontEnabled()) notFound();
-
   return (
     <Container>
       <div className="mx-auto max-w-2xl">

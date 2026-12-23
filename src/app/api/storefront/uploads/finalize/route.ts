@@ -1,6 +1,5 @@
 import { createPrintFileRecord } from "@/lib/payload-data";
 import { extractClientIp } from "@/lib/rate-limit";
-import { isStorefrontEnabled } from "@/lib/storefront";
 import { checkUploadFinalizeRateLimit } from "@/lib/upload-limits";
 import {
   demotePendingUpload,
@@ -53,10 +52,6 @@ function tooManyRequests(retryAfterSeconds: number) {
  * gets a print-file record.
  */
 export async function POST(request: Request) {
-  if (!isStorefrontEnabled()) {
-    return error("not found", 404);
-  }
-
   // Throttle before parsing so malformed floods are limited too.
   const rateLimit = checkUploadFinalizeRateLimit(
     extractClientIp(request.headers)

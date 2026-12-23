@@ -1,19 +1,13 @@
 import { CartProvider } from "@/components/cart";
 import { Footer } from "@/components/footer";
-import { Header } from "@/components/header";
 import { JsonLd } from "@/components/json-ld";
 import { PostHogProvider } from "@/components/posthog-provider";
 import { RebuildHeader } from "@/components/rebuild-header";
 import type { RebuildHeaderCategory } from "@/components/rebuild-header/types";
 import { Toaster } from "@/components/ui/toaster";
-import { isStorefrontEnabled } from "@/lib/storefront";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import { cn } from "@/utils/cn";
-import {
-  DEFAULT_LD_SCHEMA,
-  FOOTER_LINKS,
-  HEADER_MENU_ITEMS,
-} from "@/utils/constants";
+import { DEFAULT_LD_SCHEMA, FOOTER_LINKS } from "@/utils/constants";
 import type { Metadata } from "next";
 import { unstable_noStore } from "next/cache";
 import { Ubuntu, Ubuntu_Mono } from "next/font/google";
@@ -64,13 +58,8 @@ export default async function RootLayout({
 }: Readonly<{
   children: ReactNode;
 }>) {
-  const storefrontEnabled = isStorefrontEnabled();
-  if (storefrontEnabled) {
-    unstable_noStore();
-  }
-  const headerCategories = storefrontEnabled
-    ? toHeaderCategories(await getStorefrontCatalog())
-    : [];
+  unstable_noStore();
+  const headerCategories = toHeaderCategories(await getStorefrontCatalog());
 
   return (
     <html lang="en">
@@ -78,26 +67,13 @@ export default async function RootLayout({
         className={cn(
           "layout-grid",
           ubuntu.className,
-          storefrontEnabled && "rebuild",
-          storefrontEnabled && ubuntu.variable,
-          storefrontEnabled && ubuntuMono.variable
+          ubuntu.variable,
+          ubuntuMono.variable
         )}
       >
         <PostHogProvider>
           <CartProvider>
-            {storefrontEnabled ? (
-              <RebuildHeader
-                categories={headerCategories}
-                storefrontEnabled={storefrontEnabled}
-                className="header"
-              />
-            ) : (
-              <Header
-                menuItems={HEADER_MENU_ITEMS}
-                storefrontEnabled={storefrontEnabled}
-                className="header"
-              />
-            )}
+            <RebuildHeader categories={headerCategories} className="header" />
             <main className="main">{children}</main>
             <Footer links={FOOTER_LINKS} className="footer" />
           </CartProvider>

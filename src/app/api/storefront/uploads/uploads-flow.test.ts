@@ -40,7 +40,6 @@ describe("storefront upload flow (local storage driver)", () => {
   let tempDir: string;
 
   beforeAll(async () => {
-    vi.stubEnv("STOREFRONT_ENABLED", "true");
     vi.stubEnv("NODE_ENV", "test");
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "gemprint-upload-flow-"));
     vi.spyOn(process, "cwd").mockReturnValue(tempDir);

@@ -12,17 +12,15 @@ import { SearchForm } from "./search-form";
 import type { HeaderAccount, RebuildHeaderProps } from "./types";
 
 /**
- * The rebuild-kit site header, rendered only when the storefront is enabled:
- * ink announcement bar (scrolls away) → sticky white header (h-16 main row +
- * h-12 category row) with pill search, "Request quote", account dropdown and a
- * ghost cart with an ink count badge.
+ * The site header: ink announcement bar (scrolls away) → sticky white header
+ * (h-16 main row + h-12 category row) with pill search, "Request quote",
+ * account dropdown and a ghost cart with an ink count badge.
  */
 export const RebuildHeader = async ({
   categories,
-  storefrontEnabled = true,
   className,
 }: RebuildHeaderProps) => {
-  const customer = storefrontEnabled ? await getCurrentCustomer() : null;
+  const customer = await getCurrentCustomer();
   const account: HeaderAccount = customer
     ? {
         signedIn: true,
@@ -73,7 +71,6 @@ export const RebuildHeader = async ({
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
           <MobileMenu
             categories={categories}
-            storefrontEnabled={storefrontEnabled}
             account={account}
             className="lg:hidden"
           />
@@ -97,7 +94,7 @@ export const RebuildHeader = async ({
               <LuMessageSquare className="size-4" aria-hidden="true" />
               Request quote
             </Link>
-            {storefrontEnabled && <AccountMenu account={account} />}
+            <AccountMenu account={account} />
             <RebuildCartLink />
           </div>
         </div>

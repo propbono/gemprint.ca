@@ -7,7 +7,6 @@ import {
   buildReorderTemplates,
   orderItemProductId,
 } from "@/lib/reorder";
-import { isStorefrontEnabled } from "@/lib/storefront";
 import type { Product } from "@/payload-types";
 import { getPayload } from "payload";
 import config from "../../payload.config";
@@ -52,9 +51,6 @@ function toReorderProduct(product: Product): ReorderProductSource {
 export async function buildReorderLines(
   orderNumber: string
 ): Promise<ReorderActionResult> {
-  if (!isStorefrontEnabled()) {
-    return { ok: false, error: "Ordering is currently unavailable." };
-  }
   if (typeof orderNumber !== "string" || orderNumber.trim().length === 0) {
     return { ok: false, error: "Order not found." };
   }

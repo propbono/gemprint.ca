@@ -3,7 +3,6 @@ import { resolveCombinationRetailPrice } from "@/lib/prices/quote";
 import { extractClientIp } from "@/lib/rate-limit";
 import {
   DEFAULT_MARKUP,
-  isStorefrontEnabled,
   resolveMarkup,
   validateCombination,
   validatePriceRequestShape,
@@ -187,12 +186,6 @@ async function resolvePrice(input: Exclude<ParsedRequest, { ok: false }>) {
 }
 
 export async function POST(request: Request) {
-  // The whole storefront is behind a feature flag; with it off every new route
-  // (pages and this endpoint) behaves as if it does not exist.
-  if (!isStorefrontEnabled()) {
-    return errorResponse("not found", 404);
-  }
-
   // Unauthenticated public endpoint: throttle per client IP (in-memory, per
   // instance). One HTTP request counts once, so a batch quote is one request.
   // Limiting happens before parsing so malformed floods are throttled too.

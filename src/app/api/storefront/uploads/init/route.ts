@@ -1,5 +1,4 @@
 import { extractClientIp } from "@/lib/rate-limit";
-import { isStorefrontEnabled } from "@/lib/storefront";
 import {
   checkUploadInitRateLimit,
   resolvePendingUploadConfig,
@@ -40,17 +39,13 @@ function tooManyRequests(retryAfterSeconds: number, message: string) {
  * The file bytes never pass through this endpoint — that is the point: Vercel
  * caps function request bodies at ~4.5 MB, so a 64 MB PDF cannot be POSTed.
  *
- * This endpoint is public (flag-gated only), so it is throttled per client IP
- * and capped per IP on outstanding never-finalized uploads — otherwise a caller
- * could loop on `init` and park unlimited 64 MB objects in storage. The quota
- * is DB-backed (`upload-pending.ts`) so it holds across serverless instances;
- * see `src/lib/upload-limits.ts` for the rate limit.
+ * This endpoint is public, so it is throttled per client IP and capped per IP
+ * on outstanding never-finalized uploads — otherwise a caller could loop on
+ * `init` and park unlimited 64 MB objects in storage. The quota is DB-backed
+ * (`upload-pending.ts`) so it holds across serverless instances; see
+ * `src/lib/upload-limits.ts` for the rate limit.
  */
 export async function POST(request: Request) {
-  if (!isStorefrontEnabled()) {
-    return error("not found", 404);
-  }
-
   // Throttle before parsing so malformed floods are limited too.
   const clientKey = extractClientIp(request.headers);
   const rateLimit = checkUploadInitRateLimit(clientKey);

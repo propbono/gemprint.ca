@@ -20,16 +20,8 @@ vi.mock("./account-menu", () => ({
 }));
 
 vi.mock("./mobile-menu", () => ({
-  MobileMenu: ({
-    account,
-    storefrontEnabled,
-  }: {
-    account: unknown;
-    storefrontEnabled?: boolean;
-  }) => (
-    <div data-testid="mobile-menu" data-enabled={String(storefrontEnabled)}>
-      {JSON.stringify(account)}
-    </div>
+  MobileMenu: ({ account }: { account: unknown }) => (
+    <div data-testid="mobile-menu">{JSON.stringify(account)}</div>
   ),
 }));
 
@@ -79,18 +71,5 @@ describe("RebuildHeader account session", () => {
 
     expect(screen.getByTestId("account-menu")).toHaveTextContent("null");
     expect(screen.getByTestId("mobile-menu")).toHaveTextContent("null");
-  });
-
-  it("hides the account menu and skips the session read when the storefront flag is off", async () => {
-    mocks.getCurrentCustomer.mockResolvedValue(CUSTOMER);
-
-    render(await RebuildHeader({ categories: [], storefrontEnabled: false }));
-
-    expect(screen.queryByTestId("account-menu")).not.toBeInTheDocument();
-    expect(screen.getByTestId("mobile-menu")).toHaveAttribute(
-      "data-enabled",
-      "false"
-    );
-    expect(mocks.getCurrentCustomer).not.toHaveBeenCalled();
   });
 });
