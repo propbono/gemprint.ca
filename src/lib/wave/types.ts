@@ -1,9 +1,8 @@
 /**
  * Wave GraphQL domain types.
  *
- * These mirror Wave's public GraphQL schema (documented in the API Reference
- * and dumped live via introspection — see
- * `data/gemprint-wave-invoicing-research/report.md` §2/§3/§5.2). They are the
+ * These mirror Wave's public GraphQL schema (documented in Wave's API
+ * Reference and dumped live via schema introspection). They are the
  * shapes the `queries.ts` operations send and receive, nothing more. Wave's
  * `ID`s (business, customer, sales tax, product, account) are opaque strings —
  * treat them as-is and never parse them.
@@ -120,7 +119,7 @@ export type WaveInvoiceItemInput = {
 /**
  * `InvoiceCreateInput`. `invoiceNumber` is deliberately omitted so Wave keeps
  * numbering ("current largest invoice number + 1"); the order id travels in
- * `poNumber` instead (research §5.4).
+ * `poNumber` instead.
  */
 export type WaveInvoiceCreateInput = {
   businessId: WaveId;

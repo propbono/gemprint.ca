@@ -2,7 +2,7 @@
  * Wave GraphQL operations — every document in one place, one typed wrapper
  * per operation, and the pure order -> invoice-input builders.
  *
- * All shapes follow the live schema (research §5.2/§3). No operation creates
+ * All shapes follow Wave's public GraphQL schema. No operation creates
  * an invoice in this slice; these are the typed call surfaces the next slice
  * wires into the order-confirmed flow. Every wrapper goes through
  * `runWaveOperation`, so with invoicing off/unconfigured each returns
@@ -337,7 +337,7 @@ export function quantityToDecimalString(value: number): string {
  * a number the customer already saw), plus a single "Design service" line for
  * the summed design fees and a "Delivery" line for shipping. Every line
  * carries the HST sales-tax id explicitly so Wave never falls back to a
- * product default (research §5.3).
+ * product default.
  */
 export function buildInvoiceItems(
   order: WaveOrderLike,
@@ -396,7 +396,7 @@ export type BuildInvoiceInputArgs = {
  * Build `InvoiceCreateInput` from an order + the `wave-settings` global.
  *
  * - `poNumber` = the order number (Wave numbers the invoice itself; the order
- *   id is the retry-matching key — research §5.4/§5.6).
+ *   id is the retry-matching key).
  * - `invoiceNumber` is intentionally omitted.
  * - `currency` is "CAD".
  */
