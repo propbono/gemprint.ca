@@ -397,8 +397,8 @@ describe("WaveSettings global defaults", () => {
       (field) => (field as { name?: string }).name === name
     ) as { defaultValue?: unknown } | undefined;
 
-  it("sendEmail defaults to true", () => {
-    expect(fieldByName("sendEmail")?.defaultValue).toBe(true);
+  it("sendEmail defaults to false (Wave email sending is off)", () => {
+    expect(fieldByName("sendEmail")?.defaultValue).toBe(false);
   });
 
   it("dueDays defaults to 0 (due on receipt)", () => {

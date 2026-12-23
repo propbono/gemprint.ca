@@ -62,10 +62,10 @@ export const WaveSettings: GlobalConfig = {
     {
       name: "sendEmail",
       type: "checkbox",
-      defaultValue: true,
+      defaultValue: false,
       admin: {
         description:
-          "Send the invoice/receipt email from Wave when invoicing runs. Requires Business.emailSendEnabled in Wave.",
+          "Off by default — Wave does not email invoices; download the PDF from the account page or send it ourselves. Enable only if Wave's emailSendEnabled is turned on.",
       },
     },
     {

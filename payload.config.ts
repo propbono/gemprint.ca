@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { postgresAdapter } from "@payloadcms/db-postgres";
+import { resendAdapter } from "@payloadcms/email-resend";
 import { lexicalEditor } from "@payloadcms/richtext-lexical";
 import { buildConfig } from "payload";
 import { isNextBuild } from "payload/shared";
@@ -18,6 +19,7 @@ import { Products } from "./src/collections/Products";
 import { Users } from "./src/collections/Users";
 import { Pricing } from "./src/globals/Pricing";
 import { WaveSettings } from "./src/globals/WaveSettings";
+import { payloadEmailConfig } from "./src/lib/email";
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -45,6 +47,10 @@ if (process.env.NODE_ENV === "production" && !isNextBuild()) {
 
 const serverURL = process.env.PAYLOAD_SERVER_URL || "http://localhost:3000";
 
+// Resend is wired only when its key is present. Without it Payload falls back
+// to its console adapter, so local dev / CI / builds without envs never crash.
+const emailConfig = payloadEmailConfig(process.env);
+
 export default buildConfig({
   admin: {
     user: "users",
@@ -66,6 +72,7 @@ export default buildConfig({
     PaymentEvents,
   ],
   globals: [Pricing, WaveSettings],
+  ...(emailConfig ? { email: resendAdapter(emailConfig) } : {}),
   editor: lexicalEditor(),
   secret: payloadSecret || "",
   serverURL,
