@@ -505,6 +505,83 @@ describe("recalculateOrderItems — price recompute", () => {
       total: 124.3,
     });
   });
+
+  it("recomputes totals with zero shipping when shipping is cleared on update", async () => {
+    const original = {
+      id: 7,
+      channel: "manual",
+      items: [
+        {
+          id: "row-1",
+          product: 10,
+          quantity: 100,
+          options: { optionIds: [100, 200], labels: ["3.5 x 2", "1 Side"] },
+          unitPrice: 1,
+          lineTotal: 100,
+          designFee: 0,
+          priceSource: "catalog",
+        },
+      ],
+      totals: { subtotal: 100, tax: 14.3, shipping: 10, total: 124.3 },
+    };
+    const payload = makePayload();
+    const result = (await recalculateOrderItems(
+      makeArgs({
+        data: { ...original, totals: { shipping: null } },
+        originalDoc: original,
+        operation: "update",
+        payload,
+      })
+    )) as { items: Record<string, unknown>[]; totals: Record<string, number> };
+
+    expect(payload.find).not.toHaveBeenCalled();
+    expect(result.items[0]).toEqual(original.items[0]);
+    expect(result.totals).toEqual({
+      subtotal: 100,
+      tax: 13,
+      shipping: 0,
+      total: 113,
+    });
+  });
+
+  it("uses zero shipping when an item edit coincides with cleared shipping", async () => {
+    const original = {
+      id: 7,
+      channel: "manual",
+      items: [
+        {
+          id: "row-1",
+          product: 10,
+          quantity: 100,
+          options: { optionIds: [100, 200], labels: ["3.5 x 2", "1 Side"] },
+          unitPrice: 1,
+          lineTotal: 100,
+          designFee: 0,
+          priceSource: "catalog",
+        },
+      ],
+      totals: { subtotal: 100, tax: 14.3, shipping: 10, total: 124.3 },
+    };
+    const result = (await recalculateOrderItems(
+      makeArgs({
+        data: {
+          ...original,
+          items: [{ ...original.items[0], quantity: 250 }],
+          totals: { shipping: null },
+        },
+        originalDoc: original,
+        operation: "update",
+      })
+    )) as { items: Record<string, unknown>[]; totals: Record<string, number> };
+
+    expect(result.items[0]).toMatchObject({ lineTotal: 150, unitPrice: 0.6 });
+    expect(result.totals).toEqual({
+      subtotal: 150,
+      tax: 19.5,
+      shipping: 0,
+      total: 169.5,
+    });
+  });
 });
 
 describe("preserveReadOnlyOrderFields", () => {

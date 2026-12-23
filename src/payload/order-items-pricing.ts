@@ -222,23 +222,29 @@ function finiteOrZero(value: unknown): number {
 
 type TotalsSource = { totals?: OrderLike["totals"] };
 
+type ShippingInput = { present: false } | { present: true; value: number };
+
+function incomingShipping(data: TotalsSource): ShippingInput {
+  const value = data.totals?.shipping;
+  if (value === undefined) return { present: false };
+  if (value === null) return { present: true, value: 0 };
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+    return { present: true, value };
+  }
+  return { present: true, value: 0 };
+}
+
 function effectiveShipping(
   data: TotalsSource,
   originalDoc: TotalsSource | undefined
 ): number {
-  const candidate = data.totals?.shipping ?? originalDoc?.totals?.shipping ?? 0;
-  return typeof candidate === "number" &&
-    Number.isFinite(candidate) &&
-    candidate >= 0
-    ? candidate
-    : 0;
-}
-
-function incomingShipping(data: TotalsSource): number | null {
-  const value = data.totals?.shipping;
-  if (value === undefined || value === null) return null;
-  return typeof value === "number" && Number.isFinite(value) && value >= 0
-    ? value
+  const incoming = incomingShipping(data);
+  if (incoming.present) return incoming.value;
+  const original = originalDoc?.totals?.shipping;
+  return typeof original === "number" &&
+    Number.isFinite(original) &&
+    original >= 0
+    ? original
     : 0;
 }
 
@@ -247,8 +253,10 @@ function shippingChanged(
   originalDoc: TotalsSource | undefined
 ): boolean {
   const incoming = incomingShipping(data);
-  if (incoming === null) return false;
-  return incoming !== effectiveShipping({ totals: undefined }, originalDoc);
+  if (!incoming.present) return false;
+  return (
+    incoming.value !== effectiveShipping({ totals: undefined }, originalDoc)
+  );
 }
 
 function itemIdList(items: OrderItemLike[]): string[] {
@@ -545,6 +553,10 @@ export const recalculateOrderItems: CollectionBeforeChangeHook<
   const isStorefrontCreate =
     operation === "create" && req.user?.collection !== "users";
   if (isStorefrontCreate) return data;
+
+  if (data.totals && data.totals.shipping === null) {
+    data.totals.shipping = 0;
+  }
 
   const originalItems = Array.isArray(originalDoc?.items)
     ? (originalDoc.items as OrderItemLike[])
