@@ -31,6 +31,16 @@ export function isBlankOrderNumber(value: unknown): boolean {
   return value.trim().length === 0;
 }
 
+/**
+ * Field-level validator: accepts a non-empty, trimmed order number and
+ * otherwise explains how to get one. On create the `beforeValidate` hook
+ * fills a blank field first; this rejects any update that tries to blank it.
+ */
+export function validateOrderNumber(value: unknown): true | string {
+  if (typeof value === "string" && value.trim().length > 0) return true;
+  return "An order number is required. Leave it blank when creating an order to auto-assign the next GEM number.";
+}
+
 export const assignOrderNumberBeforeValidate: CollectionBeforeValidateHook<
   Order
 > = async ({ data, operation, req }) => {
@@ -52,7 +62,9 @@ export const assignOrderNumberBeforeValidate: CollectionBeforeValidateHook<
   });
 
   data.orderNumber = computeNextOrderNumber(
-    existing.docs.map((doc) => doc.orderNumber)
+    existing.docs
+      .map((doc) => doc.orderNumber)
+      .filter((value): value is string => typeof value === "string")
   );
 
   return data;

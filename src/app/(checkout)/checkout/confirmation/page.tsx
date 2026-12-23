@@ -135,6 +135,10 @@ function resolveRetryProvider(
   return automatic?.id ?? null;
 }
 
+function orderNumberLabel(order: Order): string {
+  return order.orderNumber ?? String(order.id);
+}
+
 export default async function ConfirmationPage({
   searchParams,
 }: {
@@ -158,9 +162,12 @@ export default async function ConfirmationPage({
         : null;
   if (!order) notFound();
 
+  const orderNumber = orderNumberLabel(order);
   const retryProviderId = resolveRetryProvider(cancelledParam, order);
   const isInterac = order.paymentProvider === INTERAC_PROVIDER_ID;
-  const interacDetails = isInterac ? buildInteracDetails(order) : null;
+  const interacDetails = isInterac
+    ? buildInteracDetails({ orderNumber, totals: order.totals })
+    : null;
 
   return (
     <>
@@ -179,7 +186,7 @@ export default async function ConfirmationPage({
           <p className="text-muted-foreground">
             Thank you — your order is{" "}
             <span className="font-mono font-bold text-foreground">
-              {order.orderNumber}
+              {orderNumber}
             </span>
           </p>
         </div>
@@ -195,7 +202,7 @@ export default async function ConfirmationPage({
             <InteracInstructions
               email={interacDetails.email}
               amountLabel={interacDetails.amountLabel}
-              orderNumber={order.orderNumber}
+              orderNumber={orderNumber}
               summary={interacInstructionsText(interacDetails)}
               paid={order.paymentStatus === "paid"}
             />

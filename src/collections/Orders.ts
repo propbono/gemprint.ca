@@ -2,7 +2,10 @@ import type { CollectionConfig } from "payload";
 import { customerOrdersWhere, isAdminOrOperator } from "../payload/access";
 import { preventDeletingPaidOrInvoicedOrder } from "../payload/order-delete-guard";
 import { enforceJobStatusLifecycle } from "../payload/order-lifecycle";
-import { assignOrderNumberBeforeValidate } from "../payload/order-number";
+import {
+  assignOrderNumberBeforeValidate,
+  validateOrderNumber,
+} from "../payload/order-number";
 import { confirmManualPaymentAfterChange } from "../payload/order-payment-confirm";
 
 /**
@@ -74,14 +77,15 @@ export const Orders: CollectionConfig = {
     {
       name: "orderNumber",
       type: "text",
-      // `required` stays true so the column is NOT NULL, server validation
-      // rejects a blank number, and the generated `Order` type keeps it as a
-      // string (no schema migration). The admin can still be submitted blank
-      // on create: the `beforeValidate` hook above fills in the next GEM
-      // number before field validation runs.
-      required: true,
+      // `required` is false so the admin form accepts a blank field on
+      // create; `assignOrderNumberBeforeValidate` fills the next GEM number
+      // before field validation runs. The field-level `validate` then rejects
+      // a blank number (e.g. an update that tries to clear it) while
+      // `unique: true` keeps the single-series uniqueness guard.
+      required: false,
       unique: true,
       index: true,
+      validate: validateOrderNumber,
       admin: {
         description:
           "Leave blank on create to use the next GEM number (e.g. GEM-1530). Overwrite it if you need a specific number.",

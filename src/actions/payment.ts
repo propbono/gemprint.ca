@@ -59,7 +59,7 @@ export async function startPayment(input: {
     return {
       ok: true,
       redirectTo: `/checkout/confirmation?order=${encodeURIComponent(
-        order.orderNumber
+        order.orderNumber ?? String(order.id)
       )}`,
     };
   }
@@ -89,7 +89,7 @@ function productNameOf(item: Order["items"][number]): string {
 function toPaymentOrder(order: Order): PaymentOrder {
   return {
     id: order.id,
-    orderNumber: order.orderNumber,
+    orderNumber: order.orderNumber ?? String(order.id),
     totals: order.totals,
     items: order.items.map((item) => {
       const name = productNameOf(item);

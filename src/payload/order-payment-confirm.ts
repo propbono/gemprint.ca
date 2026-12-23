@@ -48,13 +48,13 @@ export async function confirmManualPaymentAfterChange({
 
   const result = await markOrderPaid(order.id, {
     provider: INTERAC_PROVIDER_ID,
-    reference: order.orderNumber,
+    reference: order.orderNumber ?? String(order.id),
     gross: order.totals?.total ?? undefined,
   });
 
   if (!result.ok) {
     req?.payload?.logger?.error?.(
-      `[orders] operator payment confirmation failed for ${order.orderNumber}: ${result.error}`
+      `[orders] operator payment confirmation failed for ${order.orderNumber ?? order.id}: ${result.error}`
     );
     return doc;
   }

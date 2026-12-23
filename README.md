@@ -77,13 +77,15 @@ in `src/lib/checkout.ts`) by scanning the whole orders table for existing
 `GEM-%` numbers (legacy `GP-…` numbers are ignored), so manual orders entered in
 the Payload admin share the storefront's sequence.
 
-**Manual orders in Payload admin.** Leave `orderNumber` blank when creating an
-order and a `beforeValidate` hook (`src/payload/order-number.ts`) fills in the
-next `GEM-####` (e.g. `GEM-1530`) before validation runs; the operator can
-still type a specific number to override it. Existing orders are never
-renumbered. The unique index is the concurrency guard: if two saves race for
-the same computed number, one wins and the other gets Payload's normal unique
-validation error — saving again picks the next free number.
+**Manual orders in Payload admin.** `orderNumber` is optional on the admin form
+(`required: false`) so an operator can leave it blank when creating an order; a
+`beforeValidate` hook (`src/payload/order-number.ts`) fills in the next
+`GEM-####` (e.g. `GEM-1530`) before field validation runs. The operator can
+still type a specific number to override it, and a field-level validator
+(`validateOrderNumber`) rejects blanking the number on update. Existing orders
+are never renumbered. The unique index is the concurrency guard: if two saves
+race for the same computed number, one wins and the other gets Payload's
+normal unique validation error — saving again picks the next free number.
 
 **Deleting orders.** A `beforeDelete` hook (`src/payload/order-delete-guard.ts`)
 refuses to hard-delete an order that has a recorded payment (`paymentStatus`

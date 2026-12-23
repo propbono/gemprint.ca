@@ -8,6 +8,7 @@ import { Orders } from "@/collections/Orders";
 import {
   assignOrderNumberBeforeValidate,
   isBlankOrderNumber,
+  validateOrderNumber,
 } from "./order-number";
 
 type HookArgs = Parameters<typeof assignOrderNumberBeforeValidate>[0];
@@ -44,6 +45,22 @@ describe("isBlankOrderNumber", () => {
     expect(isBlankOrderNumber("GEM-1530")).toBe(false);
     expect(isBlankOrderNumber(" GEM-1530 ")).toBe(false);
     expect(isBlankOrderNumber("GP-2026-0001")).toBe(false);
+  });
+});
+
+describe("validateOrderNumber", () => {
+  it("accepts a non-empty trimmed order number", () => {
+    expect(validateOrderNumber("GEM-1530")).toBe(true);
+    expect(validateOrderNumber(" GEM-1530 ")).toBe(true);
+  });
+
+  it("rejects missing, null, empty and whitespace-only values with a clear message", () => {
+    const message =
+      "An order number is required. Leave it blank when creating an order to auto-assign the next GEM number.";
+    expect(validateOrderNumber(undefined)).toBe(message);
+    expect(validateOrderNumber(null)).toBe(message);
+    expect(validateOrderNumber("")).toBe(message);
+    expect(validateOrderNumber("   ")).toBe(message);
   });
 });
 
@@ -130,5 +147,15 @@ describe("Orders collection wiring", () => {
     );
     expect(Orders.hooks?.beforeDelete?.length).toBe(1);
     expect(Orders.hooks?.beforeChange?.length).toBe(1);
+  });
+
+  it("keeps orderNumber optional on the admin form with a validator", () => {
+    const field = Orders.fields?.find(
+      (candidate) => "name" in candidate && candidate.name === "orderNumber"
+    );
+    expect(field).toMatchObject({
+      required: false,
+      validate: validateOrderNumber,
+    });
   });
 });
