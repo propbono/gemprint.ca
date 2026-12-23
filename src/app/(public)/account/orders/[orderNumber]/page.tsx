@@ -1,6 +1,7 @@
 import { ReorderButton } from "@/components/account/reorder-button";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
+import { getOrderRestrictedDetails } from "@/lib/account-order-details";
 import {
   formatCad,
   formatOrderDate,
@@ -9,7 +10,6 @@ import {
   paymentStatusLabel,
   storedOptionLabels,
 } from "@/lib/account-orders";
-import { getOrderRestrictedDetails } from "@/lib/account-order-details";
 import { getCurrentCustomer, getMyOrderByNumber } from "@/lib/customer-auth";
 import { relationshipId } from "@/lib/order-items";
 import { orderItemProductId } from "@/lib/reorder";
