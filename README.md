@@ -32,6 +32,11 @@ The repo embeds [Payload 3](https://payloadcms.com/) in the same Next app. The a
 panel lives at `/admin` and the REST/GraphQL API at `/api`; every existing public page
 is untouched.
 
+`/admin` **always requires a normal operator login** — there is no auto-login and no
+admin user is ever created automatically, regardless of `STOREFRONT_ENABLED` or any
+other flag. Seed the first operator with `npm run create-first-user` (see
+[Common commands](#common-commands)).
+
 - Node: **24** is required (see `.nvmrc` / `engines`). Payload 3.96 expects
   Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
 - The project is ESM (`"type": "module"` in `package.json`); `postcss.config.js` was
