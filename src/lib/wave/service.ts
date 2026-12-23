@@ -37,6 +37,8 @@ import {
 } from "./queries";
 import type {
   WaveAddressInput,
+  WaveInvoiceCreateInput,
+  WaveInvoicePaymentCreateManualInput,
   WaveInvoiceSettings,
   WavePaymentMethod,
 } from "./types";
@@ -486,6 +488,215 @@ async function maybeSendInvoiceEmail(
   return { emailed: true, reason: null };
 }
 
+function alreadyInvoicedResult(order: Order): CreateWaveInvoiceResult {
+  return {
+    ok: true,
+    alreadyInvoiced: true,
+    invoiceId: order.waveInvoiceId ?? "",
+    invoiceNumber: order.waveInvoiceNumber ?? "",
+    viewUrl: order.waveInvoiceUrl ?? null,
+    pdfUrl: order.wavePdfUrl ?? null,
+    invoiceStatus: order.invoiceStatus ?? null,
+    emailed: false,
+    emailSkippedReason: "invoice already exists",
+    paymentRecorded: hasRecordedWavePayment(order),
+    paymentSkippedReason:
+      order.paymentStatus === "paid" && !hasRecordedWavePayment(order)
+        ? "payment not yet recorded — use the record-payment action"
+        : null,
+  };
+}
+
+type PreparedInvoice =
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      settings: WaveSettingsShape;
+      businessId: string;
+      email: string;
+      customerId: string;
+      invoiceNumber: string;
+      input: WaveInvoiceCreateInput;
+    };
+
+async function prepareInvoice(
+  payload: Payload,
+  order: Order
+): Promise<PreparedInvoice> {
+  const settings = await loadWaveSettings(payload);
+  const preconditionError = waveInvoicingEnabledError(settings);
+  if (preconditionError) return { ok: false, error: preconditionError };
+  if (!settings) {
+    return { ok: false, error: "Wave invoicing is not configured" };
+  }
+
+  const businessId = settings.businessId ?? "";
+  const client = await loadClient(payload, order.client);
+  if (!client) return { ok: false, error: "order client not found" };
+
+  const email = clientEmail(client);
+  if (!email) {
+    return {
+      ok: false,
+      error:
+        "the order's client has no email address — add one before creating the invoice",
+    };
+  }
+
+  const billing = await loadAddress(payload, order.billingAddress);
+  const shipping = await loadAddress(payload, order.shippingAddress);
+  const customer = await resolveWaveCustomer(
+    businessId,
+    client,
+    billing,
+    shipping
+  );
+  if (!customer.ok) return { ok: false, error: customer.error };
+
+  const numbers = await listRecentInvoiceNumbers(businessId);
+  if (numbers.skipped) {
+    return { ok: false, error: "Wave invoicing is not enabled/configured" };
+  }
+  if (!numbers.ok) return { ok: false, error: numbers.error.message };
+
+  const invoiceNumber = computeNextInvoiceNumber(numbers.data);
+  const waveOrder = await toWaveOrderLike(payload, order);
+  const input = buildInvoiceInputFromOrder({
+    order: waveOrder,
+    customerId: customer.customerId,
+    settings: toWaveInvoiceSettings(settings),
+    invoiceNumber,
+  });
+
+  return {
+    ok: true,
+    settings,
+    businessId,
+    email,
+    customerId: customer.customerId,
+    invoiceNumber,
+    input,
+  };
+}
+
+type CreatedWaveInvoice =
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      invoiceId: string;
+      storedNumber: string;
+      viewUrl: string | null;
+      pdfUrl: string | null;
+      status: string | null;
+    };
+
+async function performInvoiceCreate(
+  input: WaveInvoiceCreateInput,
+  fallbackNumber: string
+): Promise<CreatedWaveInvoice> {
+  const created = await invoiceCreate(input);
+  if (created.skipped) {
+    return { ok: false, error: "Wave invoicing is not enabled/configured" };
+  }
+  if (!created.ok) return { ok: false, error: created.error.message };
+
+  const createdResult = created.data.invoiceCreate;
+  if (!(createdResult?.didSucceed && createdResult.invoice)) {
+    const messages = createdResult?.inputErrors
+      ?.map((error) => error.message)
+      .filter(nonEmptyString)
+      .join("; ");
+    return {
+      ok: false,
+      error: messages || "Wave failed to create the invoice",
+    };
+  }
+
+  const invoice = createdResult.invoice;
+  const storedNumber = nonEmptyString(invoice.invoiceNumber)
+    ? invoice.invoiceNumber
+    : fallbackNumber;
+  return {
+    ok: true,
+    invoiceId: invoice.id,
+    storedNumber,
+    viewUrl: invoice.viewUrl ?? null,
+    pdfUrl: invoice.pdfUrl ?? null,
+    status: invoice.status ?? null,
+  };
+}
+
+type InvoiceFinalization = {
+  emailed: boolean;
+  emailSkippedReason: string | null;
+  paymentRecorded: boolean;
+  paymentSkippedReason: string | null;
+};
+
+async function finalizeInvoice(
+  payload: Payload,
+  orderId: number | string,
+  order: Order,
+  settings: WaveSettingsShape,
+  businessId: string,
+  email: string,
+  created: {
+    invoiceId: string;
+    storedNumber: string;
+    viewUrl: string | null;
+    pdfUrl: string | null;
+    status: string | null;
+  }
+): Promise<InvoiceFinalization> {
+  // Store the link FIRST — email/payment must never block storing it.
+  await payload.update({
+    collection: "orders",
+    id: orderId,
+    overrideAccess: true,
+    data: {
+      waveInvoiceId: created.invoiceId,
+      waveInvoiceNumber: created.storedNumber,
+      waveInvoiceUrl: created.viewUrl,
+      wavePdfUrl: created.pdfUrl,
+      waveInvoicedAt: new Date().toISOString(),
+      invoiceStatus: created.status ?? undefined,
+    },
+  });
+
+  const emailResult = await maybeSendInvoiceEmail(
+    settings,
+    businessId,
+    email,
+    created.invoiceId
+  );
+
+  if (order.paymentStatus !== "paid") {
+    return {
+      emailed: emailResult.emailed,
+      emailSkippedReason: emailResult.reason,
+      paymentRecorded: false,
+      paymentSkippedReason: "order is not paid",
+    };
+  }
+
+  const payment = await recordWavePaymentForOrder(orderId);
+  if (!payment.ok) {
+    return {
+      emailed: emailResult.emailed,
+      emailSkippedReason: emailResult.reason,
+      paymentRecorded: false,
+      paymentSkippedReason: payment.error,
+    };
+  }
+
+  return {
+    emailed: emailResult.emailed,
+    emailSkippedReason: emailResult.reason,
+    paymentRecorded: true,
+    paymentSkippedReason: null,
+  };
+}
+
 /**
  * Create the Wave invoice for an order and store its link. Idempotent: an
  * order that already has a `waveInvoiceId` returns the existing link and never
@@ -500,140 +711,40 @@ export async function createWaveInvoiceForOrder(
     if (!order) return { ok: false, error: "order not found" };
 
     if (!shouldCreateWaveInvoice(order)) {
-      return {
-        ok: true,
-        alreadyInvoiced: true,
-        invoiceId: order.waveInvoiceId ?? "",
-        invoiceNumber: order.waveInvoiceNumber ?? "",
-        viewUrl: order.waveInvoiceUrl ?? null,
-        pdfUrl: order.wavePdfUrl ?? null,
-        invoiceStatus: order.invoiceStatus ?? null,
-        emailed: false,
-        emailSkippedReason: "invoice already exists",
-        paymentRecorded: hasRecordedWavePayment(order),
-        paymentSkippedReason:
-          order.paymentStatus === "paid" && !hasRecordedWavePayment(order)
-            ? "payment not yet recorded — use the record-payment action"
-            : null,
-      };
+      return alreadyInvoicedResult(order);
     }
 
-    const settings = await loadWaveSettings(payload);
-    const preconditionError = waveInvoicingEnabledError(settings);
-    if (preconditionError) return { ok: false, error: preconditionError };
-    if (!settings) {
-      return { ok: false, error: "Wave invoicing is not configured" };
-    }
+    const prepared = await prepareInvoice(payload, order);
+    if (!prepared.ok) return { ok: false, error: prepared.error };
 
-    const businessId = settings.businessId ?? "";
-    const client = await loadClient(payload, order.client);
-    if (!client) return { ok: false, error: "order client not found" };
-    const email = clientEmail(client);
-    if (!email) {
-      return {
-        ok: false,
-        error:
-          "the order's client has no email address — add one before creating the invoice",
-      };
-    }
-
-    const billing = await loadAddress(payload, order.billingAddress);
-    const shipping = await loadAddress(payload, order.shippingAddress);
-    const customer = await resolveWaveCustomer(
-      businessId,
-      client,
-      billing,
-      shipping
+    const created = await performInvoiceCreate(
+      prepared.input,
+      prepared.invoiceNumber
     );
-    if (!customer.ok) return { ok: false, error: customer.error };
+    if (!created.ok) return { ok: false, error: created.error };
 
-    const numbers = await listRecentInvoiceNumbers(businessId);
-    if (numbers.skipped) {
-      return { ok: false, error: "Wave invoicing is not enabled/configured" };
-    }
-    if (!numbers.ok) return { ok: false, error: numbers.error.message };
-    const invoiceNumber = computeNextInvoiceNumber(numbers.data);
-
-    const waveOrder = await toWaveOrderLike(payload, order);
-    const input = buildInvoiceInputFromOrder({
-      order: waveOrder,
-      customerId: customer.customerId,
-      settings: toWaveInvoiceSettings(settings),
-      invoiceNumber,
-    });
-
-    const created = await invoiceCreate(input);
-    if (created.skipped) {
-      return { ok: false, error: "Wave invoicing is not enabled/configured" };
-    }
-    if (!created.ok) return { ok: false, error: created.error.message };
-    const createdResult = created.data.invoiceCreate;
-    if (!(createdResult?.didSucceed && createdResult.invoice)) {
-      const messages = createdResult?.inputErrors
-        ?.map((error) => error.message)
-        .filter(nonEmptyString)
-        .join("; ");
-      return {
-        ok: false,
-        error: messages || "Wave failed to create the invoice",
-      };
-    }
-
-    const invoice = createdResult.invoice;
-    const invoiceId = invoice.id;
-    const storedNumber = nonEmptyString(invoice.invoiceNumber)
-      ? invoice.invoiceNumber
-      : invoiceNumber;
-    const viewUrl = invoice.viewUrl ?? null;
-    const pdfUrl = invoice.pdfUrl ?? null;
-    const status = invoice.status ?? null;
-
-    // Store the link FIRST — email/payment must never block storing it.
-    await payload.update({
-      collection: "orders",
-      id: orderId,
-      overrideAccess: true,
-      data: {
-        waveInvoiceId: invoiceId,
-        waveInvoiceNumber: storedNumber,
-        waveInvoiceUrl: viewUrl,
-        wavePdfUrl: pdfUrl,
-        waveInvoicedAt: new Date().toISOString(),
-        invoiceStatus: status ?? undefined,
-      },
-    });
-
-    const emailResult = await maybeSendInvoiceEmail(
-      settings,
-      businessId,
-      email,
-      invoiceId
+    const finalization = await finalizeInvoice(
+      payload,
+      orderId,
+      order,
+      prepared.settings,
+      prepared.businessId,
+      prepared.email,
+      created
     );
-
-    let paymentRecorded = false;
-    let paymentSkippedReason: string | null = "order is not paid";
-    if (order.paymentStatus === "paid") {
-      const payment = await recordWavePaymentForOrder(orderId);
-      if (payment.ok) {
-        paymentRecorded = true;
-        paymentSkippedReason = null;
-      } else {
-        paymentSkippedReason = payment.error;
-      }
-    }
 
     return {
       ok: true,
       alreadyInvoiced: false,
-      invoiceId,
-      invoiceNumber: storedNumber,
-      viewUrl,
-      pdfUrl,
-      invoiceStatus: status,
-      emailed: emailResult.emailed,
-      emailSkippedReason: emailResult.reason,
-      paymentRecorded,
-      paymentSkippedReason,
+      invoiceId: created.invoiceId,
+      invoiceNumber: created.storedNumber,
+      viewUrl: created.viewUrl,
+      pdfUrl: created.pdfUrl,
+      invoiceStatus: created.status,
+      emailed: finalization.emailed,
+      emailSkippedReason: finalization.emailSkippedReason,
+      paymentRecorded: finalization.paymentRecorded,
+      paymentSkippedReason: finalization.paymentSkippedReason,
     };
   } catch (error) {
     return {
@@ -644,6 +755,94 @@ export async function createWaveInvoiceForOrder(
           : "failed to create the Wave invoice",
     };
   }
+}
+
+type ManualPaymentInput =
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      businessId: string;
+      paymentAccountId: string;
+      amount: string;
+      paymentDate: string;
+      paymentMethod: WavePaymentMethod;
+      memo: string | undefined;
+    };
+
+function manualPaymentInputForOrder(
+  order: Order,
+  settings: WaveSettingsShape | null | undefined
+): ManualPaymentInput {
+  const businessId = settings?.businessId;
+  const paymentAccountId = settings?.paymentAccountId;
+  if (!nonEmptyString(paymentAccountId)) {
+    return {
+      ok: false,
+      error:
+        "Wave invoicing is missing the payment account id — set it in the Wave Invoicing settings",
+    };
+  }
+  if (!nonEmptyString(businessId)) {
+    return { ok: false, error: "Wave invoicing is missing the business id" };
+  }
+
+  const total = order.totals?.total;
+  if (typeof total !== "number" || !Number.isFinite(total)) {
+    return {
+      ok: false,
+      error: "order total is missing; cannot record the payment",
+    };
+  }
+
+  const paymentDate = order.paidAt
+    ? toIsoDate(new Date(order.paidAt))
+    : toIsoDate(new Date());
+  const memo = [
+    nonEmptyString(order.orderNumber) ? order.orderNumber : `Order ${order.id}`,
+    nonEmptyString(order.paymentReference) ? order.paymentReference : null,
+  ]
+    .filter(nonEmptyString)
+    .join(" — ");
+
+  return {
+    ok: true,
+    businessId,
+    paymentAccountId,
+    amount: moneyToDecimalString(total),
+    paymentDate,
+    paymentMethod: wavePaymentMethodForProvider(order.paymentProvider),
+    memo: memo || undefined,
+  };
+}
+
+type RecordedWavePayment =
+  | { ok: false; error: string }
+  | { ok: true; paymentId: string | null };
+
+async function performPaymentRecord(
+  businessId: string,
+  invoiceId: string,
+  input: WaveInvoicePaymentCreateManualInput
+): Promise<RecordedWavePayment> {
+  const result = await invoicePaymentCreateManual(businessId, input);
+  if (result.skipped) {
+    return { ok: false, error: "Wave invoicing is not enabled/configured" };
+  }
+  if (!result.ok) return { ok: false, error: result.error.message };
+
+  const paymentResult = result.data.invoicePaymentCreateManual;
+  if (!paymentResult?.didSucceed) {
+    const messages = paymentResult?.inputErrors
+      ?.map((error) => error.message)
+      .filter(nonEmptyString)
+      .join("; ");
+    return {
+      ok: false,
+      error: messages || "Wave failed to record the payment",
+    };
+  }
+
+  return { ok: true, paymentId: paymentResult.invoicePayment?.id ?? null };
 }
 
 /**
@@ -684,70 +883,30 @@ export async function recordWavePaymentForOrder(
     }
 
     const settings = await loadWaveSettings(payload);
-    if (!nonEmptyString(settings?.paymentAccountId)) {
-      return {
-        ok: false,
-        error:
-          "Wave invoicing is missing the payment account id — set it in the Wave Invoicing settings",
-      };
-    }
-    if (!nonEmptyString(settings?.businessId)) {
-      return { ok: false, error: "Wave invoicing is missing the business id" };
-    }
+    const paymentInput = manualPaymentInputForOrder(order, settings);
+    if (!paymentInput.ok) return { ok: false, error: paymentInput.error };
 
-    const total = order.totals?.total;
-    if (typeof total !== "number" || !Number.isFinite(total)) {
-      return {
-        ok: false,
-        error: "order total is missing; cannot record the payment",
-      };
-    }
+    const recorded = await performPaymentRecord(
+      paymentInput.businessId,
+      order.waveInvoiceId,
+      {
+        invoiceId: order.waveInvoiceId,
+        paymentAccountId: paymentInput.paymentAccountId,
+        amount: paymentInput.amount,
+        paymentDate: paymentInput.paymentDate,
+        paymentMethod: paymentInput.paymentMethod,
+        exchangeRate: "1",
+        memo: paymentInput.memo,
+      }
+    );
+    if (!recorded.ok) return { ok: false, error: recorded.error };
 
-    const paidDate = order.paidAt
-      ? toIsoDate(new Date(order.paidAt))
-      : toIsoDate(new Date());
-    const memo = [
-      nonEmptyString(order.orderNumber)
-        ? order.orderNumber
-        : `Order ${order.id}`,
-      nonEmptyString(order.paymentReference) ? order.paymentReference : null,
-    ]
-      .filter(nonEmptyString)
-      .join(" — ");
-
-    const result = await invoicePaymentCreateManual(settings.businessId, {
-      invoiceId: order.waveInvoiceId,
-      paymentAccountId: settings.paymentAccountId,
-      amount: moneyToDecimalString(total),
-      paymentDate: paidDate,
-      paymentMethod: wavePaymentMethodForProvider(order.paymentProvider),
-      exchangeRate: "1",
-      memo: memo || undefined,
-    });
-
-    if (result.skipped) {
-      return { ok: false, error: "Wave invoicing is not enabled/configured" };
-    }
-    if (!result.ok) return { ok: false, error: result.error.message };
-    const paymentResult = result.data.invoicePaymentCreateManual;
-    if (!paymentResult?.didSucceed) {
-      const messages = paymentResult?.inputErrors
-        ?.map((error) => error.message)
-        .filter(nonEmptyString)
-        .join("; ");
-      return {
-        ok: false,
-        error: messages || "Wave failed to record the payment",
-      };
-    }
-
-    const paymentId = paymentResult.invoicePayment?.id ?? null;
     await payload.update({
       collection: "orders",
       id: orderId,
       overrideAccess: true,
       data: {
-        wavePaymentId: paymentId,
+        wavePaymentId: recorded.paymentId,
         wavePaymentRecordedAt: new Date().toISOString(),
       },
     });
@@ -755,11 +914,16 @@ export async function recordWavePaymentForOrder(
     const invoiceStatus = await mirrorInvoiceStatus(
       payload,
       orderId,
-      settings.businessId,
+      paymentInput.businessId,
       order.waveInvoiceId
     );
 
-    return { ok: true, alreadyRecorded: false, paymentId, invoiceStatus };
+    return {
+      ok: true,
+      alreadyRecorded: false,
+      paymentId: recorded.paymentId,
+      invoiceStatus,
+    };
   } catch (error) {
     return {
       ok: false,
