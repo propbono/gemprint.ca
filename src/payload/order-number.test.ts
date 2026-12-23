@@ -142,7 +142,8 @@ describe("Orders collection wiring", () => {
       assignOrderNumberBeforeValidate
     );
     expect(Orders.hooks?.beforeDelete?.length).toBe(1);
-    expect(Orders.hooks?.beforeChange?.length).toBe(1);
+    // read-only preservation + item recompute + job-status lifecycle
+    expect(Orders.hooks?.beforeChange?.length).toBe(3);
   });
 
   it("keeps orderNumber optional on the admin form with a validator", () => {

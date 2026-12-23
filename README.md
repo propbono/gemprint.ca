@@ -156,12 +156,79 @@ by name or email (it stores an id and Payload does not traverse into
 
 **Order edit view.** Fields are grouped into collapsible sections read top to
 bottom: **Customer & delivery** (client, billing/shipping addresses, notes),
-**Items & artwork** (each line's product, quantity, options, price/design fee
-and its print file), **Payment** (provider, status, reference, gross/fee,
-`paidAt`, and the read-only Interac confirmation flag (`operatorPaymentConfirmed`)), **Totals**
-(subtotal / HST / shipping / total), and **Invoice (Wave)** (the Wave fields;
-the Wave actions stay in the sidebar panel). Every existing field is kept
-addressable — no field was renamed or dropped.
+**Items & artwork** (the catalogue cascade described below), **Status & system**
+(`jobStatus`, read-only `statusBeforeHold` / `createdBy`), **Payment** (provider,
+status, read-only reference/gross/fee/`paidAt`, and the read-only Interac
+confirmation flag `operatorPaymentConfirmed`), **Totals** (read-only
+subtotal / HST / total; `shipping` stays operator-editable), and **Invoice
+(Wave)** (the Wave action panel plus the read-only Wave link/status fields,
+including `invoiceStatus`). Every existing field is kept addressable — no field
+was renamed or dropped.
+
+**Create vs edit.** On create the form shows intake only — `orderNumber`,
+`channel`, `client`, addresses, `notes` and `items`. The later-stage sections
+(**Status & system**, **Payment**, **Totals**, **Invoice (Wave)**, plus the
+sidebar Job status panel) are wrapped in
+`admin.condition: (_data, _sibling, { operation }) => operation !== "create"`,
+so they appear only when managing an existing order. Every required field in a
+hidden section has a default, and `applyOrderCreateDefaults`
+(`src/payload/order-defaults.ts`) fills `channel: "manual"`,
+`jobStatus: "quote"`, `invoiceStatus: "none"`, `paymentStatus: "unpaid"` and
+the creating operator in `createdBy` before validation, so an intake-only
+create succeeds. Payload's own `beforeChange` condition handling skips
+validation for fields inside a hidden section.
+
+**Read-only system fields.** System-populated fields are `admin.readOnly`:
+`invoiceStatus`, all Wave invoice/payment/sync fields, `paymentReference`,
+`paymentGross`, `paymentFee`, `paidAt`, derived `totals.subtotal` / `tax` /
+`total`, `statusBeforeHold`, `createdBy`, and the per-item `sinaLiteOrderId` /
+`sinaLiteStatus`. `preserveReadOnlyOrderFields`
+(`src/payload/order-items-pricing.ts`) restores any missing/cleared read-only
+value from the existing document on update, so an admin save never wipes
+Wave/payment/system data. `operatorPaymentConfirmed` stays read-only and is set
+only by the Confirm payment endpoint.
+
+**Manual item entry (catalogue cascade).** The `items` array uses a custom
+field component (`src/components/admin/order-items.tsx`) that feels like the
+storefront configurator: **Category → Product → one select per option group →
+Quantity**, plus **Design it for me** when the category has a design fee > 0.
+On mount it fetches ONE compact snapshot from the operator-only
+`GET /api/orders/order-catalogue` (`src/payload/order-catalogue-endpoints.ts`,
+guarded by `isAdminOrOperator`, 401 for anonymous/customers): categories,
+active products with their `optionGroups`, the operator-attachable print files
+(id + display name), the stored `product-prices` rows grouped by product, and
+the pricing global's `defaultMarkup`. The snapshot is built in five queries
+(no cascading N+1) and the browser cascades/prices locally with the shared
+pure helpers in `src/lib/order-items.ts`
+(`productsForCategory`, `optionSelectionFromOptionIds`,
+`selectedOptionIdsFromSelection`, `priceSnapshotItem`). The live price line
+looks up the stored row by option-id set via `storefront-prices.ts`
+(`priceOverride` wins, otherwise `basePrice × markup`) and shows line total,
+unit price and design fee — or a clear "No stored price for this combination —
+… run the price refresh" message. Stored rows keep the checkout item shape
+(`product`, `quantity`, `options: { optionIds, labels }`, `unitPrice`,
+`lineTotal`, `designFee`, `priceSource: "catalog"`); existing `printFile` and
+`sinaLite*` values are preserved and the row still shows the artwork download
+link.
+
+**Server authority for order items.** `recalculateOrderItems`
+(`src/payload/order-items-pricing.ts`, `beforeChange`) re-validates every
+changed catalog item on save: the product must exist and be active, the option
+ids must be valid members of its option groups with one option per non-qty
+group plus a valid quantity break, and the price is recomputed from the stored
+`product-prices` matrix with the shared helpers — client-submitted `unitPrice`
+/ `lineTotal` / `designFee` are never trusted. A combination with no stored row
+is rejected with a `ValidationError` telling the operator to pick another
+combination or run the price refresh. `designFee` is the category's flat fee
+when the design add-on is chosen (0 otherwise), `unitPrice = lineTotal /
+quantity`, and `priceSource` is set to `catalog`. `totals.subtotal` = sum of
+`lineTotal` + `designFee`, HST 13% on subtotal + shipping via the shared
+`computeTotals` math, and `totals.total` are recomputed; `totals.shipping`
+stays the operator's value (0 when blank). Items with `priceSource: "manual"`
+are preserved untouched, unchanged historical lines are not revalidated by
+partial status/payment updates, and storefront checkout creates (no operator
+user on the local-API request) are skipped so storefront checkout behaviour is
+unchanged.
 
 **Artwork download.** Each item's `printFile` relationship shows the file's
 `displayName` (the `print-files` collection's `useAsTitle`), not the private
