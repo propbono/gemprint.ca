@@ -55,7 +55,9 @@ async function renderPage(order: Order) {
   mocks.getMyOrderByNumber.mockResolvedValue(order);
   mocks.getMyOrder.mockResolvedValue(order);
   const element = await ConfirmationPage({
-    searchParams: Promise.resolve({ order: order.orderNumber }),
+    searchParams: Promise.resolve({
+      order: order.orderNumber ?? String(order.id),
+    }),
   });
   return render(element);
 }
