@@ -148,7 +148,7 @@ export default async function ConfirmationPage({
   if (!customer) notFound();
 
   // `order` is either the numeric order id (checkout redirect) or the order
-  // number string (Stripe success/cancel redirects).
+  // number string (Stripe or Interac redirects).
   const numericId = Number(orderParam);
   const order =
     Number.isInteger(numericId) && numericId > 0

@@ -386,7 +386,7 @@ export interface Order {
    */
   paidAt?: string | null;
   /**
-   * Operator-only: marks a manual rail (e.g. Interac e-Transfer) as received.
+   * Tick when the Interac e-Transfer has arrived; the order is marked paid.
    */
   operatorPaymentConfirmed?: boolean | null;
   items: {
