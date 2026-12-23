@@ -24,7 +24,7 @@ const SNAPSHOT_PATH = new URL("../data/sinalite-catalog.json", import.meta.url);
 const GROUP_LABELS = {
   size: "Size",
   qty: "Quantity",
-  Stock: "Sides",
+  Stock: "Printed Sides",
   Coating: "Coating",
   Turnaround: "Turnaround",
   "Round Corners": "Round Corners",
@@ -36,10 +36,10 @@ const GROUP_LABELS = {
   Grommets: "Grommets",
   Hemming: "Hemming",
   "H-Stand Compatible": "H-Stand Compatible",
-  "Need H Stand": "H-Stand Included",
+  "Need H Stand": "Need H Stand",
   Parts: "Parts",
-  "Variable Numbering": "Numbering",
-  "Includes Metal Stand": "Includes Stand",
+  "Variable Numbering": "Variable Numbering",
+  "Includes Metal Stand": "Includes Metal Stand",
 };
 
 /** Category slug -> storefront name for the `product-categories` rows. */
@@ -52,6 +52,139 @@ const CATEGORY_NAMES = {
   "banners-signage": "Banners & Signage",
   "ncr-forms": "NCR Forms",
 };
+
+/**
+ * Canonical option-group display order per category, from the captain's launch
+ * lists. Order = display order. Groups are keyed by their SinaLite group name;
+ * the captain's "Printed Sides" step is the SinaLite `Stock` group. Groups the
+ * captain did not name are kept (never dropped) and slotted between the named
+ * groups and `Turnaround`, in SinaLite's original order.
+ */
+const CATEGORY_GROUP_ORDER = {
+  "business-cards": [
+    "size",
+    "Stock",
+    "Coating",
+    "Round Corners",
+    "Turnaround",
+    "qty",
+  ],
+  postcards: [
+    "size",
+    "Stock",
+    "Coating",
+    "Scoring",
+    "Bundling",
+    "Turnaround",
+    "qty",
+  ],
+  flyers: ["size", "Stock", "Coating", "Bundling", "Turnaround", "qty"],
+  brochures: ["size", "Stock", "Coating", "Fold Type", "Turnaround", "qty"],
+  "real-estate-signs": ["size", "Stock", "Grommets", "Turnaround", "qty"],
+  "banners-signage": [
+    "size",
+    "Stock",
+    "Grommets",
+    "Hemming",
+    "Turnaround",
+    "qty",
+  ],
+  "ncr-forms": [
+    "size",
+    "Stock",
+    "Coating",
+    "Parts",
+    "Variable Numbering",
+    "Turnaround",
+    "qty",
+  ],
+};
+
+/** SinaLite round-corner group keys (two spellings, one label). */
+const ROUND_CORNERS_KEYS = new Set(["Round Corners", "Rounded Corners"]);
+
+/**
+ * Sorts a SKU's option groups into the category's canonical display order.
+ * Named groups follow the captain's order; groups the captain did not name
+ * keep their SinaLite order and are placed after the named groups, right
+ * before `Turnaround`. `qty` stays last. No group is dropped.
+ */
+export function sortOptionGroups(groups, categorySlug) {
+  const canonical = CATEGORY_GROUP_ORDER[categorySlug] ?? [];
+  const rankOf = (group) => {
+    const key = group.group;
+    const index = canonical.indexOf(key);
+    if (index !== -1) return index;
+    if (ROUND_CORNERS_KEYS.has(key)) {
+      const roundCorners = canonical.indexOf("Round Corners");
+      if (roundCorners !== -1) return roundCorners;
+    }
+    return null;
+  };
+
+  const indexed = (groups ?? []).map((group, index) => ({
+    group,
+    rank: rankOf(group),
+    index,
+  }));
+  const named = indexed
+    .filter((entry) => entry.rank !== null)
+    .sort((a, b) => a.rank - b.rank || a.index - b.index);
+  const extras = indexed
+    .filter((entry) => entry.rank === null)
+    .sort((a, b) => a.index - b.index);
+
+  const result = [];
+  const turnaroundIndex = named.findIndex(
+    (entry) => entry.group.group === "Turnaround"
+  );
+  if (turnaroundIndex !== -1) {
+    for (const entry of named.slice(0, turnaroundIndex)) {
+      result.push(entry.group);
+    }
+    for (const entry of extras) result.push(entry.group);
+    for (const entry of named.slice(turnaroundIndex)) {
+      result.push(entry.group);
+    }
+  } else {
+    for (const entry of named) result.push(entry.group);
+    for (const entry of extras) result.push(entry.group);
+  }
+  return result;
+}
+
+/**
+ * Normalises the SinaLite `Stock` group values to the captain's Printed Sides
+ * wording: "Front only" / "Front and Back" (+ " (same image)" for the
+ * coroplast same-image option). Option ids are unchanged.
+ */
+export function normalizePrintedSides(value) {
+  const raw = String(value ?? "").trim();
+  const sameImage = /same image/i.test(raw);
+  const sided = /\b(\d)\s*(sides?|sided)/i.exec(raw);
+  const count = sided ? Number(sided[1]) : null;
+  if (count === 1) return "Front only";
+  if (count === 2) {
+    return sameImage ? "Front and Back (same image)" : "Front and Back";
+  }
+  if (/\(4\/0\)/.test(raw)) return "Front only";
+  if (/\(4\/4\)/.test(raw)) return "Front and Back";
+  return raw;
+}
+
+/**
+ * Normalises one option value: Printed Sides wording for the `Stock` group,
+ * "Yes"/"No" for bare YES/NO values, and trims stray whitespace. Meaning is
+ * otherwise preserved and the option id is never touched.
+ */
+export function normalizeOptionValue(group, value) {
+  const raw = String(value ?? "").trim();
+  if (group === "Stock") return normalizePrintedSides(raw);
+  if (/^(yes|no)$/i.test(raw)) {
+    return raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+  }
+  return raw;
+}
 
 /**
  * Category slug -> flat design-service fee (CAD) for the launch categories.
@@ -124,22 +257,46 @@ export function slugify(value) {
     .replace(/^-+|-+$/g, "");
 }
 
-export function mapSku(sku) {
+export function mapSku(sku, categorySlug) {
   return {
     name: String(sku.name ?? "").trim(),
     sinaLiteProductId: String(sku.id),
     basePrice: sku.basePrice ?? undefined,
     minQuantity: sku.minQty ?? undefined,
     maxQuantity: sku.maxQty ?? undefined,
-    optionGroups: (sku.optionGroups ?? []).map((group) => ({
-      group: group.group,
-      label: GROUP_LABELS[group.group] ?? group.group,
-      values: (group.options ?? []).map((option) => ({
-        optionId: option.id,
-        value: option.name,
-      })),
-    })),
+    optionGroups: sortOptionGroups(sku.optionGroups, categorySlug).map(
+      (group) => ({
+        group: group.group,
+        label: GROUP_LABELS[group.group] ?? group.group,
+        values: (group.options ?? []).map((option) => ({
+          optionId: option.id,
+          value: normalizeOptionValue(group.group, option.name),
+        })),
+      })
+    ),
   };
+}
+
+/**
+ * The product's Paper & Finish label: the curated variant name in `PRODUCTS`
+ * (e.g. "14pt + AQ"), falling back to the old "category name minus product
+ * name" derivation for products without one.
+ */
+export function paperFinishFor(variant, sku, group) {
+  const variantName = String(variant?.name ?? "").trim();
+  if (variantName) return variantName;
+  const categoryName =
+    CATEGORY_NAMES[group?.category] ?? group?.name ?? group?.category ?? "";
+  const productName = String(sku?.name ?? "").trim();
+  const prefix = `${categoryName} `;
+  if (
+    categoryName &&
+    productName.length > categoryName.length &&
+    productName.startsWith(prefix)
+  ) {
+    return productName.slice(prefix.length).trim();
+  }
+  return null;
 }
 
 /**
@@ -189,7 +346,7 @@ export function buildSeedPlan(snapshot) {
           `Snapshot is missing SinaLite SKU ${variant.sinaLiteProductId} referenced by a product variant.`
         );
       }
-      const mapped = mapSku(sku);
+      const mapped = mapSku(sku, group.category);
       const slug = slugify(mapped.name);
       productPlan.push({
         slug,
@@ -202,6 +359,7 @@ export function buildSeedPlan(snapshot) {
           minQuantity: mapped.minQuantity,
           maxQuantity: mapped.maxQuantity,
           optionGroups: mapped.optionGroups,
+          paperFinish: paperFinishFor(variant, sku, group),
           image: seedImageFor(group.category, slug),
           active: true,
         },

@@ -98,6 +98,7 @@ function parseConfigSeed(raw: string | undefined): ConfigSeed {
 }
 
 function finishLabelFor(product: Product, categoryName: string): string | null {
+  if (product.paperFinish) return product.paperFinish;
   if (product.name.length > categoryName.length) {
     const prefix = `${categoryName} `;
     if (product.name.startsWith(prefix)) {

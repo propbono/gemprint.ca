@@ -5,18 +5,19 @@ import { expect, it } from "vitest";
 
 const optionGroups: StorefrontOptionGroup[] = [
   {
-    group: "qty",
-    values: [{ optionId: 1, value: "250" }],
-  },
-  {
-    group: "Stock",
-    label: "Sides",
-    values: [{ optionId: 7, value: "16PT Printed 1 Side (4/0)" }],
-  },
-  {
     group: "size",
     label: "Size",
     values: [{ optionId: 4, value: "3.5 x 2" }],
+  },
+  {
+    group: "Stock",
+    label: "Printed Sides",
+    values: [{ optionId: 7, value: "Front only" }],
+  },
+  {
+    group: "Coating",
+    label: "Coating",
+    values: [{ optionId: 30, value: "Matte Lamination 2 Sided" }],
   },
   {
     group: "Turnaround",
@@ -24,9 +25,8 @@ const optionGroups: StorefrontOptionGroup[] = [
     values: [{ optionId: 21, value: "2 - 3 Business Days" }],
   },
   {
-    group: "Coating",
-    label: "Coating",
-    values: [{ optionId: 30, value: "Matte Lamination 2 Sided" }],
+    group: "qty",
+    values: [{ optionId: 1, value: "250" }],
   },
 ];
 
@@ -53,7 +53,7 @@ it("shows the overview, specifications in step order and the FAQ", () => {
   const labels = Array.from(document.querySelectorAll("dt")).map(
     (node) => node.textContent
   );
-  expect(labels).toEqual(["Size", "Coating", "Printed sides", "Turnaround"]);
+  expect(labels).toEqual(["Size", "Printed Sides", "Coating", "Turnaround"]);
   expect(screen.queryByText("250")).toBeNull();
 });
 

@@ -239,7 +239,7 @@ describe("QuickQuote (instant price widget)", () => {
     );
   });
 
-  it("renders option groups in the canonical order and quantity last", () => {
+  it("renders option groups in the stored order and quantity last", () => {
     render(<QuickQuote products={quickQuoteProducts()} />);
 
     const order = screen
@@ -254,9 +254,9 @@ describe("QuickQuote (instant price widget)", () => {
       "Size",
       "Sides",
       "Coating",
-      "Scoring",
       "Corners",
       "Bundling",
+      "Scoring",
       "Turnaround",
       "Quantity",
     ]);

@@ -292,33 +292,6 @@ export function buildQuickQuoteProducts(
   return result;
 }
 
-/**
- * Canonical option-group order the instant-price widget renders for every
- * product: Size → Sides (Stock) → Coating → the other production options →
- * Turnaround → Quantity last. Unknown groups sort alphabetically after the
- * known ones; quantity always sorts last.
- */
-const CANONICAL_GROUP_RANKS: Record<string, number> = {
-  size: 0,
-  sides: 1,
-  stock: 1,
-  coating: 2,
-  "fold type": 3,
-  fold: 3,
-  folding: 3,
-  scoring: 4,
-  score: 4,
-  corners: 5,
-  "round corners": 5,
-  "rounded corners": 5,
-  bundling: 6,
-  grommets: 7,
-  grommet: 7,
-  hemming: 8,
-  hem: 8,
-  turnaround: 9,
-};
-
 const QUANTITY_GROUP_KEYS = new Set(["qty", "quantity"]);
 
 function normalizeGroupKey(value: string | null | undefined): string {
@@ -355,59 +328,15 @@ export function isSizeGroup(group: {
   );
 }
 
-function canonicalRank(group: {
-  group?: string | null;
-  label?: string | null;
-}): number | null {
-  const byGroup = CANONICAL_GROUP_RANKS[normalizeGroupKey(group.group)];
-  if (byGroup != null) return byGroup;
-  const byLabel = CANONICAL_GROUP_RANKS[normalizeGroupKey(group.label)];
-  return byLabel ?? null;
-}
-
-type RankedOptionGroup<T> = {
-  group: T;
-  index: number;
-  quantity: boolean;
-  rank: number | null;
-};
-
-function compareRankedGroups<
-  T extends { group: string; label?: string | null },
->(a: RankedOptionGroup<T>, b: RankedOptionGroup<T>): number {
-  if (a.quantity !== b.quantity) return a.quantity ? 1 : -1;
-  if (a.quantity && b.quantity) return a.index - b.index;
-
-  if (a.rank == null && b.rank != null) return 1;
-  if (a.rank != null && b.rank == null) return -1;
-  if (a.rank != null && b.rank != null && a.rank !== b.rank) {
-    return a.rank - b.rank;
-  }
-
-  const nameCompare = (a.group.label ?? a.group.group).localeCompare(
-    b.group.label ?? b.group.group
-  );
-  if (nameCompare !== 0) return nameCompare;
-  return a.index - b.index;
-}
-
 /**
- * Sorts option groups into the canonical widget order without mutating the
- * input. Known groups follow the canonical rank; unknown groups sort
- * alphabetically after the known ones; the quantity group is always last.
+ * Returns the option groups in the product's stored order (a copy, so the
+ * input is never mutated). The seed persists the captain's display order, so
+ * the instant-price widget and the product pages render the same order.
  */
 export function orderOptionGroups<
   T extends { group: string; label?: string | null },
 >(optionGroups: T[] | null | undefined): T[] {
-  return (optionGroups ?? [])
-    .map((group, index) => ({
-      group,
-      index,
-      quantity: isQuantityGroup(group),
-      rank: canonicalRank(group),
-    }))
-    .sort(compareRankedGroups)
-    .map((entry) => entry.group);
+  return [...(optionGroups ?? [])];
 }
 
 /** The canonical default business-card size (label matching tolerates spacing/case/quotes). */

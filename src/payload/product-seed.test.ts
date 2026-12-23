@@ -4,8 +4,12 @@ import {
   buildSeedPlan,
   loadSnapshot,
   missingSlugs,
+  normalizeOptionValue,
+  normalizePrintedSides,
+  paperFinishFor,
   runProductSeed,
   seedDesignFeeFor,
+  sortOptionGroups,
 } from "./product-seed.mjs";
 
 describe("missingSlugs", () => {
@@ -40,8 +44,8 @@ describe("buildSeedPlan", () => {
       "banners-signage",
       "ncr-forms",
     ]);
-    expect(plan.products).toHaveLength(13);
-    expect(new Set(plan.products.map((product) => product.slug)).size).toBe(13);
+    expect(plan.products).toHaveLength(14);
+    expect(new Set(plan.products.map((product) => product.slug)).size).toBe(14);
   });
 
   it("prices the launch categories with the standard design fee", () => {
@@ -88,6 +92,183 @@ describe("buildSeedPlan", () => {
   });
 });
 
+describe("option group ordering & labels", () => {
+  const plan = buildSeedPlan(loadSnapshot());
+  const bySlug = new Map(
+    plan.products.map((product) => [product.slug, product])
+  );
+
+  function groupLabels(slug: string) {
+    const product = bySlug.get(slug);
+    if (!product) throw new Error(`Unknown slug: ${slug}`);
+    return product.data.optionGroups.map((group) => group.label);
+  }
+
+  it("orders business cards per the captain's list", () => {
+    expect(groupLabels("business-cards-14pt-aq")).toEqual([
+      "Size",
+      "Printed Sides",
+      "Coating",
+      "Round Corners",
+      "Turnaround",
+      "Quantity",
+    ]);
+  });
+
+  it("orders flyers per the captain's list and adds the 80lb product", () => {
+    expect(groupLabels("flyers-100lb-gloss-text")).toEqual([
+      "Size",
+      "Printed Sides",
+      "Coating",
+      "Bundling",
+      "Turnaround",
+      "Quantity",
+    ]);
+    const flyers = plan.products.filter(
+      (product) => product.categorySlug === "flyers"
+    );
+    expect(flyers).toHaveLength(3);
+    expect(flyers.map((product) => product.data.paperFinish)).toContain(
+      "80lb Enviro Uncoated"
+    );
+  });
+
+  it("keeps unnamed SinaLite groups after the named ones and before Turnaround", () => {
+    // Brochures: Bundling + folding-sample are not in the captain's list.
+    expect(groupLabels("brochures-100lb-gloss-text")).toEqual([
+      "Size",
+      "Printed Sides",
+      "Coating",
+      "Fold Type",
+      "Bundling",
+      "Folding Sample",
+      "Turnaround",
+      "Quantity",
+    ]);
+    // Coroplast: H-Stand Compatible + Need H Stand after Grommets.
+    expect(groupLabels("4mm-coroplast-yard-signs")).toEqual([
+      "Size",
+      "Printed Sides",
+      "Grommets",
+      "H-Stand Compatible",
+      "Need H Stand",
+      "Turnaround",
+      "Quantity",
+    ]);
+    // Pull-up banner: Includes Metal Stand between Printed Sides and Turnaround.
+    expect(groupLabels("pull-up-banners-13oz-matte-vinyl-silverbase")).toEqual([
+      "Size",
+      "Printed Sides",
+      "Includes Metal Stand",
+      "Turnaround",
+      "Quantity",
+    ]);
+  });
+
+  it("labels the SinaLite Stock group Printed Sides and numbers NCR correctly", () => {
+    expect(groupLabels("ncr-forms-20lb-uncoated")).toEqual([
+      "Size",
+      "Printed Sides",
+      "Coating",
+      "Parts",
+      "Variable Numbering",
+      "Turnaround",
+      "Quantity",
+    ]);
+  });
+});
+
+describe("normalizePrintedSides", () => {
+  it("maps one-sided and two-sided stocks to the captain's wording", () => {
+    expect(normalizePrintedSides("14PT Printed 1 Side (4/0)")).toBe(
+      "Front only"
+    );
+    expect(normalizePrintedSides("14PT Printed 2 Sides (4/4)")).toBe(
+      "Front and Back"
+    );
+    expect(normalizePrintedSides("4mm Coroplast Printed 1 Sided (4/0)")).toBe(
+      "Front only"
+    );
+    expect(
+      normalizePrintedSides("4mm Coroplast Printed 2 Sided (4/4) - Same Image")
+    ).toBe("Front and Back (same image)");
+    expect(normalizePrintedSides("80LB Enviro Printed 2 Sides (4/4)")).toBe(
+      "Front and Back"
+    );
+  });
+
+  it("keeps option ids unchanged and trims YES/NO values", () => {
+    expect(normalizeOptionValue("Round Corners", "YES")).toBe("Yes");
+    expect(normalizeOptionValue("Round Corners", "NO")).toBe("No");
+    expect(normalizeOptionValue("Stock", "14PT Printed 1 Side (4/0)")).toBe(
+      "Front only"
+    );
+    expect(normalizeOptionValue("Coating", "Gloss AQ")).toBe("Gloss AQ");
+  });
+});
+
+describe("sortOptionGroups", () => {
+  it("sorts named groups and slots unnamed groups before Turnaround", () => {
+    const groups = [
+      { group: "qty", options: [] },
+      { group: "Turnaround", options: [] },
+      { group: "size", options: [] },
+      { group: "Bundling", options: [] },
+      { group: "Stock", options: [] },
+      { group: "Coating", options: [] },
+      { group: "Fold Type", options: [] },
+      { group: "Do you have a folding sample?", options: [] },
+    ];
+    expect(
+      sortOptionGroups(groups, "brochures").map((group) => group.group)
+    ).toEqual([
+      "size",
+      "Stock",
+      "Coating",
+      "Fold Type",
+      "Bundling",
+      "Do you have a folding sample?",
+      "Turnaround",
+      "qty",
+    ]);
+  });
+
+  it("treats Rounded Corners as Round Corners for business cards", () => {
+    expect(
+      sortOptionGroups(
+        [
+          { group: "size", options: [] },
+          { group: "Rounded Corners", options: [] },
+          { group: "Stock", options: [] },
+        ],
+        "business-cards"
+      ).map((group) => group.group)
+    ).toEqual(["size", "Stock", "Rounded Corners"]);
+  });
+});
+
+describe("paperFinishFor", () => {
+  it("uses the variant name and falls back to name-minus-category", () => {
+    expect(
+      paperFinishFor(
+        { name: "14pt + AQ" },
+        { name: "Business Cards 14pt + AQ" },
+        { category: "business-cards" }
+      )
+    ).toBe("14pt + AQ");
+    expect(
+      paperFinishFor(
+        {},
+        { name: "Business Cards 14pt + AQ" },
+        { category: "business-cards" }
+      )
+    ).toBe("14pt + AQ");
+    expect(
+      paperFinishFor({}, { name: "Some Product" }, { category: "flyers" })
+    ).toBeNull();
+  });
+});
+
 describe("runProductSeed (create-missing)", () => {
   it("skips entirely when the catalogue already has products", async () => {
     const create = vi.fn();
@@ -122,9 +303,9 @@ describe("runProductSeed (create-missing)", () => {
     const stats = await runProductSeed(payload, { mode: "create-missing" });
 
     expect(stats.skipped).toBe(false);
-    expect(stats.productsCreated).toBe(13);
+    expect(stats.productsCreated).toBe(14);
     expect(stats.categoriesCreated).toBe(7);
-    expect(create).toHaveBeenCalledTimes(20);
+    expect(create).toHaveBeenCalledTimes(21);
     const categoryCreates = create.mock.calls
       .map(
         (call) =>

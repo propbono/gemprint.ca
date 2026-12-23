@@ -319,61 +319,24 @@ function OptionCards({
   );
 }
 
-/** One SKU-specific finishing group inside the "Paper & finish" step. */
-function FinishGroup({
-  group,
-  selectedId,
-  onSelect,
-}: {
-  group: StorefrontOptionGroup;
-  selectedId: number | undefined;
-  onSelect: (optionId: number) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="font-mono text-xs uppercase tracking-wide text-muted-foreground">
-        {group.label ?? group.group}
-      </p>
-      <OptionCards group={group} selectedId={selectedId} onSelect={onSelect} />
-    </div>
-  );
-}
-
-function FinishStep({
+/** The Paper & Finish step: the product's included stock/finish, not selectable. */
+function PaperFinishStep({
   number,
   finishLabel,
-  groups,
-  selected,
-  onSelect,
 }: {
   number: number;
-  finishLabel: string | null;
-  groups: StorefrontOptionGroup[];
-  selected: Record<string, number>;
-  onSelect: (group: string, optionId: number) => void;
+  finishLabel: string;
 }) {
   return (
-    <Step number={number} title={STEP_TITLES.finish}>
-      <div className="flex flex-col gap-4">
-        {finishLabel && (
-          <div className="flex items-start gap-3 rounded-lg border border-foreground bg-card p-3 ring-1 ring-foreground">
-            <RadioDot selected />
-            <span className="flex flex-col">
-              <span className="text-sm font-medium">{finishLabel}</span>
-              <span className="text-xs text-muted-foreground">
-                This product&apos;s stock — included
-              </span>
-            </span>
-          </div>
-        )}
-        {groups.map((group) => (
-          <FinishGroup
-            key={group.group}
-            group={group}
-            selectedId={selected[group.group]}
-            onSelect={(optionId) => onSelect(group.group, optionId)}
-          />
-        ))}
+    <Step number={number} title={STEP_TITLES.paperFinish}>
+      <div className="flex items-start gap-3 rounded-lg border border-foreground bg-card p-3 ring-1 ring-foreground">
+        <RadioDot selected />
+        <span className="flex flex-col">
+          <span className="text-sm font-medium">{finishLabel}</span>
+          <span className="text-xs text-muted-foreground">
+            This product&apos;s stock — included
+          </span>
+        </span>
       </div>
     </Step>
   );
@@ -833,12 +796,12 @@ export function ProductConfigurator({
     <div className="flex flex-col gap-7">
       {stepItems.map((item, index) => {
         const number = index + 1;
-        if (item.kind === "size") {
+        if (item.kind === "option") {
           return (
             <Step
-              key="size"
+              key={item.group.group}
               number={number}
-              title={item.group.label ?? STEP_TITLES.size}
+              title={item.group.label ?? item.group.group}
             >
               <OptionCards
                 group={item.group}
@@ -850,29 +813,13 @@ export function ProductConfigurator({
             </Step>
           );
         }
-        if (item.kind === "finish") {
+        if (item.kind === "paper-finish") {
           return (
-            <FinishStep
-              key="finish"
+            <PaperFinishStep
+              key="paper-finish"
               number={number}
-              finishLabel={item.finishLabel}
-              groups={item.groups}
-              selected={selected}
-              onSelect={selectOption}
+              finishLabel={item.label}
             />
-          );
-        }
-        if (item.kind === "sides") {
-          return (
-            <Step key="sides" number={number} title={STEP_TITLES.sides}>
-              <OptionCards
-                group={item.group}
-                selectedId={selected[item.group.group]}
-                onSelect={(optionId) =>
-                  selectOption(item.group.group, optionId)
-                }
-              />
-            </Step>
           );
         }
         if (item.kind === "quantity") {
@@ -885,23 +832,6 @@ export function ProductConfigurator({
               tiers={prices.tiers}
               onSelect={setQuantity}
             />
-          );
-        }
-        if (item.kind === "turnaround") {
-          return (
-            <Step
-              key="turnaround"
-              number={number}
-              title={item.group.label ?? STEP_TITLES.turnaround}
-            >
-              <OptionCards
-                group={item.group}
-                selectedId={selected[item.group.group]}
-                onSelect={(optionId) =>
-                  selectOption(item.group.group, optionId)
-                }
-              />
-            </Step>
           );
         }
         return (

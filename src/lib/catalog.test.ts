@@ -301,22 +301,21 @@ describe("buildQuickQuoteProducts", () => {
   });
 });
 
-describe("orderOptionGroups (canonical option order)", () => {
+describe("orderOptionGroups (stored order)", () => {
   function groups(...names: string[]) {
     return names.map((group) => ({ group, label: group, values: [] }));
   }
 
-  it("orders Size → Sides (Stock) → Coating → production → Turnaround → Quantity", () => {
+  it("keeps the stored group order (the seed already persists the display order)", () => {
     const ordered = orderOptionGroups(
       groups(
-        "qty",
-        "Turnaround",
-        "Scoring",
-        "Coating",
-        "Stock",
         "size",
+        "Stock",
+        "Coating",
+        "Scoring",
         "Bundling",
-        "Round Corners"
+        "Turnaround",
+        "qty"
       )
     );
     expect(ordered.map((group) => group.group)).toEqual([
@@ -324,44 +323,25 @@ describe("orderOptionGroups (canonical option order)", () => {
       "Stock",
       "Coating",
       "Scoring",
-      "Round Corners",
       "Bundling",
       "Turnaround",
       "qty",
     ]);
   });
 
-  it("matches the label when the group key is opaque (Stock / Sides)", () => {
-    const ordered = orderOptionGroups([
-      { group: "Turnaround", label: "Turnaround", values: [] },
-      { group: "Finish", label: "Sides", values: [] },
-      { group: "S1", label: "Size", values: [] },
-    ]);
-    expect(ordered.map((group) => group.group)).toEqual([
-      "S1",
-      "Finish",
+  it("never reorders or mutates the input and tolerates nullish input", () => {
+    const input = groups("Turnaround", "size", "qty");
+    const ordered = orderOptionGroups(input);
+    expect(input.map((group) => group.group)).toEqual([
       "Turnaround",
-    ]);
-  });
-
-  it("puts unknown groups after the known ones, alphabetically, before quantity", () => {
-    const ordered = orderOptionGroups(
-      groups("qty", "Zebra Finish", "Turnaround", "Alpha Finish", "Coating")
-    );
-    expect(ordered.map((group) => group.group)).toEqual([
-      "Coating",
-      "Turnaround",
-      "Alpha Finish",
-      "Zebra Finish",
+      "size",
       "qty",
     ]);
-  });
-
-  it("never mutates the input and tolerates nullish input", () => {
-    const input = groups("Turnaround", "size");
-    const ordered = orderOptionGroups(input);
-    expect(input.map((group) => group.group)).toEqual(["Turnaround", "size"]);
-    expect(ordered.map((group) => group.group)).toEqual(["size", "Turnaround"]);
+    expect(ordered.map((group) => group.group)).toEqual([
+      "Turnaround",
+      "size",
+      "qty",
+    ]);
     expect(orderOptionGroups(null)).toEqual([]);
     expect(orderOptionGroups(undefined)).toEqual([]);
   });

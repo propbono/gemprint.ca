@@ -250,7 +250,7 @@ the current state are not shown.
 
 ### SinaLite catalogue snapshot & product seed
 
-The storefront catalogue (7 launch products) is sourced from SinaLite's public pricing
+The storefront catalogue (7 launch categories) is sourced from SinaLite's public pricing
 API and cached in `src/data/sinalite-catalog.json`. The snapshot only **seeds** the
 `products` collection (each SKU's option groups plus its `basePrice`, the
 minimum-configuration "from" price) — runtime prices come from the stored
@@ -266,7 +266,7 @@ npm run seed:products    # idempotently upsert products + product-categories int
   deps). It fetches `GET /product`, `GET /product/{id}/6` (option lists) and
   `POST /price/{id}/6` (the minimum-configuration "from" price per SKU), then
   writes the snapshot. The snapshot is
-  **curated**: only the 7 launch products and only the sizes / finishes the site shows
+  **curated**: only the 7 launch categories (14 SKUs) and only the sizes / finishes the site shows
   (not all 192 SKUs, not all 16 flyer sizes). Re-run it and commit the result whenever
   the catalogue changes.
 - `seed:products` runs `src/payload/seed-products.mjs` through Payload's local API
@@ -279,6 +279,19 @@ npm run seed:products    # idempotently upsert products + product-categories int
   same module (`src/payload/product-seed.mjs`) but runs only when the catalogue is
   empty, so deploys never overwrite admin edits (markups, titles, descriptions,
   images) or resurrect rows an operator deleted in admin.
+- Each product's `optionGroups` array is seeded in the captain's **display order**
+  (per category), with a human-readable `label` on every group (e.g. `Size`,
+  `Printed Sides`, `Round Corners`, `Variable Numbering`). The configurator renders
+  the groups in that stored order, so drag-reordering the array in admin changes the
+  on-page step order. The product's `paperFinish` field (e.g. `14pt + AQ`) becomes the
+  Paper & Finish step, inserted right after Size. The SinaLite `Stock` group values
+  are normalised to `Front only` / `Front and Back` and bare `YES`/`NO` to `Yes`/`No`
+  at seed time.
+- **Wipe & reseed the corrected catalogue.** To replace the catalogue outright (e.g.
+  after a seed/ordering fix), delete the `products` and `product-categories` rows
+  (from admin, or via SQL `DELETE FROM products; DELETE FROM product_categories;`)
+  and run `npm run seed:products`. Alternatively let `npm run db:setup` run
+  `bootstrap-seed`, which creates the full catalogue only when it is empty.
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
   existing snapshot untouched — this only affects re-seeding products/`basePrice`;
   runtime prices keep coming from the stored `product-prices` matrix (see

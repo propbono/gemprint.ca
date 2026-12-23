@@ -294,6 +294,10 @@ export interface Product {
    */
   sinaLiteProductId: string;
   /**
+   * Paper & finish shown as the Paper & Finish step, e.g. '14pt + AQ'.
+   */
+  paperFinish?: string | null;
+  /**
    * SinaLite minimum-configuration ("from") price for this SKU. Storefront price = round(basePrice x markup).
    */
   basePrice?: number | null;

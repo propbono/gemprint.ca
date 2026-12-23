@@ -69,6 +69,7 @@ const PRODUCTS = [
     variants: [
       { sinaLiteProductId: 37, name: "100lb Gloss Text" },
       { sinaLiteProductId: 39, name: "100lb + Matte Finish" },
+      { sinaLiteProductId: 40, name: "80lb Enviro Uncoated" },
     ],
   },
   {
@@ -96,7 +97,7 @@ const PRODUCTS = [
     slug: "ncr-forms",
     name: "NCR Forms",
     category: "ncr-forms",
-    variants: [{ sinaLiteProductId: 5547, name: "3-Part NCR Forms" }],
+    variants: [{ sinaLiteProductId: 5547, name: "20lb Uncoated" }],
   },
 ];
 
@@ -120,6 +121,11 @@ const CURATION = {
     Bundling: [80],
   },
   39: {
+    size: [35, 43, 113, 56, 96, 98, 102, 103],
+    Bundling: [80],
+  },
+  // 80lb flyer: the same curated sizes as the 100lb flyers, bundling off.
+  40: {
     size: [35, 43, 113, 56, 96, 98, 102, 103],
     Bundling: [80],
   },
