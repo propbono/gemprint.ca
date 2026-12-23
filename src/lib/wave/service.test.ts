@@ -1,16 +1,59 @@
 import type { Order } from "@/payload-types";
 import { describe, expect, it } from "vitest";
 import {
+  SWEEPABLE_INVOICE_STATUSES,
+  TERMINAL_WAVE_INVOICE_STATUSES,
   type WavePaymentGuardShape,
   type WaveSettingsShape,
   hasRecordedWavePayment,
   isWaveSettingsComplete,
+  orderInvoiceStatusForWaveStatus,
   shouldCreateWaveInvoice,
   shouldRecordWavePayment,
   toWaveAddress,
   waveInvoicingEnabledError,
   wavePaymentMethodForProvider,
 } from "./service";
+
+import type { WaveInvoiceStatus } from "./types";
+
+describe("orderInvoiceStatusForWaveStatus", () => {
+  const allWaveStatuses: WaveInvoiceStatus[] = [
+    "DRAFT",
+    "SAVED",
+    "UNSENT",
+    "SENT",
+    "VIEWED",
+    "PARTIAL",
+    "PAID",
+    "UNPAID",
+    "OVERDUE",
+    "OVERPAID",
+  ];
+
+  it("maps every Wave invoice status onto its order select value", () => {
+    for (const status of allWaveStatuses) {
+      expect(orderInvoiceStatusForWaveStatus(status)).toBe(status);
+    }
+  });
+
+  it("returns null for unknown or missing statuses", () => {
+    expect(orderInvoiceStatusForWaveStatus("BOGUS")).toBeNull();
+    expect(orderInvoiceStatusForWaveStatus(null)).toBeNull();
+    expect(orderInvoiceStatusForWaveStatus(undefined)).toBeNull();
+    expect(orderInvoiceStatusForWaveStatus("")).toBeNull();
+  });
+
+  it("sweeps every non-terminal status and never the terminal ones", () => {
+    for (const terminal of TERMINAL_WAVE_INVOICE_STATUSES) {
+      expect(SWEEPABLE_INVOICE_STATUSES).not.toContain(terminal);
+    }
+    for (const status of allWaveStatuses) {
+      if (TERMINAL_WAVE_INVOICE_STATUSES.includes(status as never)) continue;
+      expect(SWEEPABLE_INVOICE_STATUSES).toContain(status);
+    }
+  });
+});
 
 describe("wavePaymentMethodForProvider", () => {
   it("maps interac to BANK_TRANSFER and stripe to CREDIT_CARD", () => {
