@@ -104,6 +104,10 @@ const SNAPSHOT: CatalogueSnapshot = {
     "20": [{ optionIds: [500], basePrice: 30, priceOverride: null }],
   },
   defaultMarkup: 1.6,
+  printFiles: [
+    { id: 101, displayName: "logo.pdf" },
+    { id: 102, displayName: "back.pdf" },
+  ],
 };
 
 const PRODUCT = SNAPSHOT.products[0];

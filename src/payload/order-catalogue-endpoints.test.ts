@@ -75,6 +75,11 @@ const PRICE_ROWS = [
   },
 ];
 
+const PRINT_FILES = [
+  { id: 101, displayName: "logo.pdf" },
+  { id: 102, displayName: null },
+];
+
 function makePayload() {
   const find = vi.fn(async (args: { collection: string }) => {
     switch (args.collection) {
@@ -84,6 +89,8 @@ function makePayload() {
         return { docs: PRODUCTS };
       case "product-prices":
         return { docs: PRICE_ROWS };
+      case "print-files":
+        return { docs: PRINT_FILES };
       default:
         throw new Error(`unexpected collection ${args.collection}`);
     }
@@ -97,8 +104,9 @@ describe("buildOrderCatalogue", () => {
     const payload = makePayload();
     const snapshot = await buildOrderCatalogue(payload as never);
 
-    // categories + active products + price rows + pricing global = 4 queries
-    expect(payload.find).toHaveBeenCalledTimes(3);
+    // categories + active products + print files + price rows + pricing
+    // global = 4 collection queries + 1 global query
+    expect(payload.find).toHaveBeenCalledTimes(4);
     expect(payload.findGlobal).toHaveBeenCalledTimes(1);
 
     expect(snapshot.categories).toEqual([
@@ -142,6 +150,10 @@ describe("buildOrderCatalogue", () => {
       { optionIds: [400], basePrice: 10, priceOverride: 24 },
     ]);
     expect(snapshot.defaultMarkup).toBe(2);
+    expect(snapshot.printFiles).toEqual([
+      { id: 101, displayName: "logo.pdf" },
+      { id: 102, displayName: "print file #102" },
+    ]);
   });
 
   it("falls back to DEFAULT_MARKUP when the pricing global is unreachable", async () => {
@@ -204,10 +216,12 @@ describe("GET /api/orders/order-catalogue", () => {
       products: unknown[];
       prices: Record<string, unknown[]>;
       defaultMarkup: number;
+      printFiles: unknown[];
     };
     expect(body.categories).toHaveLength(2);
     expect(body.products).toHaveLength(2);
     expect(body.prices["10"]).toHaveLength(1);
     expect(body.defaultMarkup).toBe(2);
+    expect(body.printFiles).toHaveLength(2);
   });
 });

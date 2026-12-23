@@ -38,11 +38,11 @@ import {
  * recomputes every price on save.
  *
  * The component reads/writes Payload's flattened form state directly (child
- * paths `items.N.product`, `items.N.options`, …) and uses `addFieldRow` /
- * `removeFieldRow` so Payload's array row metadata stays intact. Existing
- * `printFile` / `sinaLite*` values are never overwritten (they are simply not
- * part of the patches we send), and the artwork download link stays visible per
- * row.
+ * paths `items.N.product`, `items.N.options`, `items.N.printFile`, …) and uses
+ * `addFieldRow` / `removeFieldRow` so Payload's array row metadata stays
+ * intact. The per-row artwork picker writes `items.N.printFile` (id or null)
+ * without touching other item fields, and the existing artwork download link
+ * plus the read-only `sinaLite*` values stay visible per row.
  */
 
 type ItemRow = {
@@ -75,6 +75,16 @@ type OrderItemsFieldProps = {
 };
 
 const EMPTY_OPTIONS = { optionIds: [] as number[], labels: [] as string[] };
+
+function toSnapshot(data: CatalogueSnapshot): CatalogueSnapshot {
+  return {
+    categories: data.categories,
+    products: data.products,
+    prices: data.prices ?? {},
+    defaultMarkup: data.defaultMarkup,
+    printFiles: data.printFiles ?? [],
+  };
+}
 
 function formatMoney(value: number | null | undefined): string {
   if (typeof value !== "number" || !Number.isFinite(value)) return "—";
@@ -276,6 +286,66 @@ function RowArtwork({
       >
         Download artwork
       </a>
+    </div>
+  );
+}
+
+function RowPrintFilePicker({
+  row,
+  keyPrefix,
+  printFiles,
+  disabled,
+  onSelect,
+}: {
+  row: ItemRow;
+  keyPrefix: string;
+  printFiles: CatalogueSnapshot["printFiles"];
+  disabled: boolean;
+  onSelect: (value: string) => void;
+}) {
+  const currentId = relationshipId(row.printFile);
+  const hasCurrent =
+    currentId != null &&
+    printFiles.some((file) => String(file.id) === String(currentId));
+  const selectId = `${keyPrefix}-artwork`;
+  return (
+    <div>
+      <label style={labelStyle()} htmlFor={selectId}>
+        Artwork file
+      </label>
+      <select
+        id={selectId}
+        value={currentId == null ? "" : String(currentId)}
+        disabled={disabled}
+        style={selectStyle(disabled)}
+        onChange={(event) => onSelect(event.target.value)}
+      >
+        <option value="">No artwork</option>
+        {printFiles.map((file) => (
+          <option key={file.id} value={file.id}>
+            {file.displayName}
+          </option>
+        ))}
+        {currentId != null && !hasCurrent ? (
+          <option value={String(currentId)}>
+            Print file #{String(currentId)}
+          </option>
+        ) : null}
+      </select>
+    </div>
+  );
+}
+
+function RowSinaLite({ row }: { row: ItemRow }) {
+  if (!(row.sinaLiteOrderId || row.sinaLiteStatus)) return null;
+  return (
+    <div style={{ fontSize: "13px", color: "var(--theme-elevation-600)" }}>
+      {row.sinaLiteOrderId ? (
+        <div>SinaLite order id: {row.sinaLiteOrderId}</div>
+      ) : null}
+      {row.sinaLiteStatus ? (
+        <div>SinaLite status: {row.sinaLiteStatus}</div>
+      ) : null}
     </div>
   );
 }
@@ -520,6 +590,7 @@ type ItemRowEditorProps = {
     productId: number,
     checked: boolean
   ) => void;
+  onPrintFileChange: (index: number, value: string) => void;
   onRemove: (index: number) => void;
 };
 
@@ -536,6 +607,7 @@ function ItemRowEditor({
   onOptionChange,
   onQuantityChange,
   onDesignChange,
+  onPrintFileChange,
   onRemove,
 }: ItemRowEditorProps) {
   const key = rowKey(row, index);
@@ -633,7 +705,15 @@ function ItemRowEditor({
       />
 
       {!isManual ? <RowPrice row={row} snapshot={snapshot} /> : null}
+      <RowPrintFilePicker
+        row={row}
+        keyPrefix={key}
+        printFiles={snapshot.printFiles}
+        disabled={readOnly}
+        onSelect={(value) => onPrintFileChange(index, value)}
+      />
       <RowArtwork row={row} apiRoute={apiRoute} />
+      <RowSinaLite row={row} />
     </div>
   );
 }
@@ -685,12 +765,7 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
           "The catalogue response was not in the expected shape."
         );
       }
-      setSnapshot({
-        categories: data.categories,
-        products: data.products,
-        prices: data.prices ?? {},
-        defaultMarkup: data.defaultMarkup,
-      });
+      setSnapshot(toSnapshot(data));
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -918,6 +993,15 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
     [patchRow, selectionPatch, snapshot]
   );
 
+  const onPrintFileChange = useCallback(
+    (index: number, rawValue: string) => {
+      patchRow(index, {
+        printFile: rawValue === "" ? null : Number(rawValue),
+      });
+    },
+    [patchRow]
+  );
+
   if (loading && !snapshot) {
     return (
       <div
@@ -1009,6 +1093,7 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
           onOptionChange={onOptionChange}
           onQuantityChange={onQuantityChange}
           onDesignChange={onDesignChange}
+          onPrintFileChange={onPrintFileChange}
           onRemove={removeRow}
         />
       ))}

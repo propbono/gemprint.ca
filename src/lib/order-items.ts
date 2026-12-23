@@ -2,8 +2,9 @@
  * Pure helpers for manual order items in the Payload admin.
  *
  * The admin order form preloads ONE compact catalogue snapshot (categories,
- * active products with their option groups, stored `product-prices` rows and
- * the pricing global's `defaultMarkup`) and cascades entirely in the browser:
+ * active products with their option groups, operator-attachable print files,
+ * stored `product-prices` rows and the pricing global's `defaultMarkup`) and
+ * cascades entirely in the browser:
  *
  *   Category -> Product -> option groups (one select per group) -> Quantity
  *
@@ -74,6 +75,11 @@ export type SnapshotPriceRow = {
   priceOverride?: number | null;
 };
 
+export type SnapshotPrintFile = {
+  id: number;
+  displayName: string;
+};
+
 /** The single JSON payload returned by `GET /api/orders/order-catalogue`. */
 export type CatalogueSnapshot = {
   categories: SnapshotCategory[];
@@ -81,6 +87,8 @@ export type CatalogueSnapshot = {
   /** Stored price-matrix rows keyed by product id (string). */
   prices: Record<string, SnapshotPriceRow[]>;
   defaultMarkup: number;
+  /** Operator-attachable artwork (id + display name only). */
+  printFiles: SnapshotPrintFile[];
 };
 
 /** The minimum a product needs for selection validation + pricing. */

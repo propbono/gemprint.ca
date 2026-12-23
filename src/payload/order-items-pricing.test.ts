@@ -419,6 +419,92 @@ describe("recalculateOrderItems — price recompute", () => {
     expect(result.items[0]).toMatchObject({ lineTotal: 150, unitPrice: 0.6 });
     expect(result.totals.subtotal).toBe(150);
   });
+
+  it("recomputes totals when an item line is removed on update", async () => {
+    const original = {
+      id: 7,
+      channel: "manual",
+      items: [
+        {
+          id: "row-1",
+          product: 10,
+          quantity: 100,
+          options: { optionIds: [100, 200], labels: ["3.5 x 2", "1 Side"] },
+          unitPrice: 1,
+          lineTotal: 100,
+          designFee: 0,
+          priceSource: "catalog",
+        },
+        {
+          id: "row-2",
+          product: 10,
+          quantity: 250,
+          options: { optionIds: [100, 200], labels: ["3.5 x 2", "1 Side"] },
+          unitPrice: 0.6,
+          lineTotal: 150,
+          designFee: 0,
+          priceSource: "catalog",
+        },
+      ],
+      totals: { subtotal: 250, tax: 32.5, shipping: 0, total: 282.5 },
+    };
+    const payload = makePayload();
+    const result = (await recalculateOrderItems(
+      makeArgs({
+        data: { ...original, items: [original.items[0]] },
+        originalDoc: original,
+        operation: "update",
+        payload,
+      })
+    )) as { items: Record<string, unknown>[]; totals: Record<string, number> };
+
+    expect(payload.find).not.toHaveBeenCalled();
+    expect(result.items).toHaveLength(1);
+    expect(result.totals).toEqual({
+      subtotal: 100,
+      tax: 13,
+      shipping: 0,
+      total: 113,
+    });
+  });
+
+  it("recomputes tax/total when only shipping changes on update", async () => {
+    const original = {
+      id: 7,
+      channel: "manual",
+      items: [
+        {
+          id: "row-1",
+          product: 10,
+          quantity: 100,
+          options: { optionIds: [100, 200], labels: ["3.5 x 2", "1 Side"] },
+          unitPrice: 1,
+          lineTotal: 100,
+          designFee: 0,
+          priceSource: "catalog",
+        },
+      ],
+      totals: { subtotal: 100, tax: 13, shipping: 0, total: 113 },
+    };
+    const payload = makePayload();
+    const result = (await recalculateOrderItems(
+      makeArgs({
+        data: { ...original, totals: { shipping: 10 } },
+        originalDoc: original,
+        operation: "update",
+        payload,
+      })
+    )) as { items: Record<string, unknown>[]; totals: Record<string, number> };
+
+    expect(payload.find).not.toHaveBeenCalled();
+    expect(result.items[0]).toEqual(original.items[0]);
+    expect(result.totals).toEqual({
+      subtotal: 100,
+      tax: 14.3,
+      shipping: 10,
+      total: 124.3,
+    });
+  });
 });
 
 describe("preserveReadOnlyOrderFields", () => {

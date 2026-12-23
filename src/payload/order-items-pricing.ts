@@ -222,6 +222,53 @@ function finiteOrZero(value: unknown): number {
 
 type TotalsSource = { totals?: OrderLike["totals"] };
 
+function effectiveShipping(
+  data: TotalsSource,
+  originalDoc: TotalsSource | undefined
+): number {
+  const candidate = data.totals?.shipping ?? originalDoc?.totals?.shipping ?? 0;
+  return typeof candidate === "number" &&
+    Number.isFinite(candidate) &&
+    candidate >= 0
+    ? candidate
+    : 0;
+}
+
+function incomingShipping(data: TotalsSource): number | null {
+  const value = data.totals?.shipping;
+  if (value === undefined || value === null) return null;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : 0;
+}
+
+function shippingChanged(
+  data: TotalsSource,
+  originalDoc: TotalsSource | undefined
+): boolean {
+  const incoming = incomingShipping(data);
+  if (incoming === null) return false;
+  return incoming !== effectiveShipping({ totals: undefined }, originalDoc);
+}
+
+function itemIdList(items: OrderItemLike[]): string[] {
+  return items.filter((item) => item.id != null).map((item) => String(item.id));
+}
+
+function itemsArrayChanged(
+  items: OrderItemLike[],
+  originalItems: OrderItemLike[]
+): boolean {
+  if (items.length !== originalItems.length) return true;
+  const currentIds = new Set(itemIdList(items));
+  const originalIds = new Set(itemIdList(originalItems));
+  if (currentIds.size !== originalIds.size) return true;
+  for (const id of currentIds) {
+    if (!originalIds.has(id)) return true;
+  }
+  return false;
+}
+
 function computeOrderTotals(
   items: OrderItemLike[],
   data: TotalsSource,
@@ -234,15 +281,7 @@ function computeOrderTotals(
       0
     )
   );
-  const shippingCandidate =
-    data.totals?.shipping ?? originalDoc?.totals?.shipping ?? 0;
-  const shipping =
-    typeof shippingCandidate === "number" &&
-    Number.isFinite(shippingCandidate) &&
-    shippingCandidate >= 0
-      ? shippingCandidate
-      : 0;
-  return computeTotals(subtotal, shipping);
+  return computeTotals(subtotal, effectiveShipping(data, originalDoc));
 }
 
 type PricingContext = {
@@ -489,9 +528,10 @@ function resolveCatalogItem(
 /**
  * Validates + re-prices changed catalog items from the stored matrix and
  * recomputes subtotal/tax/total. Runs on create (manual orders) and on update
- * only when an item's selection actually changed, so partial status/payment
- * updates (and unchanged historical lines) are never blocked by catalogue
- * drift.
+ * whenever an item's selection changed, a line was added/removed, or the
+ * operator edited `totals.shipping` — so totals never go stale. Partial
+ * status/payment updates (and unchanged historical lines) are never blocked by
+ * catalogue drift and never rewrite totals.
  */
 export const recalculateOrderItems: CollectionBeforeChangeHook<
   OrderLike
@@ -515,23 +555,33 @@ export const recalculateOrderItems: CollectionBeforeChangeHook<
     operation as "create" | "update"
   );
 
-  if (selections.size === 0) {
-    if (operation !== "create") return data;
+  if (selections.size > 0) {
+    const context = await loadPricingContext(req.payload, productIds, req);
+    const nextItems = items.map((item, index) => {
+      const selection = selections.get(index);
+      if (!selection) return { ...item };
+      return {
+        ...item,
+        ...resolveCatalogItem(index, selection, context, req),
+      };
+    });
+
+    data.items = nextItems;
+    data.totals = computeOrderTotals(nextItems, data, originalDoc);
+    return data;
+  }
+
+  if (operation === "create") {
     data.totals = computeOrderTotals(items, data, originalDoc);
     return data;
   }
 
-  const context = await loadPricingContext(req.payload, productIds, req);
-  const nextItems = items.map((item, index) => {
-    const selection = selections.get(index);
-    if (!selection) return { ...item };
-    return {
-      ...item,
-      ...resolveCatalogItem(index, selection, context, req),
-    };
-  });
+  if (
+    itemsArrayChanged(items, originalItems) ||
+    shippingChanged(data, originalDoc)
+  ) {
+    data.totals = computeOrderTotals(items, data, originalDoc);
+  }
 
-  data.items = nextItems;
-  data.totals = computeOrderTotals(nextItems, data, originalDoc);
   return data;
 };

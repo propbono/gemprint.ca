@@ -3,18 +3,23 @@
  * on mount (`GET /api/orders/order-catalogue`).
  *
  * It answers the whole Category -> Product -> option groups -> quantity
- * cascade plus client-side price preview from a handful of queries, never
- * N+1:
+ * cascade plus client-side price preview and the operator-attachable artwork
+ * list from a handful of queries, never N+1:
  *   1. product-categories (all)
  *   2. active products (all)
- *   3. product-prices rows for those products (`product in ids`)
- *   4. the `pricing` global (defaultMarkup)
+ *   3. print-files (all, id + displayName only)
+ *   4. product-prices rows for those products (`product in ids`)
+ *   5. the `pricing` global (defaultMarkup)
  *
  * Pricing math stays in `src/lib/order-items.ts` / `storefront-prices.ts`; this
  * module only shapes database rows into the compact snapshot.
  */
 
-import type { CatalogueSnapshot, SnapshotPriceRow } from "@/lib/order-items";
+import type {
+  CatalogueSnapshot,
+  SnapshotPriceRow,
+  SnapshotPrintFile,
+} from "@/lib/order-items";
 import { rowOptionIds } from "@/lib/prices/storefront-prices";
 import { DEFAULT_MARKUP } from "@/lib/storefront";
 import type { Payload } from "payload";
@@ -56,6 +61,11 @@ type RawPriceRow = {
   key?: string | null;
   basePrice?: number | null;
   priceOverride?: number | null;
+};
+
+type RawPrintFile = {
+  id: number | string;
+  displayName?: string | null;
 };
 
 function numericId(value: unknown): number | null {
@@ -106,23 +116,31 @@ function normalizePriceRow(row: RawPriceRow): SnapshotPriceRow {
 export async function buildOrderCatalogue(
   payload: Payload
 ): Promise<CatalogueSnapshot> {
-  const [categoriesResult, productsResult] = await Promise.all([
-    payload.find({
-      collection: "product-categories",
-      depth: 0,
-      pagination: false,
-      sort: "name",
-      overrideAccess: true,
-    }),
-    payload.find({
-      collection: "products",
-      where: { active: { equals: true } },
-      depth: 0,
-      pagination: false,
-      sort: "name",
-      overrideAccess: true,
-    }),
-  ]);
+  const [categoriesResult, productsResult, printFilesResult] =
+    await Promise.all([
+      payload.find({
+        collection: "product-categories",
+        depth: 0,
+        pagination: false,
+        sort: "name",
+        overrideAccess: true,
+      }),
+      payload.find({
+        collection: "products",
+        where: { active: { equals: true } },
+        depth: 0,
+        pagination: false,
+        sort: "name",
+        overrideAccess: true,
+      }),
+      payload.find({
+        collection: "print-files",
+        depth: 0,
+        pagination: false,
+        sort: "-createdAt",
+        overrideAccess: true,
+      }),
+    ]);
 
   const categories = (categoriesResult.docs as unknown as RawCategory[]).map(
     (category) => ({
@@ -184,10 +202,18 @@ export async function buildOrderCatalogue(
       ? (pricing as { defaultMarkup: number }).defaultMarkup
       : DEFAULT_MARKUP;
 
+  const printFiles: SnapshotPrintFile[] = (
+    printFilesResult.docs as unknown as RawPrintFile[]
+  ).map((file) => ({
+    id: Number(file.id),
+    displayName: String(file.displayName ?? `print file #${file.id}`),
+  }));
+
   return {
     categories,
     products,
     prices,
     defaultMarkup,
+    printFiles,
   };
 }
