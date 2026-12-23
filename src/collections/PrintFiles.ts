@@ -22,7 +22,10 @@ export const PrintFiles: CollectionConfig = {
   },
   admin: {
     group: "Orders",
-    useAsTitle: "filename",
+    // Show the customer's original file name in relationship fields / lists,
+    // not the private storage key (`filename`). Payload falls back to the id
+    // when `displayName` is unset.
+    useAsTitle: "displayName",
   },
   access: {
     // Print files are private artwork: operators only, never customers.
