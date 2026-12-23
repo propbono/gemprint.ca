@@ -162,14 +162,17 @@ bottom: **Customer & delivery** (client, billing/shipping addresses, notes),
 status, read-only reference/gross/fee/`paidAt`, and the read-only Interac
 confirmation flag `operatorPaymentConfirmed`), **Totals** (read-only
 subtotal / HST / total; `shipping` stays operator-editable), and **Invoice
-(Wave)** (the Wave action panel plus the read-only Wave link/status fields,
-including `invoiceStatus`). Every existing field is kept addressable — no field
-was renamed or dropped.
+(Wave)** (the read-only Wave link/status fields, including `invoiceStatus`).
+The Payload **sidebar** carries the two action panels on update — **Job
+status** (`OrderStatusPanel`) and **Wave invoice** (`WaveInvoicePanel`, with
+Create Wave invoice / Record payment on Wave / Refresh status and the invoice
+PDF link). Every existing field is kept addressable — no field was renamed or
+dropped.
 
 **Create vs edit.** On create the form shows intake only — `orderNumber`,
 `channel`, `client`, addresses, `notes` and `items`. The later-stage sections
 (**Status & system**, **Payment**, **Totals**, **Invoice (Wave)**, plus the
-sidebar Job status panel) are wrapped in
+sidebar Job status and Wave invoice panels) are wrapped in
 `admin.condition: (_data, _sibling, { operation }) => operation !== "create"`,
 so they appear only when managing an existing order. Every required field in a
 hidden section has a default, and `applyOrderCreateDefaults`
@@ -239,6 +242,11 @@ unchanged.
 `displayName` (the `print-files` collection's `useAsTitle`), not the private
 storage key, with a per-line **Download artwork** link to the operator-only
 `GET /api/storefront/uploads/download/[id]` route — see "Print-file storage".
+The route authenticates the operator by reading the admin `payload-token`
+cookie straight from the request and verifying it as a `JWT` Authorization
+header (falling back to an explicit `Authorization` header), so a plain
+browser navigation works regardless of `Origin` / `Sec-Fetch-Site`; a missing,
+invalid or customer token still gets 401.
 
 **Job-status actions.** A sidebar panel (`src/components/admin/order-status-panel.tsx`)
 offers only the legal moves for the current `jobStatus`, computed from the same
@@ -619,8 +627,8 @@ when none matches) and passed explicitly on `invoiceCreate` — Wave's
 "largest + 1" auto-numbering cannot parse the `GEM-Invoice-` prefix, so it is
 never allowed to auto-number. The order number still travels in `poNumber`.
 
-**Creating the invoice (operator, idempotent).** The order edit view's "Wave
-invoice" panel calls the operator-only `POST /api/orders/:id/wave-invoice`
+**Creating the invoice (operator, idempotent).** The order edit view's sidebar
+"Wave invoice" panel calls the operator-only `POST /api/orders/:id/wave-invoice`
 endpoint, which resolves (or creates) the Wave customer by email, creates a
 `SAVED` invoice with one line per checkout line plus the design-service and
 delivery lines (HST 13% on each), and stores the invoice id/number/URLs on the

@@ -16,8 +16,8 @@ import {
   assignOrderNumberBeforeValidate,
   validateOrderNumber,
 } from "../payload/order-number";
-import { orderStatusEndpoints } from "../payload/order-status-endpoints";
 import { orderQuoteEndpoints } from "../payload/order-quote-endpoints";
+import { orderStatusEndpoints } from "../payload/order-status-endpoints";
 import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
 
 /**
@@ -172,6 +172,18 @@ export const Orders: CollectionConfig = {
         condition: showOnUpdate,
         components: {
           Field: "@/components/admin/order-status-panel#OrderStatusPanel",
+        },
+      },
+    },
+    {
+      name: "waveInvoicingActions",
+      type: "ui",
+      label: "Wave invoice",
+      admin: {
+        position: "sidebar",
+        condition: showOnUpdate,
+        components: {
+          Field: "@/components/admin/wave-invoice-panel#WaveInvoicePanel",
         },
       },
     },
@@ -504,16 +516,6 @@ export const Orders: CollectionConfig = {
         condition: showOnUpdate,
       },
       fields: [
-        {
-          name: "waveInvoicingActions",
-          type: "ui",
-          label: "Wave invoice",
-          admin: {
-            components: {
-              Field: "@/components/admin/wave-invoice-panel#WaveInvoicePanel",
-            },
-          },
-        },
         {
           name: "invoiceStatus",
           type: "select",

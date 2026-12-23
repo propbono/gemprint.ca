@@ -207,12 +207,66 @@ export async function createPrintFileRecord(input: {
   }
 }
 
-/** True when the request carries a valid `users` (operator) session. */
+/** Reads a single cookie value out of a raw `Cookie` header. */
+function readCookieValue(headers: Headers, name: string): string | null {
+  const raw = headers.get("cookie");
+  if (!raw) return null;
+  for (const part of raw.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq === -1) continue;
+    if (part.slice(0, eq).trim() !== name) continue;
+    const value = part.slice(eq + 1).trim();
+    if (!value) return null;
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return value;
+    }
+  }
+  return null;
+}
+
+/**
+ * True when the request carries a valid `users` (operator) session.
+ *
+ * Reads candidate tokens straight from the request (an explicit `Authorization:
+ * Bearer|JWT <token>` header, else the `${cookiePrefix}-token` admin cookie)
+ * and verifies each via `payload.auth({ headers: { Authorization: "JWT ..."
+ * } })`. Passing the cookie through Payload's cookie extraction instead would
+ * route through the `Origin`-vs-`csrf` allowlist / `Sec-Fetch-Site` fallback,
+ * which rejects a plain browser navigation (new tab, preview/deploy origin) —
+ * the same class of problem fixed for the customer session in
+ * `src/lib/customer-auth.ts`. Only a `users` session is accepted; a customer
+ * token (even if somehow placed in this cookie) is rejected.
+ */
 export async function authenticateOperator(headers: Headers): Promise<boolean> {
   try {
     const payload = await getPayload({ config });
-    const { user } = await payload.auth({ headers });
-    return user?.collection === "users";
+    const tokens: string[] = [];
+    const authorization = headers.get("authorization");
+    if (authorization) {
+      const match = authorization.match(/^(?:Bearer|JWT)\s+(.+)$/i);
+      if (match?.[1]) tokens.push(match[1].trim());
+    }
+    const cookieToken = readCookieValue(
+      headers,
+      `${payload.config.cookiePrefix ?? "payload"}-token`
+    );
+    if (cookieToken && !tokens.includes(cookieToken)) {
+      tokens.push(cookieToken);
+    }
+    for (const token of tokens) {
+      if (!token) continue;
+      try {
+        const { user } = await payload.auth({
+          headers: new Headers({ Authorization: `JWT ${token}` }),
+        });
+        if (user?.collection === "users") return true;
+      } catch {
+        // Try the next candidate token.
+      }
+    }
+    return false;
   } catch {
     return false;
   }
