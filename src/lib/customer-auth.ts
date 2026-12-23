@@ -155,7 +155,7 @@ export async function getMyOrder(
 }
 
 /**
- * A single order by `orderNumber` (e.g. "GP-2026-0001"), returned only when it
+ * A single order by `orderNumber` (e.g. "GEM-1530"), returned only when it
  * belongs to the customer's client. Used by the confirmation page when a
  * payment rail (Stripe or Interac) redirects back with `?order=<orderNumber>`.
  */

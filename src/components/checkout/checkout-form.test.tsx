@@ -360,7 +360,7 @@ describe("CheckoutForm billing + pre-fill", () => {
     mocks.mockPlaceOrder.mockResolvedValueOnce({
       ok: true,
       orderId: 999,
-      orderNumber: "GP-2026-0001",
+      orderNumber: "GEM-1530",
       totals: { subtotal: 125, tax: 18.85, shipping: 20, total: 163.85 },
     });
     renderForm({
@@ -499,7 +499,7 @@ describe("CheckoutForm payment step", () => {
     vi.mocked(placeOrder).mockResolvedValue({
       ok: true,
       orderId: 1,
-      orderNumber: "GP-2026-0001",
+      orderNumber: "GEM-1530",
       totals: PLACED_TOTALS,
     });
 
@@ -518,14 +518,14 @@ describe("CheckoutForm payment step", () => {
     expect(
       screen.getByRole("button", { name: /pay now/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/GP-2026-0001/)).toBeInTheDocument();
+    expect(screen.getByText(/GEM-1530/)).toBeInTheDocument();
   });
 
   it("redirects to the hosted checkout after choosing a method", async () => {
     vi.mocked(placeOrder).mockResolvedValue({
       ok: true,
       orderId: 1,
-      orderNumber: "GP-2026-0001",
+      orderNumber: "GEM-1530",
       totals: PLACED_TOTALS,
     });
     vi.mocked(startPayment).mockResolvedValue({
@@ -604,7 +604,7 @@ describe("CheckoutForm payment step", () => {
     vi.mocked(placeOrder).mockResolvedValue({
       ok: true,
       orderId: 1,
-      orderNumber: "GP-2026-0001",
+      orderNumber: "GEM-1530",
       totals: PLACED_TOTALS,
     });
     vi.mocked(startPayment).mockResolvedValue({
@@ -637,7 +637,7 @@ describe("CheckoutForm payment step", () => {
         customerEmail: CUSTOMER.email,
         order: {
           orderId: 1,
-          orderNumber: "GP-2026-0001",
+          orderNumber: "GEM-1530",
           totals: PLACED_TOTALS,
         },
       })
@@ -652,7 +652,7 @@ describe("CheckoutForm payment step", () => {
     expect(
       await screen.findByRole("button", { name: /pay now/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/GP-2026-0001/)).toBeInTheDocument();
+    expect(screen.getByText(/GEM-1530/)).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole("button", { name: /cancel payment and start over/i })
@@ -671,7 +671,7 @@ describe("CheckoutForm payment step", () => {
         customerEmail: "someone-else@example.com",
         order: {
           orderId: 1,
-          orderNumber: "GP-2026-0001",
+          orderNumber: "GEM-1530",
           totals: PLACED_TOTALS,
         },
       })

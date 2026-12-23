@@ -12,7 +12,7 @@ vi.mock("payload", async (importOriginal) => {
 function fakeOrder(overrides: Partial<Order> = {}): Order {
   return {
     id: 1,
-    orderNumber: "GP-2026-0001",
+    orderNumber: "GEM-1530",
     client: 42,
     channel: "site",
     jobStatus: "quote",

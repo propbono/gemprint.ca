@@ -392,19 +392,17 @@ async function createOrderWithUniqueNumber(
   payload: Payload,
   data: NewOrderData
 ): Promise<{ id: number; orderNumber: string }> {
-  const year = new Date().getFullYear();
   for (let attempt = 0; attempt < ORDER_NUMBER_RETRIES; attempt += 1) {
     const existing = await payload.find({
       collection: "orders",
-      where: { orderNumber: { like: `GP-${year}-%` } },
+      where: { orderNumber: { like: "GEM-%" } },
       select: { orderNumber: true },
       limit: 10000,
       depth: 0,
       overrideAccess: true,
     });
     const orderNumber = computeNextOrderNumber(
-      existing.docs.map((doc) => doc.orderNumber),
-      year
+      existing.docs.map((doc) => doc.orderNumber)
     );
 
     try {

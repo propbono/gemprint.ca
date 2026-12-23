@@ -28,7 +28,7 @@ vi.mock("payload", async (importOriginal) => {
 function makeOrder(overrides: Partial<PaymentOrder> = {}): PaymentOrder {
   return {
     id: 1,
-    orderNumber: "GP-2026-0001",
+    orderNumber: "GEM-1530",
     items: [
       {
         name: "Business Cards · 3.5 x 1.75",
@@ -209,15 +209,15 @@ describe("stripeProvider.start", () => {
       )
     ).toEqual(["cad", "cad", "cad", "cad"]);
     expect(params.success_url).toBe(
-      "https://gemprint.ca/checkout/confirmation?order=GP-2026-0001"
+      "https://gemprint.ca/checkout/confirmation?order=GEM-1530"
     );
     expect(params.cancel_url).toBe(
-      "https://gemprint.ca/checkout/confirmation?order=GP-2026-0001&cancelled=1"
+      "https://gemprint.ca/checkout/confirmation?order=GEM-1530&cancelled=1"
     );
     expect(params.client_reference_id).toBe("1");
     expect(params.metadata).toEqual({
       orderId: "1",
-      orderNumber: "GP-2026-0001",
+      orderNumber: "GEM-1530",
     });
     expect(params.payment_intent_data.statement_descriptor_suffix).toBe(
       "GEMPRINT"
