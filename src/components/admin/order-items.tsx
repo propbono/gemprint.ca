@@ -3,6 +3,7 @@
 import { Button, useAllFormFields, useConfig, useForm } from "@payloadcms/ui";
 import {
   type CatalogueSnapshot,
+  type ItemCombinationPricing,
   categoryFromSnapshot,
   defaultQuantityForProduct,
   designFeeForCategory,
@@ -208,6 +209,61 @@ function NoPriceBlock({
   );
 }
 
+function ManualPriceNote({ row }: { row: ItemRow }) {
+  return (
+    <div style={{ fontSize: "13px", color: "var(--theme-elevation-600)" }}>
+      Manual price: {formatMoney(row.lineTotal)}{" "}
+      {typeof row.unitPrice === "number"
+        ? `(unit ${formatMoney(row.unitPrice)})`
+        : ""}{" "}
+      — preserved as-is on save.
+    </div>
+  );
+}
+
+function PriceLine({
+  lineTotal,
+  unitPrice,
+  designFee,
+}: {
+  lineTotal: number;
+  unitPrice: number;
+  designFee: number;
+}) {
+  return (
+    <div
+      style={{
+        fontSize: "13px",
+        color: "var(--theme-elevation-800, #1e293b)",
+        lineHeight: 1.5,
+      }}
+    >
+      <strong>Line total: {formatMoney(lineTotal)}</strong>
+      {" · "}Unit: {formatMoney(unitPrice)}
+      {designFee > 0 ? ` · Design service: ${formatMoney(designFee)}` : ""}
+    </div>
+  );
+}
+
+function hasStoredFallback(
+  pricing: Extract<ItemCombinationPricing, { ok: false }>,
+  row: ItemRow
+): row is ItemRow & { unitPrice: number; lineTotal: number } {
+  return (
+    pricing.reason === "no-price" &&
+    typeof row.unitPrice === "number" &&
+    Number.isFinite(row.unitPrice) &&
+    typeof row.lineTotal === "number" &&
+    Number.isFinite(row.lineTotal)
+  );
+}
+
+function fallbackDesignFee(row: ItemRow): number {
+  return typeof row.designFee === "number" && Number.isFinite(row.designFee)
+    ? row.designFee
+    : 0;
+}
+
 function RowPrice({
   row,
   snapshot,
@@ -222,15 +278,7 @@ function RowPrice({
   quoteError?: string | null;
 }) {
   if (row.priceSource === "manual") {
-    return (
-      <div style={{ fontSize: "13px", color: "var(--theme-elevation-600)" }}>
-        Manual price: {formatMoney(row.lineTotal)}{" "}
-        {typeof row.unitPrice === "number"
-          ? `(unit ${formatMoney(row.unitPrice)})`
-          : ""}{" "}
-        — preserved as-is on save.
-      </div>
-    );
+    return <ManualPriceNote row={row} />;
   }
 
   if (!snapshot) return null;
@@ -256,45 +304,21 @@ function RowPrice({
 
   if (pricing.ok) {
     return (
-      <div
-        style={{
-          fontSize: "13px",
-          color: "var(--theme-elevation-800, #1e293b)",
-          lineHeight: 1.5,
-        }}
-      >
-        <strong>Line total: {formatMoney(pricing.lineTotal)}</strong>
-        {" · "}Unit: {formatMoney(pricing.unitPrice)}
-        {pricing.designFee > 0
-          ? ` · Design service: ${formatMoney(pricing.designFee)}`
-          : ""}
-      </div>
+      <PriceLine
+        lineTotal={pricing.lineTotal}
+        unitPrice={pricing.unitPrice}
+        designFee={pricing.designFee}
+      />
     );
   }
 
-  if (
-    pricing.reason === "no-price" &&
-    typeof row.unitPrice === "number" &&
-    Number.isFinite(row.unitPrice) &&
-    typeof row.lineTotal === "number" &&
-    Number.isFinite(row.lineTotal)
-  ) {
-    const designFee =
-      typeof row.designFee === "number" && Number.isFinite(row.designFee)
-        ? row.designFee
-        : 0;
+  if (hasStoredFallback(pricing, row)) {
     return (
-      <div
-        style={{
-          fontSize: "13px",
-          color: "var(--theme-elevation-800, #1e293b)",
-          lineHeight: 1.5,
-        }}
-      >
-        <strong>Line total: {formatMoney(row.lineTotal)}</strong>
-        {" · "}Unit: {formatMoney(row.unitPrice)}
-        {designFee > 0 ? ` · Design service: ${formatMoney(designFee)}` : ""}
-      </div>
+      <PriceLine
+        lineTotal={row.lineTotal}
+        unitPrice={row.unitPrice}
+        designFee={fallbackDesignFee(row)}
+      />
     );
   }
 
