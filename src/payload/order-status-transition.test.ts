@@ -11,7 +11,6 @@ describe("isJobStatus", () => {
     for (const value of [
       "quote",
       "paid",
-      "sent_to_sinalite",
       "in_production",
       "shipped",
       "delivered",
@@ -44,6 +43,45 @@ describe("validateJobStatusTransition (shared source of truth)", () => {
     const result = validateJobStatusTransition({
       previousStatus: "quote",
       nextStatus: "in_production",
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it("moves paid straight into production (no sent_to_sinalite step)", () => {
+    expect(
+      validateJobStatusTransition({
+        previousStatus: "paid",
+        nextStatus: "in_production",
+      })
+    ).toEqual({ ok: true });
+  });
+
+  it("treats delivered as terminal: no hold or cancel", () => {
+    for (const target of ["on_hold", "cancelled", "paid"] as const) {
+      const result = validateJobStatusTransition({
+        previousStatus: "delivered",
+        nextStatus: target,
+        actorCollection: "users",
+      });
+      expect(result.ok).toBe(false);
+    }
+  });
+
+  it("allows an operator to correct delivered one step back to shipped", () => {
+    expect(
+      validateJobStatusTransition({
+        previousStatus: "delivered",
+        nextStatus: "shipped",
+        actorCollection: "users",
+      })
+    ).toEqual({ ok: true });
+  });
+
+  it("rejects a customer moving a delivered order back to shipped", () => {
+    const result = validateJobStatusTransition({
+      previousStatus: "delivered",
+      nextStatus: "shipped",
+      actorCollection: "customers",
     });
     expect(result.ok).toBe(false);
   });
@@ -81,8 +119,8 @@ describe("legalJobStatusActions", () => {
     expect(legalJobStatusActions("paid")).toEqual([
       {
         kind: "forward",
-        target: "sent_to_sinalite",
-        label: "Sent to SinaLite",
+        target: "in_production",
+        label: "In production",
       },
       { kind: "backward", target: "quote", label: "Move back to Quote" },
       { kind: "hold", target: "on_hold", label: "On hold" },
@@ -90,11 +128,9 @@ describe("legalJobStatusActions", () => {
     ]);
   });
 
-  it("offers only backward, hold and cancel at the final working status", () => {
+  it("offers only the one-step back correction for a delivered order", () => {
     expect(legalJobStatusActions("delivered")).toEqual([
       { kind: "backward", target: "shipped", label: "Move back to Shipped" },
-      { kind: "hold", target: "on_hold", label: "On hold" },
-      { kind: "cancel", target: "cancelled", label: "Cancelled" },
     ]);
   });
 
@@ -123,7 +159,6 @@ describe("legalJobStatusActions", () => {
     for (const current of [
       "quote",
       "paid",
-      "sent_to_sinalite",
       "in_production",
       "shipped",
       "delivered",

@@ -23,11 +23,13 @@ export type {
  * stays readable even though the `jobStatus` select lives on the `orders`
  * collection):
  *
- *   quote -> paid -> sent_to_sinalite -> in_production -> shipped -> delivered
+ *   quote -> paid -> in_production -> shipped -> delivered
  *
  * Exceptions:
  * - `cancelled` is terminal and reachable from any non-terminal, non-cancelled
  *   status.
+ * - `delivered` is terminal: no forward move, no hold, no cancel — only an
+ *   operator's one-step back correction to `shipped`.
  * - `on_hold` pauses the job. Entering it stores the previous status in
  *   `statusBeforeHold`; resuming restores that status.
  * - A one-step backward move (e.g. shipped -> in_production) is allowed so an

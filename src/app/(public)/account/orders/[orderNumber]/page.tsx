@@ -13,6 +13,7 @@ import {
 import { getCurrentCustomer, getMyOrderByNumber } from "@/lib/customer-auth";
 import { relationshipId } from "@/lib/order-items";
 import { orderItemProductId } from "@/lib/reorder";
+import { safeTrackingUrl } from "@/lib/tracking";
 import type { Address, Order } from "@/payload-types";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -45,6 +46,56 @@ function numericRelationshipId(value: unknown): number | null {
   return typeof numeric === "number" && Number.isInteger(numeric)
     ? numeric
     : null;
+}
+
+function TrackingCard({
+  carrier,
+  number,
+  url,
+}: {
+  carrier: string | null;
+  number: string | null;
+  url: string | null;
+}) {
+  if (!(carrier || number || url)) return null;
+  return (
+    <div className="mb-8 rounded-xl border bg-card p-4 sm:p-5">
+      <Heading as="h2" className="mb-3 text-xl sm:text-xl">
+        Tracking
+      </Heading>
+      <dl className="grid gap-2 text-sm">
+        {carrier ? (
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground">Carrier</dt>
+            <dd className="font-medium text-foreground">{carrier}</dd>
+          </div>
+        ) : null}
+        {number ? (
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground">Tracking number</dt>
+            <dd className="font-medium tabular-nums text-foreground">
+              {number}
+            </dd>
+          </div>
+        ) : null}
+        {url ? (
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground">Track</dt>
+            <dd>
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
+              >
+                Track shipment
+              </a>
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+    </div>
+  );
 }
 
 function StatusCard({ label, value }: { label: string; value: string }) {
@@ -153,6 +204,9 @@ export default async function AccountOrderDetailPage({
   const addressLines = details.shippingAddress
     ? shippingAddressLines(details.shippingAddress)
     : [];
+  const trackingCarrier = order.trackingCarrier?.trim() || null;
+  const trackingNumber = order.trackingNumber?.trim() || null;
+  const trackingUrl = safeTrackingUrl(order.trackingUrl);
 
   return (
     <Container>
@@ -275,6 +329,12 @@ export default async function AccountOrderDetailPage({
             </div>
           </dl>
         </div>
+
+        <TrackingCard
+          carrier={trackingCarrier}
+          number={trackingNumber}
+          url={trackingUrl}
+        />
 
         {addressLines.length > 0 ? (
           <div className="mb-8 rounded-xl border bg-card p-4 sm:p-5">

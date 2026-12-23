@@ -1,4 +1,5 @@
 import type { CollectionConfig, Condition } from "payload";
+import { validateTrackingUrl } from "../lib/tracking";
 import {
   customerOrdersWhere,
   isAdminOrOperator,
@@ -30,8 +31,9 @@ import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
  *
  * JOB lifecycle (enforced by a `beforeChange` hook, see
  * `src/payload/order-lifecycle.ts`):
- *   quote -> paid -> sent_to_sinalite -> in_production -> shipped -> delivered
- * with `on_hold` (pause/resume) and `cancelled` (terminal).
+ *   quote -> paid -> in_production -> shipped -> delivered
+ * with `on_hold` (pause/resume) and `cancelled` (terminal; `delivered` is also
+ * terminal except for an operator's one-step back correction to `shipped`).
  *
  * INVOICE axis (`invoiceStatus`) mirrors the linked Wave invoice and is tracked
  * independently of the JOB axis — an order can be in production while its
@@ -225,6 +227,40 @@ export const Orders: CollectionConfig = {
     },
     {
       type: "collapsible",
+      label: "Shipping & tracking",
+      admin: {
+        condition: showOnUpdate,
+      },
+      fields: [
+        {
+          name: "trackingCarrier",
+          type: "text",
+          admin: {
+            description:
+              "Shipping carrier (e.g. Canada Post, UPS, Purolator). Fill in when the order ships.",
+          },
+        },
+        {
+          name: "trackingNumber",
+          type: "text",
+          admin: {
+            description:
+              "The carrier's tracking number, shown to the customer once the order ships.",
+          },
+        },
+        {
+          name: "trackingUrl",
+          type: "text",
+          validate: validateTrackingUrl,
+          admin: {
+            description:
+              "Optional tracking link (must start with http:// or https://). Shown to the customer as a Track shipment link.",
+          },
+        },
+      ],
+    },
+    {
+      type: "collapsible",
       label: "Items & artwork",
       fields: [
         {
@@ -351,7 +387,6 @@ export const Orders: CollectionConfig = {
           options: [
             { label: "Quote", value: "quote" },
             { label: "Paid", value: "paid" },
-            { label: "Sent to SinaLite", value: "sent_to_sinalite" },
             { label: "In production", value: "in_production" },
             { label: "Shipped", value: "shipped" },
             { label: "Delivered", value: "delivered" },

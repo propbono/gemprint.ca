@@ -76,4 +76,21 @@ describe("Orders admin layout", () => {
     ).toBe(true);
     expect(findField(fields, "wavePdfUrl")).toBeDefined();
   });
+
+  it("groups tracking fields in a Shipping & tracking collapsible hidden on create", () => {
+    const collapsible = collapsibleContaining(fields, "trackingCarrier");
+    expect(collapsible?.label).toBe("Shipping & tracking");
+    expect(collapsible?.admin?.condition).toBeTypeOf("function");
+    expect(collapsible?.fields?.some((f) => f.name === "trackingNumber")).toBe(
+      true
+    );
+    expect(collapsible?.fields?.some((f) => f.name === "trackingUrl")).toBe(
+      true
+    );
+
+    const trackingUrl = findField(fields, "trackingUrl") as AnyField & {
+      validate?: unknown;
+    };
+    expect(trackingUrl?.validate).toBeTypeOf("function");
+  });
 });

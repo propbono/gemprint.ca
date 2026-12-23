@@ -155,6 +155,8 @@ by name or email (it stores an id and Payload does not traverse into
 
 **Order edit view.** Fields are grouped into collapsible sections read top to
 bottom: **Customer & delivery** (client, billing/shipping addresses, notes),
+**Shipping & tracking** (operator-entered `trackingCarrier` / `trackingNumber` /
+optional `trackingUrl`, shown to the customer once the order ships),
 **Items & artwork** (the catalogue cascade described below), **Status & system**
 (`jobStatus`, read-only `statusBeforeHold` / `createdBy`), **Payment** (provider,
 status, read-only reference/gross/fee/`paidAt`, and the read-only Interac
@@ -169,7 +171,8 @@ dropped.
 
 **Create vs edit.** On create the form shows intake only — `orderNumber`,
 `channel`, `client`, addresses, `notes` and `items`. The later-stage sections
-(**Status & system**, **Payment**, **Totals**, **Invoice (Wave)**, plus the
+(**Shipping & tracking**, **Status & system**, **Payment**, **Totals**,
+**Invoice (Wave)**, plus the
 sidebar Job status and Wave invoice panels) are wrapped in
 `admin.condition: (_data, _sibling, { operation }) => operation !== "create"`,
 so they appear only when managing an existing order. Every required field in a
@@ -275,7 +278,10 @@ invalid or customer token still gets 401.
 offers only the legal moves for the current `jobStatus`, computed from the same
 pure rules the lifecycle hook enforces (`src/payload/order-status-transition.ts`):
 the next forward step, a one-step back correction, put on hold / resume (via
-`statusBeforeHold`), and cancel. For a pending Interac order it also shows
+`statusBeforeHold`), and cancel. The forward flow is
+`quote → paid → in_production → shipped → delivered`; `delivered` is terminal
+(operators keep only the one-step back correction to `shipped`) and
+`cancelled` is terminal. For a pending Interac order it also shows
 **Confirm payment received**, which calls the shared `markOrderPaid` payment
 path and then sets `operatorPaymentConfirmed`. Job-status buttons post to the
 guarded `POST /api/orders/:id/status` endpoint
@@ -402,7 +408,9 @@ deleted.
   customer plus a `clients` row. `/account` lists the signed-in customer's own
   orders (scoped by their `client`) and links each to
   `/account/orders/[orderNumber]`, an ownership-checked detail view with items,
-  statuses, totals, shipping address and the invoice PDF link (operator-only
+  statuses, totals, shipping address, the invoice PDF link and — once the
+  operator fills in tracking — a **Tracking** block (carrier, tracking number
+  and a safe **Track shipment** link when a tracking URL is set; operator-only
   fields such as order notes are never returned or rendered there). **Order
   again** rebuilds cart lines from the current catalogue and re-quotes every
   line through `/api/storefront/price` (never the old order prices), skipping
