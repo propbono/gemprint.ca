@@ -163,8 +163,12 @@ export type WaveInvoicePaymentCreateManualInput = {
   paymentAccountId: WaveId;
   /** Gross amount in CAD — Wave's `Decimal` scalar serializes as a string. */
   amount: string;
-  paymentDate?: string | null;
-  paymentMethod?: WavePaymentMethod | null;
+  /** Payment date — Wave's `Date` scalar (ISO date string). */
+  paymentDate: string;
+  /** Wave's `InvoicePaymentMethod` enum. */
+  paymentMethod: WavePaymentMethod;
+  /** Wave's `Decimal` scalar — "1" for the home currency (CAD). */
+  exchangeRate: string;
   memo?: string | null;
 };
 

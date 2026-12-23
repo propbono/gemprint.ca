@@ -247,7 +247,14 @@ describe("operation gate forwards businessId", () => {
     });
     const result = await invoicePaymentCreateManual(
       "business-1",
-      { invoiceId: "i1", paymentAccountId: "acct-1", amount: "123.45" },
+      {
+        invoiceId: "i1",
+        paymentAccountId: "acct-1",
+        amount: "123.45",
+        paymentDate: "2026-12-25",
+        paymentMethod: "OTHER",
+        exchangeRate: "1",
+      },
       { env: ENABLED, fetchFn }
     );
     expect(result).toMatchObject({ skipped: false, ok: true });
