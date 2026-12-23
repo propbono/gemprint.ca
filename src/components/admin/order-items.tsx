@@ -705,7 +705,7 @@ function ItemRowEditor({
         }
       />
 
-      {!isManual ? <RowPrice row={row} snapshot={snapshot} /> : null}
+      <RowPrice row={row} snapshot={snapshot} />
       <RowPrintFilePicker
         row={row}
         keyPrefix={key}
@@ -886,9 +886,17 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
   const removeRow = useCallback(
     (index: number) => {
       if (readOnly) return;
+      const row = rows[index];
+      const key = row ? rowKey(row, index) : `index-${index}`;
       removeFieldRow({ path, rowIndex: index });
+      setCategoryChoice((current) => {
+        if (!(key in current)) return current;
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
     },
-    [path, readOnly, removeFieldRow]
+    [path, readOnly, removeFieldRow, rows]
   );
 
   const onCategoryChange = useCallback(
