@@ -243,7 +243,7 @@ payment as **pending** until the `checkout.session.completed` webhook (next
 slice) marks it paid — it never claims paid from the redirect alone.
 
 **Interac e-Transfer (manual).** The customer sends an Interac e-Transfer from
-their own bank to the receiving email, puts the order number (`GP-YYYY-NNNN`)
+their own bank to the receiving email, puts the order number (`GEM-####`)
 in the transfer's message/memo field, and the confirmation page shows the
 instructions. There is no gateway session and no webhook: the order stays
 **pending** until an operator ticks `operatorPaymentConfirmed` on the order in
