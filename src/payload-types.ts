@@ -371,7 +371,7 @@ export interface Order {
    */
   waveInvoiceId?: string | null;
   /**
-   * The Wave invoice number (Wave owns the sequence).
+   * The Wave invoice number (the GEM-Invoice-#### series Gemprint assigns).
    */
   waveInvoiceNumber?: string | null;
   /**
@@ -379,13 +379,21 @@ export interface Order {
    */
   waveInvoiceUrl?: string | null;
   /**
-   * Wave pdfUrl — a bearer link; operators only, never logged.
+   * Wave pdfUrl — a bearer link; readable by the owning customer and operators, never logged.
    */
   wavePdfUrl?: string | null;
   /**
    * When the Wave invoice was created.
    */
   waveInvoicedAt?: string | null;
+  /**
+   * The Wave invoicePayment id, set when the order's payment was recorded on Wave.
+   */
+  wavePaymentId?: string | null;
+  /**
+   * When the order's payment was recorded on Wave (the idempotency guard).
+   */
+  wavePaymentRecordedAt?: string | null;
   /**
    * Provider id that confirmed this payment (e.g. stripe, interac). Free text so adding a rail never needs a schema change.
    */
@@ -804,6 +812,8 @@ export interface OrdersSelect<T extends boolean = true> {
   waveInvoiceUrl?: T;
   wavePdfUrl?: T;
   waveInvoicedAt?: T;
+  wavePaymentId?: T;
+  wavePaymentRecordedAt?: T;
   paymentProvider?: T;
   paymentStatus?: T;
   paymentReference?: T;

@@ -1,4 +1,5 @@
 import { roundMoney } from "@/lib/checkout";
+import { recordWavePaymentForOrder } from "@/lib/wave/service";
 import type { Order } from "@/payload-types";
 import { getPayload } from "payload";
 import config from "../../../payload.config";
@@ -15,7 +16,8 @@ import config from "../../../payload.config";
  * - Advances `jobStatus` `quote -> paid` through the normal Payload update, so
  *   the `enforceJobStatusLifecycle` beforeChange hook still runs and anything
  *   that would bypass the lifecycle is rejected.
- * - Does NOT touch `invoiceStatus` — Wave owns that axis later.
+ * - Does NOT set `invoiceStatus` directly — Wave owns that axis; the
+ *   best-effort Wave payment mirror may refresh it from Wave's value.
  * - Never logs secrets or card data (there is none by construction).
  */
 
@@ -51,17 +53,9 @@ export async function markOrderPaid(
     return { ok: false, error: "order not found" };
   }
 
-  if (input.gross != null && Number.isFinite(input.gross)) {
-    const expectedTotal = existing.totals?.total;
-    if (typeof expectedTotal !== "number" || !Number.isFinite(expectedTotal)) {
-      return {
-        ok: false,
-        error: "order total is missing; cannot reconcile payment",
-      };
-    }
-    if (roundMoney(input.gross) !== roundMoney(expectedTotal)) {
-      return { ok: false, error: "payment amount does not match order total" };
-    }
+  const reconciliationError = reconcileGrossError(existing, input.gross);
+  if (reconciliationError) {
+    return { ok: false, error: reconciliationError };
   }
 
   if (isAlreadyPaid(existing)) {
@@ -88,6 +82,12 @@ export async function markOrderPaid(
       },
     });
 
+    // Best-effort: mirror the payment onto the order's Wave invoice (when it
+    // has one). The order's own paid status is already committed and is never
+    // rolled back by a Wave failure — the operator can retry via the admin's
+    // "Record payment on Wave" action.
+    await recordWavePaymentIfInvoiced(payload, updated, orderId);
+
     return { ok: true, order: updated, alreadyPaid: false };
   } catch (error) {
     return {
@@ -100,4 +100,38 @@ export async function markOrderPaid(
 
 function isAlreadyPaid(order: Order): boolean {
   return order.paymentStatus === "paid";
+}
+
+/**
+ * Return an operator-visible reconciliation error, or `null` when the gross
+ * amount (when provided) matches the order total.
+ */
+function reconcileGrossError(order: Order, gross?: number): string | null {
+  if (gross == null || !Number.isFinite(gross)) return null;
+  const expectedTotal = order.totals?.total;
+  if (typeof expectedTotal !== "number" || !Number.isFinite(expectedTotal)) {
+    return "order total is missing; cannot reconcile payment";
+  }
+  if (roundMoney(gross) !== roundMoney(expectedTotal)) {
+    return "payment amount does not match order total";
+  }
+  return null;
+}
+
+/**
+ * Mirror the just-confirmed payment onto the order's Wave invoice (when it
+ * has one), logging — never throwing — on failure so the paid status stays.
+ */
+async function recordWavePaymentIfInvoiced(
+  payload: { logger?: { warn?: (message: string) => void } },
+  updated: Order,
+  orderId: number | string
+): Promise<void> {
+  if (!updated.waveInvoiceId) return;
+  const waveResult = await recordWavePaymentForOrder(orderId);
+  if (!waveResult.ok) {
+    payload.logger?.warn?.(
+      `[orders] could not record Wave payment for ${updated.orderNumber ?? orderId}: ${waveResult.error}`
+    );
+  }
 }

@@ -2,11 +2,11 @@
  * Wave GraphQL operations — every document in one place, one typed wrapper
  * per operation, and the pure order -> invoice-input builders.
  *
- * All shapes follow Wave's public GraphQL schema. No operation creates
- * an invoice in this slice; these are the typed call surfaces the next slice
- * wires into the order-confirmed flow. Every wrapper goes through
- * `runWaveOperation`, so with invoicing off/unconfigured each returns
- * `{ skipped: true }` and never hits the network.
+ * All shapes follow Wave's public GraphQL schema. These are the typed call
+ * surfaces `service.ts` orchestrates (customer upsert, invoice create/send,
+ * invoice listing for the `GEM-Invoice-####` series, and payment recording).
+ * Every wrapper goes through `runWaveOperation`, so with invoicing
+ * off/unconfigured each returns `{ skipped: true }` and never hits the network.
  */
 
 import { roundMoney } from "@/lib/checkout";
@@ -16,6 +16,7 @@ import {
   runWaveOperation,
 } from "./client";
 import type {
+  BusinessData,
   CustomerCreateData,
   InvoiceApproveData,
   InvoiceCreateData,
@@ -23,6 +24,7 @@ import type {
   InvoicePaymentCreateManualData,
   InvoiceSendData,
   ListCustomersByEmailData,
+  ListInvoicesData,
   ProductsData,
   SalesTaxesData,
   WaveCustomerCreateInput,
@@ -190,6 +192,33 @@ const DOCUMENTS = {
       }
     }
   `,
+  listInvoices: /* GraphQL */ `
+    query WaveListInvoices($businessId: ID!, $page: Int, $pageSize: Int) {
+      business(id: $businessId) {
+        invoices(page: $page, pageSize: $pageSize) {
+          pageInfo {
+            currentPage
+            totalPages
+            totalCount
+          }
+          edges {
+            node {
+              id
+              invoiceNumber
+            }
+          }
+        }
+      }
+    }
+  `,
+  business: /* GraphQL */ `
+    query WaveBusiness($businessId: ID!) {
+      business(id: $businessId) {
+        id
+        emailSendEnabled
+      }
+    }
+  `,
 } as const;
 
 /** Find an existing Wave customer by email (dedupe before create). */
@@ -241,7 +270,7 @@ export function salesTaxes(
   );
 }
 
-/** Create the invoice (no invoice is created in this slice — call surface only). */
+/** Create the invoice. */
 export function invoiceCreate(
   input: WaveInvoiceCreateInput,
   options: WaveOperationOptions = {}
@@ -305,6 +334,73 @@ export function getInvoice(
   );
 }
 
+/** List invoices one page at a time (used to continue the `GEM-Invoice-####` series). */
+export function listInvoices(
+  businessId: string,
+  page: number,
+  pageSize: number,
+  options: WaveOperationOptions = {}
+): Promise<WaveOperationResult<ListInvoicesData>> {
+  return runWaveOperation(
+    DOCUMENTS.listInvoices,
+    { businessId, page, pageSize },
+    { ...options, businessId: options.businessId ?? businessId }
+  );
+}
+
+/** Read the Wave business (for `emailSendEnabled`). */
+export function business(
+  businessId: string,
+  options: WaveOperationOptions = {}
+): Promise<WaveOperationResult<BusinessData>> {
+  return runWaveOperation(
+    DOCUMENTS.business,
+    { businessId },
+    { ...options, businessId: options.businessId ?? businessId }
+  );
+}
+
+const INVOICE_LIST_PAGE_SIZE = 100;
+
+/**
+ * Collect every invoice number the business has, paginating page by page.
+ * Returns the raw strings so the pure `computeNextInvoiceNumber` stays the
+ * only place the `GEM-Invoice-####` sequence is decided.
+ */
+export async function listRecentInvoiceNumbers(
+  businessId: string,
+  options: WaveOperationOptions = {}
+): Promise<WaveOperationResult<string[]>> {
+  const numbers: string[] = [];
+  let page = 1;
+  let totalPages = 1;
+
+  for (let i = 0; i < 100; i += 1) {
+    const result = await listInvoices(
+      businessId,
+      page,
+      INVOICE_LIST_PAGE_SIZE,
+      options
+    );
+    if (result.skipped) return { skipped: true };
+    if (!result.ok) return result;
+
+    const invoices = result.data.business?.invoices;
+    for (const edge of invoices?.edges ?? []) {
+      const number = edge.node.invoiceNumber;
+      if (typeof number === "string" && number.trim().length > 0) {
+        numbers.push(number);
+      }
+    }
+
+    totalPages = invoices?.pageInfo?.totalPages ?? 1;
+    if (page >= totalPages) break;
+    page += 1;
+  }
+
+  return { skipped: false, ok: true, data: numbers };
+}
+
 // ── Order -> invoice input builders (pure, unit-tested) ─────────────────────
 
 /** `YYYY-MM-DD` from a Date (UTC, so the date never shifts across timezones). */
@@ -329,6 +425,37 @@ export function moneyToDecimalString(value: number): string {
 
 export function quantityToDecimalString(value: number): string {
   return String(Number.isFinite(value) ? value : 0);
+}
+
+/** `GEM-Invoice-0001` from a single sequence number (zero-padded to 4 digits). */
+export function formatInvoiceNumber(sequence: number): string {
+  return `GEM-Invoice-${String(sequence).padStart(4, "0")}`;
+}
+
+/**
+ * Next sequence in the `GEM-Invoice-####` series: the maximum existing
+ * matching sequence plus one. Numbers that do not match the prefix are
+ * ignored. When nothing matches the series starts at `GEM-Invoice-0001`.
+ *
+ * The series is the captain's decision (see README "Wave invoicing"): the
+ * existing Wave invoices are `GEM-Invoice-0526`, `GEM-Invoice-0525`, … and
+ * Wave's "largest + 1" auto-numbering cannot parse the prefix, so the number
+ * is always passed explicitly on `invoiceCreate`.
+ */
+export function computeNextInvoiceNumber(
+  existingInvoiceNumbers: string[]
+): string {
+  const pattern = /^GEM-Invoice-(\d+)$/;
+  let maxSequence = 0;
+  for (const number of existingInvoiceNumbers) {
+    const match = pattern.exec(number);
+    if (!match) continue;
+    const sequence = Number.parseInt(match[1], 10);
+    if (Number.isInteger(sequence) && sequence > maxSequence) {
+      maxSequence = sequence;
+    }
+  }
+  return formatInvoiceNumber(maxSequence + 1);
 }
 
 /**
@@ -384,6 +511,11 @@ export type BuildInvoiceInputArgs = {
   order: WaveOrderLike;
   customerId: string;
   settings: WaveInvoiceSettings;
+  /**
+   * The explicit `GEM-Invoice-####` number (from `computeNextInvoiceNumber`).
+   * Always passed so Wave never falls back to auto-numbering.
+   */
+  invoiceNumber: string;
   /** Issue date; defaults to today (UTC). */
   invoiceDate?: string;
   /** Due date; defaults to `invoiceDate + settings.dueDays`. */
@@ -395,9 +527,8 @@ export type BuildInvoiceInputArgs = {
 /**
  * Build `InvoiceCreateInput` from an order + the `wave-settings` global.
  *
- * - `poNumber` = the order number (Wave numbers the invoice itself; the order
- *   id is the retry-matching key).
- * - `invoiceNumber` is intentionally omitted.
+ * - `poNumber` = the order number (the order id is the retry-matching key).
+ * - `invoiceNumber` = the explicit next `GEM-Invoice-####` number.
  * - `currency` is "CAD".
  */
 export function buildInvoiceInputFromOrder(
@@ -413,6 +544,7 @@ export function buildInvoiceInputFromOrder(
     status: args.status ?? "SAVED",
     currency: "CAD",
     exchangeRate: "1",
+    invoiceNumber: args.invoiceNumber,
     poNumber: args.order.orderNumber,
     invoiceDate,
     dueDate,

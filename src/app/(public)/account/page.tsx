@@ -122,6 +122,18 @@ export default async function AccountPage({
                     </p>
                   </div>
                 </div>
+                {order.wavePdfUrl ? (
+                  <div className="mt-3">
+                    <a
+                      href={order.wavePdfUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
+                    >
+                      Download invoice (PDF)
+                    </a>
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>

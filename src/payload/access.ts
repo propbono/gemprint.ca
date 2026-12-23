@@ -1,4 +1,4 @@
-import type { PayloadRequest, Where } from "payload";
+import type { FieldAccessArgs, PayloadRequest, Where } from "payload";
 
 /**
  * Access-control helpers shared by the collections.
@@ -26,6 +26,44 @@ export const isAdmin = ({ req }: AccessReq): boolean =>
 
 export const isCustomer = ({ req }: AccessReq): boolean =>
   req.user?.collection === "customers";
+
+export type ClientRef = number | { id: number | string } | null | undefined;
+
+/** Normalise a relationship value (id or populated object) to its id. */
+export function clientIdOf(value: ClientRef | unknown): number | string | null {
+  if (typeof value === "number") return value;
+  if (value && typeof value === "object" && "id" in value) {
+    const id = (value as { id?: unknown }).id;
+    if (typeof id === "number" || typeof id === "string") return id;
+  }
+  return null;
+}
+
+/**
+ * Field-access guard for an order's own-client-only fields (`wavePdfUrl`): an
+ * operator always reads it; a customer reads it only when the document's
+ * `client` matches the customer's own `client`. Any other caller is denied,
+ * so a customer can never read another client's bearer PDF link.
+ */
+export const isOwnClientOrderOrOperator = ({
+  req,
+  doc,
+}: FieldAccessArgs): boolean => {
+  if (req.user?.collection === "users") return true;
+  if (req.user?.collection !== "customers") return false;
+
+  const customerClientId = clientIdOf(
+    (req.user as { client?: ClientRef }).client
+  );
+  if (customerClientId == null) return false;
+
+  const orderClientId = clientIdOf(
+    (doc as { client?: ClientRef } | undefined)?.client
+  );
+  return (
+    orderClientId != null && String(orderClientId) === String(customerClientId)
+  );
+};
 
 /**
  * The query that scopes a customer to their own company's orders.

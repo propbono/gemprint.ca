@@ -117,9 +117,10 @@ export type WaveInvoiceItemInput = {
 };
 
 /**
- * `InvoiceCreateInput`. `invoiceNumber` is deliberately omitted so Wave keeps
- * numbering ("current largest invoice number + 1"); the order id travels in
- * `poNumber` instead.
+ * `InvoiceCreateInput`. `invoiceNumber` is passed explicitly by Gemprint so
+ * the `GEM-Invoice-####` series continues deterministically (Wave's
+ * "largest + 1" auto-numbering cannot parse the `GEM-Invoice-` prefix). The
+ * order number travels in `poNumber`.
  */
 export type WaveInvoiceCreateInput = {
   businessId: WaveId;
@@ -228,6 +229,26 @@ export type InvoicePaymentCreateManualData = {
 
 export type InvoiceData = {
   invoice?: WaveInvoice | null;
+};
+
+export type ListInvoicesData = {
+  business?: {
+    invoices?: {
+      pageInfo?: {
+        currentPage?: number | null;
+        totalPages?: number | null;
+        totalCount?: number | null;
+      } | null;
+      edges?: { node: { id: WaveId; invoiceNumber?: string | null } }[] | null;
+    } | null;
+  } | null;
+};
+
+export type BusinessData = {
+  business?: {
+    id?: WaveId | null;
+    emailSendEnabled?: boolean | null;
+  } | null;
 };
 
 // ── Order -> invoice input builder shapes ───────────────────────────────────

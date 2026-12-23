@@ -4,11 +4,14 @@ import {
   addDaysToIsoDate,
   buildInvoiceInputFromOrder,
   buildInvoiceItems,
+  computeNextInvoiceNumber,
+  formatInvoiceNumber,
   getInvoice,
   invoiceApprove,
   invoiceCreate,
   invoicePaymentCreateManual,
   invoiceSend,
+  listRecentInvoiceNumbers,
   moneyToDecimalString,
   quantityToDecimalString,
   toIsoDate,
@@ -105,12 +108,41 @@ describe("buildInvoiceItems", () => {
   });
 });
 
+describe("computeNextInvoiceNumber", () => {
+  it("formats a sequence as GEM-Invoice-####", () => {
+    expect(formatInvoiceNumber(1)).toBe("GEM-Invoice-0001");
+    expect(formatInvoiceNumber(527)).toBe("GEM-Invoice-0527");
+    expect(formatInvoiceNumber(12345)).toBe("GEM-Invoice-12345");
+  });
+
+  it("continues the series from the max matching number", () => {
+    expect(
+      computeNextInvoiceNumber(["GEM-Invoice-0525", "GEM-Invoice-0526"])
+    ).toBe("GEM-Invoice-0527");
+  });
+
+  it("ignores non-matching and malformed numbers", () => {
+    expect(
+      computeNextInvoiceNumber(["INV-9999", "GEM-Invoice-abc", "GP-0001"])
+    ).toBe("GEM-Invoice-0001");
+    expect(
+      computeNextInvoiceNumber(["GEM-Invoice-0526", "GEM-Invoice-0525", ""])
+    ).toBe("GEM-Invoice-0527");
+  });
+
+  it("starts at GEM-Invoice-0001 when nothing matches", () => {
+    expect(computeNextInvoiceNumber([])).toBe("GEM-Invoice-0001");
+    expect(computeNextInvoiceNumber(["INV-123"])).toBe("GEM-Invoice-0001");
+  });
+});
+
 describe("buildInvoiceInputFromOrder", () => {
-  it("builds the Wave input: poNumber = order number, CAD, invoiceNumber omitted", () => {
+  it("builds the Wave input: poNumber = order number, CAD, explicit invoiceNumber", () => {
     const input = buildInvoiceInputFromOrder({
       order: ORDER,
       customerId: "customer-1",
       settings: SETTINGS,
+      invoiceNumber: "GEM-Invoice-0527",
       invoiceDate: "2026-12-25",
     });
 
@@ -120,7 +152,7 @@ describe("buildInvoiceInputFromOrder", () => {
     expect(input.exchangeRate).toBe("1");
     expect(input.status).toBe("SAVED");
     expect(input.poNumber).toBe("GP-2026-0042");
-    expect(input.invoiceNumber).toBeUndefined();
+    expect(input.invoiceNumber).toBe("GEM-Invoice-0527");
     expect(input.invoiceDate).toBe("2026-12-25");
     expect(input.dueDate).toBe("2026-12-25");
     expect(input.items).toHaveLength(4);
@@ -134,6 +166,7 @@ describe("buildInvoiceInputFromOrder", () => {
       order: ORDER,
       customerId: "customer-1",
       settings: { ...SETTINGS, dueDays: 14 },
+      invoiceNumber: "GEM-Invoice-0527",
       invoiceDate: "2026-12-25",
     });
     expect(input.dueDate).toBe("2027-01-08");
@@ -144,6 +177,7 @@ describe("buildInvoiceInputFromOrder", () => {
       order: ORDER,
       customerId: "customer-1",
       settings: SETTINGS,
+      invoiceNumber: "GEM-Invoice-0527",
       invoiceDate: "2026-12-25",
       dueDate: "2027-01-31",
       status: "DRAFT",
@@ -162,6 +196,7 @@ describe("operation gate", () => {
         order: ORDER,
         customerId: "customer-1",
         settings: SETTINGS,
+        invoiceNumber: "GEM-Invoice-0527",
       }),
       { env: {} }
     );
@@ -276,6 +311,83 @@ describe("operation gate forwards businessId", () => {
     const result = await getInvoice("", "i1", { env: ENABLED, fetchFn });
     expect(result).toEqual({ skipped: true });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("listRecentInvoiceNumbers", () => {
+  const ENABLED_LIST = {
+    WAVE_INVOICING_ENABLED: "true",
+    WAVE_ACCESS_TOKEN: "t",
+  };
+
+  it("paginates through every page and returns the raw invoice numbers", async () => {
+    const calls: { init: FetchInit }[] = [];
+    const fetchFn = async (url: string, init: FetchInit) => {
+      calls.push({ init });
+      const variables = JSON.parse(init.body ?? "{}").variables as {
+        page?: number;
+      };
+      const page = variables.page ?? 1;
+      return {
+        ok: true,
+        status: 200,
+        json: async () =>
+          page === 1
+            ? {
+                data: {
+                  business: {
+                    invoices: {
+                      pageInfo: {
+                        currentPage: 1,
+                        totalPages: 2,
+                        totalCount: 2,
+                      },
+                      edges: [
+                        {
+                          node: { id: "i1", invoiceNumber: "GEM-Invoice-0525" },
+                        },
+                      ],
+                    },
+                  },
+                },
+              }
+            : {
+                data: {
+                  business: {
+                    invoices: {
+                      pageInfo: {
+                        currentPage: 2,
+                        totalPages: 2,
+                        totalCount: 2,
+                      },
+                      edges: [
+                        {
+                          node: { id: "i2", invoiceNumber: "GEM-Invoice-0526" },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+      } as unknown as Response;
+    };
+
+    const result = await listRecentInvoiceNumbers("business-1", {
+      env: ENABLED_LIST,
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+
+    expect(result).toEqual({
+      skipped: false,
+      ok: true,
+      data: ["GEM-Invoice-0525", "GEM-Invoice-0526"],
+    });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("is a skipped no-op when invoicing is off", async () => {
+    const result = await listRecentInvoiceNumbers("business-1", { env: {} });
+    expect(result).toEqual({ skipped: true });
   });
 });
 

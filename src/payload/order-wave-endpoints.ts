@@ -1,0 +1,77 @@
+import type { Endpoint } from "payload";
+import { isAdminOrOperator } from "./access";
+
+/**
+ * Loaded lazily inside each handler so the Orders collection config does not
+ * statically import the service (which imports `payload.config`), avoiding an
+ * import cycle through the collection config.
+ */
+async function loadWaveService() {
+  return import("@/lib/wave/service");
+}
+
+/**
+ * Operator-only Wave actions on an order. Called from the admin order view
+ * (`src/components/admin/wave-invoice-panel.tsx`) as
+ * `POST /api/orders/:id/wave-invoice` and `POST /api/orders/:id/wave-payment`.
+ *
+ * Both are guarded by `isAdminOrOperator` (the request's auth cookie populates
+ * `req.user`). Failures return a 400 with a clear operator-visible message —
+ * never a silent success.
+ */
+
+function unauthorized(): Response {
+  return Response.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+}
+
+function routeId(req: { routeParams?: Record<string, unknown> }): string {
+  const id = req.routeParams?.id;
+  return typeof id === "string" ? id : String(id ?? "");
+}
+
+export const orderWaveEndpoints: Endpoint[] = [
+  {
+    method: "post",
+    path: "/:id/wave-invoice",
+    handler: async (req) => {
+      if (!isAdminOrOperator({ req })) return unauthorized();
+
+      const { createWaveInvoiceForOrder } = await loadWaveService();
+      const result = await createWaveInvoiceForOrder(routeId(req));
+      if (!result.ok) {
+        return Response.json(
+          { ok: false, message: result.error },
+          { status: 400 }
+        );
+      }
+
+      const message = result.alreadyInvoiced
+        ? `Wave invoice ${result.invoiceNumber} already exists`
+        : `Wave invoice ${result.invoiceNumber} created${result.emailed ? " and emailed" : ""}`;
+
+      return Response.json({ ok: true, message });
+    },
+  },
+  {
+    method: "post",
+    path: "/:id/wave-payment",
+    handler: async (req) => {
+      if (!isAdminOrOperator({ req })) return unauthorized();
+
+      const { recordWavePaymentForOrder } = await loadWaveService();
+      const result = await recordWavePaymentForOrder(routeId(req));
+      if (!result.ok) {
+        return Response.json(
+          { ok: false, message: result.error },
+          { status: 400 }
+        );
+      }
+
+      const message = result.alreadyRecorded
+        ? "Wave payment was already recorded"
+        : "Payment recorded on Wave";
+
+      return Response.json({ ok: true, message });
+    },
+  },
+];

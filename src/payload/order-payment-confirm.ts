@@ -16,7 +16,8 @@ import type { CollectionAfterChangeHook } from "payload";
  *   nested update `markOrderPaid` performs (which keeps the checkbox true) is
  *   ignored — the hook cannot recurse.
  * - An order that is already `paymentStatus: "paid"` is left untouched.
- * - `invoiceStatus` is never touched (Wave owns that axis).
+ * - `invoiceStatus` is never set directly (Wave owns that axis; `markOrderPaid`
+ *   may refresh it from Wave when mirroring the payment).
  */
 
 export function shouldConfirmManualPayment(
