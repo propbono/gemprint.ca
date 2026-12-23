@@ -504,6 +504,7 @@ function RowCategoryProduct({
   onCategory,
   onProduct,
 }: RowCategoryProductProps) {
+  const categoryDisabled = readOnly || isManual;
   const productDisabled = readOnly || storedCategory === "" || isManual;
   return (
     <div
@@ -520,8 +521,8 @@ function RowCategoryProduct({
         <select
           id={`${keyPrefix}-category`}
           value={storedCategory === "" ? "" : String(storedCategory)}
-          disabled={readOnly}
-          style={selectStyle(readOnly)}
+          disabled={categoryDisabled}
+          style={selectStyle(categoryDisabled)}
           onChange={(event) => onCategory(event.target.value)}
         >
           <option value="">Select category…</option>
@@ -892,6 +893,7 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
 
   const onCategoryChange = useCallback(
     (index: number, key: string, rawValue: string) => {
+      if (rows[index]?.priceSource === "manual") return;
       const categoryId = rawValue === "" ? "" : Number(rawValue);
       setCategoryChoice((current) => ({ ...current, [key]: categoryId }));
       patchRow(index, {
@@ -904,11 +906,12 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
         priceSource: "catalog",
       });
     },
-    [patchRow]
+    [patchRow, rows]
   );
 
   const onProductChange = useCallback(
     (index: number, key: string, rawValue: string) => {
+      if (rows[index]?.priceSource === "manual") return;
       if (!snapshot) return;
       const product = productFromSnapshot(snapshot, rawValue);
       setCategoryChoice((current) => ({
@@ -922,7 +925,7 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
         ...selectionPatch(product, [], quantity, false),
       });
     },
-    [patchRow, selectionPatch, snapshot]
+    [patchRow, rows, selectionPatch, snapshot]
   );
 
   const onOptionChange = useCallback(
