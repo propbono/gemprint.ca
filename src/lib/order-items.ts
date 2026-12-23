@@ -154,22 +154,16 @@ function groupLabel(group: StorefrontOptionGroup): string {
 
 /**
  * The product's non-quantity option groups in the storefront configurator's
- * canonical step order (Size -> Paper & finish -> Sides -> Turnaround), so the
- * admin form asks for options in the same order customers see.
+ * display order (one step per stored group), so the admin form asks for
+ * options in the same order customers see.
  */
 export function orderedOptionGroups(
   optionGroups: StorefrontOptionGroup[] | null | undefined
 ): SnapshotOptionGroup[] {
   const ordered: SnapshotOptionGroup[] = [];
   for (const step of configuratorSteps(optionGroups ?? [])) {
-    if (
-      step.kind === "size" ||
-      step.kind === "sides" ||
-      step.kind === "turnaround"
-    ) {
+    if (step.kind === "option") {
       ordered.push(step.group as SnapshotOptionGroup);
-    } else if (step.kind === "finish") {
-      ordered.push(...(step.groups as SnapshotOptionGroup[]));
     }
   }
   return ordered;
