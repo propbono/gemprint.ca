@@ -726,7 +726,12 @@ export async function sweepWaveInvoiceStatuses(
   return { active: true, checked: found.docs.length, updated, errors };
 }
 
-async function maybeSendInvoiceEmail(
+/**
+ * Send the invoice email from Wave only when the operator explicitly turned
+ * `sendEmail` on (default off) AND Wave's own `emailSendEnabled` is on. Never
+ * throws: every failure is reported as `emailed: false` with a reason.
+ */
+export async function maybeSendInvoiceEmail(
   settings: WaveSettingsShape,
   businessId: string,
   email: string,

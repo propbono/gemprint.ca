@@ -61,6 +61,24 @@ and `/api` routes fail at request time when the database is unreachable. When
 builds) applies pending Payload migrations and runs a non-destructive bootstrap seed
 before `next build` — see [Migrations](#migrations).
 
+### Email & admin password reset
+
+Payload sends its own transactional emails (the admin `/admin/forgot-password`
+reset link) through a Resend adapter (`@payloadcms/email-resend`), configured in
+`payload.config.ts` when `RESEND_API_KEY` is set. `EMAIL_FROM` (format
+`Name <address>`, default `Gemprint <orders@gemprint.ca>`) supplies the from
+name/address through the pure helpers in `src/lib/email.ts`; the sending domain
+must be verified in Resend. The reset link is built from `PAYLOAD_SERVER_URL`
+(e.g. `https://gemprint.ca/admin/reset-password/<token>`), so set it to the
+public site URL in production.
+
+When `RESEND_API_KEY` is missing (local dev, CI, builds without runtime envs),
+Payload falls back to its console adapter: `/admin` still works and the forgot
+password request succeeds, but the email is only logged
+(`Email attempted without being configured`) and nothing is sent. The same
+`RESEND_API_KEY` / `EMAIL_FROM` pair powers the contact form
+(`src/actions/contact.ts`).
+
 ### Collections
 
 `users` (operators, `role: admin | operator`), `customers` (buyer login, scoped to a
@@ -442,7 +460,7 @@ global (Admin → Payments → Wave Invoicing):
 | `hstSalesTaxId` | The Wave SalesTax id for **HST 13%** (Ontario; place of supply = delivery province). |
 | `productId` | The one generic Wave product **"Print order"** used for every invoice line. |
 | `paymentAccountId` | The Wave account (CASH_AND_BANK or a clearing account) to record payments against. |
-| `sendEmail` | Send the invoice/receipt from Wave (default **true**; needs `Business.emailSendEnabled`). |
+| `sendEmail` | Off by default (**false**): Wave does not email invoices — the customer downloads the PDF from `/account` (or we email it ourselves later). Enable only if Wave's `Business.emailSendEnabled` is also turned on. |
 | `dueDays` | Due in N days from the invoice date (default **0** = due on receipt). |
 
 No secrets are stored in the DB — the API token lives only in
@@ -465,11 +483,12 @@ invoice" panel calls the operator-only `POST /api/orders/:id/wave-invoice`
 endpoint, which resolves (or creates) the Wave customer by email, creates a
 `SAVED` invoice with one line per checkout line plus the design-service and
 delivery lines (HST 13% on each), and stores the invoice id/number/URLs on the
-order. When `sendEmail` is on **and** the Wave business has `emailSendEnabled`,
-the invoice is emailed with the PDF attached; otherwise the send is skipped and
-the PDF link stays available — the send never blocks storing the link. An order
-that already has a `waveInvoiceId` returns the existing link and never creates a
-second invoice.
+order. **Wave does not email invoices by default**: `sendEmail` defaults to
+`false`, so `invoiceSend` is never called unless an operator explicitly turns
+the checkbox on (and the Wave business has `emailSendEnabled`). The customer
+downloads the invoice PDF from `/account`; we email it ourselves later if
+needed. A skipped send never blocks storing the link. An order that already has
+a `waveInvoiceId` returns the existing link and never creates a second invoice.
 
 **Recording the payment (idempotent).** When an order that already has a Wave
 invoice becomes paid — through the Interac operator confirmation or the Stripe
