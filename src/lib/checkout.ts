@@ -44,7 +44,7 @@ const GTA_PREFIXES = new Set(["L", "M"]);
  * Classifies an Ontario-relevant shipping band from a postal code:
  * - M or L prefix -> GTA flat rate
  * - K, N or P prefix -> rest-of-Ontario flat rate
- * - any other valid Canadian postal code -> outside Ontario (no rate defined)
+ * - any other valid Canadian postal code -> outside Ontario flat rate
  * - anything unparseable -> invalid
  */
 export function ontarioShippingBand(postalCode: string): ShippingBand {
@@ -58,23 +58,34 @@ export function ontarioShippingBand(postalCode: string): ShippingBand {
 export type ShippingPricing = {
   shippingFlatRateGTA: number;
   shippingFlatRateOntario: number;
+  shippingFlatRateOutsideOntario: number;
   freeShippingThreshold: number;
 };
 
 export const DEFAULT_SHIPPING_PRICING: ShippingPricing = {
   shippingFlatRateGTA: 20,
   shippingFlatRateOntario: 25,
+  shippingFlatRateOutsideOntario: 75,
   freeShippingThreshold: 250,
 };
 
+/** Used when a stored pricing row predates `shippingFlatRateOutsideOntario`. */
+export const DEFAULT_OUTSIDE_ONTARIO_FLAT_RATE = 75;
+
 export type ShippingResult =
-  | { ok: true; band: "gta" | "ontario"; rate: number; waived: boolean }
-  | { ok: false; reason: "invalid-postal-code" | "outside-ontario" };
+  | {
+      ok: true;
+      band: "gta" | "ontario" | "outside";
+      rate: number;
+      waived: boolean;
+    }
+  | { ok: false; reason: "invalid-postal-code" };
 
 /**
  * Shipping = flat rate (by band) + sum of per-product surcharges, and the
  * whole amount is waived when the subtotal meets the free-shipping threshold.
- * Outside Ontario there is no rate yet, so checkout is blocked.
+ * Any valid Canadian postal code outside Ontario ships at the flat outside
+ * rate.
  */
 export function computeShipping(input: {
   pricing: ShippingPricing;
@@ -84,12 +95,14 @@ export function computeShipping(input: {
 }): ShippingResult {
   const band = ontarioShippingBand(input.postalCode);
   if (band === "invalid") return { ok: false, reason: "invalid-postal-code" };
-  if (band === "outside") return { ok: false, reason: "outside-ontario" };
 
   const flatRate =
     band === "gta"
       ? input.pricing.shippingFlatRateGTA
-      : input.pricing.shippingFlatRateOntario;
+      : band === "ontario"
+        ? input.pricing.shippingFlatRateOntario
+        : (input.pricing.shippingFlatRateOutsideOntario ??
+          DEFAULT_OUTSIDE_ONTARIO_FLAT_RATE);
   const surchargeTotal = input.surcharges.reduce((sum, surcharge) => {
     const safe = Number.isFinite(surcharge) ? surcharge : 0;
     return sum + Math.max(0, safe);
@@ -222,7 +235,7 @@ export const checkoutAddressSchema = addressBaseSchema.extend({
     }),
 });
 
-/** Delivery method — free in-shop pickup or Ontario-only shipping. */
+/** Delivery method — free in-shop pickup or Canada-wide shipping. */
 export const DELIVERY_METHODS = ["shipping", "pickup"] as const;
 
 export type DeliveryMethod = (typeof DELIVERY_METHODS)[number];

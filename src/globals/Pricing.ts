@@ -9,9 +9,10 @@ import { isAdminOrOperator } from "../payload/access";
  *   has no per-product `markup` override. The storefront price formula lives
  *   in `computeStorefrontPrice` (src/lib/storefront.ts):
  *   round(sinaLitePrice x markup).
- * - Shipping — the storefront applies the GTA-vs-rest-of-Ontario split from
- *   these stored numbers using a postal-code rule (M/L prefixes = GTA, other
- *   Ontario prefixes = Ontario rate). Payload only stores the three numbers.
+ * - Shipping — the storefront applies the GTA-vs-rest-of-Ontario-vs-outside
+ *   split from these stored numbers using a postal-code rule (M/L prefixes =
+ *   GTA, other Ontario prefixes = Ontario rate, any other valid Canadian
+ *   postal code = outside Ontario rate). Payload only stores the numbers.
  *   Storefront shipping = flat rate + sum(item shippingSurcharge), waived when
  *   subtotal >= freeShippingThreshold.
  */
@@ -58,6 +59,17 @@ export const Pricing: GlobalConfig = {
       },
     },
     {
+      name: "shippingFlatRateOutsideOntario",
+      type: "number",
+      required: true,
+      min: 0,
+      defaultValue: 75,
+      admin: {
+        description:
+          "Flat shipping cost (CAD) for Canadian addresses outside Ontario.",
+      },
+    },
+    {
       name: "freeShippingThreshold",
       type: "number",
       required: true,
@@ -71,7 +83,7 @@ export const Pricing: GlobalConfig = {
       name: "shippingNote",
       type: "textarea",
       defaultValue:
-        "Flat-rate shipping: Toronto + GTA $20, rest of Ontario $25. Free over $250.",
+        "Flat-rate shipping: Toronto + GTA $20, rest of Ontario $25, outside Ontario $75. Free over $250.",
       admin: {
         description: "Short coverage wording shown alongside shipping rates.",
       },

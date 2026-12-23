@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
 import { ProductPrices } from "@/collections/ProductPrices";
 import { Pricing } from "@/globals/Pricing";
 import { isAdminOrOperator } from "@/payload/access";
+import { describe, expect, it } from "vitest";
 
 type FieldLike = {
   name?: string;
@@ -49,11 +49,22 @@ describe("Pricing global refresh settings", () => {
       "defaultMarkup",
       "shippingFlatRateGTA",
       "shippingFlatRateOntario",
+      "shippingFlatRateOutsideOntario",
       "freeShippingThreshold",
       "shippingNote",
     ]) {
       expect(fieldNamed(Pricing, name)).toBeTruthy();
     }
+  });
+
+  it("exposes the outside-Ontario flat rate defaulting to $75", () => {
+    const field = fieldNamed(Pricing, "shippingFlatRateOutsideOntario");
+    expect(field.type).toBe("number");
+    expect(field.required).toBe(true);
+    expect(field.defaultValue).toBe(75);
+    expect(field.admin?.description).toBe(
+      "Flat shipping cost (CAD) for Canadian addresses outside Ontario."
+    );
   });
 });
 

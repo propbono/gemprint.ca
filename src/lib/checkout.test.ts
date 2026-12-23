@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_SHIPPING_PRICING,
   HST_RATE,
   checkoutPayloadSchema,
   computeNextOrderNumber,
@@ -15,6 +16,7 @@ import {
 const PRICING = {
   shippingFlatRateGTA: 20,
   shippingFlatRateOntario: 25,
+  shippingFlatRateOutsideOntario: 75,
   freeShippingThreshold: 250,
 };
 
@@ -48,6 +50,17 @@ describe("ontarioShippingBand", () => {
     expect(ontarioShippingBand("N2L 3G1")).toBe("ontario");
     expect(ontarioShippingBand("V6B 1A1")).toBe("outside");
     expect(ontarioShippingBand("90210")).toBe("invalid");
+  });
+});
+
+describe("DEFAULT_SHIPPING_PRICING", () => {
+  it("defaults to $20 GTA, $25 Ontario, $75 outside Ontario, free over $250", () => {
+    expect(DEFAULT_SHIPPING_PRICING).toEqual({
+      shippingFlatRateGTA: 20,
+      shippingFlatRateOntario: 25,
+      shippingFlatRateOutsideOntario: 75,
+      freeShippingThreshold: 250,
+    });
   });
 });
 
@@ -97,14 +110,69 @@ describe("computeShipping", () => {
     expect(result).toEqual({ ok: true, band: "gta", rate: 0, waived: true });
   });
 
-  it("blocks checkout outside Ontario", () => {
+  it("charges the outside-Ontario flat rate plus surcharges", () => {
     const result = computeShipping({
       pricing: PRICING,
+      subtotal: 100,
+      surcharges: [10],
+      postalCode: "V6B 1A1",
+    });
+    expect(result).toEqual({
+      ok: true,
+      band: "outside",
+      rate: 85,
+      waived: false,
+    });
+  });
+
+  it("waives the outside-Ontario rate at the free-shipping threshold", () => {
+    const result = computeShipping({
+      pricing: PRICING,
+      subtotal: 250,
+      surcharges: [10],
+      postalCode: "H2Y 1C6",
+    });
+    expect(result).toEqual({
+      ok: true,
+      band: "outside",
+      rate: 0,
+      waived: true,
+    });
+  });
+
+  it("uses a custom outside-Ontario flat rate", () => {
+    const result = computeShipping({
+      pricing: { ...PRICING, shippingFlatRateOutsideOntario: 60 },
       subtotal: 100,
       surcharges: [],
       postalCode: "V6B 1A1",
     });
-    expect(result).toEqual({ ok: false, reason: "outside-ontario" });
+    expect(result).toEqual({
+      ok: true,
+      band: "outside",
+      rate: 60,
+      waived: false,
+    });
+  });
+
+  it("falls back to the $75 outside-Ontario rate when the stored value is missing", () => {
+    const legacyPricing = {
+      shippingFlatRateGTA: 20,
+      shippingFlatRateOntario: 25,
+      freeShippingThreshold: 250,
+    } as unknown as typeof PRICING;
+    const result = computeShipping({
+      pricing: legacyPricing,
+      subtotal: 100,
+      surcharges: [],
+      postalCode: "V6B 1A1",
+    });
+    expect(result).toEqual({
+      ok: true,
+      band: "outside",
+      rate: 75,
+      waived: false,
+    });
   });
 
   it("rejects an invalid postal code", () => {

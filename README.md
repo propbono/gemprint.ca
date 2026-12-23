@@ -109,8 +109,8 @@ foundation), `product-prices` (the SinaLite price cache, one sparse row per
 product × option combination actually quoted — see "Price catalogue" below),
 and `pending-uploads` (hidden,
 DB-backed quota/sweep state for the upload flow — see "Print-file storage"
-below). A `pricing` global stores the default markup, the GTA/Ontario flat-rate
-shipping numbers and the price-refresh cadence/status. Access control is in `src/payload/access.ts` — operators see
+below). A `pricing` global stores the default markup, the GTA/Ontario/outside-Ontario
+flat-rate shipping numbers and the price-refresh cadence/status. Access control is in `src/payload/access.ts` — operators see
 everything; customers may only read their own client's orders.
 
 `orders.orderNumber` is the single `GEM-####` series for both site and manual
@@ -380,14 +380,14 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   at `/account/forgot-password` emails a link to `/account/reset-password`
   (Payload's own reset token, 1-hour expiry, single use). Checkout asks for a
   delivery method —
-  free in-shop pickup in Toronto, or standard Ontario-only shipping — and
+  free in-shop pickup in Toronto, or standard Canada-wide shipping — and
   collects a billing address, plus a shipping address for delivery (with a
   "same as shipping" checkbox); every address is Canada-only (a Canadian
   postal code and a province/territory picked from a dropdown of the 13
   options). It stores each address as its own `addresses` row, and pre-fills
   the form from the customer's most recent saved addresses after their first
   order. It re-quotes every line server-side, computes 13% HST and
-  GTA/Ontario flat-rate shipping (with the free-shipping threshold) for
+  GTA/Ontario/outside-Ontario flat-rate shipping (with the free-shipping threshold) for
   delivery — pickup is free — and dedupes the shipping and billing addresses
   per client.
 
