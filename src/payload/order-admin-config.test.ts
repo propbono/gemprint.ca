@@ -1,0 +1,193 @@
+import { describe, expect, it } from "vitest";
+// Import the config first to break the collection -> hook -> service -> config
+// cycle the same way the app does (see order-list-config.test.ts).
+import "../../payload.config";
+import type { Condition, Field } from "payload";
+import { Orders } from "../collections/Orders";
+import { applyOrderCreateDefaults } from "./order-defaults";
+
+type AnyField = Field & {
+  name?: string;
+  label?: unknown;
+  fields?: AnyField[];
+  admin?: {
+    condition?: Condition;
+    readOnly?: boolean;
+    components?: { Field?: unknown };
+  };
+  required?: boolean;
+  defaultValue?: unknown;
+};
+
+const fields = Orders.fields as AnyField[];
+
+function walk(input: AnyField[], found: AnyField[] = []): AnyField[] {
+  for (const field of input) {
+    found.push(field);
+    if (field.fields) walk(field.fields, found);
+  }
+  return found;
+}
+
+const allFields = walk(fields);
+
+function fieldByName(name: string): AnyField {
+  const match = allFields.find((field) => field.name === name);
+  if (!match) throw new Error(`missing field ${name}`);
+  return match;
+}
+
+function collapsibleByLabel(label: string): AnyField {
+  const match = fields.find(
+    (field) => field.type === "collapsible" && field.label === label
+  );
+  if (!match) throw new Error(`missing collapsible ${label}`);
+  return match;
+}
+
+function runCondition(
+  field: AnyField,
+  operation: "create" | "update"
+): boolean {
+  const condition = field.admin?.condition;
+  if (!condition) throw new Error("missing condition");
+  return Boolean(condition({}, {}, { operation } as never));
+}
+
+describe("orders admin create vs edit visibility", () => {
+  const laterStageSections = [
+    "Status & system",
+    "Payment",
+    "Totals",
+    "Invoice (Wave)",
+  ];
+
+  it("hides later-stage sections on create and shows them on update", () => {
+    for (const label of laterStageSections) {
+      const section = collapsibleByLabel(label);
+      expect(runCondition(section, "create")).toBe(false);
+      expect(runCondition(section, "update")).toBe(true);
+    }
+  });
+
+  it("keeps intake fields visible on create", () => {
+    for (const label of ["Customer & delivery", "Items & artwork"]) {
+      const section = collapsibleByLabel(label);
+      expect(section.admin?.condition).toBeUndefined();
+    }
+    expect(fieldByName("orderNumber").admin?.condition).toBeUndefined();
+    expect(fieldByName("channel").admin?.condition).toBeUndefined();
+  });
+
+  it("gives every required field in a hidden section a default", () => {
+    for (const label of laterStageSections) {
+      const section = collapsibleByLabel(label);
+      for (const child of walk(section.fields ?? [])) {
+        if (child.required === true) {
+          expect(child.defaultValue).not.toBeUndefined();
+        }
+      }
+    }
+  });
+
+  it("renders the items array with the catalogue cascade component", () => {
+    const items = fieldByName("items");
+    expect(items.type).toBe("array");
+    expect(items.admin?.components?.Field).toBe(
+      "@/components/admin/order-items#OrderItemsField"
+    );
+  });
+});
+
+describe("orders admin read-only system fields", () => {
+  const readOnlyFields = [
+    "invoiceStatus",
+    "statusBeforeHold",
+    "createdBy",
+    "paymentReference",
+    "paymentGross",
+    "paymentFee",
+    "paidAt",
+    "operatorPaymentConfirmed",
+    "waveInvoiceId",
+    "waveInvoiceNumber",
+    "waveInvoiceUrl",
+    "wavePdfUrl",
+    "waveInvoicedAt",
+    "wavePaymentId",
+    "wavePaymentRecordedAt",
+    "waveStatusSyncedAt",
+    "sinaLiteOrderId",
+    "sinaLiteStatus",
+  ];
+
+  it("marks system-populated fields read-only", () => {
+    for (const name of readOnlyFields) {
+      expect(fieldByName(name).admin?.readOnly).toBe(true);
+    }
+  });
+
+  it("marks derived totals read-only but keeps shipping operator-editable", () => {
+    for (const name of ["subtotal", "tax", "total"]) {
+      expect(fieldByName(name).admin?.readOnly).toBe(true);
+    }
+    expect(fieldByName("shipping").admin?.readOnly).not.toBe(true);
+  });
+
+  it("keeps payment rail/status and intake fields editable", () => {
+    for (const name of [
+      "orderNumber",
+      "channel",
+      "paymentProvider",
+      "paymentStatus",
+      "jobStatus",
+      "notes",
+    ]) {
+      expect(fieldByName(name).admin?.readOnly).not.toBe(true);
+    }
+  });
+});
+
+describe("applyOrderCreateDefaults", () => {
+  it("fills required hidden-section fields so an intake-only create succeeds", () => {
+    const data: Record<string, unknown> = { client: 3, items: [] };
+    const result = applyOrderCreateDefaults({
+      data,
+      operation: "create",
+      req: { user: { collection: "users", id: 9 } },
+    } as never) as Record<string, unknown>;
+
+    expect(result).toMatchObject({
+      channel: "manual",
+      jobStatus: "quote",
+      invoiceStatus: "none",
+      paymentStatus: "unpaid",
+      createdBy: 9,
+    });
+  });
+
+  it("preserves explicit values and does nothing on update", () => {
+    const siteOrder: Record<string, unknown> = {
+      channel: "site",
+      jobStatus: "paid",
+      invoiceStatus: "SENT",
+      paymentStatus: "paid",
+    };
+    expect(
+      applyOrderCreateDefaults({
+        data: siteOrder,
+        operation: "create",
+        req: { user: null },
+      } as never)
+    ).toMatchObject(siteOrder);
+
+    const updateData = { client: 3 };
+    expect(
+      applyOrderCreateDefaults({
+        data: updateData,
+        operation: "update",
+        req: { user: { collection: "users", id: 9 } },
+      } as never)
+    ).toBe(updateData);
+  });
+});

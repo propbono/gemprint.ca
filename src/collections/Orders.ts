@@ -1,10 +1,16 @@
-import type { CollectionConfig } from "payload";
+import type { CollectionConfig, Condition } from "payload";
 import {
   customerOrdersWhere,
   isAdminOrOperator,
   isOwnClientOrderOrOperator,
 } from "../payload/access";
+import { orderCatalogueEndpoints } from "../payload/order-catalogue-endpoints";
+import { applyOrderCreateDefaults } from "../payload/order-defaults";
 import { preventDeletingPaidOrInvoicedOrder } from "../payload/order-delete-guard";
+import {
+  preserveReadOnlyOrderFields,
+  recalculateOrderItems,
+} from "../payload/order-items-pricing";
 import { enforceJobStatusLifecycle } from "../payload/order-lifecycle";
 import {
   assignOrderNumberBeforeValidate,
@@ -29,11 +35,28 @@ import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
  * independently of the JOB axis — an order can be in production while its
  * invoice is still unpaid.
  *
+ * ADMIN CREATE vs EDIT: the create form shows intake only (number, channel,
+ * client, addresses, notes, items). Later-stage sections — Status & system,
+ * Payment, Totals and Invoice (Wave) — are hidden on create via
+ * `admin.condition` (operation !== "create") and shown on update. All required
+ * fields inside those hidden sections have defaults, and
+ * `applyOrderCreateDefaults` (`src/payload/order-defaults.ts`) fills
+ * `channel/jobStatus/invoiceStatus/paymentStatus/createdBy` before validation.
+ * System-populated fields are `admin.readOnly` and preserved on update by
+ * `preserveReadOnlyOrderFields`.
+ *
  * ITEM PRICING: `items[].unitPrice` and `items[].lineTotal` are the PRINT price
  * only (lineTotal is the quoted total for the line's quantity). A chosen
  * "Design it for me" add-on is stored separately as `items[].designFee` (CAD,
  * 0 when not chosen) and is part of `totals.subtotal` — the Wave invoice
  * bills the sum of `designFee` as a separate "Design service" line.
+ *
+ * The items array is rendered by `OrderItemsField`
+ * (`src/components/admin/order-items-field.tsx`), which loads ONE catalogue
+ * snapshot (`GET /api/orders/order-catalogue`) and cascades Category ->
+ * Product -> option groups -> Quantity in the browser. The server re-validates
+ * the combination and recomputes the price from `product-prices` in
+ * `recalculateOrderItems` — client-submitted prices are never trusted.
  *
  * NUMBERING: `orderNumber` is the single `GEM-####` series shared by the
  * storefront and manual intake. Leaving it blank on create in the admin fills
@@ -47,6 +70,11 @@ import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
  * with `jobStatus: "cancelled"` instead. Unpaid, un-invoiced orders may still
  * be deleted.
  */
+
+/** Later-stage sections are hidden on create and visible when managing. */
+const showOnUpdate: Condition = (_data, _sibling, { operation }) =>
+  operation !== "create";
+
 export const Orders: CollectionConfig = {
   slug: "orders",
   labels: {
@@ -91,10 +119,18 @@ export const Orders: CollectionConfig = {
     update: isAdminOrOperator,
     delete: isAdminOrOperator,
   },
-  endpoints: [...orderWaveEndpoints, ...orderStatusEndpoints],
+  endpoints: [
+    ...orderCatalogueEndpoints,
+    ...orderWaveEndpoints,
+    ...orderStatusEndpoints,
+  ],
   hooks: {
-    beforeValidate: [assignOrderNumberBeforeValidate],
-    beforeChange: [enforceJobStatusLifecycle],
+    beforeValidate: [assignOrderNumberBeforeValidate, applyOrderCreateDefaults],
+    beforeChange: [
+      preserveReadOnlyOrderFields,
+      recalculateOrderItems,
+      enforceJobStatusLifecycle,
+    ],
     beforeDelete: [preventDeletingPaidOrInvoicedOrder],
   },
   fields: [
@@ -126,79 +162,12 @@ export const Orders: CollectionConfig = {
       ],
     },
     {
-      name: "createdBy",
-      type: "relationship",
-      relationTo: "users",
-      index: true,
-      admin: {
-        description: "Operator who created this order (null for site orders).",
-      },
-    },
-    {
-      name: "jobStatus",
-      type: "select",
-      required: true,
-      defaultValue: "quote",
-      options: [
-        { label: "Quote", value: "quote" },
-        { label: "Paid", value: "paid" },
-        { label: "Sent to SinaLite", value: "sent_to_sinalite" },
-        { label: "In production", value: "in_production" },
-        { label: "Shipped", value: "shipped" },
-        { label: "Delivered", value: "delivered" },
-        { label: "On hold", value: "on_hold" },
-        { label: "Cancelled", value: "cancelled" },
-      ],
-    },
-    {
-      name: "invoiceStatus",
-      type: "select",
-      required: true,
-      defaultValue: "none",
-      options: [
-        { label: "None", value: "none" },
-        { label: "Draft", value: "DRAFT" },
-        { label: "Saved", value: "SAVED" },
-        { label: "Unsent", value: "UNSENT" },
-        { label: "Sent", value: "SENT" },
-        { label: "Viewed", value: "VIEWED" },
-        { label: "Partial", value: "PARTIAL" },
-        { label: "Paid", value: "PAID" },
-        { label: "Unpaid", value: "UNPAID" },
-        { label: "Overdue", value: "OVERDUE" },
-        { label: "Overpaid", value: "OVERPAID" },
-      ],
-    },
-    {
-      name: "statusBeforeHold",
-      type: "text",
-      admin: {
-        readOnly: true,
-        description: "Set automatically when an order is put on hold.",
-      },
-      access: {
-        read: isAdminOrOperator,
-        create: () => false,
-        update: () => false,
-      },
-    },
-    {
-      name: "waveInvoicingActions",
-      type: "ui",
-      label: "Wave invoice",
-      admin: {
-        position: "sidebar",
-        components: {
-          Field: "@/components/admin/wave-invoice-panel#WaveInvoicePanel",
-        },
-      },
-    },
-    {
       name: "jobStatusActions",
       type: "ui",
       label: "Job status",
       admin: {
         position: "sidebar",
+        condition: showOnUpdate,
         components: {
           Field: "@/components/admin/order-status-panel#OrderStatusPanel",
         },
@@ -243,6 +212,13 @@ export const Orders: CollectionConfig = {
           type: "array",
           required: true,
           minRows: 1,
+          admin: {
+            description:
+              "Pick each line from the catalogue: Category → Product → options → Quantity. The price is calculated from the stored price matrix and re-checked on save.",
+            components: {
+              Field: "@/components/admin/order-items#OrderItemsField",
+            },
+          },
           fields: [
             {
               name: "product",
@@ -315,12 +291,21 @@ export const Orders: CollectionConfig = {
               access: {
                 read: isAdminOrOperator,
               },
+              admin: {
+                readOnly: true,
+                description:
+                  "Set automatically when the line is sent to SinaLite.",
+              },
             },
             {
               name: "sinaLiteStatus",
               type: "text",
               access: {
                 read: isAdminOrOperator,
+              },
+              admin: {
+                readOnly: true,
+                description: "SinaLite line status (system-populated).",
               },
             },
           ],
@@ -329,7 +314,63 @@ export const Orders: CollectionConfig = {
     },
     {
       type: "collapsible",
+      label: "Status & system",
+      admin: {
+        condition: showOnUpdate,
+      },
+      fields: [
+        {
+          name: "jobStatus",
+          type: "select",
+          required: true,
+          defaultValue: "quote",
+          admin: {
+            description:
+              "Use the Job status panel for lifecycle moves; this select stays available for corrections.",
+          },
+          options: [
+            { label: "Quote", value: "quote" },
+            { label: "Paid", value: "paid" },
+            { label: "Sent to SinaLite", value: "sent_to_sinalite" },
+            { label: "In production", value: "in_production" },
+            { label: "Shipped", value: "shipped" },
+            { label: "Delivered", value: "delivered" },
+            { label: "On hold", value: "on_hold" },
+            { label: "Cancelled", value: "cancelled" },
+          ],
+        },
+        {
+          name: "statusBeforeHold",
+          type: "text",
+          admin: {
+            readOnly: true,
+            description: "Set automatically when an order is put on hold.",
+          },
+          access: {
+            read: isAdminOrOperator,
+            create: () => false,
+            update: () => false,
+          },
+        },
+        {
+          name: "createdBy",
+          type: "relationship",
+          relationTo: "users",
+          index: true,
+          admin: {
+            readOnly: true,
+            description:
+              "Operator who created this order (null for site orders).",
+          },
+        },
+      ],
+    },
+    {
+      type: "collapsible",
       label: "Payment",
+      admin: {
+        condition: showOnUpdate,
+      },
       fields: [
         {
           name: "paymentProvider",
@@ -356,6 +397,7 @@ export const Orders: CollectionConfig = {
           name: "paymentReference",
           type: "text",
           admin: {
+            readOnly: true,
             description:
               "The provider's session / intent / order id for this payment.",
           },
@@ -364,6 +406,7 @@ export const Orders: CollectionConfig = {
           name: "paymentGross",
           type: "number",
           admin: {
+            readOnly: true,
             description: "Gross amount the provider reported as paid.",
           },
         },
@@ -371,6 +414,7 @@ export const Orders: CollectionConfig = {
           name: "paymentFee",
           type: "number",
           admin: {
+            readOnly: true,
             description: "Processing fee the provider reported.",
           },
         },
@@ -378,6 +422,7 @@ export const Orders: CollectionConfig = {
           name: "paidAt",
           type: "date",
           admin: {
+            readOnly: true,
             description: "When payment was confirmed.",
           },
         },
@@ -401,6 +446,9 @@ export const Orders: CollectionConfig = {
     {
       type: "collapsible",
       label: "Totals",
+      admin: {
+        condition: showOnUpdate,
+      },
       fields: [
         {
           name: "totals",
@@ -410,21 +458,38 @@ export const Orders: CollectionConfig = {
               name: "subtotal",
               type: "number",
               min: 0,
+              admin: {
+                readOnly: true,
+                description:
+                  "Recomputed on save: sum of line totals + design fees.",
+              },
             },
             {
               name: "tax",
               type: "number",
               min: 0,
+              admin: {
+                readOnly: true,
+                description: "Ontario HST (13%) on subtotal + shipping.",
+              },
             },
             {
               name: "shipping",
               type: "number",
               min: 0,
+              admin: {
+                description:
+                  "Operator-entered shipping (0 when blank). Subtotal/tax/total recompute around it on save.",
+              },
             },
             {
               name: "total",
               type: "number",
               min: 0,
+              admin: {
+                readOnly: true,
+                description: "Subtotal + HST + shipping.",
+              },
             },
           ],
         },
@@ -433,11 +498,48 @@ export const Orders: CollectionConfig = {
     {
       type: "collapsible",
       label: "Invoice (Wave)",
+      admin: {
+        condition: showOnUpdate,
+      },
       fields: [
+        {
+          name: "waveInvoicingActions",
+          type: "ui",
+          label: "Wave invoice",
+          admin: {
+            components: {
+              Field: "@/components/admin/wave-invoice-panel#WaveInvoicePanel",
+            },
+          },
+        },
+        {
+          name: "invoiceStatus",
+          type: "select",
+          required: true,
+          defaultValue: "none",
+          admin: {
+            readOnly: true,
+            description: "Mirrors the linked Wave invoice status.",
+          },
+          options: [
+            { label: "None", value: "none" },
+            { label: "Draft", value: "DRAFT" },
+            { label: "Saved", value: "SAVED" },
+            { label: "Unsent", value: "UNSENT" },
+            { label: "Sent", value: "SENT" },
+            { label: "Viewed", value: "VIEWED" },
+            { label: "Partial", value: "PARTIAL" },
+            { label: "Paid", value: "PAID" },
+            { label: "Unpaid", value: "UNPAID" },
+            { label: "Overdue", value: "OVERDUE" },
+            { label: "Overpaid", value: "OVERPAID" },
+          ],
+        },
         {
           name: "waveInvoiceId",
           type: "text",
           admin: {
+            readOnly: true,
             description: "The Wave invoice id (opaque GraphQL ID).",
           },
         },
@@ -445,6 +547,7 @@ export const Orders: CollectionConfig = {
           name: "waveInvoiceNumber",
           type: "text",
           admin: {
+            readOnly: true,
             description:
               "The Wave invoice number (the GEM-Invoice-#### series Gemprint assigns).",
           },
@@ -456,6 +559,7 @@ export const Orders: CollectionConfig = {
             read: isAdminOrOperator,
           },
           admin: {
+            readOnly: true,
             description:
               "Wave viewUrl — a bearer link; operators only, never logged.",
           },
@@ -470,6 +574,7 @@ export const Orders: CollectionConfig = {
             read: isOwnClientOrderOrOperator,
           },
           admin: {
+            readOnly: true,
             description:
               "Wave pdfUrl — a bearer link; readable by the owning customer and operators, never logged.",
           },
@@ -478,6 +583,7 @@ export const Orders: CollectionConfig = {
           name: "waveInvoicedAt",
           type: "date",
           admin: {
+            readOnly: true,
             description: "When the Wave invoice was created.",
           },
         },
@@ -488,6 +594,7 @@ export const Orders: CollectionConfig = {
             read: isAdminOrOperator,
           },
           admin: {
+            readOnly: true,
             description:
               "The Wave invoicePayment id, set when the order's payment was recorded on Wave.",
           },
@@ -499,6 +606,7 @@ export const Orders: CollectionConfig = {
             read: isAdminOrOperator,
           },
           admin: {
+            readOnly: true,
             description:
               "When the order's payment was recorded on Wave (the idempotency guard).",
           },
@@ -510,6 +618,7 @@ export const Orders: CollectionConfig = {
             read: isAdminOrOperator,
           },
           admin: {
+            readOnly: true,
             description:
               "When the order's Wave invoice status was last synced (the sweep cursor).",
           },
