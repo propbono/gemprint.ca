@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type CatalogueSnapshot,
+  applySingletonSelections,
   catalogItemFields,
   categoryFromSnapshot,
   completeSelection,
@@ -339,5 +340,144 @@ describe("snapshot pricing + stored item fields", () => {
     expect(isDesignServiceSelected({ designFee: 25 })).toBe(true);
     expect(isDesignServiceSelected({ designFee: 0 })).toBe(false);
     expect(isDesignServiceSelected({ designFee: null })).toBe(false);
+  });
+});
+
+describe("applySingletonSelections", () => {
+  const SINGLE_SNAPSHOT: CatalogueSnapshot = {
+    categories: [
+      { id: 1, name: "Only Category", slug: "only", designFee: null },
+    ],
+    products: [
+      {
+        id: 30,
+        name: "Only Product",
+        slug: "only-product",
+        categoryId: 1,
+        optionGroups: [
+          {
+            group: "size",
+            label: "Size",
+            values: [
+              { optionId: 600, value: "Small" },
+              { optionId: 601, value: "Large" },
+            ],
+          },
+          {
+            group: "sides",
+            label: "Sides",
+            values: [{ optionId: 700, value: "1 Side" }],
+          },
+          {
+            group: "qty",
+            label: "Quantity",
+            values: [{ optionId: 800, value: "100" }],
+          },
+        ],
+        minQuantity: 100,
+        maxQuantity: 100,
+      },
+    ],
+    prices: {},
+    defaultMarkup: 1.6,
+    printFiles: [],
+  };
+
+  it("preselects single category, product, option group and quantity", () => {
+    const result = applySingletonSelections({ snapshot: SINGLE_SNAPSHOT });
+    expect(result.categoryId).toBe(1);
+    expect(result.productId).toBe(30);
+    expect(result.selection).toEqual({ sides: 700 });
+    expect(result.optionIds).toEqual([700]);
+    expect(result.quantity).toBe(100);
+  });
+
+  it("leaves multi-option steps unselected", () => {
+    const result = applySingletonSelections({
+      snapshot: SNAPSHOT,
+      categoryId: 1,
+    });
+    // Two categories: requested category is valid; two products in it: no
+    // product is forced; nothing cascades.
+    expect(result.categoryId).toBe(1);
+    expect(result.productId).toBeNull();
+    expect(result.selection).toEqual({});
+    expect(result.optionIds).toEqual([]);
+    expect(result.quantity).toBeNull();
+
+    // Product 10 has a multi-value size and multi-value quantity, but a
+    // single-value sides group: only the singleton is picked.
+    const withProduct = applySingletonSelections({
+      snapshot: SNAPSHOT,
+      categoryId: 1,
+      productId: 10,
+    });
+    expect(withProduct.selection).toEqual({ sides: 200 });
+    expect(withProduct.optionIds).toEqual([200]);
+    expect(withProduct.quantity).toBeNull();
+  });
+
+  it("resets dependent selections when the parent changes", () => {
+    // Category changed to Flyers (2): product 20 is the only product and its
+    // single qty step is preselected; old category-1 picks are dropped.
+    const categoryChange = applySingletonSelections({
+      snapshot: SNAPSHOT,
+      categoryId: 2,
+      productId: null,
+      selection: { size: 100, sides: 200 },
+      quantity: 250,
+    });
+    expect(categoryChange.categoryId).toBe(2);
+    expect(categoryChange.productId).toBe(20);
+    expect(categoryChange.selection).toEqual({});
+    expect(categoryChange.optionIds).toEqual([]);
+    expect(categoryChange.quantity).toBe(100);
+
+    // Product changed within the same category: a product from another
+    // category is discarded and re-resolved from the category's singletons.
+    const staleProduct = applySingletonSelections({
+      snapshot: SNAPSHOT,
+      categoryId: 2,
+      productId: 10,
+      selection: { size: 100 },
+      quantity: 250,
+    });
+    expect(staleProduct.productId).toBe(20);
+    expect(staleProduct.selection).toEqual({});
+    expect(staleProduct.quantity).toBe(100);
+  });
+
+  it("keeps explicit user choices that are still valid", () => {
+    const result = applySingletonSelections({
+      snapshot: SNAPSHOT,
+      categoryId: 1,
+      productId: 10,
+      selection: { size: 101 },
+      quantity: 250,
+    });
+    expect(result.productId).toBe(10);
+    expect(result.selection).toEqual({ size: 101, sides: 200 });
+    expect(result.optionIds).toEqual([101, 200]);
+    expect(result.quantity).toBe(250);
+  });
+
+  it("drops invalid picks and falls back to singletons", () => {
+    const result = applySingletonSelections({
+      snapshot: SNAPSHOT,
+      categoryId: 1,
+      productId: 10,
+      selection: { size: 999, sides: 999 },
+      quantity: 123,
+    });
+    expect(result.selection).toEqual({ sides: 200 });
+    expect(result.optionIds).toEqual([200]);
+    expect(result.quantity).toBeNull();
+
+    const noCategory = applySingletonSelections({
+      snapshot: SINGLE_SNAPSHOT,
+      categoryId: 999,
+    });
+    expect(noCategory.categoryId).toBe(1);
+    expect(noCategory.productId).toBe(30);
   });
 });

@@ -124,6 +124,24 @@ describe("createS3UploadDriver", () => {
     );
   });
 
+  it("puts bytes server-side with PutObjectCommand", async () => {
+    const send = vi.fn(async (_command: unknown) => ({}));
+    const client = { send };
+    const driver = createS3UploadDriver({ client, bucket: "my-bucket" });
+    const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
+    await driver.put("print-files/2026/12/x.pdf", bytes, {
+      contentType: "application/pdf",
+    });
+    const command = send.mock.calls[0][0] as PutObjectCommand;
+    expect(command.input).toMatchObject({
+      Bucket: "my-bucket",
+      Key: "print-files/2026/12/x.pdf",
+      Body: bytes,
+      ContentType: "application/pdf",
+      ContentLength: bytes.byteLength,
+    });
+  });
+
   it("generates a real presigned URL offline with a stubbed S3 config", async () => {
     const client = createS3Client({
       endpoint: "https://example.r2.cloudflarestorage.com",
@@ -198,5 +216,20 @@ describe("createLocalUploadDriver", () => {
     expect(
       await driver.createDownloadUrl("print-files/2026/12/x.pdf")
     ).toBeNull();
+  });
+
+  it("writes bytes directly with put and validates the key", async () => {
+    const { root, driver } = await makeDriver();
+    const key = "print-files/2026/12/operator.pdf";
+    const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
+    await driver.put(key, pdf, { contentType: "application/pdf" });
+    const stored = await fs.readFile(path.join(root, key));
+    expect(new Uint8Array(stored)).toEqual(pdf);
+    const verified = await driver.verify(key);
+    expect(verified?.size).toBe(pdf.length);
+
+    await expect(
+      driver.put("../escape.pdf", pdf, { contentType: "application/pdf" })
+    ).rejects.toThrow("invalid storage key");
   });
 });

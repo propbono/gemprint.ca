@@ -4,6 +4,7 @@ import {
   isAdminOrOperator,
   isOwnClientOrderOrOperator,
 } from "../payload/access";
+import { orderArtworkEndpoints } from "../payload/order-artwork-endpoints";
 import { orderCatalogueEndpoints } from "../payload/order-catalogue-endpoints";
 import { applyOrderCreateDefaults } from "../payload/order-defaults";
 import { preventDeletingPaidOrInvoicedOrder } from "../payload/order-delete-guard";
@@ -55,9 +56,13 @@ import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
  * The items array is rendered by `OrderItemsField`
  * (`src/components/admin/order-items.tsx`), which loads ONE catalogue
  * snapshot (`GET /api/orders/order-catalogue`) and cascades Category ->
- * Product -> option groups -> Quantity in the browser. The server re-validates
- * the combination and recomputes the price from `product-prices` in
- * `recalculateOrderItems` — client-submitted prices are never trusted.
+ * Product -> option groups -> Quantity in the browser. Operators can also
+ * upload new artwork straight from a row via `POST /api/orders/artwork-upload/init`
+ * + `.../finalize` (operator-only, the browser PUTs the PDF straight to
+ * storage through the configured upload driver and finalize creates the
+ * `print-files` record). The server re-validates the combination
+ * and recomputes the price from `product-prices` in `recalculateOrderItems` —
+ * client-submitted prices are never trusted.
  *
  * NUMBERING: `orderNumber` is the single `GEM-####` series shared by the
  * storefront and manual intake. Leaving it blank on create in the admin fills
@@ -122,6 +127,7 @@ export const Orders: CollectionConfig = {
   },
   endpoints: [
     ...orderCatalogueEndpoints,
+    ...orderArtworkEndpoints,
     ...orderQuoteEndpoints,
     ...orderWaveEndpoints,
     ...orderStatusEndpoints,

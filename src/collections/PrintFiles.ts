@@ -5,10 +5,12 @@ import { isAdminOrOperator } from "../payload/access";
  * Artwork uploads (print files) — metadata records only.
  *
  * The actual bytes never flow through Payload's upload machinery: the
- * storefront uploads each PDF straight to private storage (S3/R2 via a
- * presigned PUT, or local disk under `media/print-files` in dev) and
- * `finalize` records the metadata here. `filename` holds the private storage
- * key; `displayName` is the customer's original file name for operators.
+ * storefront and the manual-order form upload each PDF straight to private
+ * storage (S3/R2 via a presigned PUT, or local disk under
+ * `media/print-files` in dev) and `finalize` records the metadata here.
+ * `filename` holds the private storage key; `displayName` is the original
+ * file name (customer uploads) or sanitised file name (operator uploads)
+ * shown to operators.
  *
  * Read access stays operator-only — the public API only ever returns the
  * record id, the display name the customer typed, and (from `finalize`) the
@@ -22,9 +24,9 @@ export const PrintFiles: CollectionConfig = {
   },
   admin: {
     group: "Orders",
-    // Show the customer's original file name in relationship fields / lists,
-    // not the private storage key (`filename`). Payload falls back to the id
-    // when `displayName` is unset.
+    // Show the file's display name in relationship fields / lists, not the
+    // private storage key (`filename`). Payload falls back to the id when
+    // `displayName` is unset.
     useAsTitle: "displayName",
   },
   access: {
@@ -49,7 +51,8 @@ export const PrintFiles: CollectionConfig = {
       name: "displayName",
       type: "text",
       admin: {
-        description: "The customer's original file name (display only).",
+        description:
+          "Original (customer) or sanitised (operator-uploaded) file name, display only.",
       },
     },
     {

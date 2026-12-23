@@ -4,6 +4,7 @@ import { Button, useAllFormFields, useConfig, useForm } from "@payloadcms/ui";
 import {
   type CatalogueSnapshot,
   type ItemCombinationPricing,
+  applySingletonSelections,
   categoryFromSnapshot,
   defaultQuantityForProduct,
   designFeeForCategory,
@@ -17,13 +18,14 @@ import {
   productsForCategory,
   quantityChoices,
   relationshipId,
-  selectedOptionIdsFromSelection,
 } from "@/lib/order-items";
+import { MAX_UPLOAD_BYTES } from "@/lib/uploads";
 import {
   type CSSProperties,
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -41,9 +43,13 @@ import {
  * The component reads/writes Payload's flattened form state directly (child
  * paths `items.N.product`, `items.N.options`, `items.N.printFile`, …) and uses
  * `addFieldRow` / `removeFieldRow` so Payload's array row metadata stays
- * intact. The per-row artwork picker writes `items.N.printFile` (id or null)
- * without touching other item fields, and the existing artwork download link
- * plus the read-only `sinaLite*` values stay visible per row.
+ * intact. Single-option dropdowns (category / product / option group /
+ * quantity) are preselected by the pure `applySingletonSelections` helper on
+ * new rows and whenever a parent selection changes. The per-row artwork picker
+ * writes `items.N.printFile` (id or null) without touching other item fields,
+ * can upload a new PDF straight to storage through `POST
+ * /api/orders/artwork-upload/init` + `.../finalize`, and the existing artwork
+ * download link plus the read-only `sinaLite*` values stay visible per row.
  */
 
 type ItemRow = {
@@ -94,6 +100,92 @@ function formatMoney(value: number | null | undefined): string {
 
 function rowKey(row: ItemRow, index: number): string {
   return row.id != null && row.id !== "" ? String(row.id) : `index-${index}`;
+}
+
+/** 24-hex row id matching Payload's generated array-row ids. */
+function generateRowId(): string {
+  const bytes = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+    ""
+  );
+}
+
+function uploadError(
+  response: Response,
+  data: { message?: string } | null
+): string {
+  return response.status === 401
+    ? "Your session expired — sign in again to upload artwork."
+    : (data?.message ?? `Could not upload artwork (${response.status}).`);
+}
+
+async function initArtworkUpload(
+  apiRoute: string,
+  file: File
+): Promise<{ url: string; key: string; token: string }> {
+  const response = await fetch(`${apiRoute}/orders/artwork-upload/init`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      fileName: file.name,
+      contentType: file.type,
+      size: file.size,
+    }),
+  });
+  const data = (await response.json().catch(() => null)) as {
+    ok?: boolean;
+    url?: string;
+    key?: string;
+    token?: string;
+    message?: string;
+  } | null;
+  if (!(response.ok && data?.ok && data.url && data.key && data.token)) {
+    throw new Error(uploadError(response, data));
+  }
+  return { url: data.url, key: data.key, token: data.token };
+}
+
+async function putArtworkFile(url: string, file: File): Promise<void> {
+  const response = await fetch(url, {
+    method: "PUT",
+    headers: { "content-type": "application/pdf" },
+    body: file,
+  });
+  if (!response.ok) {
+    throw new Error(`Could not upload artwork (${response.status}).`);
+  }
+}
+
+async function finalizeArtworkUpload(
+  apiRoute: string,
+  key: string,
+  token: string,
+  file: File
+): Promise<{ id: number; displayName: string }> {
+  const response = await fetch(`${apiRoute}/orders/artwork-upload/finalize`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ key, token, fileName: file.name, size: file.size }),
+  });
+  const data = (await response.json().catch(() => null)) as {
+    ok?: boolean;
+    id?: number | string;
+    displayName?: string;
+    message?: string;
+  } | null;
+  if (!(response.ok && data?.ok && data.id != null)) {
+    throw new Error(uploadError(response, data));
+  }
+  return {
+    id: Number(data.id),
+    displayName:
+      typeof data.displayName === "string" && data.displayName.trim() !== ""
+        ? data.displayName
+        : file.name,
+  };
 }
 
 function rowIndexesFromFields(
@@ -349,17 +441,23 @@ function RowPrice({
 function RowArtwork({
   row,
   apiRoute,
+  printFiles,
 }: {
   row: ItemRow;
   apiRoute: string;
+  printFiles: CatalogueSnapshot["printFiles"];
 }) {
   const id = relationshipId(row.printFile);
   if (!id) return null;
   const raw = row.printFile;
-  const displayName =
+  const rawName =
     raw && typeof raw === "object" && "displayName" in raw
       ? String((raw as { displayName?: unknown }).displayName ?? "")
       : "";
+  const displayName =
+    rawName ||
+    printFiles.find((file) => String(file.id) === String(id))?.displayName ||
+    "";
   return (
     <div
       style={{
@@ -399,18 +497,45 @@ function RowPrintFilePicker({
   printFiles,
   disabled,
   onSelect,
+  onUploadArtwork,
 }: {
   row: ItemRow;
   keyPrefix: string;
   printFiles: CatalogueSnapshot["printFiles"];
   disabled: boolean;
   onSelect: (value: string) => void;
+  onUploadArtwork: (file: File) => Promise<{ id: number; displayName: string }>;
 }) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const currentId = relationshipId(row.printFile);
   const hasCurrent =
     currentId != null &&
     printFiles.some((file) => String(file.id) === String(currentId));
   const selectId = `${keyPrefix}-artwork`;
+  const uploadId = `${keyPrefix}-artwork-upload`;
+  const selectDisabled = disabled || uploading;
+
+  const handleUpload = async (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setUploadError(null);
+    try {
+      const uploaded = await onUploadArtwork(file);
+      onSelect(String(uploaded.id));
+    } catch (caught) {
+      setUploadError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not upload the artwork file."
+      );
+    } finally {
+      setUploading(false);
+      input.value = "";
+    }
+  };
+
   return (
     <div>
       <label style={labelStyle()} htmlFor={selectId}>
@@ -419,8 +544,8 @@ function RowPrintFilePicker({
       <select
         id={selectId}
         value={currentId == null ? "" : String(currentId)}
-        disabled={disabled}
-        style={selectStyle(disabled)}
+        disabled={selectDisabled}
+        style={selectStyle(selectDisabled)}
         onChange={(event) => onSelect(event.target.value)}
       >
         <option value="">No artwork</option>
@@ -435,6 +560,46 @@ function RowPrintFilePicker({
           </option>
         ) : null}
       </select>
+      <div
+        style={{
+          marginTop: "8px",
+          display: "flex",
+          flexDirection: "column",
+          gap: "4px",
+        }}
+      >
+        <label style={{ ...labelStyle(), marginBottom: 0 }} htmlFor={uploadId}>
+          Upload new artwork (PDF)
+        </label>
+        <input
+          id={uploadId}
+          type="file"
+          accept="application/pdf"
+          disabled={disabled || uploading}
+          style={{ fontSize: "12px" }}
+          onChange={(event) => {
+            handleUpload(event.currentTarget);
+          }}
+        />
+        {uploading ? (
+          <output
+            style={{ fontSize: "12px", color: "var(--theme-elevation-500)" }}
+          >
+            Uploading artwork…
+          </output>
+        ) : null}
+        {uploadError ? (
+          <span
+            role="alert"
+            style={{
+              fontSize: "12px",
+              color: "var(--theme-error-500, #dc2626)",
+            }}
+          >
+            {uploadError}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -695,6 +860,7 @@ type ItemRowEditorProps = {
     checked: boolean
   ) => void;
   onPrintFileChange: (index: number, value: string) => void;
+  onUploadArtwork: (file: File) => Promise<{ id: number; displayName: string }>;
   onRemove: (index: number) => void;
   onQuote: (index: number, row: ItemRow) => void;
   quotingIndex: number | null;
@@ -715,6 +881,7 @@ function ItemRowEditor({
   onQuantityChange,
   onDesignChange,
   onPrintFileChange,
+  onUploadArtwork,
   onRemove,
   onQuote,
   quotingIndex,
@@ -827,11 +994,47 @@ function ItemRowEditor({
         printFiles={snapshot.printFiles}
         disabled={readOnly}
         onSelect={(value) => onPrintFileChange(index, value)}
+        onUploadArtwork={onUploadArtwork}
       />
-      <RowArtwork row={row} apiRoute={apiRoute} />
+      <RowArtwork
+        row={row}
+        apiRoute={apiRoute}
+        printFiles={snapshot.printFiles}
+      />
       <RowSinaLite row={row} />
     </div>
   );
+}
+
+function isBlankCatalogRow(row: ItemRow): boolean {
+  return (
+    row.priceSource !== "manual" &&
+    relationshipId(row.product) == null &&
+    optionIdsFromStoredOptions(row.options).length === 0
+  );
+}
+
+function blankRowInitialSelection(snapshot: CatalogueSnapshot, row: ItemRow) {
+  const existingQuantity = Number(row.quantity);
+  const validExistingQuantity =
+    Number.isFinite(existingQuantity) && existingQuantity > 0
+      ? existingQuantity
+      : null;
+  const initial = applySingletonSelections({
+    snapshot,
+    categoryId: null,
+    productId: null,
+    selection: {},
+    quantity: validExistingQuantity,
+  });
+  const product = productFromSnapshot(snapshot, initial.productId);
+  const quantity = product
+    ? (initial.quantity ??
+      defaultQuantityForProduct(product) ??
+      validExistingQuantity ??
+      1)
+    : (validExistingQuantity ?? 1);
+  return { initial, product, quantity };
 }
 
 export function OrderItemsField(props: OrderItemsFieldProps) {
@@ -859,6 +1062,7 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
   const [error, setError] = useState<string | null>(null);
   const [quotingIndex, setQuotingIndex] = useState<number | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  const initializedRef = useRef(false);
 
   const loadSnapshot = useCallback(async () => {
     setLoading(true);
@@ -969,18 +1173,80 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
     [snapshot]
   );
 
+  const uploadArtwork = useCallback(
+    async (file: File): Promise<{ id: number; displayName: string }> => {
+      if (file.type !== "application/pdf") {
+        throw new Error("Only PDF files are accepted.");
+      }
+      if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+        throw new Error("Files must be 64 MB or smaller.");
+      }
+
+      const init = await initArtworkUpload(apiRoute, file);
+      await putArtworkFile(init.url, file);
+      const uploaded = await finalizeArtworkUpload(
+        apiRoute,
+        init.key,
+        init.token,
+        file
+      );
+
+      setSnapshot((current) =>
+        current
+          ? {
+              ...current,
+              printFiles: [
+                uploaded,
+                ...current.printFiles.filter(
+                  (entry) => String(entry.id) !== String(uploaded.id)
+                ),
+              ],
+            }
+          : current
+      );
+      return uploaded;
+    },
+    [apiRoute]
+  );
+
   const addRow = useCallback(() => {
     if (readOnly) return;
+    if (!snapshot) return;
     const index = rows.length;
-    addFieldRow({ path, schemaPath });
+    const rowId = generateRowId();
+    addFieldRow({
+      path,
+      schemaPath,
+      subFieldState: {
+        id: {
+          value: rowId,
+          initialValue: rowId,
+          valid: true,
+          passesCondition: true,
+        },
+      },
+    });
+    const initial = applySingletonSelections({
+      snapshot,
+      categoryId: null,
+      productId: null,
+      selection: {},
+      quantity: null,
+    });
+    const product = productFromSnapshot(snapshot, initial.productId);
+    const quantity = product
+      ? (initial.quantity ?? defaultQuantityForProduct(product) ?? 1)
+      : 1;
+    if (initial.categoryId !== "") {
+      setCategoryChoice((current) => ({
+        ...current,
+        [rowId]: initial.categoryId,
+      }));
+    }
     const patch: Record<string, unknown> = {
-      product: null,
-      quantity: 1,
-      options: EMPTY_OPTIONS,
-      unitPrice: null,
-      lineTotal: null,
-      designFee: 0,
-      priceSource: "catalog",
+      product: product?.id ?? null,
+      quantity,
+      ...selectionPatch(product, initial.optionIds, quantity, false),
     };
     for (const [name, value] of Object.entries(patch)) {
       dispatchFields({
@@ -997,8 +1263,44 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
     readOnly,
     rows.length,
     schemaPath,
+    selectionPatch,
     setModified,
+    snapshot,
   ]);
+
+  // Auto-preselect singleton dropdowns for a blank row created by Payload's
+  // default array state (e.g. the create form's initial empty row). Rows that
+  // already carry saved values (product / options / manual price) are never
+  // touched so existing orders keep their stored selections.
+  useEffect(() => {
+    if (!snapshot || readOnly || initializedRef.current) return;
+    initializedRef.current = true;
+    rows.forEach((row, index) => {
+      if (!isBlankCatalogRow(row)) return;
+      const { initial, product, quantity } = blankRowInitialSelection(
+        snapshot,
+        row
+      );
+      if (initial.categoryId === "" && product == null) return;
+      if (initial.categoryId !== "") {
+        const key = rowKey(row, index);
+        setCategoryChoice((current) => ({
+          ...current,
+          [key]: initial.categoryId,
+        }));
+      }
+      patchRow(index, {
+        product: product?.id ?? null,
+        quantity,
+        ...selectionPatch(
+          product,
+          initial.optionIds,
+          quantity,
+          isDesignServiceSelected(row)
+        ),
+      });
+    });
+  }, [patchRow, readOnly, rows, selectionPatch, snapshot]);
 
   const removeRow = useCallback(
     (index: number) => {
@@ -1019,38 +1321,64 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
   const onCategoryChange = useCallback(
     (index: number, key: string, rawValue: string) => {
       if (rows[index]?.priceSource === "manual") return;
-      const categoryId = rawValue === "" ? "" : Number(rawValue);
-      setCategoryChoice((current) => ({ ...current, [key]: categoryId }));
+      if (!snapshot) return;
+      const requestedCategoryId = rawValue === "" ? null : Number(rawValue);
+      const initial = applySingletonSelections({
+        snapshot,
+        categoryId: requestedCategoryId,
+        productId: null,
+        selection: {},
+        quantity: null,
+      });
+      setCategoryChoice((current) => ({
+        ...current,
+        [key]: initial.categoryId,
+      }));
+      const product = productFromSnapshot(snapshot, initial.productId);
+      const quantity = product
+        ? (initial.quantity ?? defaultQuantityForProduct(product) ?? 1)
+        : 1;
       patchRow(index, {
-        product: null,
-        quantity: 1,
-        options: EMPTY_OPTIONS,
-        unitPrice: null,
-        lineTotal: null,
-        designFee: 0,
-        priceSource: "catalog",
+        product: product?.id ?? null,
+        quantity,
+        ...selectionPatch(product, initial.optionIds, quantity, false),
       });
     },
-    [patchRow, rows]
+    [patchRow, rows, selectionPatch, snapshot]
   );
 
   const onProductChange = useCallback(
     (index: number, key: string, rawValue: string) => {
       if (rows[index]?.priceSource === "manual") return;
       if (!snapshot) return;
-      const product = productFromSnapshot(snapshot, rawValue);
+      const currentProduct = productFromSnapshot(
+        snapshot,
+        relationshipId(rows[index]?.product)
+      );
+      const currentCategory =
+        categoryChoice[key] ?? currentProduct?.categoryId ?? "";
+      const initial = applySingletonSelections({
+        snapshot,
+        categoryId: currentCategory,
+        productId: rawValue === "" ? null : rawValue,
+        selection: {},
+        quantity: null,
+      });
       setCategoryChoice((current) => ({
         ...current,
-        [key]: product?.categoryId ?? "",
+        [key]: initial.categoryId,
       }));
-      const quantity = product ? (defaultQuantityForProduct(product) ?? 1) : 1;
+      const product = productFromSnapshot(snapshot, initial.productId);
+      const quantity = product
+        ? (initial.quantity ?? defaultQuantityForProduct(product) ?? 1)
+        : 1;
       patchRow(index, {
         product: product?.id ?? null,
         quantity,
-        ...selectionPatch(product, [], quantity, false),
+        ...selectionPatch(product, initial.optionIds, quantity, false),
       });
     },
-    [patchRow, rows, selectionPatch, snapshot]
+    [categoryChoice, patchRow, rows, selectionPatch, snapshot]
   );
 
   const onOptionChange = useCallback(
@@ -1073,12 +1401,18 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
       } else {
         selection[group] = Number(rawValue);
       }
-      const optionIds = selectedOptionIdsFromSelection(product, selection);
-      const quantity = Number(row.quantity) || 1;
+      const resolved = applySingletonSelections({
+        snapshot,
+        categoryId: product.categoryId,
+        productId: product.id,
+        selection,
+        quantity: Number(row.quantity) || null,
+      });
+      const quantity = resolved.quantity ?? (Number(row.quantity) || 1);
       patchRow(index, {
         ...selectionPatch(
           product,
-          optionIds,
+          resolved.optionIds,
           quantity,
           isDesignServiceSelected(row)
         ),
@@ -1269,6 +1603,7 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
           onQuantityChange={onQuantityChange}
           onDesignChange={onDesignChange}
           onPrintFileChange={onPrintFileChange}
+          onUploadArtwork={uploadArtwork}
           onRemove={removeRow}
           onQuote={quoteItem}
           quotingIndex={quotingIndex}

@@ -140,6 +140,34 @@ export function generateStorageKey(now: Date = new Date()): string {
 }
 
 /**
+ * Sanitises an operator-uploaded artwork file name for the `displayName`
+ * field: strips any directory segments (both `/` and `\`), control/unsafe
+ * characters, collapses whitespace, caps the length and ensures a `.pdf`
+ * suffix. Display-only — the private storage key is always generated
+ * server-side and never derived from the uploaded name.
+ */
+export function sanitizeArtworkDisplayName(rawName: unknown): string {
+  const input = typeof rawName === "string" ? rawName : "";
+  const base = input.split(/[\\/]/).pop() ?? "";
+  const withoutControls = Array.from(base, (char) =>
+    char.charCodeAt(0) <= 0x1f || char.charCodeAt(0) === 0x7f ? "" : char
+  ).join("");
+  const cleaned = withoutControls
+    .replace(/[<>:"|?*]/g, "_")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (cleaned === "" || cleaned === "." || cleaned === "..") {
+    return "artwork.pdf";
+  }
+  const hasPdfSuffix = /\.pdf$/i.test(cleaned);
+  const suffix = hasPdfSuffix ? cleaned.slice(-4) : ".pdf";
+  const stem = hasPdfSuffix ? cleaned.slice(0, -4) : cleaned;
+  const maxBase = 200 - suffix.length;
+  const limited = stem.length > maxBase ? stem.slice(0, maxBase) : stem;
+  return `${limited}${suffix}`;
+}
+
+/**
  * Short, product-specific artwork guidance shown next to the per-line upload.
  * Wording reuses the FAQ's bleed guidance and the catalogue's NCR / yard-sign
  * specifics.

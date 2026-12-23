@@ -99,6 +99,7 @@ const NOT_PDF = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
 type StubDriver = UploadDriver & {
   init: ReturnType<typeof vi.fn>;
   verify: ReturnType<typeof vi.fn>;
+  put: ReturnType<typeof vi.fn>;
   delete: ReturnType<typeof vi.fn>;
   createDownloadUrl: ReturnType<typeof vi.fn>;
 };
@@ -110,6 +111,7 @@ function makeStubDriver(
     kind: "s3",
     init: vi.fn(async () => ({ url: "https://storage.example/put" })),
     verify: vi.fn(async () => verifyResult),
+    put: vi.fn(async () => undefined),
     delete: vi.fn(async () => undefined),
     listKeys: vi.fn(async () => []),
     createDownloadUrl: vi.fn(async () => "https://storage.example/get"),

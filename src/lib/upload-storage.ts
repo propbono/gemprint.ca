@@ -55,6 +55,16 @@ export type UploadDriver = {
   ): Promise<UploadInitResult>;
   verify(key: string): Promise<UploadVerifyResult | null>;
   /**
+   * Writes bytes directly to storage under `key`. Uploads use `init` +
+   * `verify` instead so the file bytes never pass through the app; this is
+   * retained for direct byte writes (e.g. dev/tests).
+   */
+  put(
+    key: string,
+    bytes: Uint8Array,
+    meta: { contentType: string }
+  ): Promise<void>;
+  /**
    * Best-effort removal of a stored object that failed finalize verification
    * (oversize, size mismatch, not a PDF). Optional so older/stub drivers that
    * cannot delete still satisfy the interface.
@@ -229,6 +239,17 @@ export function createS3UploadDriver(deps: S3DriverDeps): UploadDriver {
       const headBytes = await bodyToBytes((ranged as { Body?: unknown }).Body);
       return { size, head: headBytes };
     },
+    async put(key, bytes, meta) {
+      await deps.client.send(
+        new PutObjectCommand({
+          Bucket: deps.bucket,
+          Key: key,
+          Body: bytes,
+          ContentType: meta.contentType,
+          ContentLength: bytes.byteLength,
+        })
+      );
+    },
     async delete(key) {
       await deps.client.send(
         new DeleteObjectCommand({ Bucket: deps.bucket, Key: key })
@@ -298,6 +319,18 @@ export function createLocalUploadDriver(deps: LocalDriverDeps): UploadDriver {
       if (!stat?.isFile()) return null;
       const head = await readHeadBytes(filePath, 5);
       return { size: stat.size, head };
+    },
+    async put(key, bytes) {
+      if (!isValidStorageKey(key)) {
+        throw new Error("invalid storage key");
+      }
+      const root = path.resolve(deps.rootDir);
+      const filePath = path.resolve(root, key);
+      if (filePath !== root && !filePath.startsWith(root + path.sep)) {
+        throw new Error("invalid storage key");
+      }
+      await fs.mkdir(path.dirname(filePath), { recursive: true });
+      await fs.writeFile(filePath, bytes);
     },
     async delete(key) {
       if (!isValidStorageKey(key)) return;
