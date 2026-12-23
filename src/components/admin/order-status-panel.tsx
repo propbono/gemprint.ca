@@ -90,8 +90,7 @@ export function OrderStatusPanel() {
 
   const showConfirmPayment =
     data.paymentProvider === "interac" &&
-    data.paymentStatus === "pending" &&
-    data.operatorPaymentConfirmed !== true;
+    data.paymentStatus === "pending";
 
   const post = useCallback(
     async (body: { jobStatus?: JobStatus; confirmPayment?: boolean }) => {
