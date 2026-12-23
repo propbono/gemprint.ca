@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
 import { WaveSettings } from "@/globals/WaveSettings";
+import { describe, expect, it } from "vitest";
 import {
   addDaysToIsoDate,
   buildInvoiceInputFromOrder,
@@ -210,7 +210,11 @@ describe("operation gate forwards businessId", () => {
     const { fetchFn, calls } = fakeFetch({
       data: { invoiceApprove: { didSucceed: true } },
     });
-    const result = await invoiceApprove("business-1", { invoiceId: "i1" }, { env: ENABLED, fetchFn });
+    const result = await invoiceApprove(
+      "business-1",
+      { invoiceId: "i1" },
+      { env: ENABLED, fetchFn }
+    );
     expect(result).toEqual({
       skipped: false,
       ok: true,
@@ -223,14 +227,23 @@ describe("operation gate forwards businessId", () => {
     const { fetchFn, calls } = fakeFetch({
       data: { invoiceSend: { didSucceed: true } },
     });
-    const result = await invoiceSend("business-1", { invoiceId: "i1", to: ["a@b.c"] }, { env: ENABLED, fetchFn });
+    const result = await invoiceSend(
+      "business-1",
+      { invoiceId: "i1", to: ["a@b.c"] },
+      { env: ENABLED, fetchFn }
+    );
     expect(result).toMatchObject({ skipped: false, ok: true });
     expect(calls).toHaveLength(1);
   });
 
   it("invoicePaymentCreateManual forwards the business id to the gate", async () => {
     const { fetchFn, calls } = fakeFetch({
-      data: { invoicePaymentCreateManual: { didSucceed: true, invoicePayment: { id: "p1" } } },
+      data: {
+        invoicePaymentCreateManual: {
+          didSucceed: true,
+          invoicePayment: { id: "p1" },
+        },
+      },
     });
     const result = await invoicePaymentCreateManual(
       "business-1",
@@ -243,7 +256,10 @@ describe("operation gate forwards businessId", () => {
 
   it("getInvoice forwards the business id to the gate", async () => {
     const { fetchFn, calls } = fakeFetch({ data: { invoice: { id: "i1" } } });
-    const result = await getInvoice("business-1", "i1", { env: ENABLED, fetchFn });
+    const result = await getInvoice("business-1", "i1", {
+      env: ENABLED,
+      fetchFn,
+    });
     expect(result).toMatchObject({ skipped: false, ok: true });
     expect(calls).toHaveLength(1);
   });

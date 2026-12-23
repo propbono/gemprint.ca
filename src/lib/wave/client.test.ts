@@ -4,9 +4,9 @@ import {
   isWaveEnabled,
   runWaveOperation,
   waveActive,
+  waveApiUrl,
   waveConfigured,
   waveGraphQLRequest,
-  waveApiUrl,
 } from "./client";
 
 type FetchInit = {

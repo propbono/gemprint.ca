@@ -1,9 +1,9 @@
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
 import { postgresAdapter } from "@payloadcms/db-postgres";
 import { lexicalEditor } from "@payloadcms/richtext-lexical";
-import { buildConfig, type Payload } from "payload";
+import { type Payload, buildConfig } from "payload";
 import { isNextBuild } from "payload/shared";
 import sharp from "sharp";
 import { Addresses } from "./src/collections/Addresses";
