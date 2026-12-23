@@ -14,8 +14,9 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Automatic Wave invoice status sweep. A Vercel cron invokes this twice daily
- * (see `vercel.json`): it polls a small, bounded batch of orders that carry a
+ * Automatic Wave invoice status sweep. A Vercel cron invokes this daily
+ * (see `vercel.json`; Hobby plans only allow daily crons): it polls a small,
+ * bounded batch of orders that carry a
  * `waveInvoiceId` and a non-terminal `invoiceStatus` (terminal `PAID` /
  * `OVERPAID` orders are never re-polled) and mirrors Wave's real invoice
  * status back onto the order. Per-order Wave failures are counted, never

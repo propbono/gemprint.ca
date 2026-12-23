@@ -369,9 +369,10 @@ untouched). Two triggers keep it in step:
   `waveStatusSyncedAt` sweep cursor. A Wave error comes back as a message,
   never a crash. With `WAVE_INVOICING_ENABLED` off / Wave unconfigured it is an
   inert no-op that makes no Wave call and explains why.
-- **Automatic sweep** — Vercel cron `GET /api/wave/status-sweep` runs twice
-  daily at 13:00 and 21:00 UTC (`0 13,21 * * *` in `vercel.json`; ~9am and 5pm
-  Eastern). Same guard as the uploads sweep: `Authorization: Bearer
+- **Automatic sweep** — Vercel cron `GET /api/wave/status-sweep` runs once
+  daily at 13:00 UTC (`0 13 * * *` in `vercel.json`; ~9am Eastern — a single
+  daily run, because Vercel Hobby plans cap crons at one run per day). Same
+  guard as the uploads sweep: `Authorization: Bearer
   <CRON_SECRET>` (timing-safe compare, otherwise 401) and a 404 when Wave is
   off/unconfigured. It polls a **bounded batch of at most 20 orders**
   (`MAX_WAVE_STATUS_SWEEP_ORDERS`) that have a `waveInvoiceId` and a

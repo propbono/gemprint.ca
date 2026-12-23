@@ -10,7 +10,7 @@
     },
     {
       "path": "/api/wave/status-sweep",
-      "schedule": "0 13,21 * * *"
+      "schedule": "0 13 * * *"
     }
   ]
 }
