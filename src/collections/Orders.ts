@@ -1,6 +1,8 @@
 import type { CollectionConfig } from "payload";
 import { customerOrdersWhere, isAdminOrOperator } from "../payload/access";
+import { preventDeletingPaidOrInvoicedOrder } from "../payload/order-delete-guard";
 import { enforceJobStatusLifecycle } from "../payload/order-lifecycle";
+import { assignOrderNumberBeforeValidate } from "../payload/order-number";
 import { confirmManualPaymentAfterChange } from "../payload/order-payment-confirm";
 
 /**
@@ -24,6 +26,18 @@ import { confirmManualPaymentAfterChange } from "../payload/order-payment-confir
  * "Design it for me" add-on is stored separately as `items[].designFee` (CAD,
  * 0 when not chosen) and is part of `totals.subtotal` — the future Wave
  * invoice bills the sum of `designFee` as a separate "Design service" line.
+ *
+ * NUMBERING: `orderNumber` is the single `GEM-####` series shared by the
+ * storefront and manual intake. Leaving it blank on create in the admin fills
+ * in the next number via `assignOrderNumberBeforeValidate`
+ * (`src/payload/order-number.ts`, which reuses `computeNextOrderNumber`); an
+ * operator-typed number is kept as-is.
+ *
+ * DELETION: `preventDeletingPaidOrInvoicedOrder` (`src/payload/order-delete-guard.ts`)
+ * refuses to hard-delete an order that has a recorded payment or a Wave
+ * invoice, so a customer-facing number is never silently released — cancel it
+ * with `jobStatus: "cancelled"` instead. Unpaid, un-invoiced orders may still
+ * be deleted.
  */
 export const Orders: CollectionConfig = {
   slug: "orders",
@@ -51,18 +65,26 @@ export const Orders: CollectionConfig = {
     delete: isAdminOrOperator,
   },
   hooks: {
+    beforeValidate: [assignOrderNumberBeforeValidate],
     beforeChange: [enforceJobStatusLifecycle],
     afterChange: [confirmManualPaymentAfterChange],
+    beforeDelete: [preventDeletingPaidOrInvoicedOrder],
   },
   fields: [
     {
       name: "orderNumber",
       type: "text",
+      // `required` stays true so the column is NOT NULL, server validation
+      // rejects a blank number, and the generated `Order` type keeps it as a
+      // string (no schema migration). The admin can still be submitted blank
+      // on create: the `beforeValidate` hook above fills in the next GEM
+      // number before field validation runs.
       required: true,
       unique: true,
       index: true,
       admin: {
-        description: "e.g. GEM-1530",
+        description:
+          "Leave blank on create to use the next GEM number (e.g. GEM-1530). Overwrite it if you need a specific number.",
       },
     },
     {

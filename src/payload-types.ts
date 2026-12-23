@@ -347,7 +347,7 @@ export interface Product {
 export interface Order {
   id: number;
   /**
-   * e.g. GEM-1530
+   * Leave blank on create to use the next GEM number (e.g. GEM-1530). Overwrite it if you need a specific number.
    */
   orderNumber: string;
   client: number | Client;
