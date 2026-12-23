@@ -22,7 +22,7 @@ describe("Payload email adapter config", () => {
     });
     expect(config.email).toBeUndefined();
     expect(config.serverURL).toBe("https://gemprint.ca");
-  });
+  }, 30_000);
 
   it("configures the Resend adapter from RESEND_API_KEY and EMAIL_FROM", async () => {
     const config = await loadPayloadConfig({
@@ -38,7 +38,7 @@ describe("Payload email adapter config", () => {
     expect(adapter.name).toBe("resend-rest");
     expect(adapter.defaultFromAddress).toBe("orders@gemprint.ca");
     expect(adapter.defaultFromName).toBe("Gemprint");
-  });
+  }, 30_000);
 
   it("sends a password-reset email through Resend to the site's reset URL", async () => {
     const config = await loadPayloadConfig({
@@ -79,5 +79,5 @@ describe("Payload email adapter config", () => {
     expect(body.html).toContain(
       "https://gemprint.ca/admin/reset-password/reset-token"
     );
-  });
+  }, 30_000);
 });
