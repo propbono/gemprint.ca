@@ -6,7 +6,6 @@ import { ProductGallery } from "@/components/rebuild-ui";
 import type { CatalogCategory } from "@/lib/catalog";
 import { resolveDesignFee } from "@/lib/design-service";
 import { getActiveProductBySlug, getPricing } from "@/lib/payload-data";
-import { productFromPriceWithRows } from "@/lib/prices/storefront-prices";
 import {
   galleryImagesFor,
   imageSizeFor,
@@ -16,6 +15,7 @@ import {
   DEFAULT_MARKUP,
   type StorefrontProduct,
   isStorefrontEnabled,
+  productFromPrice,
 } from "@/lib/storefront";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import type { Product } from "@/payload-types";
@@ -270,8 +270,8 @@ export async function generateMetadata({ params }: { params: Params }) {
 }
 
 /**
- * The product's "from" price from the catalogue (built from the stored price
- * matrix, with the basePrice fallback applied); falls back to the basePrice
+ * The product's "from" price = `basePrice × markup` (basePrice is refreshed
+ * by the nightly min scan and operator-editable); falls back to the same
  * formula if the product is not in the catalogue.
  */
 function fromPriceForProduct(
@@ -285,7 +285,7 @@ function fromPriceForProduct(
   if (catalogProduct && catalogProduct.fromPrice !== undefined) {
     return catalogProduct.fromPrice;
   }
-  return productFromPriceWithRows(product, undefined, defaultMarkup);
+  return productFromPrice(product, defaultMarkup);
 }
 
 export default async function ProductPage({

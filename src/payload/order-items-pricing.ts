@@ -1,14 +1,23 @@
 import {
   type CatalogItemFields,
   catalogItemFields,
+  completeSelection,
   isDesignServiceSelected,
   optionIdsFromStoredOptions,
-  priceOrderItemCombination,
+  optionLabelsForIds,
   relationshipId,
 } from "@/lib/order-items";
+import { resolveDesignFee } from "@/lib/design-service";
 import { computeTotals, roundMoney } from "@/lib/checkout";
-import type { StoredPriceRow } from "@/lib/prices/storefront-prices";
-import { DEFAULT_MARKUP, type StorefrontOptionGroup } from "@/lib/storefront";
+import {
+  type StoredPriceRow,
+  storedCombinationPrice,
+} from "@/lib/prices/storefront-prices";
+import {
+  DEFAULT_MARKUP,
+  resolveMarkup,
+  type StorefrontOptionGroup,
+} from "@/lib/storefront";
 import type { CollectionBeforeChangeHook, Payload } from "payload";
 import { ValidationError } from "payload";
 
@@ -20,10 +29,12 @@ import { ValidationError } from "payload";
  *   (or every item on create) it validates the product is active and the chosen
  *   option ids form a complete combination (one option per non-qty group plus
  *   the quantity price break), then recalculates the retail price from the
- *   stored `product-prices` matrix using the shared helpers. The client's
- *   `unitPrice` / `lineTotal` / `designFee` are never trusted.
- * - A combination with no stored row is rejected with a clear ValidationError
- *   telling the operator to pick another combination or run the price refresh.
+ *   sparse `product-prices` cache using the shared write-through quote service
+ *   (`src/lib/prices/quote.ts`): a not-yet-cached combination is quoted from
+ *   SinaLite once, stored, and priced. The client's `unitPrice` / `lineTotal` /
+ *   `designFee` are never trusted.
+ * - A combination SinaLite cannot price is rejected with a clear ValidationError
+ *   telling the operator to contact us for a quote.
  * - Manual-price items (`priceSource: "manual"`) are preserved untouched.
  * - `totals.subtotal` / `tax` / `total` are recomputed with the same
  *   `computeTotals` math checkout uses; `totals.shipping` stays the operator's
@@ -86,6 +97,7 @@ type RawProduct = {
   name?: string | null;
   active?: boolean | null;
   category?: unknown;
+  sinaLiteProductId?: string | null;
   optionGroups?: StorefrontOptionGroup[] | null;
   minQuantity?: number | null;
   maxQuantity?: number | null;
@@ -297,6 +309,7 @@ type PricingContext = {
   categories: Map<number, RawCategory>;
   priceRows: Map<number, StoredPriceRow[]>;
   defaultMarkup: number;
+  priceRefreshDays: unknown;
 };
 
 type CatalogSelection = {
@@ -356,6 +369,11 @@ function resolveDefaultMarkup(pricing: unknown): number {
   return typeof value === "number" ? value : DEFAULT_MARKUP;
 }
 
+function resolvePriceRefreshDaysValue(pricing: unknown): unknown {
+  if (!pricing || typeof pricing !== "object") return undefined;
+  return (pricing as { priceRefreshDays?: unknown }).priceRefreshDays;
+}
+
 async function loadPricingContext(
   payload: Payload,
   productIds: number[],
@@ -410,6 +428,7 @@ async function loadPricingContext(
     categories: indexById(categoriesResult.docs as unknown as RawCategory[]),
     priceRows: indexPriceRows(pricesResult.docs as unknown as RawPriceRow[]),
     defaultMarkup: resolveDefaultMarkup(pricing),
+    priceRefreshDays: resolvePriceRefreshDaysValue(pricing),
   };
 }
 
@@ -492,12 +511,58 @@ function requireActiveProduct(
   return { product, productId: selection.productId };
 }
 
-function resolveCatalogItem(
+function unavailablePriceError(
+  productLabel: string,
+  path: string,
+  req: Parameters<CollectionBeforeChangeHook>[0]["req"]
+): ValidationError {
+  return validationError(
+    `We could not price "${productLabel}" with this combination — please contact us for a quote.`,
+    path,
+    req
+  );
+}
+
+/** Quote a not-yet-cached combination through the write-through service. */
+async function quoteMissingCombination(args: {
+  product: RawProduct;
+  productId: number;
+  productLabel: string;
+  fullOptionIds: number[];
+  markup: number;
+  priceRefreshDays: unknown;
+  path: string;
+  req: Parameters<CollectionBeforeChangeHook>[0]["req"];
+}): Promise<number> {
+  const sinaLiteProductId = args.product.sinaLiteProductId;
+  if (
+    typeof sinaLiteProductId !== "string" ||
+    sinaLiteProductId.trim() === ""
+  ) {
+    throw unavailablePriceError(args.productLabel, args.path, args.req);
+  }
+  // Lazy import keeps the write-through service (which imports payload.config)
+  // out of the static Orders → hook → config import cycle.
+  const { resolveCombinationRetailPrice } = await import("@/lib/prices/quote");
+  const quote = await resolveCombinationRetailPrice({
+    product: { id: args.productId, sinaLiteProductId },
+    optionIds: args.fullOptionIds,
+    markup: args.markup,
+    priceRefreshDays: args.priceRefreshDays,
+    deps: { payload: args.req.payload },
+  });
+  if (quote.price == null) {
+    throw unavailablePriceError(args.productLabel, args.path, args.req);
+  }
+  return quote.price;
+}
+
+async function resolveCatalogItem(
   index: number,
   selection: CatalogSelection,
   context: PricingContext,
   req: Parameters<CollectionBeforeChangeHook>[0]["req"]
-): CatalogItemFields {
+): Promise<CatalogItemFields> {
   const path = `items.${index}`;
   const { product, productId } = requireActiveProduct(
     index,
@@ -506,31 +571,65 @@ function resolveCatalogItem(
     req
   );
 
+  const productLabel = product.name?.trim() || `product #${productId}`;
+  if (!Number.isInteger(selection.quantity) || selection.quantity < 1) {
+    throw validationError(
+      `Quantity for "${productLabel}" must be a positive whole number.`,
+      path,
+      req
+    );
+  }
+
+  const priceable = {
+    id: Number(product.id),
+    name: product.name ?? null,
+    optionGroups: product.optionGroups ?? [],
+    minQuantity: product.minQuantity ?? null,
+    maxQuantity: product.maxQuantity ?? null,
+    markup: product.markup ?? null,
+  };
+  const complete = completeSelection(
+    priceable,
+    selection.optionIds,
+    selection.quantity
+  );
+  if (!complete.ok) throw validationError(complete.error, path, req);
+
   const categoryRef = relationshipId(product.category);
   const categoryId = categoryRef == null ? Number.NaN : Number(categoryRef);
   const category = Number.isFinite(categoryId)
     ? (context.categories.get(categoryId) ?? null)
     : null;
 
-  const pricing = priceOrderItemCombination({
-    product: {
-      id: Number(product.id),
-      name: product.name ?? null,
-      optionGroups: product.optionGroups ?? [],
-      minQuantity: product.minQuantity ?? null,
-      maxQuantity: product.maxQuantity ?? null,
-      markup: product.markup ?? null,
-    },
-    category,
-    priceRows: context.priceRows.get(productId) ?? [],
-    defaultMarkup: context.defaultMarkup,
-    optionIds: selection.optionIds,
-    quantity: selection.quantity,
-    designService: selection.designService,
-  });
-  if (!pricing.ok) throw validationError(pricing.error, path, req);
+  const markup = resolveMarkup(product.markup, context.defaultMarkup);
+  let lineTotal = storedCombinationPrice(
+    context.priceRows.get(productId) ?? [],
+    complete.fullOptionIds,
+    markup
+  );
+  if (lineTotal == null) {
+    lineTotal = await quoteMissingCombination({
+      product,
+      productId,
+      productLabel,
+      fullOptionIds: complete.fullOptionIds,
+      markup,
+      priceRefreshDays: context.priceRefreshDays,
+      path,
+      req,
+    });
+  }
 
-  return catalogItemFields(productId, selection.quantity, pricing);
+  const designFee = selection.designService ? resolveDesignFee(category) : 0;
+  return catalogItemFields(productId, selection.quantity, {
+    ok: true,
+    lineTotal: roundMoney(lineTotal),
+    unitPrice: roundMoney(lineTotal / selection.quantity),
+    designFee: roundMoney(designFee),
+    selectedOptionIds: complete.selectedOptionIds,
+    fullOptionIds: complete.fullOptionIds,
+    labels: optionLabelsForIds(priceable, complete.selectedOptionIds),
+  });
 }
 
 /**
@@ -569,14 +668,16 @@ export const recalculateOrderItems: CollectionBeforeChangeHook<
 
   if (selections.size > 0) {
     const context = await loadPricingContext(req.payload, productIds, req);
-    const nextItems = items.map((item, index) => {
-      const selection = selections.get(index);
-      if (!selection) return { ...item };
-      return {
-        ...item,
-        ...resolveCatalogItem(index, selection, context, req),
-      };
-    });
+    const nextItems = await Promise.all(
+      items.map(async (item, index) => {
+        const selection = selections.get(index);
+        if (!selection) return { ...item };
+        return {
+          ...item,
+          ...(await resolveCatalogItem(index, selection, context, req)),
+        };
+      })
+    );
 
     data.items = nextItems;
     data.totals = computeOrderTotals(nextItems, data, originalDoc);

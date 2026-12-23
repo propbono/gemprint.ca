@@ -17,6 +17,7 @@ import {
   validateOrderNumber,
 } from "../payload/order-number";
 import { orderStatusEndpoints } from "../payload/order-status-endpoints";
+import { orderQuoteEndpoints } from "../payload/order-quote-endpoints";
 import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
 
 /**
@@ -121,6 +122,7 @@ export const Orders: CollectionConfig = {
   },
   endpoints: [
     ...orderCatalogueEndpoints,
+    ...orderQuoteEndpoints,
     ...orderWaveEndpoints,
     ...orderStatusEndpoints,
   ],

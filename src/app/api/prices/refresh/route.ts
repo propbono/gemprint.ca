@@ -2,6 +2,9 @@ import { timingSafeEqual } from "node:crypto";
 import { refreshProductPrices } from "@/lib/prices/refresh";
 import { NextResponse } from "next/server";
 
+/** Vercel Hobby max function duration; the refresh budget stays well below it. */
+export const maxDuration = 60;
+
 function error(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
 }
@@ -13,11 +16,12 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Scheduled SinaLite price-matrix refresh. A Vercel cron invokes this daily
+ * Scheduled SinaLite price-cache refresh. A Vercel cron invokes this daily
  * (see `vercel.json`); the run itself respects the `pricing` global's
  * `priceRefreshDays` cadence (1 / 3 / 7 days) and returns `{ skipped: true }`
- * when no refresh is due. Runs are batched (~40s budget + `priceRefreshCursor`)
- * so a large catalogue continues on the next nightly invocation.
+ * when no refresh is due. Runs are batched (~30s budget + `priceRefreshCursor`
+ * / `priceFromCursor`) so a large catalogue continues on the next nightly
+ * invocation, comfortably inside `maxDuration = 60`.
  *
  * Force is deliberately NOT exposed here (no `?force=1` query param) — the
  * endpoint is cron-only. It requires the `Authorization: Bearer <CRON_SECRET>`

@@ -88,7 +88,7 @@ export const Pricing: GlobalConfig = {
       ],
       admin: {
         description:
-          "How often the nightly SinaLite price refresh pulls fresh prices.",
+          "How often the nightly refresh re-prices cached rows and updates from-prices.",
       },
     },
     {
@@ -96,7 +96,7 @@ export const Pricing: GlobalConfig = {
       type: "date",
       admin: {
         readOnly: true,
-        description: "When the last full SinaLite price refresh completed.",
+        description: "When the last SinaLite price-cache refresh completed.",
       },
     },
     {
@@ -105,7 +105,7 @@ export const Pricing: GlobalConfig = {
       admin: {
         readOnly: true,
         description:
-          "Summary of the last completed refresh (products, rows, spot-check mismatches).",
+          "Summary of the last completed refresh (rows refreshed, errors, products scanned).",
       },
     },
     {
@@ -114,7 +114,16 @@ export const Pricing: GlobalConfig = {
       admin: {
         readOnly: true,
         description:
-          "Batch continuation cursor (last processed product id) for large catalogues.",
+          "Batch continuation cursor (last processed row id) for the stale-row refresh phase.",
+      },
+    },
+    {
+      name: "priceFromCursor",
+      type: "text",
+      admin: {
+        readOnly: true,
+        description:
+          "Batch continuation cursor (productId:offset) for the nightly from-price min scan.",
       },
     },
   ],

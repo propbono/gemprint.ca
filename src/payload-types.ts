@@ -1069,21 +1069,25 @@ export interface Pricing {
    */
   shippingNote?: string | null;
   /**
-   * How often the nightly SinaLite price refresh pulls fresh prices.
+   * How often the nightly refresh re-prices cached rows and updates from-prices.
    */
   priceRefreshDays: '1' | '3' | '7';
   /**
-   * When the last full SinaLite price refresh completed.
+   * When the last SinaLite price-cache refresh completed.
    */
   lastPriceRefreshAt?: string | null;
   /**
-   * Summary of the last completed refresh (products, rows, spot-check mismatches).
+   * Summary of the last completed refresh (rows refreshed, errors, products scanned).
    */
   lastPriceRefreshSummary?: string | null;
   /**
    * Batch continuation cursor (last processed product id) for large catalogues.
    */
   priceRefreshCursor?: string | null;
+  /**
+   * Batch continuation cursor (productId:offset) for the nightly from-price min scan.
+   */
+  priceFromCursor?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -1136,6 +1140,7 @@ export interface PricingSelect<T extends boolean = true> {
   lastPriceRefreshAt?: T;
   lastPriceRefreshSummary?: T;
   priceRefreshCursor?: T;
+  priceFromCursor?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

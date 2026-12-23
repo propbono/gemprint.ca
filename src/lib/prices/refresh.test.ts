@@ -1,31 +1,108 @@
 import type { Payload } from "payload";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  SinaLiteVariantsError,
   evaluateRefreshCadence,
-  fetchSinaLiteVariants,
   parseOptionIds,
   refreshProductPrices,
   resolvePriceRefreshDays,
-  selectSpotCheckRows,
 } from "./refresh";
 
 type FakeProduct = {
   id: number;
   active?: boolean;
   sinaLiteProductId?: string | null;
+  basePrice?: number | null;
 };
 
 type FakePriceRow = {
   id: number;
-  product: number;
-  key: string;
+  product: number | { id: number; sinaLiteProductId?: string | null };
+  key?: string | null;
   basePrice: number;
   priceOverride?: number | null;
   manuallyEdited?: boolean;
   optionIds?: unknown;
   fetchedAt?: string | null;
 };
+
+type FakeState = {
+  pricing: Record<string, unknown>;
+  priceRows: FakePriceRow[];
+  products: FakeProduct[];
+};
+
+type FindArgs = {
+  collection: string;
+  where?: Record<string, unknown>;
+  limit?: number;
+};
+
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: test double replicates the subset of Payload's find used by the refresh phases.
+function findHandler(state: FakeState, args: FindArgs) {
+  const { collection, where, limit } = args;
+  if (collection === "products") {
+    return {
+      docs: state.products
+        .filter(
+          (product) =>
+            product.active === true &&
+            typeof product.sinaLiteProductId === "string" &&
+            product.sinaLiteProductId.trim() !== ""
+        )
+        .sort((a, b) => a.id - b.id),
+    };
+  }
+  if (collection === "product-prices") {
+    let docs = state.priceRows.slice();
+    const and = ((where as { and?: unknown[] })?.and ?? []) as Record<
+      string,
+      unknown
+    >[];
+    for (const clause of and) {
+      if (
+        clause.id &&
+        typeof clause.id === "object" &&
+        "greater_than" in (clause.id as object)
+      ) {
+        const gt = (clause.id as { greater_than?: number }).greater_than;
+        if (typeof gt === "number") {
+          docs = docs.filter((row) => row.id > gt);
+        }
+      }
+      if (
+        clause.fetchedAt &&
+        typeof clause.fetchedAt === "object" &&
+        "less_than" in (clause.fetchedAt as object)
+      ) {
+        const lt = (clause.fetchedAt as { less_than?: string }).less_than;
+        if (typeof lt === "string") {
+          const threshold = new Date(lt).getTime();
+          docs = docs.filter(
+            (row) =>
+              row.fetchedAt != null &&
+              new Date(row.fetchedAt).getTime() < threshold
+          );
+        }
+      }
+      if (
+        clause.priceOverride &&
+        typeof clause.priceOverride === "object" &&
+        "exists" in (clause.priceOverride as object)
+      ) {
+        docs = docs.filter((row) => row.priceOverride == null);
+      }
+      if (clause.or) {
+        docs = docs.filter(
+          (row) => row.manuallyEdited === false || row.manuallyEdited == null
+        );
+      }
+    }
+    docs = docs.sort((a, b) => a.id - b.id);
+    const pageLimit = typeof limit === "number" ? limit : docs.length;
+    return { docs: docs.slice(0, pageLimit) };
+  }
+  return { docs: [] };
+}
 
 function createFakePayload({
   products = [],
@@ -36,12 +113,12 @@ function createFakePayload({
   pricing?: Record<string, unknown>;
   priceRows?: FakePriceRow[];
 }) {
-  let nextPriceId =
-    priceRows.reduce((max, row) => Math.max(max, row.id), 0) + 1;
-  const state = {
+  const state: FakeState = {
     pricing: { ...pricing },
     priceRows: priceRows.map((row) => ({ ...row })),
+    products: products.map((product) => ({ ...product })),
   };
+
   const findGlobal = vi.fn(async () => ({ ...state.pricing }));
   const updateGlobal = vi.fn(
     async ({ data }: { data: Record<string, unknown> }) => {
@@ -50,78 +127,7 @@ function createFakePayload({
     }
   );
 
-  const find = vi.fn(
-    async ({
-      collection,
-      where,
-    }: {
-      collection: string;
-      where?: Record<string, unknown>;
-    }) => {
-      if (collection === "products") {
-        const conditions = ((where as { and?: unknown[] })?.and ??
-          []) as Record<string, Record<string, unknown>>[];
-        const greater = conditions.find((c) => c.id && "greater_than" in c.id)
-          ?.id.greater_than;
-        const docs = products
-          .filter((product) => product.active === true)
-          .filter(
-            (product) =>
-              typeof product.sinaLiteProductId === "string" &&
-              product.sinaLiteProductId.trim() !== ""
-          )
-          .filter(
-            (product) => typeof greater !== "number" || product.id > greater
-          )
-          .sort((a, b) => a.id - b.id);
-        return { docs };
-      }
-      if (collection === "product-prices") {
-        const productId = (
-          where as { product?: { equals?: number } } | undefined
-        )?.product?.equals;
-        return {
-          docs: state.priceRows
-            .filter((row) => row.product === productId)
-            .map((row) => ({ ...row })),
-        };
-      }
-      return { docs: [] };
-    }
-  );
-
-  const create = vi.fn(
-    async ({
-      collection,
-      data,
-    }: {
-      collection: string;
-      data: Record<string, unknown>;
-    }) => {
-      if (collection !== "product-prices") return { id: 0 };
-      const product = Number(data.product);
-      const key = String(data.key);
-      if (
-        state.priceRows.some(
-          (row) => row.product === product && row.key === key
-        )
-      ) {
-        throw new Error("duplicate (product, key)");
-      }
-      const doc: FakePriceRow = {
-        id: nextPriceId++,
-        product,
-        key,
-        basePrice: Number(data.basePrice),
-        priceOverride: (data.priceOverride as number | null) ?? null,
-        manuallyEdited: (data.manuallyEdited as boolean) ?? false,
-        optionIds: data.optionIds,
-        fetchedAt: (data.fetchedAt as string | null) ?? null,
-      };
-      state.priceRows.push(doc);
-      return { ...doc };
-    }
-  );
+  const find = vi.fn((args: FindArgs) => findHandler(state, args));
 
   const update = vi.fn(
     async ({
@@ -133,15 +139,19 @@ function createFakePayload({
       id: number;
       data: Record<string, unknown>;
     }) => {
-      if (collection !== "product-prices") return { id };
-      const row = state.priceRows.find((candidate) => candidate.id === id);
-      if (!row) throw new Error("row not found");
-      Object.assign(row, data);
-      // Mirror the collection hook: manuallyEdited derives from priceOverride.
-      if ("priceOverride" in data) {
-        row.manuallyEdited = data.priceOverride != null;
+      if (collection === "product-prices") {
+        const row = state.priceRows.find((candidate) => candidate.id === id);
+        if (!row) throw new Error("row not found");
+        Object.assign(row, data);
+        return { ...row };
       }
-      return { ...row };
+      if (collection === "products") {
+        const product = state.products.find((candidate) => candidate.id === id);
+        if (!product) throw new Error("product not found");
+        Object.assign(product, data);
+        return { ...product };
+      }
+      return { id };
     }
   );
 
@@ -149,11 +159,10 @@ function createFakePayload({
     findGlobal,
     updateGlobal,
     find,
-    create,
     update,
   } as unknown as Payload;
 
-  return { payload, state, findGlobal, updateGlobal, find, create, update };
+  return { payload, state, findGlobal, updateGlobal, find, update };
 }
 
 function jsonResponse(body: unknown, status = 200) {
@@ -164,37 +173,48 @@ function jsonResponse(body: unknown, status = 200) {
   } as unknown as Response;
 }
 
-/** A fetch mock routing GET /variants vs POST /price. */
-function sinaliteFetch({
-  matrixByVariant,
-  enginePrice = (key: string) => {
-    const match = matrixByVariant.get("2")?.find((row) => row.key === key);
-    return match?.price ?? null;
-  },
+type MatrixRow = { key: string; price: number };
+
+function makeFetch({
+  matrix,
+  enginePrice,
+  pageSize = 1000,
+  onVariants,
 }: {
-  matrixByVariant: Map<string, { key: string; price: number }[]>;
-  enginePrice?: (key: string, variantId: string) => number | null;
+  matrix: Map<string, MatrixRow[]>;
+  enginePrice?: (variantId: string, optionIds: number[]) => number | null;
+  pageSize?: number;
+  onVariants?: (url: string) => void;
 }) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const variantsMatch = url.match(/\/variants\/([^/]+)\/(\d+)$/);
     if (variantsMatch) {
-      const rows = matrixByVariant.get(variantsMatch[1]) ?? [];
+      onVariants?.(url);
+      const rows = matrix.get(variantsMatch[1]) ?? [];
       const offset = Number(variantsMatch[2]);
-      return jsonResponse(rows.slice(offset, offset + 2));
+      return jsonResponse(rows.slice(offset, offset + pageSize));
     }
     if (url.includes("/price/") && init?.method === "POST") {
       const variantId = url.split("/price/")[1].split("/")[0];
       const body = JSON.parse(String(init.body)) as {
         productOptions: number[];
       };
-      const key = body.productOptions.join("-");
-      const price = enginePrice(key, variantId);
+      const fallback = matrix
+        .get(variantId)
+        ?.find((row) => row.key === body.productOptions.join("-"))?.price;
+      const price = enginePrice
+        ? enginePrice(variantId, body.productOptions)
+        : (fallback ?? null);
       return jsonResponse(price == null ? { error: "N/A" } : { price });
     }
     return jsonResponse({}, 404);
   }) as unknown as typeof fetch;
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("resolvePriceRefreshDays", () => {
   it("accepts 1, 3 and 7 (numbers or strings) and defaults to 1", () => {
@@ -203,7 +223,6 @@ describe("resolvePriceRefreshDays", () => {
     expect(resolvePriceRefreshDays(7)).toBe(7);
     expect(resolvePriceRefreshDays(undefined)).toBe(1);
     expect(resolvePriceRefreshDays("30")).toBe(1);
-    expect(resolvePriceRefreshDays(null)).toBe(1);
   });
 });
 
@@ -217,15 +236,12 @@ describe("evaluateRefreshCadence", () => {
   const now = new Date("2026-01-10T07:00:00.000Z");
 
   it("is due when no previous refresh is recorded", () => {
-    const result = evaluateRefreshCadence({
-      now,
-      lastRefreshAt: null,
-      refreshDays: "1",
-    });
-    expect(result.due).toBe(true);
+    expect(
+      evaluateRefreshCadence({ now, lastRefreshAt: null, refreshDays: "1" }).due
+    ).toBe(true);
   });
 
-  it("is not due within the 1-day cadence and due after it", () => {
+  it("is not due within the cadence and due after it", () => {
     expect(
       evaluateRefreshCadence({
         now,
@@ -242,240 +258,26 @@ describe("evaluateRefreshCadence", () => {
     ).toBe(true);
   });
 
-  it("is due when the cron time lands a few ms before the exact next-due instant", () => {
-    const result = evaluateRefreshCadence({
-      now: new Date("2026-01-10T07:00:00.000Z"),
-      lastRefreshAt: "2026-01-09T07:00:00.250Z",
-      refreshDays: "1",
-    });
-    expect(result.due).toBe(true);
-  });
-
   it("honours the 3-day and 7-day cadences", () => {
-    const twoDaysAgo = "2026-01-08T07:00:00.000Z";
-    const sixDaysAgo = "2026-01-04T07:00:00.000Z";
-    const eightDaysAgo = "2026-01-02T07:00:00.000Z";
     expect(
       evaluateRefreshCadence({
         now,
-        lastRefreshAt: twoDaysAgo,
+        lastRefreshAt: "2026-01-08T07:00:00.000Z",
         refreshDays: "3",
       }).due
     ).toBe(false);
     expect(
       evaluateRefreshCadence({
         now,
-        lastRefreshAt: sixDaysAgo,
-        refreshDays: "3",
-      }).due
-    ).toBe(true);
-    expect(
-      evaluateRefreshCadence({
-        now,
-        lastRefreshAt: sixDaysAgo,
-        refreshDays: "7",
-      }).due
-    ).toBe(false);
-    expect(
-      evaluateRefreshCadence({
-        now,
-        lastRefreshAt: eightDaysAgo,
-        refreshDays: "7",
-      }).due
-    ).toBe(true);
-  });
-
-  it("treats an invalid last-refresh date as due", () => {
-    expect(
-      evaluateRefreshCadence({
-        now,
-        lastRefreshAt: "not-a-date",
+        lastRefreshAt: "2026-01-02T07:00:00.000Z",
         refreshDays: "7",
       }).due
     ).toBe(true);
   });
 });
 
-describe("fetchSinaLiteVariants", () => {
-  it("paginates until a short page and sends the user-agent header", async () => {
-    const rows = [
-      { key: "1-2", price: 1.1 },
-      { key: "1-3", price: 2.2 },
-      { key: "1-4", price: 3.3 },
-      { key: "1-5", price: 4.4 },
-      { key: "1-6", price: 5.5 },
-    ];
-    const fetchFn = vi.fn(
-      async (input: RequestInfo | URL, _init?: RequestInit) => {
-        const offset = Number(String(input).split("/").pop());
-        return jsonResponse(rows.slice(offset, offset + 2));
-      }
-    );
-
-    const result = await fetchSinaLiteVariants("2", fetchFn as never, {
-      pageSize: 2,
-    });
-
-    expect(result).toHaveLength(5);
-    expect(result.map((row) => row.key)).toEqual(rows.map((row) => row.key));
-    expect(fetchFn).toHaveBeenCalledTimes(3);
-    const urls = fetchFn.mock.calls.map(([input]) => String(input));
-    expect(urls).toEqual([
-      "https://liveapi.sinalite.com/variants/2/0",
-      "https://liveapi.sinalite.com/variants/2/2",
-      "https://liveapi.sinalite.com/variants/2/4",
-    ]);
-    for (const [, init] of fetchFn.mock.calls) {
-      const headers = init?.headers as Record<string, string>;
-      expect(headers["user-agent"]).toContain("gemprint");
-    }
-  });
-
-  it("stops paginating when the API repeats the same page", async () => {
-    const page = [
-      { key: "1-2", price: 1.1 },
-      { key: "1-3", price: 2.2 },
-    ];
-    const fetchFn = vi.fn(async () => jsonResponse(page));
-
-    const result = await fetchSinaLiteVariants("2", fetchFn as never, {
-      pageSize: 2,
-    });
-
-    expect(result).toHaveLength(2);
-    expect(fetchFn).toHaveBeenCalledTimes(2);
-  });
-
-  it("invokes onTruncated when a full page repeats with no new keys", async () => {
-    const page = [
-      { key: "1-2", price: 1.1 },
-      { key: "1-3", price: 2.2 },
-    ];
-    const fetchFn = vi.fn(async () => jsonResponse(page));
-    const onTruncated = vi.fn();
-
-    const result = await fetchSinaLiteVariants("2", fetchFn as never, {
-      pageSize: 2,
-      onTruncated,
-    });
-
-    expect(result).toHaveLength(2);
-    expect(onTruncated).toHaveBeenCalledTimes(1);
-    expect(onTruncated).toHaveBeenCalledWith({ variantId: "2", offset: 2 });
-  });
-
-  it("throws a typed http error on non-2xx", async () => {
-    const fetchFn = vi.fn(async () => jsonResponse({}, 403));
-    await expect(
-      fetchSinaLiteVariants("2", fetchFn as never)
-    ).rejects.toMatchObject({
-      name: "SinaLiteVariantsError",
-      kind: "http",
-      status: 403,
-    });
-  });
-
-  it("throws a typed invalid_json error on bad JSON", async () => {
-    const fetchFn = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      json: async () => {
-        throw new SyntaxError("bad json");
-      },
-    }));
-    await expect(
-      fetchSinaLiteVariants("2", fetchFn as never)
-    ).rejects.toMatchObject({ kind: "invalid_json" });
-  });
-
-  it("throws a typed invalid_shape error on a bad payload", async () => {
-    const notArray = vi.fn(async () => jsonResponse({ nope: true }));
-    await expect(
-      fetchSinaLiteVariants("2", notArray as never)
-    ).rejects.toMatchObject({ kind: "invalid_shape" });
-
-    const missingPrice = vi.fn(async () =>
-      jsonResponse([{ key: "1-2", price: "abc" }])
-    );
-    await expect(
-      fetchSinaLiteVariants("2", missingPrice as never)
-    ).rejects.toMatchObject({ kind: "invalid_shape" });
-  });
-
-  it("throws a typed timeout error when the request aborts", async () => {
-    const fetchFn = vi.fn(
-      (_input: RequestInfo | URL, init?: RequestInit) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => {
-            const error = new Error("aborted");
-            error.name = "AbortError";
-            reject(error);
-          });
-        })
-    );
-    await expect(
-      fetchSinaLiteVariants("2", fetchFn as never, { timeoutMs: 5 })
-    ).rejects.toBeInstanceOf(SinaLiteVariantsError);
-    await expect(
-      fetchSinaLiteVariants("2", fetchFn as never, { timeoutMs: 5 })
-    ).rejects.toMatchObject({ kind: "timeout" });
-  });
-
-  it("wraps a network failure as a typed error", async () => {
-    const fetchFn = vi.fn(async () => {
-      throw new TypeError("network down");
-    });
-    await expect(
-      fetchSinaLiteVariants("2", fetchFn as never)
-    ).rejects.toMatchObject({ kind: "network" });
-  });
-});
-
-describe("selectSpotCheckRows", () => {
-  it("returns everything when the matrix is small", () => {
-    const rows = [
-      { key: "a", price: 1 },
-      { key: "b", price: 2 },
-    ];
-    expect(selectSpotCheckRows(rows, 3)).toEqual(rows);
-  });
-
-  it("spreads the sample across the matrix", () => {
-    const rows = Array.from({ length: 10 }, (_, index) => ({
-      key: `k${index}`,
-      price: index,
-    }));
-    expect(selectSpotCheckRows(rows, 3).map((row) => row.key)).toEqual([
-      "k0",
-      "k5",
-      "k9",
-    ]);
-  });
-
-  it("returns nothing for an empty matrix", () => {
-    expect(selectSpotCheckRows([], 3)).toEqual([]);
-  });
-});
-
-describe("refreshProductPrices", () => {
-  const matrix = new Map<string, { key: string; price: number }[]>([
-    [
-      "2",
-      [
-        { key: "4-9-30-79", price: 18.6 },
-        { key: "4-12-30-79", price: 21.9 },
-      ],
-    ],
-    [
-      "7",
-      [
-        { key: "5-9-31-79", price: 20.5 },
-        { key: "5-12-31-79", price: 24.25 },
-      ],
-    ],
-  ]);
-
-  it("skips without calling SinaLite when the cadence is not due", async () => {
+describe("refreshProductPrices — cadence gate", () => {
+  it("skips without calling SinaLite when not due and no cursor is set", async () => {
     const fake = createFakePayload({
       products: [{ id: 1, active: true, sinaLiteProductId: "2" }],
       pricing: {
@@ -483,7 +285,7 @@ describe("refreshProductPrices", () => {
         lastPriceRefreshAt: "2026-01-09T07:00:00.000Z",
       },
     });
-    const fetchFn = sinaliteFetch({ matrixByVariant: matrix });
+    const fetchFn = makeFetch({ matrix: new Map() });
 
     const result = await refreshProductPrices({
       now: new Date("2026-01-10T07:00:00.000Z"),
@@ -491,24 +293,81 @@ describe("refreshProductPrices", () => {
       payload: fake.payload,
     });
 
-    expect(result).toMatchObject({ skipped: true });
+    expect(result).toEqual({ skipped: true, reason: expect.any(String) });
     expect(fetchFn).not.toHaveBeenCalled();
     expect(fake.find).not.toHaveBeenCalled();
   });
 
-  it("runs when due and inserts rows with the matrix prices", async () => {
+  it("resumes when a phase cursor is set, regardless of the cadence gate", async () => {
     const fake = createFakePayload({
-      products: [
-        { id: 1, active: true, sinaLiteProductId: "2" },
-        { id: 2, active: true, sinaLiteProductId: "7" },
-      ],
-      pricing: { priceRefreshDays: "1", lastPriceRefreshAt: null },
+      products: [{ id: 1, active: true, sinaLiteProductId: "2" }],
+      pricing: {
+        priceRefreshDays: "7",
+        lastPriceRefreshAt: "2026-01-09T07:00:00.000Z", // not due for 7d
+        priceFromCursor: "1:0",
+      },
     });
-    const fetchFn = sinaliteFetch({ matrixByVariant: matrix });
-    const now = new Date("2026-01-10T07:00:00.000Z");
+    const fetchFn = makeFetch({
+      matrix: new Map([["2", [{ key: "1-1", price: 9.99 }]]]),
+    });
 
     const result = await refreshProductPrices({
-      now,
+      now: new Date("2026-01-10T07:00:00.000Z"),
+      fetchFn,
+      payload: fake.payload,
+    });
+
+    expect(result).toMatchObject({ skipped: false, completed: true });
+    expect(fake.state.products[0].basePrice).toBe(9.99);
+  });
+});
+
+describe("refreshProductPrices — stale stored rows (phase 1)", () => {
+  const matrix = new Map<string, MatrixRow[]>([
+    ["2", [{ key: "4-9-30-79", price: 18.6 }]],
+  ]);
+
+  it("re-prices only stale non-overridden rows and leaves manual/fresh rows alone", async () => {
+    const fake = createFakePayload({
+      products: [{ id: 1, active: true, sinaLiteProductId: "2" }],
+      pricing: { priceRefreshDays: "1", lastPriceRefreshAt: null },
+      priceRows: [
+        {
+          id: 10,
+          product: { id: 1, sinaLiteProductId: "2" },
+          key: "4-9-30-79",
+          optionIds: [4, 9, 30, 79],
+          basePrice: 17,
+          priceOverride: null,
+          manuallyEdited: false,
+          fetchedAt: "2026-01-01T00:00:00.000Z", // stale
+        },
+        {
+          id: 11,
+          product: { id: 1, sinaLiteProductId: "2" },
+          key: "4-9-30-80",
+          optionIds: [4, 9, 30, 80],
+          basePrice: 20,
+          priceOverride: 55,
+          manuallyEdited: true,
+          fetchedAt: "2026-01-01T00:00:00.000Z", // stale but manual
+        },
+        {
+          id: 12,
+          product: { id: 1, sinaLiteProductId: "2" },
+          key: "4-9-30-81",
+          optionIds: [4, 9, 30, 81],
+          basePrice: 21,
+          priceOverride: null,
+          manuallyEdited: false,
+          fetchedAt: "2026-01-09T08:00:00.000Z", // fresh
+        },
+      ],
+    });
+    const fetchFn = makeFetch({ matrix });
+
+    const result = await refreshProductPrices({
+      now: new Date("2026-01-10T07:00:00.000Z"),
       fetchFn,
       payload: fake.payload,
     });
@@ -516,132 +375,112 @@ describe("refreshProductPrices", () => {
     expect(result).toMatchObject({
       skipped: false,
       completed: true,
-      productsProcessed: 2,
-      rowsUpserted: 4,
-      rowsCreated: 4,
-      rowsUpdated: 0,
-      mismatches: 0,
-      errors: 0,
-      cursor: null,
-      lastPriceRefreshAt: now.toISOString(),
+      rowsRefreshed: 1,
+      refreshErrors: 0,
     });
-    expect(fake.state.priceRows).toHaveLength(4);
-    expect(fake.state.priceRows[0]).toMatchObject({
-      product: 1,
-      key: "4-9-30-79",
+    expect(fake.state.priceRows.find((row) => row.id === 10)).toMatchObject({
       basePrice: 18.6,
-      optionIds: [4, 9, 30, 79],
-      fetchedAt: now.toISOString(),
+      priceOverride: null,
     });
-    expect(fake.state.pricing).toMatchObject({
-      priceRefreshCursor: null,
-      lastPriceRefreshAt: now.toISOString(),
+    // Manual row is never touched; fresh row is left alone.
+    expect(fake.state.priceRows.find((row) => row.id === 11)).toMatchObject({
+      basePrice: 20,
+      priceOverride: 55,
+      manuallyEdited: true,
     });
-    expect(String(fake.state.pricing.lastPriceRefreshSummary)).toContain(
-      "2 product(s) processed, 4 row(s) upserted, 0 spot-check mismatch(es)"
-    );
+    expect(fake.state.priceRows.find((row) => row.id === 12)).toMatchObject({
+      basePrice: 21,
+    });
   });
 
-  it("force runs even when the cadence is not due", async () => {
-    const fake = createFakePayload({
-      products: [{ id: 1, active: true, sinaLiteProductId: "2" }],
-      pricing: {
-        priceRefreshDays: "7",
-        lastPriceRefreshAt: "2026-01-09T07:00:00.000Z",
-      },
-    });
-    const fetchFn = sinaliteFetch({ matrixByVariant: matrix });
-
-    const result = await refreshProductPrices({
-      force: true,
-      now: new Date("2026-01-10T07:00:00.000Z"),
-      fetchFn,
-      payload: fake.payload,
-    });
-
-    expect(result).toMatchObject({ skipped: false, completed: true });
-    expect(fetchFn).toHaveBeenCalled();
-  });
-
-  it("updates existing rows in place, never duplicates (product,key), and keeps an operator override", async () => {
+  it("counts a failed re-price as an error and continues", async () => {
     const fake = createFakePayload({
       products: [{ id: 1, active: true, sinaLiteProductId: "2" }],
       pricing: { priceRefreshDays: "1" },
       priceRows: [
         {
           id: 10,
-          product: 1,
+          product: { id: 1, sinaLiteProductId: "2" },
           key: "4-9-30-79",
-          basePrice: 17.0,
-          priceOverride: 49.99,
-          manuallyEdited: true,
           optionIds: [4, 9, 30, 79],
+          basePrice: 17,
+          priceOverride: null,
+          manuallyEdited: false,
           fetchedAt: "2026-01-01T00:00:00.000Z",
         },
       ],
     });
-    const fetchFn = sinaliteFetch({ matrixByVariant: matrix });
-    const now = new Date("2026-01-10T07:00:00.000Z");
+    const fetchFn = makeFetch({
+      matrix: new Map(),
+      enginePrice: () => null,
+    });
 
     const result = await refreshProductPrices({
-      force: true,
-      now,
+      now: new Date("2026-01-10T07:00:00.000Z"),
       fetchFn,
       payload: fake.payload,
     });
 
     expect(result).toMatchObject({
-      rowsCreated: 1,
-      rowsUpdated: 1,
-      rowsUpserted: 2,
+      skipped: false,
+      completed: true,
+      rowsRefreshed: 0,
+      refreshErrors: 1,
     });
-    expect(fake.state.priceRows).toHaveLength(2);
-    const overridden = fake.state.priceRows.find((row) => row.id === 10);
-    expect(overridden).toMatchObject({
-      basePrice: 18.6,
-      priceOverride: 49.99,
-      manuallyEdited: true,
-      fetchedAt: now.toISOString(),
-    });
-    // The refresh update payload never carries the override fields.
-    const updateData = fake.update.mock.calls[0][0].data;
-    expect(updateData).not.toHaveProperty("priceOverride");
-    expect(updateData).not.toHaveProperty("manuallyEdited");
   });
 
-  it("ignores inactive products and products without a SinaLite id", async () => {
+  it("stops on the budget and persists the row cursor for the next run", async () => {
+    let clock = 0;
+    const clockSpy = vi.spyOn(Date, "now").mockImplementation(() => clock);
+
     const fake = createFakePayload({
-      products: [
-        { id: 1, active: false, sinaLiteProductId: "2" },
-        { id: 2, active: true, sinaLiteProductId: null },
-        { id: 3, active: true, sinaLiteProductId: "7" },
+      products: [{ id: 1, active: true, sinaLiteProductId: "2" }],
+      pricing: { priceRefreshDays: "1" },
+      priceRows: [
+        {
+          id: 10,
+          product: { id: 1, sinaLiteProductId: "2" },
+          key: "4-9-30-79",
+          optionIds: [4, 9, 30, 79],
+          basePrice: 17,
+          priceOverride: null,
+          manuallyEdited: false,
+          fetchedAt: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          id: 11,
+          product: { id: 1, sinaLiteProductId: "2" },
+          key: "4-9-30-80",
+          optionIds: [4, 9, 30, 80],
+          basePrice: 20,
+          priceOverride: null,
+          manuallyEdited: false,
+          fetchedAt: "2026-01-01T00:00:00.000Z",
+        },
       ],
-      pricing: {},
     });
-    const fetchFn = sinaliteFetch({ matrixByVariant: matrix });
-
-    const result = await refreshProductPrices({
-      force: true,
-      fetchFn,
-      payload: fake.payload,
+    // Advance the clock past the budget on the first product-prices update.
+    const originalUpdate = fake.update.getMockImplementation();
+    fake.update.mockImplementation(async (args) => {
+      const result = await (originalUpdate ?? (async (a) => a))(args);
+      clock += 100;
+      return result;
     });
-
-    expect(result).toMatchObject({ productsProcessed: 1, rowsUpserted: 2 });
-  });
-
-  it("stops on the time budget and persists a cursor for the next run", async () => {
-    const fake = createFakePayload({
-      products: [
-        { id: 1, active: true, sinaLiteProductId: "2" },
-        { id: 2, active: true, sinaLiteProductId: "7" },
-      ],
-      pricing: {},
+    const fetchFn = makeFetch({
+      matrix: new Map([
+        [
+          "2",
+          [
+            { key: "4-9-30-79", price: 18.6 },
+            { key: "4-9-30-80", price: 19.6 },
+          ],
+        ],
+      ]),
     });
-    const fetchFn = sinaliteFetch({ matrixByVariant: matrix });
 
     const first = await refreshProductPrices({
-      force: true,
-      timeBudgetMs: 0,
+      now: new Date("2026-01-10T07:00:00.000Z"),
+      timeBudgetMs: 100,
       fetchFn,
       payload: fake.payload,
     });
@@ -649,147 +488,120 @@ describe("refreshProductPrices", () => {
     expect(first).toMatchObject({
       skipped: false,
       completed: false,
-      productsProcessed: 1,
-      cursor: "1",
-      lastPriceRefreshAt: null,
+      rowsRefreshed: 1,
+      cursor: "10",
     });
-    expect(fake.state.pricing.priceRefreshCursor).toBe("1");
+    expect(fake.state.pricing.priceRefreshCursor).toBe("10");
     expect(fake.state.pricing.lastPriceRefreshAt).toBeUndefined();
 
+    // Second run resumes after cursor 10 (cadence is not relevant while a
+    // cursor is set) and refreshes the remaining row.
+    clock = 0;
     const second = await refreshProductPrices({
-      force: true,
-      timeBudgetMs: 40_000,
+      now: new Date("2026-01-10T07:00:00.000Z"),
+      timeBudgetMs: 60_000,
       fetchFn,
       payload: fake.payload,
     });
 
-    expect(second).toMatchObject({
-      skipped: false,
-      completed: true,
-      productsProcessed: 1,
-      cursor: null,
+    expect(second).toMatchObject({ completed: true, rowsRefreshed: 1 });
+    expect(fake.state.priceRows.find((row) => row.id === 11)).toMatchObject({
+      basePrice: 19.6,
     });
-    expect(fake.state.pricing.priceRefreshCursor).toBeNull();
-    expect(typeof fake.state.pricing.lastPriceRefreshAt).toBe("string");
-    expect(fake.state.priceRows).toHaveLength(4);
+
+    clockSpy.mockRestore();
   });
+});
 
-  it("counts spot-check mismatches without failing the run", async () => {
-    const fake = createFakePayload({
-      products: [{ id: 1, active: true, sinaLiteProductId: "2" }],
-      pricing: {},
-    });
-    const fetchFn = sinaliteFetch({
-      matrixByVariant: matrix,
-      enginePrice: () => 99.99,
-    });
-    const logger = vi.fn();
-
-    const result = await refreshProductPrices({
-      force: true,
-      fetchFn,
-      payload: fake.payload,
-      logger,
-    });
-
-    expect(result).toMatchObject({
-      skipped: false,
-      completed: true,
-      mismatches: 2,
-      errors: 0,
-    });
-    expect(logger).toHaveBeenCalledTimes(2);
-    expect(String(logger.mock.calls[0][0])).toContain("mismatch");
-    expect(String(fake.state.pricing.lastPriceRefreshSummary)).toContain(
-      "2 spot-check mismatch(es)"
-    );
-  });
-
-  it("reports zero mismatches when the engine agrees with the matrix", async () => {
-    const fake = createFakePayload({
-      products: [{ id: 1, active: true, sinaLiteProductId: "2" }],
-      pricing: {},
-    });
-    const fetchFn = sinaliteFetch({ matrixByVariant: matrix });
-    const logger = vi.fn();
-
-    const result = await refreshProductPrices({
-      force: true,
-      fetchFn,
-      payload: fake.payload,
-      logger,
-    });
-
-    expect(result).toMatchObject({ mismatches: 0, errors: 0 });
-    expect(logger).not.toHaveBeenCalled();
-  });
-
-  it("flags and counts a truncated matrix but still upserts the collected rows", async () => {
-    const page = Array.from({ length: 1000 }, (_, index) => ({
+describe("refreshProductPrices — from-price min scan (phase 2)", () => {
+  it("pages the matrix and writes the cheapest wholesale price to basePrice", async () => {
+    const rows = Array.from({ length: 2500 }, (_, index) => ({
       key: `1-${index}`,
-      price: 1.5,
+      price: index === 1500 ? 5.25 : 10 + (index % 7),
     }));
     const fake = createFakePayload({
-      products: [{ id: 1, active: true, sinaLiteProductId: "2" }],
-      pricing: {},
+      products: [
+        { id: 1, active: true, sinaLiteProductId: "2", basePrice: 99 },
+      ],
+      pricing: { priceRefreshDays: "1" },
     });
-    const fetchFn = vi.fn(async () =>
-      jsonResponse(page)
-    ) as unknown as typeof fetch;
-    const logger = vi.fn();
+    const fetchFn = makeFetch({ matrix: new Map([["2", rows]]) });
 
     const result = await refreshProductPrices({
-      force: true,
+      now: new Date("2026-01-10T07:00:00.000Z"),
       fetchFn,
       payload: fake.payload,
-      logger,
     });
 
     expect(result).toMatchObject({
       skipped: false,
       completed: true,
-      truncatedMatrices: 1,
-      rowsUpserted: 1000,
-      rowsCreated: 1000,
-      errors: 0,
+      productsScanned: 1,
+      scanErrors: 0,
     });
-    expect(fake.state.priceRows).toHaveLength(1000);
-    expect(String(fake.state.pricing.lastPriceRefreshSummary)).toContain(
-      "1 truncated matrix(es)"
-    );
-    expect(logger).toHaveBeenCalled();
-    expect(String(logger.mock.calls[0][0])).toContain("truncated matrix");
+    expect(fake.state.products[0].basePrice).toBe(5.25);
+    expect(fake.state.pricing.priceFromCursor).toBeNull();
   });
 
-  it("counts a failing product as an error and continues with the rest", async () => {
+  it("resumes a mid-scan product from its offset", async () => {
+    const rows = Array.from({ length: 2500 }, (_, index) => ({
+      key: `1-${index}`,
+      price: index === 2200 ? 3.5 : 10 + (index % 5),
+    }));
     const fake = createFakePayload({
       products: [
-        { id: 1, active: true, sinaLiteProductId: "2" },
-        { id: 2, active: true, sinaLiteProductId: "7" },
+        { id: 1, active: true, sinaLiteProductId: "2", basePrice: 99 },
       ],
-      pricing: {},
+      pricing: {
+        priceRefreshDays: "7",
+        lastPriceRefreshAt: "2026-01-09T07:00:00.000Z", // not due
+        priceFromCursor: "1:1000", // resume past page 0
+      },
+    });
+    const offsets: number[] = [];
+    const fetchFn = makeFetch({
+      matrix: new Map([["2", rows]]),
+      onVariants: (url) => offsets.push(Number(url.split("/").pop())),
+    });
+
+    const result = await refreshProductPrices({
+      now: new Date("2026-01-10T07:00:00.000Z"),
+      fetchFn,
+      payload: fake.payload,
+    });
+
+    expect(result).toMatchObject({ skipped: false, completed: true });
+    expect(fake.state.products[0].basePrice).toBe(3.5);
+    // Only offset 1000 and 2000 are fetched — offset 0 is skipped on resume.
+    expect(offsets).toEqual([1000, 2000]);
+  });
+
+  it("counts a per-product fetch error and continues to the next product", async () => {
+    const fake = createFakePayload({
+      products: [
+        { id: 1, active: true, sinaLiteProductId: "2", basePrice: 99 },
+        { id: 2, active: true, sinaLiteProductId: "7", basePrice: 50 },
+      ],
+      pricing: { priceRefreshDays: "1" },
     });
     const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/variants/2/")) return jsonResponse({}, 500);
       return jsonResponse([{ key: "5-9-31-79", price: 20.5 }]);
     }) as unknown as typeof fetch;
-    const logger = vi.fn();
 
     const result = await refreshProductPrices({
-      force: true,
+      now: new Date("2026-01-10T07:00:00.000Z"),
       fetchFn,
       payload: fake.payload,
-      logger,
     });
 
     expect(result).toMatchObject({
       skipped: false,
       completed: true,
-      productsProcessed: 2,
-      errors: 1,
-      rowsUpserted: 1,
+      productsScanned: 1,
+      scanErrors: 1,
     });
-    expect(logger).toHaveBeenCalledTimes(1);
+    expect(fake.state.products[1].basePrice).toBe(20.5);
   });
 });

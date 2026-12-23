@@ -1,9 +1,5 @@
-import {
-  getActiveProductById,
-  getPricing,
-  getProductPriceRows,
-} from "@/lib/payload-data";
-import { fetchSinaLitePrice } from "@/lib/sinalite";
+import { getActiveProductById, getPricing } from "@/lib/payload-data";
+import { resolveCombinationRetailPrice } from "@/lib/prices/quote";
 import { resetStorefrontPriceRateLimit } from "@/lib/storefront-rate-limit";
 import type { Product } from "@/payload-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,40 +8,10 @@ import { POST } from "./route";
 vi.mock("@/lib/payload-data", () => ({
   getActiveProductById: vi.fn(),
   getPricing: vi.fn(),
-  getProductPriceRows: vi.fn(),
 }));
 
-vi.mock("@/lib/sinalite", () => ({
-  fetchSinaLitePrice: vi.fn(),
-  priceCacheKey: (variantId: string, optionIds: number[]) =>
-    `${variantId}:${[...optionIds].sort((a, b) => a - b).join(",")}`,
-  createPriceCache: () => {
-    const store = new Map<string, number | null>();
-    const inFlight = new Map<string, Promise<number | null>>();
-    return {
-      get: (key: string) => store.get(key),
-      set: (key: string, value: number | null) => store.set(key, value),
-      getOrFetch: async (
-        key: string,
-        load: () => Promise<number | null>
-      ): Promise<number | null> => {
-        if (store.has(key)) return store.get(key) ?? null;
-        const existing = inFlight.get(key);
-        if (existing) return existing;
-        const pending = (async () => {
-          try {
-            const value = await load();
-            store.set(key, value);
-            return value;
-          } finally {
-            inFlight.delete(key);
-          }
-        })();
-        inFlight.set(key, pending);
-        return pending;
-      },
-    };
-  },
+vi.mock("@/lib/prices/quote", () => ({
+  resolveCombinationRetailPrice: vi.fn(),
 }));
 
 const product = {
@@ -82,8 +48,11 @@ beforeEach(() => {
   resetStorefrontPriceRateLimit();
   vi.mocked(getActiveProductById).mockResolvedValue(product);
   vi.mocked(getPricing).mockResolvedValue(null);
-  vi.mocked(getProductPriceRows).mockResolvedValue([]);
-  vi.mocked(fetchSinaLitePrice).mockResolvedValue(10);
+  vi.mocked(resolveCombinationRetailPrice).mockResolvedValue({
+    price: 16,
+    source: "sina",
+    recorded: true,
+  });
 });
 
 afterEach(() => {
@@ -109,8 +78,9 @@ describe("storefront price route batch quoting", () => {
       tiers: Array<{ quantity: number; price: number | null }>;
     };
     expect(body.tiers.map((tier) => tier.quantity)).toEqual([250, 500]);
-    // 10 (SinaLite) * 1.6 (default markup) = 16
     expect(body.tiers.every((tier) => tier.price === 16)).toBe(true);
+    // One quote-service call per quantity tier.
+    expect(resolveCombinationRetailPrice).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the single-quantity response shape for backward compatibility", async () => {
@@ -151,121 +121,61 @@ describe("storefront price route batch quoting", () => {
     );
     expect(response.status).toBe(404);
   });
-
-  it("collapses concurrent identical quotes into one SinaLite call", async () => {
-    // A fresh variant id keeps this test off the shared mocked cache.
-    const freshProduct = {
-      ...product,
-      sinaLiteProductId: "77",
-    } as unknown as Product;
-    vi.mocked(getActiveProductById).mockResolvedValue(freshProduct);
-
-    let resolvePrice: ((price: number | null) => void) | undefined;
-    vi.mocked(fetchSinaLitePrice).mockImplementation(
-      () =>
-        new Promise<number | null>((resolve) => {
-          resolvePrice = resolve;
-        })
-    );
-
-    const body = {
-      productId: 1,
-      variantId: "77",
-      optionIds: [4],
-      quantity: 250,
-    };
-    const first = POST(request(body));
-    const second = POST(request(body));
-    // Let both requests reach the single-flight cache before resolving.
-    await vi.waitFor(() => expect(fetchSinaLitePrice).toHaveBeenCalled());
-    resolvePrice?.(10);
-
-    const responses = await Promise.all([first, second]);
-    expect(responses.map((response) => response.status)).toEqual([200, 200]);
-    expect(fetchSinaLitePrice).toHaveBeenCalledTimes(1);
-  });
 });
 
-describe("storefront price route stored price matrix", () => {
-  it("reads the stored row and skips the live SinaLite call", async () => {
-    vi.mocked(getProductPriceRows).mockResolvedValue([
-      { optionIds: [4, 10], basePrice: 12, priceOverride: null },
-    ]);
-    const response = await POST(
-      request({ productId: 1, variantId: "2", optionIds: [4], quantity: 500 })
-    );
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as {
-      price: number;
-      source: string;
-    };
-    // 12 × 1.6 = 19.2 → 19
-    expect(body.price).toBe(19);
-    expect(body.source).toBe("sinalite");
-    expect(fetchSinaLitePrice).not.toHaveBeenCalled();
-  });
-
-  it("matches the stored row regardless of option-id order", async () => {
-    vi.mocked(getProductPriceRows).mockResolvedValue([
-      {
-        optionIds: [10, 4],
-        basePrice: 12,
-        priceOverride: null,
-      },
-    ]);
-    const response = await POST(
-      request({ productId: 1, variantId: "2", optionIds: [4], quantity: 500 })
-    );
-    const body = (await response.json()) as { price: number };
-    expect(body.price).toBe(19);
-    expect(fetchSinaLitePrice).not.toHaveBeenCalled();
-  });
-
-  it("uses priceOverride as the final retail price without markup", async () => {
-    vi.mocked(getProductPriceRows).mockResolvedValue([
-      { optionIds: [4, 9], basePrice: 12, priceOverride: 25.5 },
-    ]);
+describe("storefront price route write-through quote", () => {
+  it("serves the quote-service retail price with the sinalite source", async () => {
     const response = await POST(
       request({ productId: 1, variantId: "2", optionIds: [4], quantity: 250 })
     );
-    const body = (await response.json()) as { price: number };
-    expect(body.price).toBe(25.5);
-    expect(fetchSinaLitePrice).not.toHaveBeenCalled();
-  });
-
-  it("falls back to the live SinaLite quote when no stored row matches", async () => {
-    // A fresh variant id keeps this test off the shared mocked price cache.
-    const freshProduct = {
-      ...product,
-      sinaLiteProductId: "91",
-    } as unknown as Product;
-    vi.mocked(getActiveProductById).mockResolvedValue(freshProduct);
-    vi.mocked(getProductPriceRows).mockResolvedValue([
-      { optionIds: [99, 99], basePrice: 5, priceOverride: null },
-    ]);
-    const response = await POST(
-      request({ productId: 1, variantId: "91", optionIds: [4], quantity: 250 })
-    );
-    const body = (await response.json()) as { price: number };
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { price: number; source: string };
     expect(body.price).toBe(16);
-    expect(fetchSinaLitePrice).toHaveBeenCalledTimes(1);
+    expect(body.source).toBe("sinalite");
   });
 
-  it("applies the product markup to stored basePrice when set", async () => {
+  it("maps an unpriceable quote to on-request", async () => {
+    vi.mocked(resolveCombinationRetailPrice).mockResolvedValue({
+      price: null,
+      source: null,
+    });
+    const response = await POST(
+      request({ productId: 1, variantId: "2", optionIds: [4], quantity: 250 })
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      price: number | null;
+      source: string;
+      onRequest: boolean;
+    };
+    expect(body.price).toBeNull();
+    expect(body.source).toBe("on-request");
+    expect(body.onRequest).toBe(true);
+  });
+
+  it("passes the product markup and pricing cadence through to the service", async () => {
     const markedUpProduct = {
       ...product,
       id: 88,
       markup: 2,
     } as unknown as Product;
     vi.mocked(getActiveProductById).mockResolvedValue(markedUpProduct);
-    vi.mocked(getProductPriceRows).mockResolvedValue([
-      { optionIds: [4, 9], basePrice: 10, priceOverride: null },
-    ]);
-    const response = await POST(
+    vi.mocked(getPricing).mockResolvedValue({
+      defaultMarkup: 1.8,
+      priceRefreshDays: "3",
+    } as never);
+
+    await POST(
       request({ productId: 88, variantId: "2", optionIds: [4], quantity: 250 })
     );
-    const body = (await response.json()) as { price: number };
-    expect(body.price).toBe(20);
+
+    expect(resolveCombinationRetailPrice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        product: { id: 88, sinaLiteProductId: "2" },
+        markup: 2,
+        priceRefreshDays: "3",
+      })
+    );
   });
 });
 

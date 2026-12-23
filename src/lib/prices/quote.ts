@@ -1,0 +1,362 @@
+/**
+ * Shared write-through quote service (server-only).
+ *
+ * `product-prices` is a **sparse** cache, not a full mirror of the SinaLite
+ * matrix: a row is written the first time a combination is actually quoted and
+ * is then served from Payload on every later lookup. A missing combination
+ * never means "no price" — it is quoted once through SinaLite
+ * `POST /price/{id}/6`, stored, and returned. `priceOverride` always wins and
+ * is never overwritten by the write or the nightly refresh.
+ *
+ * `resolveCombinationRetailPrice` is the single algorithm shared by the
+ * storefront price endpoint, the checkout re-quote, the manual-order server
+ * recompute and the guarded admin quote endpoint. It is side-effect free
+ * except for its injected Payload / SinaLite / cache dependencies, so the
+ * whole thing is unit-testable without a database or network.
+ */
+
+import { getPayload, type Payload } from "payload";
+import config from "../../../payload.config";
+import { computeStorefrontPrice } from "../storefront";
+import { getProductPriceRows } from "../payload-data";
+import {
+  createPriceCache,
+  fetchSinaLitePrice,
+  priceCacheKey,
+} from "../sinalite";
+import { resolvePriceRefreshDays } from "./refresh";
+import {
+  type StoredPriceRow,
+  canonicalOptionIds,
+  findStoredPriceRow,
+  optionIdsKey,
+  rowRetailPrice,
+} from "./storefront-prices";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A stored `product-prices` row with the fields the quote service needs. */
+export type QuotePriceRow = StoredPriceRow;
+
+export type QuoteSource = "override" | "cache" | "sina" | null;
+
+export type ResolveCombinationResult = {
+  /** Final retail unit price, or `null` when SinaLite cannot price it. */
+  price: number | null;
+  source: QuoteSource;
+  /** True when a brand-new `product-prices` row was written by this call. */
+  recorded?: boolean;
+};
+
+export type PersistPriceRowInput =
+  | {
+      mode: "insert";
+      productId: number;
+      key: string;
+      optionIds: number[];
+      basePrice: number;
+      fetchedAt: string;
+    }
+  | {
+      mode: "refresh";
+      rowId: number | string;
+      basePrice: number;
+      fetchedAt: string;
+    };
+
+export type QuoteDeps = {
+  /** Payload local-API instance; defaults to a fresh `getPayload`. */
+  payload?: Payload;
+  fetchSinaLitePrice?: typeof fetchSinaLitePrice;
+  getPriceRows?: (productId: number) => Promise<QuotePriceRow[]>;
+  persistPriceRow?: (
+    input: PersistPriceRowInput
+  ) => Promise<QuotePriceRow | null>;
+  /** In-process single-flight cache (defaults to a module-level instance). */
+  cache?: ReturnType<typeof createPriceCache>;
+  logger?: (message: string) => void;
+};
+
+export type ResolveCombinationInput = {
+  product: { id: number; sinaLiteProductId: string };
+  optionIds: number[];
+  markup: number;
+  now?: Date;
+  /** Cadence (1/3/7) for the stale-row self-heal; defaults to 1 day. */
+  priceRefreshDays?: unknown;
+  deps?: QuoteDeps;
+};
+
+type ResolvedDeps = {
+  fetchPrice: typeof fetchSinaLitePrice;
+  getRows: (productId: number) => Promise<QuotePriceRow[]>;
+  persist: (input: PersistPriceRowInput) => Promise<QuotePriceRow | null>;
+  cache: ReturnType<typeof createPriceCache>;
+  logger: (message: string) => void;
+};
+
+function round2dp(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function toValidDate(value: string | Date | null | undefined): Date | null {
+  if (value == null) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** True when a non-overridden row is older than the configured cadence. */
+function isStaleRow(
+  row: QuotePriceRow,
+  priceRefreshDays: unknown,
+  now: Date
+): boolean {
+  if (row.manuallyEdited === true || row.priceOverride != null) return false;
+  const fetchedAt = toValidDate(row.fetchedAt);
+  if (!fetchedAt) return false;
+  const days = resolvePriceRefreshDays(priceRefreshDays);
+  return now.getTime() - fetchedAt.getTime() >= days * DAY_MS;
+}
+
+function defaultLogger(message: string): void {
+  process.stderr.write(`${message}\n`);
+}
+
+/** Module-level single-flight + short-TTL cache for live SinaLite quotes. */
+const livePriceCache = createPriceCache();
+
+/**
+ * Default persist: insert a fresh row (handling the `(product, key)` unique
+ * race by re-reading + updating on conflict, never touching an operator
+ * override), or refresh just `basePrice`/`fetchedAt` on an existing row.
+ */
+async function defaultPersistPriceRow(
+  payload: Payload | undefined,
+  input: PersistPriceRowInput
+): Promise<QuotePriceRow | null> {
+  const db = payload ?? (await getPayload({ config }));
+  if (input.mode === "refresh") {
+    try {
+      return (await db.update({
+        collection: "product-prices",
+        id: input.rowId,
+        data: { basePrice: input.basePrice, fetchedAt: input.fetchedAt },
+        depth: 0,
+        overrideAccess: true,
+      })) as QuotePriceRow;
+    } catch {
+      return null;
+    }
+  }
+
+  try {
+    return (await db.create({
+      collection: "product-prices",
+      data: {
+        product: input.productId,
+        key: input.key,
+        optionIds: input.optionIds,
+        basePrice: input.basePrice,
+        fetchedAt: input.fetchedAt,
+      },
+      depth: 0,
+      overrideAccess: true,
+    })) as QuotePriceRow;
+  } catch {
+    return resolveInsertConflict(db, input);
+  }
+}
+
+/** Re-read the row on a `(product, key)` race and refresh it unless manual. */
+async function resolveInsertConflict(
+  db: Payload,
+  input: Extract<PersistPriceRowInput, { mode: "insert" }>
+): Promise<QuotePriceRow | null> {
+  try {
+    const found = await db.find({
+      collection: "product-prices",
+      where: {
+        product: { equals: input.productId },
+        key: { equals: input.key },
+      },
+      depth: 0,
+      limit: 1,
+      overrideAccess: true,
+    });
+    const existing = found.docs[0] as QuotePriceRow & { id: number | string };
+    if (!existing) return null;
+    if (existing.manuallyEdited === true || existing.priceOverride != null) {
+      return existing;
+    }
+    return (await db.update({
+      collection: "product-prices",
+      id: existing.id,
+      data: { basePrice: input.basePrice, fetchedAt: input.fetchedAt },
+      depth: 0,
+      overrideAccess: true,
+    })) as QuotePriceRow;
+  } catch {
+    return null;
+  }
+}
+
+function resolveDeps(deps: QuoteDeps | undefined): ResolvedDeps {
+  const payload = deps?.payload;
+  const defaultGetRows = async (
+    productId: number
+  ): Promise<QuotePriceRow[]> => {
+    if (payload) {
+      const result = await payload.find({
+        collection: "product-prices",
+        where: { product: { equals: productId } },
+        depth: 0,
+        pagination: false,
+        overrideAccess: true,
+      });
+      return result.docs as QuotePriceRow[];
+    }
+    return getProductPriceRows(productId);
+  };
+  return {
+    fetchPrice: deps?.fetchSinaLitePrice ?? fetchSinaLitePrice,
+    getRows: deps?.getPriceRows ?? defaultGetRows,
+    persist:
+      deps?.persistPriceRow ??
+      ((input) => defaultPersistPriceRow(payload, input)),
+    cache: deps?.cache ?? livePriceCache,
+    logger: deps?.logger ?? defaultLogger,
+  };
+}
+
+/** One single-flight live SinaLite quote, cached in-process. */
+function makeLiveQuote(
+  deps: ResolvedDeps,
+  product: { id: number; sinaLiteProductId: string },
+  optionIds: number[]
+): () => Promise<number | null> {
+  return () =>
+    deps.cache.getOrFetch(
+      priceCacheKey(product.sinaLiteProductId, optionIds),
+      () => deps.fetchPrice(product.sinaLiteProductId, optionIds)
+    );
+}
+
+/**
+ * Price from an existing stored row, or `null` when the row carries no usable
+ * price (the caller then falls through to the miss path).
+ */
+async function resolveExistingRow(
+  row: QuotePriceRow,
+  input: ResolveCombinationInput,
+  deps: ResolvedDeps,
+  now: Date,
+  fetchedAt: string,
+  liveQuote: () => Promise<number | null>
+): Promise<ResolveCombinationResult | null> {
+  const storedRetail = rowRetailPrice(row, input.markup);
+  if (storedRetail == null) return null;
+
+  if (row.priceOverride != null) {
+    return { price: storedRetail, source: "override", recorded: false };
+  }
+  if (!isStaleRow(row, input.priceRefreshDays, now)) {
+    return { price: storedRetail, source: "cache", recorded: false };
+  }
+
+  const freshBase = await liveQuote();
+  if (freshBase == null) {
+    return { price: storedRetail, source: "cache", recorded: false };
+  }
+
+  const updated = await deps.persist({
+    mode: "refresh",
+    rowId: row.id as number | string,
+    basePrice: round2dp(freshBase),
+    fetchedAt,
+  });
+  if (!updated) {
+    deps.logger(
+      `price quote: stale refresh failed to persist for product ${input.product.id}`
+    );
+    return { price: storedRetail, source: "cache", recorded: false };
+  }
+  return {
+    price: computeStorefrontPrice(freshBase, input.markup),
+    source: "cache",
+    recorded: false,
+  };
+}
+
+/** Quote + persist a combination with no stored row. */
+async function resolveMiss(
+  input: ResolveCombinationInput,
+  deps: ResolvedDeps,
+  fetchedAt: string,
+  liveQuote: () => Promise<number | null>
+): Promise<ResolveCombinationResult> {
+  const liveBase = await liveQuote();
+  if (liveBase == null) {
+    return { price: null, source: null, recorded: false };
+  }
+
+  const persisted = await deps.persist({
+    mode: "insert",
+    productId: input.product.id,
+    key: optionIdsKey(input.optionIds),
+    optionIds: canonicalOptionIds(input.optionIds),
+    basePrice: round2dp(liveBase),
+    fetchedAt,
+  });
+
+  // On a unique race the re-read row may already carry an operator override —
+  // that override is the authoritative retail price, not the fresh quote.
+  const overridden =
+    persisted != null && persisted.priceOverride != null
+      ? rowRetailPrice(persisted, input.markup)
+      : null;
+
+  return {
+    price: overridden ?? computeStorefrontPrice(liveBase, input.markup),
+    source: overridden != null ? "override" : "sina",
+    recorded: persisted != null,
+  };
+}
+
+/**
+ * Resolve the final retail price for one (product × option combination).
+ *
+ * - A stored row with an operator `priceOverride` wins as-is (`source:
+ *   "override"`).
+ * - A stored row without an override is served from the cache (`source:
+ *   "cache"`); when it is older than `priceRefreshDays`, it self-heals through
+ *   a single-flight live SinaLite quote and only `basePrice`/`fetchedAt` are
+ *   updated (the override is never touched).
+ * - No row → one live SinaLite quote (`source: "sina"`), inserted as a new
+ *   sparse row (a `(product, key)` race is resolved by re-reading/updating).
+ * - An unpriceable combination returns `{ price: null, source: null }`.
+ */
+export async function resolveCombinationRetailPrice(
+  input: ResolveCombinationInput
+): Promise<ResolveCombinationResult> {
+  const now = input.now ?? new Date();
+  const fetchedAt = now.toISOString();
+  const deps = resolveDeps(input.deps);
+  const liveQuote = makeLiveQuote(deps, input.product, input.optionIds);
+
+  const rows = await deps.getRows(input.product.id);
+  const row = findStoredPriceRow(rows, input.optionIds);
+
+  if (row) {
+    const resolved = await resolveExistingRow(
+      row,
+      input,
+      deps,
+      now,
+      fetchedAt,
+      liveQuote
+    );
+    if (resolved) return resolved;
+  }
+
+  return resolveMiss(input, deps, fetchedAt, liveQuote);
+}

@@ -2,14 +2,19 @@ import type { CollectionConfig } from "payload";
 import { isAdminOrOperator } from "../payload/access";
 
 /**
- * SinaLite price matrix, one row per (product × option combination).
+ * SinaLite price cache, one sparse row per (product × option combination) that
+ * has been quoted.
  *
- * The nightly refresh (`src/lib/prices/refresh.ts`) pulls SinaLite's
- * `GET /variants/{id}/{offset}` matrix and upserts rows here keyed by
- * `(product, key)`. `basePrice` is wholesale (CAD, 2dp) and is written by the
- * refresh only; an operator can set `priceOverride` (a final retail unit price
- * in CAD) which always wins over `basePrice × markup` and which the refresh
- * never overwrites. `manuallyEdited` mirrors `priceOverride != null` via the
+ * `product-prices` is a **write-through cache**, not a full mirror of the
+ * SinaLite matrix (which can be ~21,000 rows per product). A row is written by
+ * the shared quote service (`src/lib/prices/quote.ts`) the first time a
+ * combination is quoted (`POST /price`), then served from here on every later
+ * lookup, keyed by `(product, key)`. The nightly refresh
+ * (`src/lib/prices/refresh.ts`) only re-prices the stored rows older than the
+ * cadence and never pulls the full matrix. `basePrice` is wholesale (CAD, 2dp);
+ * an operator can set `priceOverride` (a final retail unit price in CAD) which
+ * always wins over `basePrice × markup` and which the quote service and refresh
+ * never overwrite. `manuallyEdited` mirrors `priceOverride != null` via the
  * beforeChange hook so the two stay consistent.
  *
  * Access is admin/operator only; the storefront/admin readers use the local API
