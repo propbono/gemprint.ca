@@ -20,7 +20,7 @@ import { roundMoney } from "@/lib/checkout";
 import type { Address, Client, Order } from "@/payload-types";
 import { getPayload } from "payload";
 import config from "../../../payload.config";
-import { isWaveEnabled, waveConfigured } from "./client";
+import { isWaveEnabled, waveBusinessId, waveConfigured } from "./client";
 import {
   buildInvoiceInputFromOrder,
   business,
@@ -37,6 +37,7 @@ import {
 } from "./queries";
 import type {
   WaveAddressInput,
+  WaveInvoice,
   WaveInvoiceCreateInput,
   WaveInvoicePaymentCreateManualInput,
   WaveInvoiceSettings,
@@ -86,6 +87,77 @@ export type RecordWavePaymentResult =
       invoiceStatus: string | null;
     }
   | { ok: false; error: string };
+
+export type SyncWaveInvoiceStatusResult =
+  | {
+      ok: true;
+      /** The order's `invoiceStatus` after the sync. */
+      invoiceStatus: OrderInvoiceStatus | null;
+      /** True only when a mirrored field changed; the sweep cursor write is not counted. */
+      changed: boolean;
+      /** Why no mirrored field changed, or `null`. */
+      reason: string | null;
+    }
+  | { ok: false; error: string };
+
+export type WaveStatusSweepResult =
+  | { active: false }
+  | { active: true; checked: number; updated: number; errors: number };
+
+/** The Orders `invoiceStatus` select values. */
+export type OrderInvoiceStatus = Order["invoiceStatus"];
+
+/**
+ * Small batch cap for the automatic status sweep: Wave's public API has
+ * undocumented rate limits, so the cron polls only a handful of orders per run
+ * (least-recently-updated first, so every open order still rotates through).
+ */
+export const MAX_WAVE_STATUS_SWEEP_ORDERS = 20;
+
+/** Wave invoice statuses that never change back; the sweep never re-polls them. */
+export const TERMINAL_WAVE_INVOICE_STATUSES = ["PAID", "OVERPAID"] as const;
+
+/**
+ * Order `invoiceStatus` values the sweep re-polls: every non-terminal Wave
+ * status, plus `none` for an order that already carries a `waveInvoiceId` but
+ * has not mirrored a status yet.
+ */
+export const SWEEPABLE_INVOICE_STATUSES = [
+  "none",
+  "DRAFT",
+  "SAVED",
+  "UNSENT",
+  "SENT",
+  "VIEWED",
+  "PARTIAL",
+  "UNPAID",
+  "OVERDUE",
+] as const;
+
+/**
+ * Map a Wave invoice `status` to the Orders `invoiceStatus` select value.
+ * Every Wave status mirrors 1:1 onto an order option; an unknown/missing
+ * status returns `null` so the caller leaves the stored value untouched.
+ */
+export function orderInvoiceStatusForWaveStatus(
+  status: string | null | undefined
+): OrderInvoiceStatus | null {
+  switch (status) {
+    case "DRAFT":
+    case "SAVED":
+    case "UNSENT":
+    case "SENT":
+    case "VIEWED":
+    case "PARTIAL":
+    case "PAID":
+    case "UNPAID":
+    case "OVERDUE":
+    case "OVERPAID":
+      return status;
+    default:
+      return null;
+  }
+}
 
 function nonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
@@ -431,7 +503,7 @@ async function mirrorInvoiceStatus(
 ): Promise<string | null> {
   const result = await getInvoice(businessId, invoiceId);
   if (result.skipped || !result.ok) return null;
-  const status = result.data.invoice?.status ?? null;
+  const status = orderInvoiceStatusForWaveStatus(result.data.invoice?.status);
   if (status) {
     await payload
       .update({
@@ -443,6 +515,215 @@ async function mirrorInvoiceStatus(
       .catch(() => null);
   }
   return status;
+}
+
+/**
+ * The order fields a Wave invoice refresh would change — empty when Wave
+ * already matches what is stored. Links are only refreshed when Wave returns a
+ * non-empty value; the stored invoice number is never overwritten.
+ */
+function waveStatusChangesForOrder(
+  order: Order,
+  invoice: WaveInvoice,
+  invoiceStatus: OrderInvoiceStatus
+): Partial<Order> {
+  const data: Partial<Order> = {};
+  if (invoiceStatus !== order.invoiceStatus) data.invoiceStatus = invoiceStatus;
+  if (
+    nonEmptyString(invoice.viewUrl) &&
+    invoice.viewUrl !== order.waveInvoiceUrl
+  ) {
+    data.waveInvoiceUrl = invoice.viewUrl;
+  }
+  if (nonEmptyString(invoice.pdfUrl) && invoice.pdfUrl !== order.wavePdfUrl) {
+    data.wavePdfUrl = invoice.pdfUrl;
+  }
+  if (
+    !nonEmptyString(order.waveInvoiceNumber) &&
+    nonEmptyString(invoice.invoiceNumber)
+  ) {
+    data.waveInvoiceNumber = invoice.invoiceNumber;
+  }
+  return data;
+}
+
+/**
+ * Read the Wave invoice and mirror its status (and links) back onto the
+ * order. A successful read always advances the `waveStatusSyncedAt` sweep
+ * cursor, which also bumps `updatedAt` so the sweep rotates unchanged orders;
+ * `changed` is true only when a mirrored field actually changed. Wave
+ * failures are returned as `{ ok: false }`, never thrown.
+ */
+async function syncInvoiceStatusFromWave(
+  payload: Payload,
+  order: Order,
+  businessId: string
+): Promise<SyncWaveInvoiceStatusResult> {
+  const invoiceId = order.waveInvoiceId;
+  if (!nonEmptyString(invoiceId)) {
+    return {
+      ok: true,
+      invoiceStatus: order.invoiceStatus ?? null,
+      changed: false,
+      reason: "the order has no Wave invoice",
+    };
+  }
+
+  const result = await getInvoice(businessId, invoiceId);
+  if (result.skipped) {
+    return {
+      ok: true,
+      invoiceStatus: order.invoiceStatus ?? null,
+      changed: false,
+      reason: "Wave invoicing is disabled or not configured",
+    };
+  }
+  if (!result.ok) return { ok: false, error: result.error.message };
+
+  const invoice = result.data.invoice;
+  if (!invoice) {
+    return { ok: false, error: "Wave returned no invoice for this order" };
+  }
+
+  const invoiceStatus = orderInvoiceStatusForWaveStatus(invoice.status);
+  const changes = invoiceStatus
+    ? waveStatusChangesForOrder(order, invoice, invoiceStatus)
+    : {};
+  const changed = Object.keys(changes).length > 0;
+
+  await payload.update({
+    collection: "orders",
+    id: order.id,
+    overrideAccess: true,
+    data: {
+      waveStatusSyncedAt: new Date().toISOString(),
+      ...changes,
+    },
+  });
+
+  return {
+    ok: true,
+    invoiceStatus: invoiceStatus ?? order.invoiceStatus ?? null,
+    changed,
+    reason: invoiceStatus ? null : "Wave returned no recognized invoice status",
+  };
+}
+
+/**
+ * Refresh one order's `invoiceStatus` (and Wave links) from the real Wave
+ * invoice. No-op with a clear `reason` when the order has no `waveInvoiceId`
+ * or Wave is disabled/unconfigured — no Wave call is made in that case.
+ */
+export async function syncWaveInvoiceStatusForOrder(
+  orderId: number | string
+): Promise<SyncWaveInvoiceStatusResult> {
+  try {
+    const payload = await getPayload({ config });
+    const order = await loadOrder(payload, orderId);
+    if (!order) return { ok: false, error: "order not found" };
+
+    const currentStatus = order.invoiceStatus ?? null;
+    if (!nonEmptyString(order.waveInvoiceId)) {
+      return {
+        ok: true,
+        invoiceStatus: currentStatus,
+        changed: false,
+        reason: "the order has no Wave invoice",
+      };
+    }
+
+    if (!isWaveEnabled()) {
+      return {
+        ok: true,
+        invoiceStatus: currentStatus,
+        changed: false,
+        reason:
+          "Wave invoicing is disabled (WAVE_INVOICING_ENABLED is not set).",
+      };
+    }
+
+    const settings = await loadWaveSettings(payload);
+    if (!waveConfigured(process.env, settings?.businessId)) {
+      return {
+        ok: true,
+        invoiceStatus: currentStatus,
+        changed: false,
+        reason:
+          "Wave invoicing is missing a token or business id (WAVE_ACCESS_TOKEN / WAVE_BUSINESS_ID).",
+      };
+    }
+    const businessId = nonEmptyString(settings?.businessId)
+      ? settings.businessId
+      : waveBusinessId();
+
+    return await syncInvoiceStatusFromWave(payload, order, businessId);
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "failed to sync the Wave invoice status",
+    };
+  }
+}
+
+/**
+ * Poll a bounded batch of orders that carry a Wave invoice id and a
+ * non-terminal `invoiceStatus`, refreshing each from Wave. A per-order failure
+ * is counted and never aborts the batch. Returns `{ active: false }` when Wave
+ * invoicing is off/unconfigured so the cron route can 404.
+ */
+export async function sweepWaveInvoiceStatuses(
+  limit: number = MAX_WAVE_STATUS_SWEEP_ORDERS
+): Promise<WaveStatusSweepResult> {
+  const payload = await getPayload({ config });
+  const settings = await loadWaveSettings(payload);
+  if (!(isWaveEnabled() && waveConfigured(process.env, settings?.businessId))) {
+    return { active: false };
+  }
+  const businessId = nonEmptyString(settings?.businessId)
+    ? settings.businessId
+    : waveBusinessId();
+
+  const found = await payload.find({
+    collection: "orders",
+    where: {
+      and: [
+        { waveInvoiceId: { exists: true } },
+        { invoiceStatus: { in: [...SWEEPABLE_INVOICE_STATUSES] } },
+      ],
+    },
+    limit,
+    // Least-recently-updated first. Every successful poll advances the
+    // `waveStatusSyncedAt` cursor (which bumps `updatedAt`), so unchanged
+    // orders also rotate to the back and every open order is reached.
+    sort: "updatedAt",
+    depth: 0,
+    overrideAccess: true,
+  });
+
+  let updated = 0;
+  let errors = 0;
+  for (const order of found.docs) {
+    if (!nonEmptyString(order.waveInvoiceId)) continue;
+    try {
+      const result = await syncInvoiceStatusFromWave(
+        payload,
+        order,
+        businessId
+      );
+      if (!result.ok) {
+        errors += 1;
+      } else if (result.changed) {
+        updated += 1;
+      }
+    } catch {
+      errors += 1;
+    }
+  }
+
+  return { active: true, checked: found.docs.length, updated, errors };
 }
 
 async function maybeSendInvoiceEmail(

@@ -13,9 +13,10 @@ async function loadWaveService() {
 /**
  * Operator-only Wave actions on an order. Called from the admin order view
  * (`src/components/admin/wave-invoice-panel.tsx`) as
- * `POST /api/orders/:id/wave-invoice` and `POST /api/orders/:id/wave-payment`.
+ * `POST /api/orders/:id/wave-invoice`, `POST /api/orders/:id/wave-payment`,
+ * and `POST /api/orders/:id/wave-status` (refresh the status mirror).
  *
- * Both are guarded by `isAdminOrOperator` (the request's auth cookie populates
+ * All are guarded by `isAdminOrOperator` (the request's auth cookie populates
  * `req.user`). Failures return a 400 with a clear operator-visible message —
  * never a silent success.
  */
@@ -72,6 +73,35 @@ export const orderWaveEndpoints: Endpoint[] = [
         : "Payment recorded on Wave";
 
       return Response.json({ ok: true, message });
+    },
+  },
+  {
+    method: "post",
+    path: "/:id/wave-status",
+    handler: async (req) => {
+      if (!isAdminOrOperator({ req })) return unauthorized();
+
+      const { syncWaveInvoiceStatusForOrder } = await loadWaveService();
+      const result = await syncWaveInvoiceStatusForOrder(routeId(req));
+      if (!result.ok) {
+        return Response.json(
+          { ok: false, message: result.error },
+          { status: 400 }
+        );
+      }
+
+      const statusLabel = result.invoiceStatus ?? "unknown";
+      const message = result.changed
+        ? `Invoice status refreshed: ${statusLabel}`
+        : (result.reason ??
+          `Invoice status is already up to date (${statusLabel})`);
+
+      return Response.json({
+        ok: true,
+        message,
+        invoiceStatus: result.invoiceStatus,
+        changed: result.changed,
+      });
     },
   },
 ];

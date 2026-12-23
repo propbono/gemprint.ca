@@ -12,9 +12,9 @@ import { useCallback, useState } from "react";
 /**
  * Operator-facing Wave invoicing actions, rendered as a `ui` field in the
  * order edit view. It calls the collection's authenticated endpoints
- * (`POST /api/orders/:id/wave-invoice` and `/wave-payment`), which are guarded
- * by `isAdminOrOperator`, and reloads the document after a success so the
- * synced Wave fields (id / number / pdf link / status) refresh.
+ * (`POST /api/orders/:id/wave-invoice`, `/wave-payment`, and `/wave-status`),
+ * which are guarded by `isAdminOrOperator`, and reloads the document after a
+ * success so the synced Wave fields (id / number / pdf link / status) refresh.
  */
 
 type WavePanelData = {
@@ -32,13 +32,15 @@ type EndpointResponse = {
   message?: string;
 };
 
-type WaveAction = "invoice" | "payment";
+type WaveAction = "invoice" | "payment" | "status";
+
+type WaveBusy = WaveAction | null;
 
 async function runWaveAction(
   apiRoute: string,
   id: number | string | undefined,
   action: WaveAction,
-  setBusy: (value: "invoice" | "payment" | null) => void,
+  setBusy: (value: WaveBusy) => void,
   setError: (value: string | null) => void
 ): Promise<void> {
   if (!id) return;
@@ -52,7 +54,11 @@ async function runWaveAction(
     });
     const body = (await response.json().catch(() => ({}))) as EndpointResponse;
     if (!response.ok) {
-      const message = body.message ?? `Failed to ${action} on Wave`;
+      const fallback =
+        action === "status"
+          ? "Failed to refresh the Wave invoice status"
+          : `Failed to ${action} on Wave`;
+      const message = body.message ?? fallback;
       setError(message);
       toast.error(message);
       return;
@@ -111,10 +117,7 @@ function WavePdfLink({ href }: { href: string }) {
   );
 }
 
-function paymentButtonLabel(
-  busy: "invoice" | "payment" | null,
-  hasRecorded: boolean
-): string {
+function paymentButtonLabel(busy: WaveBusy, hasRecorded: boolean): string {
   if (busy === "payment") return "Recording…";
   if (hasRecorded) return "Record payment on Wave (retry)";
   return "Record payment on Wave";
@@ -127,7 +130,7 @@ function WaveActions({
   onAction,
 }: {
   data: WavePanelData;
-  busy: "invoice" | "payment" | null;
+  busy: WaveBusy;
   canRun: boolean;
   onAction: (action: WaveAction) => void;
 }) {
@@ -153,6 +156,17 @@ function WaveActions({
   return (
     <>
       {data.wavePdfUrl ? <WavePdfLink href={data.wavePdfUrl} /> : null}
+      <Button
+        type="button"
+        buttonStyle="secondary"
+        size="small"
+        disabled={busy !== null}
+        onClick={() => {
+          onAction("status");
+        }}
+      >
+        {busy === "status" ? "Refreshing…" : "Refresh status"}
+      </Button>
       {isPaid ? (
         <Button
           type="button"
@@ -174,7 +188,7 @@ export function WaveInvoicePanel() {
   const { id } = useDocumentInfo();
   const { getData } = useForm();
   const { config } = useConfig();
-  const [busy, setBusy] = useState<"invoice" | "payment" | null>(null);
+  const [busy, setBusy] = useState<WaveBusy>(null);
   const [error, setError] = useState<string | null>(null);
 
   const data = (getData() ?? {}) as WavePanelData;

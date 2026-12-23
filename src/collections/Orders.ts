@@ -239,6 +239,17 @@ export const Orders: CollectionConfig = {
       },
     },
     {
+      name: "waveStatusSyncedAt",
+      type: "date",
+      access: {
+        read: isAdminOrOperator,
+      },
+      admin: {
+        description:
+          "When the order's Wave invoice status was last synced (the sweep cursor).",
+      },
+    },
+    {
       name: "paymentProvider",
       type: "text",
       admin: {

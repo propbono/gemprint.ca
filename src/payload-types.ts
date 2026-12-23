@@ -395,6 +395,10 @@ export interface Order {
    */
   wavePaymentRecordedAt?: string | null;
   /**
+   * When the order's Wave invoice status was last synced (the sweep cursor).
+   */
+  waveStatusSyncedAt?: string | null;
+  /**
    * Provider id that confirmed this payment (e.g. stripe, interac). Free text so adding a rail never needs a schema change.
    */
   paymentProvider?: string | null;
@@ -814,6 +818,7 @@ export interface OrdersSelect<T extends boolean = true> {
   waveInvoicedAt?: T;
   wavePaymentId?: T;
   wavePaymentRecordedAt?: T;
+  waveStatusSyncedAt?: T;
   paymentProvider?: T;
   paymentStatus?: T;
   paymentReference?: T;

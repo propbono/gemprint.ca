@@ -7,6 +7,10 @@
     {
       "path": "/api/storefront/uploads/sweep",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/wave/status-sweep",
+      "schedule": "0 13 * * *"
     }
   ]
 }

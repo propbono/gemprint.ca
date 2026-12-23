@@ -352,6 +352,37 @@ check), and the admin order view shows the invoice number/status and the same
 PDF link. `waveInvoiceUrl`/`wavePdfUrl` are bearer links — never logged or
 wrapped in analytics.
 
+**Status sync (manual refresh + automatic sweep).** `orders.invoiceStatus` is a
+mirror of Wave's real invoice status; the admin order view reads it directly
+and `/account` reads the mirrored `wavePdfUrl`, so both must keep up with Wave
+(`SENT` → `VIEWED` → `PARTIAL` → `PAID` / `OVERDUE`, …). Wave's statuses map
+1:1 onto the order select values (an unknown status leaves the stored value
+untouched). Two triggers keep it in step:
+
+- **Operator refresh** — the "Refresh status" button in the admin order's Wave
+  panel (shown once the order has a `waveInvoiceId`) calls the operator-only
+  `POST /api/orders/:id/wave-status` (`syncWaveInvoiceStatusForOrder`). It
+  fetches the Wave invoice and mirrors back its status and links —
+  `invoiceStatus`, plus `waveInvoiceUrl`/`wavePdfUrl` when Wave returns new
+  links and a missing `waveInvoiceNumber` — writing each mirrored field only
+  when it changed, while every successful read advances the
+  `waveStatusSyncedAt` sweep cursor. A Wave error comes back as a message,
+  never a crash. With `WAVE_INVOICING_ENABLED` off / Wave unconfigured it is an
+  inert no-op that makes no Wave call and explains why.
+- **Automatic sweep** — Vercel cron `GET /api/wave/status-sweep` runs once
+  daily at 13:00 UTC (`0 13 * * *` in `vercel.json`; ~9am Eastern — a single
+  daily run, because Vercel Hobby plans cap crons at one run per day). Same
+  guard as the uploads sweep: `Authorization: Bearer
+  <CRON_SECRET>` (timing-safe compare, otherwise 401) and a 404 when Wave is
+  off/unconfigured. It polls a **bounded batch of at most 20 orders**
+  (`MAX_WAVE_STATUS_SWEEP_ORDERS`) that have a `waveInvoiceId` and a
+  **non-terminal** `invoiceStatus` — terminal `PAID` / `OVERPAID` orders are
+  never re-polled — least-recently-updated first so every open order rotates
+  through the batch. The batch cap keeps us well inside Wave's undocumented
+  public-API rate limits. Each order is synced independently (a per-order
+  failure is counted, never aborting the batch) and the route returns
+  `{ checked, updated, errors }`.
+
 | Variable | Purpose |
 | --- | --- |
 | `WAVE_ACCESS_TOKEN` | Wave **Full Access** token (server-only). Absent ⇒ every operation is a `{ skipped: true }` no-op. |
