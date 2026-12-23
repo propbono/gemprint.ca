@@ -4,8 +4,10 @@
  *
  * Reads the anonymous pricing API (https://liveapi.sinalite.com, store 6 =
  * Canada) for the 7 launch products and writes a curated snapshot to
- * `src/data/sinalite-catalog.json`. The snapshot is the fallback the site
- * reads when the live API is down or changed, so it is committed to the repo.
+ * `src/data/sinalite-catalog.json`. The snapshot seeds the Payload `products`
+ * collection (option groups + the SKU's `basePrice` "from" price); runtime
+ * storefront prices come from the stored `product-prices` matrix, so the
+ * snapshot is never read at request time. It is committed to the repo.
  *
  * Plain Node (>= 18, global `fetch`), no runtime dependencies.
  *

@@ -144,8 +144,11 @@ the current state are not shown.
 ### SinaLite catalogue snapshot & product seed
 
 The storefront catalogue (7 launch products) is sourced from SinaLite's public pricing
-API and cached in `src/data/sinalite-catalog.json` so the site can still show prices if
-the anonymous API is down or changes (SinaLite has said a new API is coming).
+API and cached in `src/data/sinalite-catalog.json`. The snapshot only **seeds** the
+`products` collection (each SKU's option groups plus its `basePrice`, the
+minimum-configuration "from" price) — runtime prices come from the stored
+`product-prices` matrix with the live SinaLite engine as fallback (see
+"Price catalogue"), so the snapshot is never read at request time.
 
 ```bash
 npm run sync:catalog     # re-fetch the curated snapshot from https://liveapi.sinalite.com (store 6 = Canada)
@@ -170,9 +173,10 @@ npm run seed:products    # idempotently upsert products + product-categories int
   empty, so deploys never overwrite admin edits (markups, titles, descriptions,
   images) or resurrect rows an operator deleted in admin.
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
-  existing snapshot untouched — the site keeps serving the last-known prices. If the
-  API's shape changes (new options, new price keys), fix the sync script, re-run it, and
-  re-run `seed:products`.
+  existing snapshot untouched — this only affects re-seeding products/`basePrice`;
+  runtime prices keep coming from the stored `product-prices` matrix (see
+  "Price catalogue"). If the API's shape changes (new options, new price keys), fix
+  the sync script, re-run it, and re-run `seed:products`.
 
 ### Storefront & rebuild-kit design system
 

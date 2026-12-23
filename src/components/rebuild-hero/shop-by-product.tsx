@@ -9,7 +9,7 @@ import { LuArrowRight } from "react-icons/lu";
  * page's "More print categories" rail (set via `title`, with `excludeSlug`
  * dropping the current category). Shows an honest "from $X" (computed from
  * real Payload pricing) or "Price on request" when none of the category's
- * products has a live price.
+ * products has a price.
  */
 export function ShopByProduct({
   categories,

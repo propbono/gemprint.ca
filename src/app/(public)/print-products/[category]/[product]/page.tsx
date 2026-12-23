@@ -3,20 +3,20 @@ import { ProductConfigurator } from "@/components/product-configurator/product-c
 import { ProductDetails } from "@/components/product-details";
 import { ShopByProduct } from "@/components/rebuild-hero/shop-by-product";
 import { ProductGallery } from "@/components/rebuild-ui";
+import type { CatalogCategory } from "@/lib/catalog";
 import { resolveDesignFee } from "@/lib/design-service";
 import { getActiveProductBySlug, getPricing } from "@/lib/payload-data";
+import { productFromPriceWithRows } from "@/lib/prices/storefront-prices";
 import {
   galleryImagesFor,
   imageSizeFor,
   primaryImageFor,
 } from "@/lib/product-images";
-import { productFromPriceWithRows } from "@/lib/prices/storefront-prices";
 import {
   DEFAULT_MARKUP,
   type StorefrontProduct,
   isStorefrontEnabled,
 } from "@/lib/storefront";
-import type { CatalogCategory } from "@/lib/catalog";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import type { Product } from "@/payload-types";
 import { FAQ_ITEMS } from "@/utils/constants";

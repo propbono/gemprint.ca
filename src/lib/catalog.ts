@@ -1,8 +1,8 @@
-import { CATEGORY_IMAGES, PRODUCT_IMAGES } from "@/lib/product-images";
 import {
   type StoredPriceRow,
   productFromPriceWithRows,
 } from "@/lib/prices/storefront-prices";
+import { CATEGORY_IMAGES, PRODUCT_IMAGES } from "@/lib/product-images";
 import {
   DEFAULT_MARKUP,
   type StorefrontOptionGroup,
@@ -99,7 +99,7 @@ export const CATEGORY_BLURBS: Record<string, string> = {
 export type CatalogProduct = StorefrontProduct & {
   image: string | null;
   description: string | null;
-  /** The cheapest live price for this product (same formula as the product page). */
+  /** The cheapest stored retail price for this product (basePrice × markup fallback). */
   fromPrice?: number | null;
 };
 
@@ -160,7 +160,7 @@ function categoryIdOf(product: Product): number | null {
 
 /**
  * The cheapest "from" price across a category's products. Returns `null` when
- * no product in the category has a live price (the surface then renders
+ * no product in the category has a price (the surface then renders
  * "Price on request" rather than inventing a number).
  */
 export function categoryFromPrice(
