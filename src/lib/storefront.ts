@@ -81,8 +81,9 @@ export function computeStorefrontPrice(
   return Math.round(sinaLitePrice * markup);
 }
 
-/** The "from" price shown on category pages, in JSON-LD, and in the header's
- * category dropdowns. */
+/** The legacy "from" price fallback (`basePrice × markup`), used when a product
+ * has no stored `product-prices` rows. The stored-price cheapest
+ * (`productFromPriceWithRows`) is the primary source on catalogue surfaces. */
 export function productFromPrice(
   product: Pick<StorefrontProduct, "basePrice" | "markup">,
   defaultMarkup: number

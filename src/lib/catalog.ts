@@ -1,12 +1,16 @@
-import type { Product, ProductCategory } from "@/payload-types";
-import { CATEGORY_IMAGES, PRODUCT_IMAGES } from "./product-images";
+import {
+  type StoredPriceRow,
+  productFromPriceWithRows,
+} from "@/lib/prices/storefront-prices";
+import { CATEGORY_IMAGES, PRODUCT_IMAGES } from "@/lib/product-images";
 import {
   DEFAULT_MARKUP,
   type StorefrontOptionGroup,
   type StorefrontProduct,
   priceBreakSteps,
   productFromPrice,
-} from "./storefront";
+} from "@/lib/storefront";
+import type { Product, ProductCategory } from "@/payload-types";
 
 /**
  * Pure catalogue assembly for the storefront surfaces (header mega menu and
@@ -15,10 +19,10 @@ import {
  *
  * Everything here is side-effect free: it maps Payload `Product` /
  * `ProductCategory` rows into the shapes the frontend renders, and computes
- * the honest "from $X" (per product, and the cheapest live price across a
- * category) from the same `productFromPrice` formula the rest of the
- * storefront uses. No Payload, no SinaLite, no database — so it is
- * unit-testable in isolation.
+ * the honest "from $X" (per product, and the cheapest price across a
+ * category) from the stored SinaLite price matrix (`product-prices`), falling
+ * back to `basePrice × markup` when a product has no stored rows. No Payload,
+ * no SinaLite, no database — so it is unit-testable in isolation.
  */
 
 /** Canonical display order for the six featured categories (matches the kit). */
@@ -95,7 +99,7 @@ export const CATEGORY_BLURBS: Record<string, string> = {
 export type CatalogProduct = StorefrontProduct & {
   image: string | null;
   description: string | null;
-  /** The cheapest live price for this product (same formula as the product page). */
+  /** The cheapest stored retail price for this product (basePrice × markup fallback). */
   fromPrice?: number | null;
 };
 
@@ -136,13 +140,14 @@ export function toStorefrontProduct(product: Product): StorefrontProduct {
 /** Maps a Payload product row into the catalogue product shape the surfaces render. */
 export function toCatalogProduct(
   product: Product,
-  defaultMarkup: number = DEFAULT_MARKUP
+  defaultMarkup: number = DEFAULT_MARKUP,
+  priceRows?: StoredPriceRow[] | null
 ): CatalogProduct {
   return {
     ...toStorefrontProduct(product),
     image: product.image ?? null,
     description: product.description ?? null,
-    fromPrice: productFromPrice(product, defaultMarkup),
+    fromPrice: productFromPriceWithRows(product, priceRows, defaultMarkup),
   };
 }
 
@@ -155,16 +160,23 @@ function categoryIdOf(product: Product): number | null {
 
 /**
  * The cheapest "from" price across a category's products. Returns `null` when
- * no product in the category has a live price (the surface then renders
+ * no product in the category has a price (the surface then renders
  * "Price on request" rather than inventing a number).
  */
 export function categoryFromPrice(
-  products: Pick<StorefrontProduct, "basePrice" | "markup">[],
+  products: (Pick<StorefrontProduct, "basePrice" | "markup"> & {
+    fromPrice?: number | null;
+  })[],
   defaultMarkup: number
 ): number | null {
   let cheapest: number | null = null;
   for (const product of products) {
-    const price = productFromPrice(product, defaultMarkup);
+    // Prefer an already-computed from-price (stored cheapest, with the
+    // basePrice fallback applied); otherwise derive it from basePrice.
+    const price =
+      product.fromPrice !== undefined
+        ? product.fromPrice
+        : productFromPrice(product, defaultMarkup);
     if (price != null && (cheapest == null || price < cheapest)) {
       cheapest = price;
     }
@@ -195,15 +207,20 @@ export function buildCatalog(args: {
   products: Product[];
   defaultMarkup?: number;
   imageFor?: (slug: string) => string | null;
+  /** Stored price-matrix rows grouped by product id (one batch query upstream). */
+  priceRowsByProduct?: Map<number, StoredPriceRow[]> | null;
 }): CatalogCategory[] {
   const markup = args.defaultMarkup ?? DEFAULT_MARKUP;
   const imageFor = args.imageFor ?? (() => null);
+  const priceRowsByProduct = args.priceRowsByProduct;
 
   return args.categories
     .map((category) => {
       const products = args.products
         .filter((product) => categoryIdOf(product) === category.id)
-        .map((product) => toCatalogProduct(product, markup))
+        .map((product) =>
+          toCatalogProduct(product, markup, priceRowsByProduct?.get(product.id))
+        )
         .sort((a, b) => a.name.localeCompare(b.name));
       const resolvedImage =
         imageFor(category.slug) ??

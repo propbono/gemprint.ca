@@ -1,4 +1,8 @@
-import { getActiveProductById, getPricing } from "@/lib/payload-data";
+import {
+  getActiveProductById,
+  getPricing,
+  getProductPriceRows,
+} from "@/lib/payload-data";
 import { fetchSinaLitePrice } from "@/lib/sinalite";
 import { resetStorefrontPriceRateLimit } from "@/lib/storefront-rate-limit";
 import type { Product } from "@/payload-types";
@@ -8,6 +12,7 @@ import { POST } from "./route";
 vi.mock("@/lib/payload-data", () => ({
   getActiveProductById: vi.fn(),
   getPricing: vi.fn(),
+  getProductPriceRows: vi.fn(),
 }));
 
 vi.mock("@/lib/sinalite", () => ({
@@ -77,6 +82,7 @@ beforeEach(() => {
   resetStorefrontPriceRateLimit();
   vi.mocked(getActiveProductById).mockResolvedValue(product);
   vi.mocked(getPricing).mockResolvedValue(null);
+  vi.mocked(getProductPriceRows).mockResolvedValue([]);
   vi.mocked(fetchSinaLitePrice).mockResolvedValue(10);
 });
 
@@ -177,6 +183,89 @@ describe("storefront price route batch quoting", () => {
     const responses = await Promise.all([first, second]);
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
     expect(fetchSinaLitePrice).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("storefront price route stored price matrix", () => {
+  it("reads the stored row and skips the live SinaLite call", async () => {
+    vi.mocked(getProductPriceRows).mockResolvedValue([
+      { optionIds: [4, 10], basePrice: 12, priceOverride: null },
+    ]);
+    const response = await POST(
+      request({ productId: 1, variantId: "2", optionIds: [4], quantity: 500 })
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      price: number;
+      source: string;
+    };
+    // 12 × 1.6 = 19.2 → 19
+    expect(body.price).toBe(19);
+    expect(body.source).toBe("sinalite");
+    expect(fetchSinaLitePrice).not.toHaveBeenCalled();
+  });
+
+  it("matches the stored row regardless of option-id order", async () => {
+    vi.mocked(getProductPriceRows).mockResolvedValue([
+      {
+        optionIds: [10, 4],
+        basePrice: 12,
+        priceOverride: null,
+      },
+    ]);
+    const response = await POST(
+      request({ productId: 1, variantId: "2", optionIds: [4], quantity: 500 })
+    );
+    const body = (await response.json()) as { price: number };
+    expect(body.price).toBe(19);
+    expect(fetchSinaLitePrice).not.toHaveBeenCalled();
+  });
+
+  it("uses priceOverride as the final retail price without markup", async () => {
+    vi.mocked(getProductPriceRows).mockResolvedValue([
+      { optionIds: [4, 9], basePrice: 12, priceOverride: 25.5 },
+    ]);
+    const response = await POST(
+      request({ productId: 1, variantId: "2", optionIds: [4], quantity: 250 })
+    );
+    const body = (await response.json()) as { price: number };
+    expect(body.price).toBe(25.5);
+    expect(fetchSinaLitePrice).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the live SinaLite quote when no stored row matches", async () => {
+    // A fresh variant id keeps this test off the shared mocked price cache.
+    const freshProduct = {
+      ...product,
+      sinaLiteProductId: "91",
+    } as unknown as Product;
+    vi.mocked(getActiveProductById).mockResolvedValue(freshProduct);
+    vi.mocked(getProductPriceRows).mockResolvedValue([
+      { optionIds: [99, 99], basePrice: 5, priceOverride: null },
+    ]);
+    const response = await POST(
+      request({ productId: 1, variantId: "91", optionIds: [4], quantity: 250 })
+    );
+    const body = (await response.json()) as { price: number };
+    expect(body.price).toBe(16);
+    expect(fetchSinaLitePrice).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies the product markup to stored basePrice when set", async () => {
+    const markedUpProduct = {
+      ...product,
+      id: 88,
+      markup: 2,
+    } as unknown as Product;
+    vi.mocked(getActiveProductById).mockResolvedValue(markedUpProduct);
+    vi.mocked(getProductPriceRows).mockResolvedValue([
+      { optionIds: [4, 9], basePrice: 10, priceOverride: null },
+    ]);
+    const response = await POST(
+      request({ productId: 88, variantId: "2", optionIds: [4], quantity: 250 })
+    );
+    const body = (await response.json()) as { price: number };
+    expect(body.price).toBe(20);
   });
 });
 

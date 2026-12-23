@@ -1,10 +1,11 @@
 /**
  * Server-side SinaLite pricing client + short-TTL price cache.
  *
- * The storefront never prices from the stale `GET /variants` matrix — it calls
- * SinaLite's `POST /price/{id}/{storeCode}` engine at request time. This module
- * is server-only by convention: it talks to an external host and is only
- * imported from route handlers and server components.
+ * The storefront prices primarily from Payload's stored `product-prices` matrix
+ * (see `src/lib/prices/storefront-prices.ts`); this module's
+ * `POST /price/{id}/{storeCode}` engine is the live fallback when no stored row
+ * matches a combination. Server-only by convention: it talks to an external
+ * host and is only imported from route handlers and server components.
  */
 
 export const SINALITE_API_BASE = "https://liveapi.sinalite.com";

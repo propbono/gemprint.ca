@@ -149,8 +149,11 @@ the current state are not shown.
 ### SinaLite catalogue snapshot & product seed
 
 The storefront catalogue (7 launch products) is sourced from SinaLite's public pricing
-API and cached in `src/data/sinalite-catalog.json` so the site can still show prices if
-the anonymous API is down or changes (SinaLite has said a new API is coming).
+API and cached in `src/data/sinalite-catalog.json`. The snapshot only **seeds** the
+`products` collection (each SKU's option groups plus its `basePrice`, the
+minimum-configuration "from" price) — runtime prices come from the stored
+`product-prices` matrix with the live SinaLite engine as fallback (see
+"Price catalogue"), so the snapshot is never read at request time.
 
 ```bash
 npm run sync:catalog     # re-fetch the curated snapshot from https://liveapi.sinalite.com (store 6 = Canada)
@@ -175,9 +178,10 @@ npm run seed:products    # idempotently upsert products + product-categories int
   empty, so deploys never overwrite admin edits (markups, titles, descriptions,
   images) or resurrect rows an operator deleted in admin.
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
-  existing snapshot untouched — the site keeps serving the last-known prices. If the
-  API's shape changes (new options, new price keys), fix the sync script, re-run it, and
-  re-run `seed:products`.
+  existing snapshot untouched — this only affects re-seeding products/`basePrice`;
+  runtime prices keep coming from the stored `product-prices` matrix (see
+  "Price catalogue"). If the API's shape changes (new options, new price keys), fix
+  the sync script, re-run it, and re-run `seed:products`.
 
 ### Storefront & rebuild-kit design system
 
@@ -193,13 +197,26 @@ site keeps its pre-storefront behaviour and the new storefront routes return
 - Product pages live at `/print-products/<category>/<product>` and read the
   seeded `products` collection (active products only). Category pages list
   those products with a "from" price.
-- Prices come from SinaLite's `POST /price/{id}/6` engine at request time via
-  `POST /api/storefront/price`, never from the stale `GET /variants` matrix.
-  The server applies Gemprint's markup (`round(sinaLitePrice × markup)` where
-  `markup` is the product's per-product override or the `pricing` global's
-  `defaultMarkup`) and caches results for a short TTL. When SinaLite is down or
-  returns no price, the configurator shows "Price on request" with a contact
-  link — it never fabricates a number.
+- Prices come from Payload's stored SinaLite price matrix (`product-prices`,
+  see "Price catalogue") via `POST /api/storefront/price` — both the live quote
+  used by the configurator/cart and the "From $X" prices on product, category,
+  home and mega-menu surfaces. The endpoint validates the combination, looks
+  up the matching stored row by its set of option ids (one Payload query per
+  product, order-independent), and returns the retail price: `priceOverride`
+  if set (already a final retail unit price, never multiplied by markup),
+  otherwise `round(basePrice × markup)` where `markup` is the product's
+  per-product override or the `pricing` global's `defaultMarkup`.
+  "From $X" is the cheapest retail price across a product's stored rows
+  (`priceOverride ?? round(basePrice × markup)`), fetched for all products in
+  one batch query; a category's cheapest is the min of its products' from
+  prices.
+- **Fallback:** when no stored row matches a combination (catalogue not yet
+  refreshed, or a brand-new combination) the endpoint falls back to the live
+  SinaLite `POST /price/{id}/6` engine, cached in memory for a short TTL, so
+  the storefront never breaks. A product with no stored rows falls back to
+  `basePrice × markup` for its "From $X". When neither a stored row nor a live
+  quote yields a price (SinaLite down/returns none), the configurator shows
+  "Price on request" with a contact link — it never fabricates a number.
 - `POST /api/storefront/price` is unauthenticated (flag-gated only), so it is
   rate limited per client IP (the first hop of `x-vercel-forwarded-for`, else
   the first hop of `x-forwarded-for`, else `x-real-ip` — Vercel's client-first
@@ -342,10 +359,16 @@ operator-auth route plus admin UI machinery that is out of scope here.
 
 The migration is `src/migrations/20261229_000000_product_prices.ts` (additive
 and idempotent: `product_prices` table + unique `(product_id, key)` index +
-`pricing` columns). **Scope note:** this slice only builds the catalogue and
-the refresh; `POST /api/storefront/price` and the storefront/manual-order
-pricing still quote SinaLite live. A follow-up slice switches both to read
-from `product-prices` (with `priceOverride` winning over `basePrice × markup`).
+`pricing` columns).
+
+**Storefront reads** (`src/lib/prices/storefront-prices.ts`, pure helpers):
+`POST /api/storefront/price`, the checkout line re-quote
+(`src/lib/order-pricing.ts`) and the "From $X" catalogue builders all read
+`product-prices` (one query per product for a quote, one batch query for the
+catalogue). `priceOverride` wins as-is; otherwise
+`round(basePrice × markup)`. A missing stored row falls back to the live
+SinaLite quote (or `basePrice × markup` for a product with no rows), so the
+storefront keeps working before the first refresh completes.
 
 ### Payments
 

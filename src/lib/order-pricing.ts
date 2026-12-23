@@ -1,8 +1,10 @@
 /**
  * Server-side order quoting. Checkout never trusts a client-supplied price: it
- * re-runs the same SinaLite price path as the `/api/storefront/price` endpoint
- * for every line, using only the product id + variant SKU + chosen option ids +
- * quantity.
+ * re-runs the same price path as the `/api/storefront/price` endpoint for every
+ * line, using only the product id + variant SKU + chosen option ids + quantity.
+ * Prices come from Payload's stored SinaLite price matrix (`product-prices`,
+ * with `priceOverride` winning over `basePrice × markup`), falling back to the
+ * live SinaLite quote only when no stored row matches the combination.
  */
 
 import type { Product, ProductCategory } from "@/payload-types";
@@ -11,7 +13,9 @@ import {
   getActiveProductById,
   getPricing,
   getProductCategoryById,
+  getProductPriceRows,
 } from "./payload-data";
+import { storedCombinationPrice } from "./prices/storefront-prices";
 import { fetchSinaLitePrice } from "./sinalite";
 import {
   DEFAULT_MARKUP,
@@ -104,24 +108,35 @@ export async function quoteStorefrontLine(
     };
   }
 
-  const sinaLitePrice = await fetchSinaLitePrice(
-    product.sinaLiteProductId,
-    combination.optionIds
-  );
-  if (sinaLitePrice === null) {
-    return {
-      ok: false,
-      error: `We could not price "${product.name}" right now — please contact us for a quote.`,
-      status: 422,
-    };
-  }
-
-  const pricing = await getPricing();
+  const [pricing, priceRows] = await Promise.all([
+    getPricing(),
+    getProductPriceRows(product.id),
+  ]);
   const markup = resolveMarkup(
     product.markup,
     pricing?.defaultMarkup ?? DEFAULT_MARKUP
   );
-  const unitPrice = computeStorefrontPrice(sinaLitePrice, markup);
+
+  let unitPrice = storedCombinationPrice(
+    priceRows,
+    combination.optionIds,
+    markup
+  );
+  if (unitPrice === null) {
+    // No stored row for this combination — fall back to the live quote.
+    const sinaLitePrice = await fetchSinaLitePrice(
+      product.sinaLiteProductId,
+      combination.optionIds
+    );
+    if (sinaLitePrice === null) {
+      return {
+        ok: false,
+        error: `We could not price "${product.name}" right now — please contact us for a quote.`,
+        status: 422,
+      };
+    }
+    unitPrice = computeStorefrontPrice(sinaLitePrice, markup);
+  }
   // The design-service fee comes from the category record (editable in admin),
   // falling back to the standard slug table / $49 when unset.
   const designFee = resolveDesignFee(await categoryForProduct(product));

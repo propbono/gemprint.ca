@@ -9,6 +9,7 @@ vi.mock("@/lib/payload-data", () => ({
   getActiveCategories: vi.fn(async () => []),
   getActiveProducts: vi.fn(async () => []),
   getPricing: vi.fn(),
+  getProductPriceRowsForProducts: vi.fn(async () => new Map()),
 }));
 
 vi.mock("@/components/product-configurator/product-configurator", () => ({

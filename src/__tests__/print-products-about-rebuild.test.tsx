@@ -28,6 +28,7 @@ vi.mock("@/lib/payload-data", () => ({
   getActiveProducts: vi.fn(),
   getActiveProductsByCategory: vi.fn(),
   getPricing: vi.fn(),
+  getProductPriceRowsForProducts: vi.fn(async () => new Map()),
 }));
 
 const businessCardsCategory = {
