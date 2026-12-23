@@ -402,7 +402,9 @@ async function createOrderWithUniqueNumber(
       overrideAccess: true,
     });
     const orderNumber = computeNextOrderNumber(
-      existing.docs.map((doc) => doc.orderNumber)
+      existing.docs
+        .map((doc) => doc.orderNumber)
+        .filter((value): value is string => typeof value === "string")
     );
 
     try {
@@ -411,7 +413,10 @@ async function createOrderWithUniqueNumber(
         overrideAccess: true,
         data: { ...data, orderNumber },
       });
-      return { id: created.id, orderNumber: created.orderNumber };
+      return {
+        id: created.id,
+        orderNumber: created.orderNumber ?? orderNumber,
+      };
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
     }

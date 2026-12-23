@@ -72,8 +72,28 @@ everything; customers may only read their own client's orders.
 
 `orders.orderNumber` is the single `GEM-####` series for both site and manual
 intake, continuing from `ORDER_NUMBER_FLOOR` (default `1529`) so the next order
-is `GEM-1530`; the storefront scans the whole orders table to allocate each
-number, so manual orders entered in Payload share the same sequence.
+is `GEM-1530`. Both paths allocate from the same helper (`computeNextOrderNumber`
+in `src/lib/checkout.ts`) by scanning the whole orders table for existing
+`GEM-%` numbers (legacy `GP-…` numbers are ignored), so manual orders entered in
+the Payload admin share the storefront's sequence.
+
+**Manual orders in Payload admin.** `orderNumber` is optional on the admin form
+(`required: false`) so an operator can leave it blank when creating an order; a
+`beforeValidate` hook (`src/payload/order-number.ts`) fills in the next
+`GEM-####` (e.g. `GEM-1530`) before field validation runs. The operator can
+still type a specific number to override it, and a field-level validator
+(`validateOrderNumber`) rejects blanking the number on update. Existing orders
+are never renumbered. The unique index is the concurrency guard: if two saves
+race for the same computed number, one wins and the other gets Payload's
+normal unique validation error — saving again picks the next free number.
+
+**Deleting orders.** A `beforeDelete` hook (`src/payload/order-delete-guard.ts`)
+refuses to hard-delete an order that has a recorded payment (`paymentStatus`
+other than `unpaid`/`pending`/`failed`, or a `paidAt` timestamp) or a Wave invoice
+(`waveInvoiceId` / `waveInvoiceNumber` / `waveInvoicedAt` present, or
+`invoiceStatus` other than `none`), because that would silently release a
+customer-facing number. Set `jobStatus` to `cancelled` instead. Unpaid,
+un-invoiced orders can still be deleted.
 
 ### SinaLite catalogue snapshot & product seed
 
@@ -223,7 +243,7 @@ payment as **pending** until the `checkout.session.completed` webhook (next
 slice) marks it paid — it never claims paid from the redirect alone.
 
 **Interac e-Transfer (manual).** The customer sends an Interac e-Transfer from
-their own bank to the receiving email, puts the order number (`GP-YYYY-NNNN`)
+their own bank to the receiving email, puts the order number (`GEM-####`)
 in the transfer's message/memo field, and the confirmation page shows the
 instructions. There is no gateway session and no webhook: the order stays
 **pending** until an operator ticks `operatorPaymentConfirmed` on the order in
