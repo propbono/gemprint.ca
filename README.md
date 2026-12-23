@@ -152,9 +152,9 @@ site keeps its pre-storefront behaviour and the new storefront routes return
 - Signed-in customers check out at `/checkout` and place an order as a
   `channel: site` row with `jobStatus: quote`. When a payment provider is
   enabled, checkout continues to a payment step and the customer pays by card
-  via Stripe Checkout before the order is marked paid by the webhook (see
-  [Payments](#payments-stripe-checkout)); when no provider is enabled, no
-  payment is taken online and an invoice follows. Checkout re-verifies each attached artwork's ownership
+  via Stripe Checkout or by Interac e-Transfer before the order is marked paid
+  (see [Payments](#payments)); when no provider is enabled, no payment is taken
+  online and an invoice follows. Checkout re-verifies each attached artwork's ownership
   token against the stored `claimToken` hash before linking the file, so a
   customer cannot attach someone else's artwork by guessing its id. Accounts
   live at `/account` and use Payload's own
@@ -196,9 +196,9 @@ backfills the launch fees on existing categories.
   as its own "Design service" line. The add-on is storefront-only (flag-gated as
   before).
 
-### Payments (Stripe Checkout)
+### Payments
 
-Card payments go through **Stripe Checkout** — Stripe's hosted payment page
+**Card — Stripe (automatic).** Card payments go through **Stripe Checkout** — Stripe's hosted payment page
 (SAQ A PCI scope), so the customer's card number is typed only on Stripe's
 domain and never touches this server. There is no Stripe catalogue: the server
 creates one `mode: "payment"` Checkout Session per order with per-line
@@ -216,18 +216,31 @@ cancel, which offers a "Pay now" retry). The confirmation page shows the
 payment as **pending** until the `checkout.session.completed` webhook (next
 slice) marks it paid — it never claims paid from the redirect alone.
 
+**Interac e-Transfer (manual).** The customer sends an Interac e-Transfer from
+their own bank to the receiving email, puts the order number (`GP-YYYY-NNNN`)
+in the transfer's message/memo field, and the confirmation page shows the
+instructions. There is no gateway session and no webhook: the order stays
+**pending** until an operator ticks `operatorPaymentConfirmed` on the order in
+Payload admin, which routes through the same `markOrderPaid` convergence point
+as the webhook and marks it paid. Interac is on by default (it needs no
+credentials — only the receiving email); set `INTERAC_ETRANSFER_ENABLED` to
+`false`/`0` to hide it.
+
 Payment providers plug into the registry in `src/lib/payments/`
-(`types.ts`, `registry.ts`, `providers/stripe.ts`). The checkout page reads
-`getPaymentMethodOptions()` and renders one radio card per enabled provider, so
-a new rail (Interac next, PayPal later) just shows up when it is registered and
-its env is set. With no provider enabled the checkout keeps its old
-quote-only behaviour and never breaks.
+(`types.ts`, `registry.ts`, `providers/stripe.ts`, `providers/interac.ts`).
+The checkout page reads `getPaymentMethodOptions()` and renders one radio card
+per enabled provider, so a new rail (PayPal later) just shows up when it is
+registered and its env is set. With no provider enabled the checkout keeps its
+old quote-only behaviour and never breaks.
 
 | Variable | Purpose |
 | --- | --- |
-| `STRIPE_SECRET_KEY` | Stripe secret key (server-only). When unset, the "Card — Stripe" option does not appear and the order stays a quote. |
-| `STRIPE_PAYMENTS_ENABLED` / `PAYMENTS_ENABLED` | Optional dark-kill switch. With the key set the rail is enabled by default; set either to `false`/`0` to hide the option without removing the key. |
+| `STRIPE_SECRET_KEY` | Stripe secret key (server-only). When unset, the "Card — Stripe" option does not appear. |
+| `STRIPE_PAYMENTS_ENABLED` | Stripe-only dark-kill switch. With `STRIPE_SECRET_KEY` set the rail is enabled by default; set to `false`/`0` to hide the option without removing the key. |
+| `PAYMENTS_ENABLED` | Global dark-kill switch for every payment rail. Set to `false`/`0` to hide all payment options (Stripe and Interac). |
 | `STRIPE_STATEMENT_SUFFIX` | Card-statement descriptor suffix (default `GEMPRINT`). Stripe prepends the account-level prefix, so the statement reads `<account prefix>* GEMPRINT`. Must be 1–22 Latin letters/digits with at least one letter; an invalid value falls back to `GEMPRINT`. The **prefix itself is set in the Stripe Dashboard** (the Stripe account belongs to Gabeyre Global Inc) and is not configured in code — never pass a full static descriptor per charge. |
+| `INTERAC_ETRANSFER_ENABLED` | Interac-only dark-kill switch (default on — no credentials needed). Set to `false`/`0` to hide the option; also disabled when `PAYMENTS_ENABLED` is `false`/`0`. |
+| `INTERAC_ETRANSFER_EMAIL` | Interac e-Transfer receiving address (default `maimuna.gabeyre@gemprint.ca`; auto-deposit is ON). |
 
 ### Storefront conversion funnel analytics
 

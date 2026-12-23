@@ -1,12 +1,14 @@
 /**
  * Payment provider contract — the extensible seam every payment rail plugs
- * into (Stripe now, Interac next, PayPal later).
+ * into (Stripe and Interac e-Transfer now, PayPal later).
  *
- * Adding a rail means writing ONE provider module that implements
+ * Adding a rail means writing one provider module that implements
  * `PaymentProvider`, registering it in `registry.ts`, and setting its env
- * vars. Nothing in checkout, the orders collection, or the webhook router
- * changes. This file is types only — no provider implementation and no gateway
- * SDK lives here (see `providers/stripe.ts`).
+ * vars. Automatic rails need nothing else; manual (operator-confirmed) rails
+ * also wire a confirmation hook on the orders collection (see
+ * `payload/order-payment-confirm.ts`). This file is types only — no provider
+ * implementation and no gateway SDK lives here (see `providers/stripe.ts` and
+ * `providers/interac.ts`).
  */
 
 /**

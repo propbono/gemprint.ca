@@ -60,9 +60,10 @@ export type PlaceOrderResult =
  * "unpaid"`). Starting a payment is a separate step owned by
  * `src/actions/payment.ts` (`startPayment`), which resolves the chosen rail
  * from the registry and calls `provider.start` with the server-computed order
- * totals; automatic rails return a redirect URL and manual rails render
- * instructions. Adding a rail later = one provider file + one registry entry
- * + env vars — this action, the order lifecycle, and the webhook router stay
+ * totals; automatic rails return a redirect URL and manual rails redirect to
+ * the confirmation page, which renders the instructions. Adding a rail =
+ * one provider file + one registry entry + env vars (manual rails also need an
+ * operator-confirmation hook) — this action and the order lifecycle stay
  * untouched.
  */
 

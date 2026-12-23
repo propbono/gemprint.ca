@@ -1,4 +1,5 @@
 import { CheckoutHeader } from "@/components/checkout/checkout-header";
+import { InteracInstructions } from "@/components/checkout/interac-instructions";
 import { PayNowButton } from "@/components/checkout/pay-now-button";
 import { StepCircle } from "@/components/rebuild-ui";
 import {
@@ -6,6 +7,11 @@ import {
   getMyOrder,
   getMyOrderByNumber,
 } from "@/lib/customer-auth";
+import {
+  INTERAC_PROVIDER_ID,
+  buildInteracDetails,
+  interacInstructionsText,
+} from "@/lib/payments/providers/interac";
 import {
   getEnabledPaymentProviders,
   getPaymentProvider,
@@ -38,12 +44,28 @@ const TIMELINE = [
 function PaymentStatus({
   paymentStatus,
   cancelled,
+  provider,
 }: {
   paymentStatus: Order["paymentStatus"];
   cancelled: boolean;
+  provider?: string | null;
 }) {
   if (paymentStatus === "pending") {
     if (cancelled) return null;
+    if (provider === INTERAC_PROVIDER_ID) {
+      return (
+        <p className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm">
+          <LuClock
+            className="mt-0.5 size-4 shrink-0 text-foreground"
+            aria-hidden="true"
+          />
+          <span>
+            Payment is <strong>awaiting</strong> — we mark your order paid as
+            soon as your Interac e-Transfer arrives. See the instructions below.
+          </span>
+        </p>
+      );
+    }
     return (
       <p className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm">
         <LuClock
@@ -99,7 +121,10 @@ function resolveRetryProvider(
   if (!payable) return null;
 
   if (order.paymentProvider) {
-    return getPaymentProvider(order.paymentProvider)?.enabled()
+    const provider = getPaymentProvider(order.paymentProvider);
+    // Only automatic rails have a hosted page to retry on; a manual rail's
+    // instructions are already shown on this page.
+    return provider?.enabled() && provider.mode === "automatic"
       ? order.paymentProvider
       : null;
   }
@@ -123,7 +148,7 @@ export default async function ConfirmationPage({
   if (!customer) notFound();
 
   // `order` is either the numeric order id (checkout redirect) or the order
-  // number string (Stripe success/cancel redirects).
+  // number string (Stripe or Interac redirects).
   const numericId = Number(orderParam);
   const order =
     Number.isInteger(numericId) && numericId > 0
@@ -134,6 +159,8 @@ export default async function ConfirmationPage({
   if (!order) notFound();
 
   const retryProviderId = resolveRetryProvider(cancelledParam, order);
+  const isInterac = order.paymentProvider === INTERAC_PROVIDER_ID;
+  const interacDetails = isInterac ? buildInteracDetails(order) : null;
 
   return (
     <>
@@ -161,7 +188,18 @@ export default async function ConfirmationPage({
           <PaymentStatus
             paymentStatus={order.paymentStatus}
             cancelled={cancelledParam === "1"}
+            provider={order.paymentProvider}
           />
+
+          {interacDetails && (
+            <InteracInstructions
+              email={interacDetails.email}
+              amountLabel={interacDetails.amountLabel}
+              orderNumber={order.orderNumber}
+              summary={interacInstructionsText(interacDetails)}
+              paid={order.paymentStatus === "paid"}
+            />
+          )}
 
           {retryProviderId && (
             <div className="mt-4 rounded-lg border p-4">
@@ -172,14 +210,16 @@ export default async function ConfirmationPage({
             </div>
           )}
 
-          {order.paymentStatus === "unpaid" && !retryProviderId && (
-            <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-              We have received your order. It is currently a{" "}
-              <strong className="text-foreground">quote</strong> — our team will
-              review your artwork and follow up with an invoice before
-              production.
-            </p>
-          )}
+          {order.paymentStatus === "unpaid" &&
+            !retryProviderId &&
+            !isInterac && (
+              <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+                We have received your order. It is currently a{" "}
+                <strong className="text-foreground">quote</strong> — our team
+                will review your artwork and follow up with an invoice before
+                production.
+              </p>
+            )}
 
           <ol className="mt-6 grid gap-4">
             {TIMELINE.map((step, index) => (

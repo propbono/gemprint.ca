@@ -11,7 +11,8 @@ import type { Order } from "@/payload-types";
  * re-read scoped to the signed-in customer (so no one can start a payment for
  * someone else's order id), and `provider.start` builds the gateway session
  * from the server-computed order totals. Automatic rails return a redirect URL
- * for the browser to follow.
+ * for the browser to follow; manual rails record the rail on the order and
+ * send the customer to the confirmation page, which renders the instructions.
  */
 
 export type StartPaymentResult =
@@ -52,9 +53,15 @@ export async function startPayment(input: {
     return { ok: true, redirectTo: result.url };
   }
   if (result.kind === "instructions") {
-    // Manual rails render instructions (next slice); automatic rails never
-    // land here.
-    return { ok: false, error: "That payment method is not ready yet." };
+    // Manual rail (Interac e-Transfer): no external session — the provider has
+    // recorded the rail on the order as pending and the confirmation page
+    // renders the payment instructions.
+    return {
+      ok: true,
+      redirectTo: `/checkout/confirmation?order=${encodeURIComponent(
+        order.orderNumber
+      )}`,
+    };
   }
   return { ok: false, error: result.message };
 }

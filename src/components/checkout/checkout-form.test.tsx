@@ -461,6 +461,16 @@ const PAYMENT_METHODS: PaymentMethodOption[] = [
   },
 ];
 
+const PAYMENT_METHODS_WITH_INTERAC: PaymentMethodOption[] = [
+  ...PAYMENT_METHODS,
+  {
+    id: "interac",
+    label: "Interac e-Transfer",
+    description: "Send an e-Transfer from your online banking.",
+    mode: "manual",
+  },
+];
+
 const PLACED_TOTALS = { subtotal: 100, tax: 13, shipping: 20, total: 133 };
 
 describe("CheckoutForm payment step", () => {
@@ -539,6 +549,53 @@ describe("CheckoutForm payment step", () => {
       });
       expect(locationAssign).toHaveBeenCalledWith(
         "https://checkout.stripe.com/pay/cs_1"
+      );
+    });
+  });
+
+  it("shows Interac e-Transfer alongside card and starts it without a hosted redirect", async () => {
+    vi.mocked(placeOrder).mockResolvedValue({
+      ok: true,
+      orderId: 1,
+      orderNumber: "GP-2026-0001",
+      totals: PLACED_TOTALS,
+    });
+    vi.mocked(startPayment).mockResolvedValue({
+      ok: true,
+      redirectTo: "/checkout/confirmation?order=GP-2026-0001",
+    });
+
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      paymentMethods: PAYMENT_METHODS_WITH_INTERAC,
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /continue to payment/i })
+    );
+
+    const interac = await screen.findByRole("radio", {
+      name: /interac e-transfer/i,
+    });
+    expect(
+      screen.getByRole("radio", { name: /card — stripe/i })
+    ).toBeInTheDocument();
+
+    fireEvent.click(interac);
+    const continueButton = screen.getByRole("button", {
+      name: /continue to payment instructions/i,
+    });
+    expect(
+      screen.getByText(/instructions for sending your payment/i)
+    ).toBeInTheDocument();
+    fireEvent.click(continueButton);
+
+    await waitFor(() => {
+      expect(startPayment).toHaveBeenCalledWith({
+        orderId: 1,
+        providerId: "interac",
+      });
+      expect(locationAssign).toHaveBeenCalledWith(
+        "/checkout/confirmation?order=GP-2026-0001"
       );
     });
   });

@@ -1,6 +1,7 @@
 import type { CollectionConfig } from "payload";
 import { customerOrdersWhere, isAdminOrOperator } from "../payload/access";
 import { enforceJobStatusLifecycle } from "../payload/order-lifecycle";
+import { confirmManualPaymentAfterChange } from "../payload/order-payment-confirm";
 
 /**
  * Orders — ONE table for both intake paths.
@@ -51,6 +52,7 @@ export const Orders: CollectionConfig = {
   },
   hooks: {
     beforeChange: [enforceJobStatusLifecycle],
+    afterChange: [confirmManualPaymentAfterChange],
   },
   fields: [
     {
@@ -183,7 +185,7 @@ export const Orders: CollectionConfig = {
       },
       admin: {
         description:
-          "Operator-only: marks a manual rail (e.g. Interac e-Transfer) as received.",
+          "Tick when the Interac e-Transfer has arrived; the order is marked paid.",
       },
     },
     {
