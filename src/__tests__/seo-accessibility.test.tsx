@@ -6,7 +6,6 @@ import {
   DEFAULT_LD_SCHEMA,
   FOOTER_LINKS,
   PHONE_DISPLAY,
-  PRODUCTS,
   TESTIMONIALS,
 } from "@/utils/constants";
 import { render } from "@testing-library/react";
@@ -61,13 +60,6 @@ describe("constants", () => {
   it("exposes a visible NAP address and phone", () => {
     expect(ADDRESS).toBe("315-2 Lambertlodge Ave, Toronto, ON M6G 3Y9");
     expect(PHONE_DISPLAY).toBe("+1-416-666-1676");
-  });
-
-  it("keeps PRODUCTS free of dead internal hrefs", () => {
-    expect(PRODUCTS.length).toBeGreaterThan(0);
-    for (const product of PRODUCTS) {
-      expect(product).not.toHaveProperty("href");
-    }
   });
 
   it("keeps the verified social profile URLs", () => {

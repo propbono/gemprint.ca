@@ -14,7 +14,6 @@ import {
 import {
   DEFAULT_MARKUP,
   type StorefrontProduct,
-  isStorefrontEnabled,
   productFromPrice,
 } from "@/lib/storefront";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
@@ -225,7 +224,6 @@ function productLd(args: {
 }
 
 export async function generateMetadata({ params }: { params: Params }) {
-  if (!isStorefrontEnabled()) notFound();
   const { category, product: slug } = await params;
   const product = await getActiveProductBySlug(slug);
   if (!product || categoryOf(product)?.slug !== category) notFound();
@@ -295,7 +293,6 @@ export default async function ProductPage({
   params: Params;
   searchParams: Promise<{ config?: string }>;
 }) {
-  if (!isStorefrontEnabled()) notFound();
   const { category, product: slug } = await params;
   const { config: configParam } = await searchParams;
   const configSeed = parseConfigSeed(configParam);

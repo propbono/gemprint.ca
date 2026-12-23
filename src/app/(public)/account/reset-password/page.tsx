@@ -1,14 +1,11 @@
 import { ResetPasswordForm } from "@/components/account/reset-password-form";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
-import { isStorefrontEnabled } from "@/lib/storefront";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
 export function generateMetadata(): Metadata {
-  if (!isStorefrontEnabled()) notFound();
   return {
     title: "Reset password",
     description: "Choose a new password for your Gemprint account.",
@@ -21,8 +18,6 @@ export default async function ResetPasswordPage({
 }: {
   searchParams: Promise<{ token?: string; email?: string }>;
 }) {
-  if (!isStorefrontEnabled()) notFound();
-
   const { token, email } = await searchParams;
 
   return (

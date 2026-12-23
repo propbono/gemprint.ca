@@ -16,10 +16,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/image", () => ({
   default: () => null,
 }));
-vi.mock("@/lib/storefront", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/storefront")>();
-  return { ...actual, isStorefrontEnabled: () => true };
-});
 vi.mock("@/lib/customer-auth", () => ({
   getCurrentCustomer: mocks.getCurrentCustomer,
   getMyOrder: mocks.getMyOrder,

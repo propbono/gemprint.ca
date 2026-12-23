@@ -8,15 +8,12 @@ import {
   orderDetailHref,
 } from "@/lib/account-orders";
 import { getCurrentCustomer, getMyOrders } from "@/lib/customer-auth";
-import { isStorefrontEnabled } from "@/lib/storefront";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
 export function generateMetadata(): Metadata {
-  if (!isStorefrontEnabled()) notFound();
   return {
     title: "Account",
     description: "Sign in to view your orders and account details.",
@@ -29,8 +26,6 @@ export default async function AccountPage({
 }: {
   searchParams: Promise<{ returnTo?: string }>;
 }) {
-  if (!isStorefrontEnabled()) notFound();
-
   const { returnTo } = await searchParams;
   const customer = await getCurrentCustomer();
 

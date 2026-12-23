@@ -41,7 +41,6 @@ function sweepRequest(authorization = "Bearer test-secret") {
 }
 
 beforeEach(() => {
-  vi.stubEnv("STOREFRONT_ENABLED", "true");
   process.env.CRON_SECRET = "test-secret";
 });
 

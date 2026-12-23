@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   authenticateOperator: vi.fn(),
   getPrintFileById: vi.fn(),
-  isStorefrontEnabled: vi.fn(),
   resolveUploadDriver: vi.fn(),
   readFile: vi.fn(),
 }));
@@ -16,9 +15,6 @@ vi.mock("node:fs/promises", () => ({
 vi.mock("@/lib/payload-data", () => ({
   authenticateOperator: mocks.authenticateOperator,
   getPrintFileById: mocks.getPrintFileById,
-}));
-vi.mock("@/lib/storefront", () => ({
-  isStorefrontEnabled: mocks.isStorefrontEnabled,
 }));
 vi.mock("@/lib/upload-storage", () => ({
   localStorageRoot: () => "/tmp/gemprint-media",
@@ -35,7 +31,6 @@ function request(init?: { headers?: Record<string, string> }) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.isStorefrontEnabled.mockReturnValue(true);
 });
 
 describe("GET /api/storefront/uploads/download/[id] (operator artwork download)", () => {
@@ -133,16 +128,6 @@ describe("GET /api/storefront/uploads/download/[id] (operator artwork download)"
     expect(response.headers.get("content-disposition")).toContain(
       'filename="customer-artwork.pdf"'
     );
-  });
-
-  it("returns 404 when the storefront flag is off", async () => {
-    mocks.isStorefrontEnabled.mockReturnValue(false);
-
-    const response = await GET(request(), {
-      params: Promise.resolve({ id: "1" }),
-    });
-    expect(response.status).toBe(404);
-    expect(mocks.authenticateOperator).not.toHaveBeenCalled();
   });
 
   it("returns 404 for an unknown print-file id", async () => {

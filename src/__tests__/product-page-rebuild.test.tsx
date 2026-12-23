@@ -69,7 +69,6 @@ const categories = [
 ] as unknown as Awaited<ReturnType<typeof getActiveCategories>>;
 
 beforeEach(() => {
-  process.env.STOREFRONT_ENABLED = "true";
   vi.mocked(getActiveProductBySlug).mockResolvedValue(product);
   vi.mocked(getActiveProductsByCategory).mockResolvedValue([]);
   vi.mocked(getActiveCategories).mockResolvedValue(categories);
@@ -91,7 +90,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env.STOREFRONT_ENABLED = undefined;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });

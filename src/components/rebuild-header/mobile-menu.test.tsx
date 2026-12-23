@@ -43,7 +43,7 @@ beforeEach(() => {
 
 describe("MobileMenu account entry", () => {
   it("signed out links to sign in / create account", () => {
-    render(<MobileMenu categories={[]} storefrontEnabled account={null} />);
+    render(<MobileMenu categories={[]} account={null} />);
 
     expect(
       screen.getByRole("link", { name: "Sign in / Create account" })
@@ -57,7 +57,6 @@ describe("MobileMenu account entry", () => {
     render(
       <MobileMenu
         categories={[]}
-        storefrontEnabled
         account={{
           signedIn: true,
           name: "Jane Doe",
@@ -78,24 +77,5 @@ describe("MobileMenu account entry", () => {
 
     await waitFor(() => expect(mocks.logoutCustomer).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
-  });
-
-  it("hides the account entry when the storefront flag is off", () => {
-    render(
-      <MobileMenu
-        categories={[]}
-        storefrontEnabled={false}
-        account={{
-          signedIn: true,
-          name: "Jane Doe",
-          email: "jane@example.com",
-        }}
-      />
-    );
-
-    expect(
-      screen.queryByRole("link", { name: /account/i })
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText("Sign out")).not.toBeInTheDocument();
   });
 });

@@ -22,12 +22,10 @@ import type { HeaderAccount, RebuildHeaderCategory } from "./types";
  */
 export function MobileMenu({
   categories,
-  storefrontEnabled = false,
   account = null,
   className,
 }: {
   categories: RebuildHeaderCategory[];
-  storefrontEnabled?: boolean;
   account?: HeaderAccount;
   className?: string;
 }) {
@@ -122,32 +120,31 @@ export function MobileMenu({
               </Link>
             ))}
             <div className="my-2 border-t" />
-            {storefrontEnabled &&
-              (signedIn ? (
-                <>
-                  <Link
-                    href="/account"
-                    className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
-                  >
-                    My account
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={handleSignOut}
-                    disabled={signingOut}
-                    className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-left text-sm font-medium hover:bg-muted disabled:opacity-60"
-                  >
-                    {signingOut ? "Signing out…" : "Sign out"}
-                  </button>
-                </>
-              ) : (
+            {signedIn ? (
+              <>
                 <Link
                   href="/account"
                   className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
                 >
-                  Sign in / Create account
+                  My account
                 </Link>
-              ))}
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  disabled={signingOut}
+                  className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-left text-sm font-medium hover:bg-muted disabled:opacity-60"
+                >
+                  {signingOut ? "Signing out…" : "Sign out"}
+                </button>
+              </>
+            ) : (
+              <Link
+                href="/account"
+                className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
+              >
+                Sign in / Create account
+              </Link>
+            )}
             <Link
               href="/contact-us"
               className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"

@@ -1,5 +1,4 @@
 import { authenticateOperator, getPrintFileById } from "@/lib/payload-data";
-import { isStorefrontEnabled } from "@/lib/storefront";
 import { localStorageRoot, resolveUploadDriver } from "@/lib/upload-storage";
 import { isValidStorageKey } from "@/lib/uploads";
 import fs from "node:fs/promises";
@@ -23,10 +22,6 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!isStorefrontEnabled()) {
-    return error("not found", 404);
-  }
-
   const { id: idParam } = await params;
   const id = Number(idParam);
   if (!Number.isInteger(id) || id <= 0) {

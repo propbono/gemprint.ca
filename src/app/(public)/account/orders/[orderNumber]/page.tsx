@@ -13,7 +13,6 @@ import {
 import { getCurrentCustomer, getMyOrderByNumber } from "@/lib/customer-auth";
 import { relationshipId } from "@/lib/order-items";
 import { orderItemProductId } from "@/lib/reorder";
-import { isStorefrontEnabled } from "@/lib/storefront";
 import type { Address, Order } from "@/payload-types";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -29,7 +28,6 @@ export async function generateMetadata({
 }: {
   params: Params;
 }): Promise<Metadata> {
-  if (!isStorefrontEnabled()) notFound();
   const { orderNumber } = await params;
   return {
     title: `Order ${orderNumber}`,
@@ -143,8 +141,6 @@ export default async function AccountOrderDetailPage({
 }: {
   params: Params;
 }) {
-  if (!isStorefrontEnabled()) notFound();
-
   const { orderNumber } = await params;
   const customer = await getCurrentCustomer();
   if (!customer) redirect("/account");

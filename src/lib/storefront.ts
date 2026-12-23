@@ -1,5 +1,5 @@
 /**
- * Storefront feature flag + pure pricing helpers.
+ * Pure storefront pricing helpers.
  *
  * Everything in this module is side-effect free so it can be unit-tested in
  * isolation (no Payload, no SinaLite, no database). The live price endpoint
@@ -42,21 +42,6 @@ const QUANTITY_GROUP = "qty";
  * matching the Payload `pricing.defaultMarkup` field default.
  */
 export const DEFAULT_MARKUP = 1.6;
-
-/**
- * The rebuild-kit design system is opt-in. With the flag on, the whole public
- * site adopts the rebuild look: header, home hero + "Shop by category" rail,
- * product pages, cart, account and checkout, plus the remaining marketing
- * pages (about, FAQ, contact-us, print-products) and the shared primitives.
- * With the flag off (the default), every page and shared primitive keeps its
- * pre-storefront look and the storefront routes return 404.
- */
-export function isStorefrontEnabled(
-  env: Record<string, string | undefined> = process.env
-): boolean {
-  const raw = env.STOREFRONT_ENABLED;
-  return raw === "true" || raw === "1";
-}
 
 /**
  * A product's per-SKU `markup` wins; otherwise the `pricing` global's

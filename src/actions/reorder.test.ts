@@ -5,7 +5,6 @@ const mocks = vi.hoisted(() => ({
   getPayload: vi.fn(),
   getCurrentCustomer: vi.fn(),
   getMyOrderByNumber: vi.fn(),
-  isStorefrontEnabled: vi.fn(),
 }));
 
 vi.mock("payload", async (importOriginal) => {
@@ -17,11 +16,6 @@ vi.mock("@/lib/customer-auth", () => ({
   getCurrentCustomer: mocks.getCurrentCustomer,
   getMyOrderByNumber: mocks.getMyOrderByNumber,
 }));
-
-vi.mock("@/lib/storefront", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/storefront")>();
-  return { ...actual, isStorefrontEnabled: mocks.isStorefrontEnabled };
-});
 
 import { buildReorderLines } from "./reorder";
 
@@ -71,7 +65,6 @@ const LIVE_PRODUCT = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.isStorefrontEnabled.mockReturnValue(true);
   mocks.getCurrentCustomer.mockResolvedValue(CUSTOMER);
   mocks.getMyOrderByNumber.mockResolvedValue(ORDER);
   mocks.getPayload.mockResolvedValue({
@@ -130,14 +123,5 @@ describe("buildReorderLines server action", () => {
         },
       ],
     });
-  });
-
-  it("refuses to run when the storefront flag is off", async () => {
-    mocks.isStorefrontEnabled.mockReturnValue(false);
-
-    const result = await buildReorderLines("GEM-1530");
-
-    expect(result.ok).toBe(false);
-    expect(mocks.getCurrentCustomer).not.toHaveBeenCalled();
   });
 });

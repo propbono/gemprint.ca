@@ -1,4 +1,3 @@
-import { isStorefrontEnabled } from "@/lib/storefront";
 import { localStorageRoot, resolveUploadDriver } from "@/lib/upload-storage";
 import {
   MAX_UPLOAD_BYTES,
@@ -22,10 +21,6 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ key: string[] }> }
 ) {
-  if (!isStorefrontEnabled()) {
-    return error("not found", 404);
-  }
-
   const driver = resolveUploadDriver();
   if (!driver || driver.kind !== "local") {
     return error("not found", 404);

@@ -33,9 +33,8 @@ panel lives at `/admin` and the REST/GraphQL API at `/api`; every existing publi
 is untouched.
 
 `/admin` **always requires a normal operator login** — there is no auto-login and no
-admin user is ever created automatically, regardless of `STOREFRONT_ENABLED` or any
-other flag. Seed the first operator with `npm run create-first-user` (see
-[Common commands](#common-commands)).
+admin user is ever created automatically. Seed the first operator with
+`npm run create-first-user` (see [Common commands](#common-commands)).
 
 - Node: **24** is required (see `.nvmrc` / `engines`). Payload 3.96 expects
   Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
@@ -93,8 +92,7 @@ Delivery goes through the same Resend adapter, so **`RESEND_API_KEY` (and a
 verified `EMAIL_FROM` sending domain) is required for reset emails to actually
 send**; without it Payload's console adapter only logs the email. The link is
 built from `PAYLOAD_SERVER_URL` (falling back to `NEXT_PUBLIC_BASE_URL`), so set
-it to the public site URL in production. Both pages are gated by
-`STOREFRONT_ENABLED` (404 when off) like the rest of `/account`.
+it to the public site URL in production.
 
 ### Collections
 
@@ -313,14 +311,13 @@ npm run seed:products    # idempotently upsert products + product-categories int
 
 ### Storefront & rebuild-kit design system
 
-The whole public site's look is gated behind the `STOREFRONT_ENABLED` feature
-flag (see `.env.example`): the rebuild header, home hero + "Shop by category"
-rail, product pages, live price configurator, cart, artwork upload, customer
-accounts and checkout, plus the remaining marketing pages (about, FAQ,
-contact-us, print-products) and the shared primitives. With the flag on, no
-page is left in the pre-storefront look; with it off (the default), the whole
-site keeps its pre-storefront behaviour and the new storefront routes return
-404.
+The public site is always in the rebuild-kit look: the header, home hero +
+"Shop by category" rail, product pages, live price configurator, cart, artwork
+upload, customer accounts and checkout, plus the remaining marketing pages
+(about, FAQ, contact-us, print-products) and the shared primitives. There is no
+pre-storefront layout; every route renders the rebuild look unconditionally.
+The Vercel env var `STOREFRONT_ENABLED` is no longer read by any code and can be
+deleted.
 
 - Product pages live at `/print-products/<category>/<product>` and read the
   seeded `products` collection (active products only). Category pages list
@@ -342,8 +339,8 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   storefront never breaks and later lookups hit Payload. When SinaLite is down
   or returns no price, the configurator shows "Price on request" with a
   contact link — it never fabricates a number.
-- `POST /api/storefront/price` is unauthenticated (flag-gated only), so it is
-  rate limited per client IP (the first hop of `x-vercel-forwarded-for`, else
+- `POST /api/storefront/price` is unauthenticated, so it is rate limited per
+  client IP (the first hop of `x-vercel-forwarded-for`, else
   the first hop of `x-forwarded-for`, else `x-real-ip` — Vercel's client-first
   ordering puts the visitor IP leftmost and the platform edge hop is never
   chosen, and only real IPv4/IPv6 addresses are accepted): 60 requests/minute
@@ -441,8 +438,7 @@ backfills the launch fees on existing categories.
   `orders.items[].designFee` (CAD, 0 when not chosen) is stored separately. The
   design fee is included in `orders.totals.subtotal`, so
   `subtotal = Σ lineTotal + Σ designFee` — the Wave invoice bills `Σ designFee`
-  as its own "Design service" line. The add-on is storefront-only (flag-gated as
-  before).
+  as its own "Design service" line. The add-on is storefront-only.
 
 ### Price catalogue
 
@@ -827,8 +823,7 @@ request bodies at ~4.5 MB). The flow is three steps:
    a rejected object is deleted (when the driver supports delete) and never
    gets a `print-files` record.
 
-Both endpoints are public (flag-gated only), so they carry abuse limits
-enforced per client IP (the first valid hop of `x-vercel-forwarded-for`, else
+Both endpoints are public, so they carry abuse limits enforced per client IP (the first valid hop of `x-vercel-forwarded-for`, else
 `x-forwarded-for`, else `x-real-ip` — same resolution as the price endpoint):
 
 - **Rate limits** — in-memory and therefore per serverless instance. `init` ≤

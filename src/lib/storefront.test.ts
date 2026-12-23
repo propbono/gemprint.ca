@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   type StorefrontConfig,
   computeStorefrontPrice,
-  isStorefrontEnabled,
   priceBreakSteps,
   productFromPrice,
   resolveMarkup,
@@ -181,17 +180,5 @@ describe("validatePriceRequestShape", () => {
     expect(validatePriceRequestShape("nope").ok).toBe(false);
     expect(validatePriceRequestShape(null).ok).toBe(false);
     expect(validatePriceRequestShape([1, 2]).ok).toBe(false);
-  });
-});
-
-describe("isStorefrontEnabled", () => {
-  it("is off by default, so the product routes 404", () => {
-    expect(isStorefrontEnabled({})).toBe(false);
-    expect(isStorefrontEnabled({ STOREFRONT_ENABLED: "false" })).toBe(false);
-  });
-
-  it("is on for true/1", () => {
-    expect(isStorefrontEnabled({ STOREFRONT_ENABLED: "true" })).toBe(true);
-    expect(isStorefrontEnabled({ STOREFRONT_ENABLED: "1" })).toBe(true);
   });
 });

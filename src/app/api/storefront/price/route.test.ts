@@ -44,7 +44,6 @@ function request(body: unknown, headers: Record<string, string> = {}) {
 }
 
 beforeEach(() => {
-  process.env.STOREFRONT_ENABLED = "true";
   resetStorefrontPriceRateLimit();
   vi.mocked(getActiveProductById).mockResolvedValue(product);
   vi.mocked(getPricing).mockResolvedValue(null);
@@ -56,7 +55,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env.STOREFRONT_ENABLED = undefined;
   process.env.STOREFRONT_PRICE_RATE_LIMIT_MAX = undefined;
   process.env.STOREFRONT_PRICE_RATE_LIMIT_WINDOW_MS = undefined;
   resetStorefrontPriceRateLimit();
@@ -107,19 +105,6 @@ describe("storefront price route batch quoting", () => {
       })
     );
     expect(response.status).toBe(400);
-  });
-
-  it("returns 404 when the storefront flag is off", async () => {
-    process.env.STOREFRONT_ENABLED = "false";
-    const response = await POST(
-      request({
-        productId: 1,
-        variantId: "2",
-        optionIds: [4],
-        quantities: [250],
-      })
-    );
-    expect(response.status).toBe(404);
   });
 });
 
@@ -249,13 +234,5 @@ describe("storefront price route rate limiting", () => {
     expect(malformed.status).toBe(400);
     const next = await POST(request(body, headers));
     expect(next.status).toBe(429);
-  });
-
-  it("still returns 404 with the flag off before counting a request", async () => {
-    process.env.STOREFRONT_ENABLED = "false";
-    process.env.STOREFRONT_PRICE_RATE_LIMIT_MAX = "1";
-    const headers = { "x-forwarded-for": "203.0.113.40" };
-    expect((await POST(request(body, headers))).status).toBe(404);
-    expect((await POST(request(body, headers))).status).toBe(404);
   });
 });

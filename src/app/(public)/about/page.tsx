@@ -1,34 +1,18 @@
 import { AboutPage } from "@/components/about/about-page";
-import { Container } from "@/components/container";
-import { CustomerTestimonials } from "@/components/customer-testimonials";
-import { Heading } from "@/components/heading";
-import { PostHogButton } from "@/components/posthog-button";
-import { Highlight } from "@/components/rebuild-ui";
-import { Section } from "@/components/section";
-import { SectionHeader } from "@/components/section-header";
 import aboutImage from "@/images/about.webp";
-import { isStorefrontEnabled } from "@/lib/storefront";
-import { OUR_VALUES, TESTIMONIALS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
-import Image from "next/image";
 
 export async function generateMetadata() {
-  const storefrontEnabled = isStorefrontEnabled();
-  const pageTitle = storefrontEnabled
-    ? "About Gemprint | Toronto Printing with Care"
-    : "About Our Toronto Print Shop";
-  const title = storefrontEnabled ? pageTitle : `${pageTitle} | Gemprint`;
-  const ogImageTitle = storefrontEnabled ? pageTitle : "Experts in Print";
-  const description = storefrontEnabled
-    ? "Learn about Gemprint, a Toronto print shop helping people and businesses create thoughtful print with clear choices, artwork checks and local pickup."
-    : "Learn more about Gemprint, a Toronto print shop serving the GTA since 2017, and our commitment to quality printing.";
-  const cta1 = storefrontEnabled
-    ? "Explore print products"
-    : "See the products";
-  const cta2 = storefrontEnabled ? "Talk to our team" : "Contact Us";
+  const pageTitle = "About Gemprint | Toronto Printing with Care";
+  const title = pageTitle;
+  const ogImageTitle = pageTitle;
+  const description =
+    "Learn about Gemprint, a Toronto print shop helping people and businesses create thoughtful print with clear choices, artwork checks and local pickup.";
+  const cta1 = "Explore print products";
+  const cta2 = "Talk to our team";
 
   return {
-    title: storefrontEnabled ? { absolute: pageTitle } : pageTitle,
+    title: { absolute: pageTitle },
     description,
     alternates: {
       canonical: "/about",
@@ -69,90 +53,5 @@ export async function generateMetadata() {
 }
 
 export default function About() {
-  if (isStorefrontEnabled()) {
-    return <AboutPage />;
-  }
-
-  return (
-    <>
-      <Section id="about" className="border-bottom">
-        <Container className="flex items-center justify-center gap-8 lg:pb-16 lg:pt-[9rem]">
-          <div className="w-full md:w-1/2">
-            <Heading as="h1">Experts in Print</Heading>
-            <Heading
-              as="p"
-              className="text-pretty text-base font-semibold text-secondary-foreground lg:text-left lg:text-lg"
-            >
-              Partner with Gemprint <Highlight>today</Highlight>, and let us
-              achieve <Highlight>success together</Highlight>.
-            </Heading>
-            <div className="text-md space-y-4 leading-relaxed text-secondary-foreground lg:text-lg">
-              <p>
-                We are a dedicated team of professionals committed to
-                contributing to your triumphs. Our mission is to provide
-                unparalleled quality and service without breaking the bank.
-              </p>
-              <p>
-                With a firm commitment to excellence, we tailor our services to
-                suit your unique requirements. Your needs are our priority, and
-                we strive to offer precisely what you require.
-              </p>
-            </div>
-            <div className="mt-6 grid grid-cols-1  sm:flex w-full sm:flex-wrap items-center gap-4">
-              <PostHogButton
-                text="See the products"
-                url="/print-products"
-                eventName="see the products click"
-                variant="outline"
-              />
-              <PostHogButton
-                text="Contact Us"
-                url="/contact-us"
-                eventName="contact us click"
-              />
-            </div>
-          </div>
-          <div className="relative hidden bg-cover bg-center md:block md:h-1/2 md:w-1/2">
-            <Image
-              className="rounded-br-[12rem] rounded-tl-[8rem] shadow-lg"
-              src={aboutImage}
-              width={2560}
-              height={1707}
-              alt="About section image"
-              sizes="(max-width: 768px) 100vw, 50vw"
-              placeholder="blur"
-            />
-          </div>
-        </Container>
-      </Section>
-      <Section className="border-bottom bg-primary/10" id="our-values">
-        <Container className="flex items-center flex-col px-4 py-8 md:py-12 lg:py-12">
-          <SectionHeader>
-            <Heading as="h2">
-              Our <Highlight>Core Values</Highlight>.
-            </Heading>
-            <Heading as="p">
-              The principles that guide everything we do at Gemprint, from
-              client interactions to production processes.
-            </Heading>
-          </SectionHeader>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-            {OUR_VALUES.map((value) => (
-              <div
-                key={value.title}
-                className="group text-center p-6 border border-primary/35 hover:border-primary rounded-lg hover:shadow-md transition-shadow duration-300"
-              >
-                <div className="inline-flex items-center justify-center p-3 bg-primary-foreground text-primary group-hover:bg-primary group-hover:text-primary-foreground rounded-full mb-4 transition-all duration-700">
-                  {value.icon}
-                </div>
-                <h3 className="font-bold text-xl mb-3">{value.title}</h3>
-                <p className="text-muted-foreground">{value.description}</p>
-              </div>
-            ))}
-          </div>
-        </Container>
-      </Section>
-      <CustomerTestimonials testimonials={TESTIMONIALS} defaultColumns={3} />
-    </>
-  );
+  return <AboutPage />;
 }

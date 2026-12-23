@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  isStorefrontEnabled: vi.fn(),
   getCurrentCustomer: vi.fn(),
   getMyOrders: vi.fn(),
 }));
@@ -13,11 +12,6 @@ vi.mock("next/navigation", () => ({
   },
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
-
-vi.mock("@/lib/storefront", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/storefront")>();
-  return { ...actual, isStorefrontEnabled: mocks.isStorefrontEnabled };
-});
 
 vi.mock("@/lib/customer-auth", () => ({
   getCurrentCustomer: mocks.getCurrentCustomer,
@@ -55,7 +49,6 @@ const ORDER = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.isStorefrontEnabled.mockReturnValue(true);
   mocks.getCurrentCustomer.mockResolvedValue(CUSTOMER);
   mocks.getMyOrders.mockResolvedValue([ORDER]);
 });

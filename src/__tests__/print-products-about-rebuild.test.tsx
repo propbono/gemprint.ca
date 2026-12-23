@@ -84,7 +84,6 @@ const flyerProduct = {
 } as unknown as Product;
 
 beforeEach(() => {
-  process.env.STOREFRONT_ENABLED = "true";
   vi.mocked(getActiveCategories).mockResolvedValue([
     businessCardsCategory,
     flyersCategory,
@@ -99,11 +98,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env.STOREFRONT_ENABLED = undefined;
   vi.clearAllMocks();
 });
 
-describe("print products index (rebuild kit v3, storefront enabled)", () => {
+describe("print products index (rebuild kit v3)", () => {
   it("renders the kit hero, featured category card, category grid and help band", async () => {
     const element = await PrintProducts({
       searchParams: Promise.resolve({}),
@@ -262,7 +260,7 @@ describe("print products index (rebuild kit v3, storefront enabled)", () => {
     ).toHaveAttribute("href", "/print-products");
   });
 
-  it("uses the kit metadata while storefront is enabled", async () => {
+  it("uses the kit metadata", async () => {
     const metadata = await generatePrintProductsMetadata();
     expect(metadata.title).toEqual({
       absolute: "Print products | Gemprint Toronto",
@@ -274,7 +272,7 @@ describe("print products index (rebuild kit v3, storefront enabled)", () => {
   });
 });
 
-describe("about page (rebuild kit v3, storefront enabled)", () => {
+describe("about page (rebuild kit v3)", () => {
   it("renders the kit hero collage, approach band, values, testimonials and CTA", () => {
     render(<About />);
 
@@ -354,7 +352,7 @@ describe("about page (rebuild kit v3, storefront enabled)", () => {
     ).toHaveAttribute("href", "/print-products");
   });
 
-  it("uses the kit metadata while storefront is enabled", async () => {
+  it("uses the kit metadata", async () => {
     const metadata = await generateAboutMetadata();
     expect(metadata.title).toEqual({
       absolute: "About Gemprint | Toronto Printing with Care",
@@ -363,48 +361,5 @@ describe("about page (rebuild kit v3, storefront enabled)", () => {
       "Learn about Gemprint, a Toronto print shop helping people and businesses create thoughtful print with clear choices, artwork checks and local pickup."
     );
     expect(metadata.alternates?.canonical).toBe("/about");
-  });
-});
-
-describe("storefront flag off keeps the legacy pages", () => {
-  beforeEach(() => {
-    process.env.STOREFRONT_ENABLED = undefined;
-  });
-
-  it("keeps the legacy print products index", async () => {
-    const element = await PrintProducts({
-      searchParams: Promise.resolve({}),
-    });
-    render(element);
-
-    expect(
-      screen.getByRole("heading", { name: "Print Products in Toronto" })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", {
-        name: "Print that moves your next idea forward.",
-      })
-    ).not.toBeInTheDocument();
-    expect(getActiveCategories).not.toHaveBeenCalled();
-  });
-
-  it("keeps the legacy about page", async () => {
-    render(<About />);
-
-    expect(
-      screen.getByRole("heading", { name: "Experts in Print" })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", {
-        name: "Good print starts with getting the details right.",
-      })
-    ).not.toBeInTheDocument();
-  });
-
-  it("keeps the legacy metadata", async () => {
-    const printProducts = await generatePrintProductsMetadata();
-    expect(printProducts.title).toBe("Print Products in Toronto");
-    const about = await generateAboutMetadata();
-    expect(about.title).toBe("About Our Toronto Print Shop");
   });
 });

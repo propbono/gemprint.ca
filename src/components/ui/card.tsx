@@ -1,4 +1,3 @@
-import { isStorefrontEnabled } from "@/lib/storefront";
 import * as React from "react"
 
 import { cn } from "@/utils/cn"
@@ -10,9 +9,7 @@ const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      isStorefrontEnabled()
-        ? "rounded-xl border bg-card text-card-foreground shadow-sm"
-        : "rounded-xl border bg-card text-card-foreground shadow",
+      "rounded-xl border bg-card text-card-foreground shadow-sm",
       className
     )}
     {...props}

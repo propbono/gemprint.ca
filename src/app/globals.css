@@ -4,48 +4,10 @@
 
 @layer base {
   :root {
-    /* Pre-storefront tokens — unchanged so the current site renders exactly
-       as it does today while STOREFRONT_ENABLED is off. */
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 193 100% 44%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215 25% 33%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --success: 123 40% 59%;
-    --success-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 193 90% 30%;
-    --radius: 0.5rem;
-    /* New process-yellow token ("Save X%" badges only); unused by the old
-       surfaces, safe to declare everywhere. */
-    --highlight: 51.8 100% 64.1%;
-    --highlight-foreground: 214.3 33.3% 8.2%;
-    /* Top offset for the fixed (pre-storefront) header. */
-    --header-offset: 8rem;
-    /* Shared layout primitives (Container) keep their pre-storefront width
-       and padding while the flag is off. */
-    --container-max: 72rem;
-    --container-px: 1rem;
-  }
-
-  /* Locked rebuild-kit design system — applied only when the storefront flag
-     is on (the body carries the `rebuild` class). Exactly 5 brand colours,
-     converted from the kit's oklch tokens: paper white, press ink, process
-     cyan (#00AEEF), cool grey and process yellow. White-on-cyan is the
-     captain's approved adjustment. */
-  .rebuild {
+    /* Rebuild-kit design tokens (the always-on storefront look). Exactly 5
+       brand colours, converted from the kit's oklch tokens: paper white,
+       press ink, process cyan (#00AEEF), cool grey and process yellow.
+       White-on-cyan is the captain's approved adjustment. */
     --background: 180 50% 99.2%;
     --foreground: 214.3 33.3% 8.2%;
     --card: 0 0% 100%;
@@ -62,10 +24,15 @@
     --accent-foreground: 214.3 33.3% 8.2%;
     --destructive: 357.1 100% 45.3%;
     --destructive-foreground: 210 40% 98%;
+    --success: 123 40% 59%;
+    --success-foreground: 210 40% 98%;
     --border: 204 15.2% 87.1%;
     --input: 206.7 11.4% 84.5%;
     --ring: 196.2 100% 46.8%;
     --radius: 0.625rem;
+    /* Process-yellow token ("Save X%" badges only). */
+    --highlight: 51.8 100% 64.1%;
+    --highlight-foreground: 214.3 33.3% 8.2%;
     /* The rebuild header is sticky (in-flow), so pages need no fixed offset. */
     --header-offset: 1.5rem;
     /* Rebuild-kit layout contract: `max-w-7xl` containers, `px-4 md:px-6`. */
@@ -105,58 +72,25 @@
   }
 
   body {
-    @apply bg-muted text-foreground;
-  }
-  body.rebuild {
-    @apply bg-background;
+    @apply bg-background text-foreground;
   }
 
+  /* The sticky header (announcement bar scrolls away) is a direct flex child
+     of the body; main expands to fill the viewport. */
   .layout-grid {
-    display: grid;
-    grid-template-areas:
-      "header"
-      "main"
-      "footer";
-    grid-template-rows: auto 1fr min-content;
-    min-height: 100vh;
-  }
-  .header {
-    grid-area: header;
-  }
-  .main {
-    grid-area: main;
-  }
-  .footer {
-    grid-area: footer;
-  }
-
-  /* The rebuild header is sticky (announcement bar scrolls away), so it needs
-     a flex column where the sticky element is a direct child of the body. */
-  .layout-grid.rebuild {
     display: flex;
     flex-direction: column;
+    min-height: 100vh;
   }
-  .layout-grid.rebuild .main {
+  .main {
     flex: 1 1 auto;
-  }
-
-  .border-bottom {
-    @apply border-b-2 border-dashed border-b-primary;
-  }
-
-  .border-top {
-    @apply z-50 border-t-2 border-dashed border-b-primary;
-  }
-
-  .gradient-primary {
-    @apply bg-gradient-to-br from-primary/50 via-gray-100 via-50% to-gray-100;
   }
 }
 
 /* Rebuild-kit container padding widens to 1.5rem on md+ screens, matching
-   the `px-4 md:px-6` contract; the pre-storefront container stays at 1rem. */
+   the `px-4 md:px-6` contract. */
 @media (min-width: 768px) {
-  .rebuild {
+  :root {
     --container-px: 1.5rem;
   }
 }
@@ -193,44 +127,4 @@
 
 .category-nav-group[data-dismissed="true"] .category-nav-chevron {
   transform: none;
-}
-
-@layer utilities {
-  /* White-on-cyan primary buttons only under the rebuild flag (captain's
-     adjustment #3); the pre-storefront primary button keeps its ink label. */
-  .rebuild .btn-primary {
-    color: hsl(var(--primary-foreground));
-  }
-
-  .rebuild .gp-button {
-    @apply gap-2 rounded-lg shadow-sm decoration-2;
-  }
-
-  .rebuild .gp-input {
-    @apply rounded-lg bg-muted text-sm;
-  }
-  .rebuild .gp-input:focus-visible {
-    @apply bg-muted;
-  }
-
-  .rebuild .gp-textarea {
-    @apply appearance-none rounded-lg bg-muted text-sm;
-  }
-  .rebuild .gp-textarea:focus-visible {
-    @apply bg-muted;
-  }
-
-  .rebuild .gp-checkbox {
-    @apply rounded;
-  }
-
-  .rebuild .gp-accordion-trigger {
-    @apply text-base;
-  }
-  .rebuild .gp-accordion-trigger:hover {
-    @apply no-underline;
-  }
-  .rebuild .gp-accordion-content {
-    @apply text-base leading-relaxed text-muted-foreground;
-  }
 }

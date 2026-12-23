@@ -1,19 +1,15 @@
 import {
-  LuAward,
   LuBaggageClaim,
   LuCode2,
   LuHeartHandshake,
-  LuLeaf,
-  LuLightbulb,
   LuPrinter,
   LuStar,
   LuTrophy,
-  LuUsers,
 } from "react-icons/lu";
 
 import type { Testimonial } from "@/components/customer-testimonials";
 import type { LinkCard } from "@/components/link-card";
-import type { CategorySlug, Product, ProductsCategory } from "./tempt-types";
+import type { CategorySlug, ProductsCategory } from "./tempt-types";
 
 export const ADDRESS = "315-2 Lambertlodge Ave, Toronto, ON M6G 3Y9";
 export const EMAIL = "orders@gemprint.ca";
@@ -39,14 +35,6 @@ export const FOOTER_LINKS = [
     title: "LinkedIn",
     href: "https://www.linkedin.com/company/gemprint",
   },
-];
-
-export const HEADER_MENU_ITEMS = [
-  { href: "/", title: "Home" },
-  { href: "/print-products", title: "Print Products" },
-  { href: "/about", title: "About" },
-  { href: "/faq", title: "FAQs" },
-  { href: "/contact-us", title: "Contact Us", asButton: true },
 ];
 
 export const FAQ_ITEMS = [
@@ -580,69 +568,6 @@ export const CATEGORY_LOCAL_DESCRIPTIONS: Record<CategorySlug, string> = {
   "promotional-products":
     "Promotional products in Toronto & the GTA. Branded merchandise and corporate gifts that keep your business top of mind.",
 };
-
-// TODO: add the rest of the products
-export const PRODUCTS: Product[] = [
-  {
-    name: "AQ Business Cards",
-    category: "business-cards",
-    image: {
-      href: "/images/business-cards/business_cards_standard_01.jpg",
-      alt: "AQ Business Cards",
-    },
-  },
-  {
-    name: "UV Business Cards",
-    category: "business-cards",
-    image: {
-      href: "/images/business-cards/business_cards_color_01.jpg",
-      alt: "UV Business Cards",
-    },
-  },
-  {
-    name: "Matte Laminated Business Cards",
-    category: "business-cards",
-    image: {
-      href: "/images/business-cards/business_cards_laminated_01.jpg",
-      alt: "Matte Laminated Business Cards",
-    },
-  },
-  {
-    name: "Gloss Laminated Business Cards",
-    category: "business-cards",
-    image: {
-      href: "/images/business-cards/business_cards_laminated_02.jpg",
-      alt: "Gloss Laminated Business Cards",
-    },
-  },
-];
-
-export const OUR_VALUES = [
-  {
-    icon: <LuAward className="h-8 w-8" />,
-    title: "Excellence",
-    description:
-      "We strive for excellence in every project, no matter the size or complexity.",
-  },
-  {
-    icon: <LuUsers className="h-8 w-8" />,
-    title: "Collaboration",
-    description:
-      "We work closely with our clients to understand their vision and bring it to life.",
-  },
-  {
-    icon: <LuLightbulb className="h-8 w-8" />,
-    title: "Innovation",
-    description:
-      "We constantly explore new technologies and techniques to stay ahead of industry trends.",
-  },
-  {
-    icon: <LuLeaf className="h-8 w-8" />,
-    title: "Sustainability",
-    description:
-      "We're committed to environmentally responsible printing practices and materials.",
-  },
-];
 
 /* LD Schemas */
 export const DEFAULT_LD_SCHEMA = {

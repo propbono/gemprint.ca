@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  isStorefrontEnabled: vi.fn(),
   getCurrentCustomer: vi.fn(),
   getMyOrderByNumber: vi.fn(),
   getOrderRestrictedDetails: vi.fn(),
@@ -19,11 +18,6 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
-vi.mock("@/lib/storefront", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/storefront")>();
-  return { ...actual, isStorefrontEnabled: mocks.isStorefrontEnabled };
-});
-
 vi.mock("@/lib/customer-auth", () => ({
   getCurrentCustomer: mocks.getCurrentCustomer,
   getMyOrderByNumber: mocks.getMyOrderByNumber,
@@ -39,9 +33,7 @@ vi.mock("@/components/account/reorder-button", () => ({
   ),
 }));
 
-import AccountOrderDetailPage, {
-  generateMetadata,
-} from "@/app/(public)/account/orders/[orderNumber]/page";
+import AccountOrderDetailPage from "@/app/(public)/account/orders/[orderNumber]/page";
 
 const CUSTOMER = {
   id: 10,
@@ -97,7 +89,6 @@ const DETAILS = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.isStorefrontEnabled.mockReturnValue(true);
   mocks.getCurrentCustomer.mockResolvedValue(CUSTOMER);
   mocks.getMyOrderByNumber.mockResolvedValue(ORDER);
   mocks.getOrderRestrictedDetails.mockResolvedValue(DETAILS);
@@ -163,21 +154,5 @@ describe("account order detail page", () => {
     ).rejects.toThrow("NEXT_REDIRECT");
     expect(mocks.redirect).toHaveBeenCalledWith("/account");
     expect(mocks.getMyOrderByNumber).not.toHaveBeenCalled();
-  });
-
-  it("404s the page and metadata when the storefront flag is off", async () => {
-    mocks.isStorefrontEnabled.mockReturnValue(false);
-
-    await expect(
-      AccountOrderDetailPage({
-        params: Promise.resolve({ orderNumber: "GEM-1530" }),
-      })
-    ).rejects.toThrow("NEXT_NOT_FOUND");
-    await expect(
-      generateMetadata({
-        params: Promise.resolve({ orderNumber: "GEM-1530" }),
-      })
-    ).rejects.toThrow("NEXT_NOT_FOUND");
-    expect(mocks.getCurrentCustomer).not.toHaveBeenCalled();
   });
 });
