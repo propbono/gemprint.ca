@@ -17,9 +17,12 @@ type OptionGroupRow = {
 
 export function OptionGroupRowLabel() {
   const { data, rowNumber } = useRowLabel<
-    OptionGroupRow[] | null | undefined
+    OptionGroupRow | OptionGroupRow[] | null | undefined
   >();
-  const row = Array.isArray(data) ? data[rowNumber ?? 0] : undefined;
-  const label = (row?.label ?? "").trim() || (row?.group ?? "").trim();
-  return <span>{label || "Option group"}</span>;
+  const row = Array.isArray(data) ? data[rowNumber ?? 0] : data;
+  const label =
+    (row?.label ?? "").trim() ||
+    (row?.group ?? "").trim() ||
+    `Option group ${(rowNumber ?? 0) + 1}`;
+  return <span>{label}</span>;
 }
