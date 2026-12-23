@@ -76,5 +76,46 @@ export const Pricing: GlobalConfig = {
         description: "Short coverage wording shown alongside shipping rates.",
       },
     },
+    {
+      name: "priceRefreshDays",
+      type: "select",
+      required: true,
+      defaultValue: "1",
+      options: [
+        { label: "Every night (1 day)", value: "1" },
+        { label: "Every 3 days", value: "3" },
+        { label: "Every 7 days", value: "7" },
+      ],
+      admin: {
+        description:
+          "How often the nightly SinaLite price refresh pulls fresh prices.",
+      },
+    },
+    {
+      name: "lastPriceRefreshAt",
+      type: "date",
+      admin: {
+        readOnly: true,
+        description: "When the last full SinaLite price refresh completed.",
+      },
+    },
+    {
+      name: "lastPriceRefreshSummary",
+      type: "textarea",
+      admin: {
+        readOnly: true,
+        description:
+          "Summary of the last completed refresh (products, rows, spot-check mismatches).",
+      },
+    },
+    {
+      name: "priceRefreshCursor",
+      type: "text",
+      admin: {
+        readOnly: true,
+        description:
+          "Batch continuation cursor (last processed product id) for large catalogues.",
+      },
+    },
   ],
 };

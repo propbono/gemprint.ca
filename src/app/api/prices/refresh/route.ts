@@ -1,0 +1,46 @@
+import { timingSafeEqual } from "node:crypto";
+import { refreshProductPrices } from "@/lib/prices/refresh";
+import { NextResponse } from "next/server";
+
+function error(message: string, status: number) {
+  return NextResponse.json({ error: message }, { status });
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const left = Buffer.from(a, "utf8");
+  const right = Buffer.from(b, "utf8");
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+/**
+ * Scheduled SinaLite price-matrix refresh. A Vercel cron invokes this daily
+ * (see `vercel.json`); the run itself respects the `pricing` global's
+ * `priceRefreshDays` cadence (1 / 3 / 7 days) and returns `{ skipped: true }`
+ * when no refresh is due. Runs are batched (~40s budget + `priceRefreshCursor`)
+ * so a large catalogue continues on the next nightly invocation.
+ *
+ * Force is deliberately NOT exposed here (no `?force=1` query param) — the
+ * endpoint is cron-only. It requires the `Authorization: Bearer <CRON_SECRET>`
+ * header Vercel attaches to cron requests; wrong/missing header or an
+ * unconfigured secret returns 401.
+ */
+export async function GET(request: Request) {
+  const expected = process.env.CRON_SECRET;
+  if (!expected) {
+    return error("unauthorized", 401);
+  }
+  const authorization = request.headers.get("authorization") ?? "";
+  const bearer = authorization.startsWith("Bearer ")
+    ? authorization.slice("Bearer ".length)
+    : "";
+  if (!safeEqual(bearer, expected)) {
+    return error("unauthorized", 401);
+  }
+
+  try {
+    const result = await refreshProductPrices();
+    return NextResponse.json(result);
+  } catch {
+    return error("could not refresh prices", 503);
+  }
+}
