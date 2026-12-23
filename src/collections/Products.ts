@@ -63,6 +63,14 @@ export const Products: CollectionConfig = {
       },
     },
     {
+      name: "paperFinish",
+      type: "text",
+      admin: {
+        description:
+          "Paper & finish shown as the Paper & Finish step, e.g. '14pt + AQ'.",
+      },
+    },
+    {
       name: "basePrice",
       type: "number",
       min: 0,
@@ -86,7 +94,11 @@ export const Products: CollectionConfig = {
       type: "array",
       admin: {
         description:
-          "This SKU's configurable options (size, qty, sides, coating, turnaround, …) with their SinaLite option ids.",
+          "This SKU's configurable options (size, qty, sides, coating, turnaround, …) with their SinaLite option ids. Drag order = the stored order = the configurator's display order.",
+        components: {
+          RowLabel:
+            "@/components/admin/option-group-row-label#OptionGroupRowLabel",
+        },
       },
       fields: [
         {
@@ -102,7 +114,8 @@ export const Products: CollectionConfig = {
           name: "label",
           type: "text",
           admin: {
-            description: "Human-readable label, e.g. Size, Quantity, Sides.",
+            description:
+              "Human-readable label, e.g. Size, Quantity, Printed Sides.",
           },
         },
         {

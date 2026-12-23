@@ -3,7 +3,7 @@
  * Fetch + snapshot SinaLite's public pricing catalogue for gemprint.ca.
  *
  * Reads the anonymous pricing API (https://liveapi.sinalite.com, store 6 =
- * Canada) for the 7 launch products and writes a curated snapshot to
+ * Canada) for the 7 launch categories (14 SKUs) and writes a curated snapshot to
  * `src/data/sinalite-catalog.json`. The snapshot seeds the Payload `products`
  * collection (option groups + the SKU's `basePrice` "from" price); runtime
  * storefront prices come from the stored `product-prices` matrix, so the
@@ -21,7 +21,7 @@
  *                                    (the cheapest reachable combination, found
  *                                    by pricing options against the live engine)
  *
- * The snapshot is curated: only the 7 launch products (not all 192 SKUs) and
+ * The snapshot is curated: only the 7 launch categories (14 SKUs) (not all 192 SKUs) and
  * only the sizes / fold types / finishes the site actually shows (not, say,
  * all 16 flyer sizes or all 74 banner sizes). See CURATION below.
  */
@@ -37,7 +37,7 @@ const OUT_PATH = resolve(
 );
 
 /**
- * Storefront product definitions (the 7 launch products). Each product maps to
+ * Storefront product definitions (the 7 launch categories). Each product maps to
  * one or more SinaLite SKUs ("variants"). `category` is the gemprint.ca
  * category slug (src/utils/constants.tsx).
  */
@@ -69,6 +69,7 @@ const PRODUCTS = [
     variants: [
       { sinaLiteProductId: 37, name: "100lb Gloss Text" },
       { sinaLiteProductId: 39, name: "100lb + Matte Finish" },
+      { sinaLiteProductId: 40, name: "80lb Enviro Uncoated" },
     ],
   },
   {
@@ -96,7 +97,7 @@ const PRODUCTS = [
     slug: "ncr-forms",
     name: "NCR Forms",
     category: "ncr-forms",
-    variants: [{ sinaLiteProductId: 5547, name: "3-Part NCR Forms" }],
+    variants: [{ sinaLiteProductId: 5547, name: "20lb Uncoated" }],
   },
 ];
 
@@ -120,6 +121,11 @@ const CURATION = {
     Bundling: [80],
   },
   39: {
+    size: [35, 43, 113, 56, 96, 98, 102, 103],
+    Bundling: [80],
+  },
+  // 80lb flyer: the same curated sizes as the 100lb flyers, bundling off.
+  40: {
     size: [35, 43, 113, 56, 96, 98, 102, 103],
     Bundling: [80],
   },

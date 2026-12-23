@@ -275,8 +275,8 @@ function matchSidesOption(
   const wantsFrontOnly = /front only|1\s*side|single/.test(normalized);
   if (!(wantsBack || wantsFrontOnly)) return null;
   const matcher = wantsBack
-    ? /2\s*sides?|2\s*sided|4\/4|double/
-    : /1\s*side|1\s*sided|4\/0|single/;
+    ? /front and back|2\s*sides?|2\s*sided|4\/4|double/
+    : /front only|1\s*side|1\s*sided|4\/0|single/;
   const option = (group.values ?? []).find((candidate) =>
     matcher.test(candidate.value.toLowerCase())
   );

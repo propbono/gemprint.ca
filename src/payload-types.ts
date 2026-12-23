@@ -294,13 +294,17 @@ export interface Product {
    */
   sinaLiteProductId: string;
   /**
+   * Paper & finish shown as the Paper & Finish step, e.g. '14pt + AQ'.
+   */
+  paperFinish?: string | null;
+  /**
    * SinaLite minimum-configuration ("from") price for this SKU. Storefront price = round(basePrice x markup).
    */
   basePrice?: number | null;
   minQuantity?: number | null;
   maxQuantity?: number | null;
   /**
-   * This SKU's configurable options (size, qty, sides, coating, turnaround, …) with their SinaLite option ids.
+   * This SKU's configurable options (size, qty, sides, coating, turnaround, …) with their SinaLite option ids. Drag order = the stored order = the configurator's display order.
    */
   optionGroups?:
     | {
@@ -309,7 +313,7 @@ export interface Product {
          */
         group: string;
         /**
-         * Human-readable label, e.g. Size, Quantity, Sides.
+         * Human-readable label, e.g. Size, Quantity, Printed Sides.
          */
         label?: string | null;
         values?:
@@ -395,39 +399,13 @@ export interface Order {
    */
   orderNumber?: string | null;
   channel: 'site' | 'manual';
-  /**
-   * Operator who created this order (null for site orders).
-   */
-  createdBy?: (number | null) | User;
-  jobStatus:
-    | 'quote'
-    | 'paid'
-    | 'sent_to_sinalite'
-    | 'in_production'
-    | 'shipped'
-    | 'delivered'
-    | 'on_hold'
-    | 'cancelled';
-  invoiceStatus:
-    | 'none'
-    | 'DRAFT'
-    | 'SAVED'
-    | 'UNSENT'
-    | 'SENT'
-    | 'VIEWED'
-    | 'PARTIAL'
-    | 'PAID'
-    | 'UNPAID'
-    | 'OVERDUE'
-    | 'OVERPAID';
-  /**
-   * Set automatically when an order is put on hold.
-   */
-  statusBeforeHold?: string | null;
   client: number | Client;
   billingAddress?: (number | null) | Address;
   shippingAddress?: (number | null) | Address;
   notes?: string | null;
+  /**
+   * Pick each line from the catalogue: Category → Product → options → Quantity. The price is calculated from the stored price matrix and re-checked on save.
+   */
   items: {
     product: number | Product;
     quantity: number;
@@ -451,10 +429,36 @@ export interface Order {
     designFee?: number | null;
     priceSource: 'catalog' | 'manual';
     printFile?: (number | null) | PrintFile;
+    /**
+     * Set automatically when the line is sent to SinaLite.
+     */
     sinaLiteOrderId?: string | null;
+    /**
+     * SinaLite line status (system-populated).
+     */
     sinaLiteStatus?: string | null;
     id?: string | null;
   }[];
+  /**
+   * Use the Job status panel for lifecycle moves; this select stays available for corrections.
+   */
+  jobStatus:
+    | 'quote'
+    | 'paid'
+    | 'sent_to_sinalite'
+    | 'in_production'
+    | 'shipped'
+    | 'delivered'
+    | 'on_hold'
+    | 'cancelled';
+  /**
+   * Set automatically when an order is put on hold.
+   */
+  statusBeforeHold?: string | null;
+  /**
+   * Operator who created this order (null for site orders).
+   */
+  createdBy?: (number | null) | User;
   /**
    * Provider id that confirmed this payment (e.g. stripe, interac). Free text so adding a rail never needs a schema change.
    */
@@ -481,11 +485,38 @@ export interface Order {
    */
   operatorPaymentConfirmed?: boolean | null;
   totals?: {
+    /**
+     * Recomputed on save: sum of line totals + design fees.
+     */
     subtotal?: number | null;
+    /**
+     * Ontario HST (13%) on subtotal + shipping.
+     */
     tax?: number | null;
+    /**
+     * Operator-entered shipping (0 when blank). Subtotal/tax/total recompute around it on save.
+     */
     shipping?: number | null;
+    /**
+     * Subtotal + HST + shipping.
+     */
     total?: number | null;
   };
+  /**
+   * Mirrors the linked Wave invoice status.
+   */
+  invoiceStatus:
+    | 'none'
+    | 'DRAFT'
+    | 'SAVED'
+    | 'UNSENT'
+    | 'SENT'
+    | 'VIEWED'
+    | 'PARTIAL'
+    | 'PAID'
+    | 'UNPAID'
+    | 'OVERDUE'
+    | 'OVERPAID';
   /**
    * The Wave invoice id (opaque GraphQL ID).
    */
@@ -834,6 +865,7 @@ export interface ProductsSelect<T extends boolean = true> {
   slug?: T;
   category?: T;
   sinaLiteProductId?: T;
+  paperFinish?: T;
   basePrice?: T;
   minQuantity?: T;
   maxQuantity?: T;
@@ -881,10 +913,6 @@ export interface ProductPricesSelect<T extends boolean = true> {
 export interface OrdersSelect<T extends boolean = true> {
   orderNumber?: T;
   channel?: T;
-  createdBy?: T;
-  jobStatus?: T;
-  invoiceStatus?: T;
-  statusBeforeHold?: T;
   client?: T;
   billingAddress?: T;
   shippingAddress?: T;
@@ -904,6 +932,9 @@ export interface OrdersSelect<T extends boolean = true> {
         sinaLiteStatus?: T;
         id?: T;
       };
+  jobStatus?: T;
+  statusBeforeHold?: T;
+  createdBy?: T;
   paymentProvider?: T;
   paymentStatus?: T;
   paymentReference?: T;
@@ -919,6 +950,7 @@ export interface OrdersSelect<T extends boolean = true> {
         shipping?: T;
         total?: T;
       };
+  invoiceStatus?: T;
   waveInvoiceId?: T;
   waveInvoiceNumber?: T;
   waveInvoiceUrl?: T;

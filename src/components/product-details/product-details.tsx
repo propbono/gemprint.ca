@@ -6,7 +6,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { STEP_TITLES, configuratorSteps } from "@/lib/configurator-steps";
+import { configuratorSteps } from "@/lib/configurator-steps";
 import type { StorefrontOptionGroup } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import { useState } from "react";
@@ -59,29 +59,12 @@ export type ProductDetailsProps = {
   faqs: { title: string; text: string }[];
 };
 
-/** Specifications in the same order as the configurator's steps. */
+/** Specifications in the same order as the stored option groups. */
 function specGroupsFor(optionGroups: StorefrontOptionGroup[]) {
   return configuratorSteps(optionGroups, null).flatMap((step) => {
-    if (step.kind === "size") {
+    if (step.kind === "option") {
       return [
-        { label: step.group.label ?? STEP_TITLES.size, group: step.group },
-      ];
-    }
-    if (step.kind === "finish") {
-      return step.groups.map((group) => ({
-        label: group.label ?? group.group,
-        group,
-      }));
-    }
-    if (step.kind === "sides") {
-      return [{ label: STEP_TITLES.sides, group: step.group }];
-    }
-    if (step.kind === "turnaround") {
-      return [
-        {
-          label: step.group.label ?? STEP_TITLES.turnaround,
-          group: step.group,
-        },
+        { label: step.group.label ?? step.group.group, group: step.group },
       ];
     }
     return [];

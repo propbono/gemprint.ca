@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-16T23:29:43.676Z",
+  "generatedAt": "2026-12-23T16:02:07.352Z",
   "source": "https://liveapi.sinalite.com (store 6 = Canada)",
   "storeCode": 6,
   "notes": [
@@ -1339,6 +1339,223 @@
       ],
       "basePrice": 35.33
     },
+    "40": {
+      "id": 40,
+      "sku": "flyers_80lb_enviro",
+      "name": "Flyers 80LB Enviro Uncoated",
+      "category": "Flyers",
+      "minQty": 25,
+      "maxQty": 100000,
+      "optionGroups": [
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 3,
+              "name": "Uncoated"
+            }
+          ]
+        },
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 5,
+              "name": "50"
+            },
+            {
+              "id": 6,
+              "name": "75"
+            },
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 24,
+              "name": "7500"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            },
+            {
+              "id": 63,
+              "name": "30000"
+            },
+            {
+              "id": 64,
+              "name": "35000"
+            },
+            {
+              "id": 65,
+              "name": "40000"
+            },
+            {
+              "id": 66,
+              "name": "45000"
+            },
+            {
+              "id": 67,
+              "name": "50000"
+            },
+            {
+              "id": 68,
+              "name": "55000"
+            },
+            {
+              "id": 69,
+              "name": "60000"
+            },
+            {
+              "id": 70,
+              "name": "65000"
+            },
+            {
+              "id": 71,
+              "name": "70000"
+            },
+            {
+              "id": 72,
+              "name": "75000"
+            },
+            {
+              "id": 73,
+              "name": "80000"
+            },
+            {
+              "id": 74,
+              "name": "85000"
+            },
+            {
+              "id": 75,
+              "name": "90000"
+            },
+            {
+              "id": 76,
+              "name": "95000"
+            },
+            {
+              "id": 77,
+              "name": "100000"
+            },
+            {
+              "id": 105,
+              "name": "25"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 35,
+              "name": "8.5 x 5.5"
+            },
+            {
+              "id": 43,
+              "name": "8.5 x 11"
+            },
+            {
+              "id": 56,
+              "name": "11 x 17"
+            },
+            {
+              "id": 96,
+              "name": "8 x 10"
+            },
+            {
+              "id": 98,
+              "name": "9 x 12"
+            },
+            {
+              "id": 102,
+              "name": "12 x 18"
+            },
+            {
+              "id": 103,
+              "name": "17 x 22"
+            },
+            {
+              "id": 113,
+              "name": "8.5 x 14"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 78,
+              "name": "2 - 4 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            }
+          ]
+        },
+        {
+          "group": "Bundling",
+          "options": [
+            {
+              "id": 80,
+              "name": "No bundling - FREE"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 109,
+              "name": "80LB Enviro Printed 1 Side (4/0)"
+            },
+            {
+              "id": 110,
+              "name": "80LB Enviro Printed 2 Sides (4/4)"
+            }
+          ]
+        }
+      ],
+      "basePrice": 33.24
+    },
     "43": {
       "id": 43,
       "sku": "brochures_100lb_gloss",
@@ -2383,6 +2600,10 @@
         {
           "sinaLiteProductId": 39,
           "name": "100lb + Matte Finish"
+        },
+        {
+          "sinaLiteProductId": 40,
+          "name": "80lb Enviro Uncoated"
         }
       ]
     },
@@ -2430,7 +2651,7 @@
       "variants": [
         {
           "sinaLiteProductId": 5547,
-          "name": "3-Part NCR Forms"
+          "name": "20lb Uncoated"
         }
       ]
     }

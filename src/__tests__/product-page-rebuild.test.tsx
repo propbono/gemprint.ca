@@ -41,8 +41,8 @@ const product = {
     },
     {
       group: "Stock",
-      label: "Sides",
-      values: [{ optionId: 7, value: "Single Sided" }],
+      label: "Printed Sides",
+      values: [{ optionId: 7, value: "Front only" }],
     },
     {
       group: "Turnaround",
@@ -58,6 +58,7 @@ const product = {
     },
   ],
   category: { id: 1, slug: "business-cards", name: "Business Cards" },
+  paperFinish: "14pt + AQ",
   image: "/images/products/business-cards.webp",
   description: "Premium 14pt business cards, printed in Toronto.",
 } as unknown as Product;
@@ -116,14 +117,15 @@ it("renders the rebuild product page surfaces and design primitives", async () =
     screen.getByText("Business Cards", { selector: "p" })
   ).toBeInTheDocument();
 
-  // Kit v2 step order, identical on every product.
+  // Data-driven steps: one per stored option group, Paper & Finish right
+  // after Size, Quantity at its stored position, Artwork last.
   const legends = Array.from(document.querySelectorAll("legend")).map((node) =>
     node.textContent?.replace(/^\d+/, "").trim()
   );
   expect(legends).toEqual([
     "Size",
-    "Paper & finish",
-    "Printed sides",
+    "Paper & Finish",
+    "Printed Sides",
     "Turnaround",
     "Quantity",
     "Artwork",
