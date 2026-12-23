@@ -227,12 +227,23 @@ describe("OrderItemsField singleton preselect + artwork upload", () => {
     };
     const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
       if (url.includes("order-catalogue")) return jsonResponse(SNAPSHOT);
-      if (url.includes("artwork-upload")) {
+      if (url.includes("artwork-upload/init")) {
+        return jsonResponse({
+          ok: true,
+          url: "https://storage.example/put",
+          key: "print-files/2026/12/abc.pdf",
+          token: "tok",
+        });
+      }
+      if (url.includes("artwork-upload/finalize")) {
         return jsonResponse({
           ok: true,
           id: 777,
           displayName: "new-art.pdf",
         });
+      }
+      if (url.includes("storage.example")) {
+        return jsonResponse({ ok: true });
       }
       throw new Error(`unexpected fetch ${url}`);
     });
@@ -250,13 +261,22 @@ describe("OrderItemsField singleton preselect + artwork upload", () => {
     await waitFor(() => {
       expect(mocks.state.fields["items.0.printFile"]?.value).toBe(777);
     });
-    const uploadCall = fetchMock.mock.calls.find((call) =>
+    const uploadCalls = fetchMock.mock.calls.filter((call) =>
       String(call[0]).includes("artwork-upload")
     );
-    expect(uploadCall?.[1]).toMatchObject({
+    expect(uploadCalls).toHaveLength(2);
+    expect(uploadCalls[0]?.[1]).toMatchObject({
       method: "POST",
       credentials: "same-origin",
     });
+    expect(uploadCalls[1]?.[1]).toMatchObject({
+      method: "POST",
+      credentials: "same-origin",
+    });
+    const putCall = fetchMock.mock.calls.find((call) =>
+      String(call[0]).includes("storage.example")
+    );
+    expect(putCall?.[1]).toMatchObject({ method: "PUT" });
     expect(screen.getByText("Artwork: new-art.pdf")).toBeInTheDocument();
     const link = screen.getByText("Download artwork").closest("a");
     expect(link?.getAttribute("href")).toBe(

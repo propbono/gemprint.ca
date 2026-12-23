@@ -19,6 +19,7 @@ import {
   quantityChoices,
   relationshipId,
 } from "@/lib/order-items";
+import { MAX_UPLOAD_BYTES } from "@/lib/uploads";
 import {
   type CSSProperties,
   useCallback,
@@ -46,9 +47,9 @@ import {
  * quantity) are preselected by the pure `applySingletonSelections` helper on
  * new rows and whenever a parent selection changes. The per-row artwork picker
  * writes `items.N.printFile` (id or null) without touching other item fields,
- * can upload a new PDF through `POST /api/orders/artwork-upload`, and the
- * existing artwork download link plus the read-only `sinaLite*` values stay
- * visible per row.
+ * can upload a new PDF straight to storage through `POST
+ * /api/orders/artwork-upload/init` + `.../finalize`, and the existing artwork
+ * download link plus the read-only `sinaLite*` values stay visible per row.
  */
 
 type ItemRow = {
@@ -108,6 +109,83 @@ function generateRowId(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
     ""
   );
+}
+
+function uploadError(
+  response: Response,
+  data: { message?: string } | null
+): string {
+  return response.status === 401
+    ? "Your session expired — sign in again to upload artwork."
+    : (data?.message ?? `Could not upload artwork (${response.status}).`);
+}
+
+async function initArtworkUpload(
+  apiRoute: string,
+  file: File
+): Promise<{ url: string; key: string; token: string }> {
+  const response = await fetch(`${apiRoute}/orders/artwork-upload/init`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      fileName: file.name,
+      contentType: file.type,
+      size: file.size,
+    }),
+  });
+  const data = (await response.json().catch(() => null)) as {
+    ok?: boolean;
+    url?: string;
+    key?: string;
+    token?: string;
+    message?: string;
+  } | null;
+  if (!(response.ok && data?.ok && data.url && data.key && data.token)) {
+    throw new Error(uploadError(response, data));
+  }
+  return { url: data.url, key: data.key, token: data.token };
+}
+
+async function putArtworkFile(url: string, file: File): Promise<void> {
+  const response = await fetch(url, {
+    method: "PUT",
+    headers: { "content-type": "application/pdf" },
+    body: file,
+  });
+  if (!response.ok) {
+    throw new Error(`Could not upload artwork (${response.status}).`);
+  }
+}
+
+async function finalizeArtworkUpload(
+  apiRoute: string,
+  key: string,
+  token: string,
+  file: File
+): Promise<{ id: number; displayName: string }> {
+  const response = await fetch(`${apiRoute}/orders/artwork-upload/finalize`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ key, token, fileName: file.name, size: file.size }),
+  });
+  const data = (await response.json().catch(() => null)) as {
+    ok?: boolean;
+    id?: number | string;
+    displayName?: string;
+    message?: string;
+  } | null;
+  if (!(response.ok && data?.ok && data.id != null)) {
+    throw new Error(uploadError(response, data));
+  }
+  return {
+    id: Number(data.id),
+    displayName:
+      typeof data.displayName === "string" && data.displayName.trim() !== ""
+        ? data.displayName
+        : file.name,
+  };
 }
 
 function rowIndexesFromFields(
@@ -1097,34 +1175,22 @@ export function OrderItemsField(props: OrderItemsFieldProps) {
 
   const uploadArtwork = useCallback(
     async (file: File): Promise<{ id: number; displayName: string }> => {
-      const form = new FormData();
-      form.append("file", file, file.name);
-      const response = await fetch(`${apiRoute}/orders/artwork-upload`, {
-        method: "POST",
-        credentials: "same-origin",
-        body: form,
-      });
-      const data = (await response.json().catch(() => null)) as {
-        ok?: boolean;
-        id?: number | string;
-        displayName?: string;
-        message?: string;
-      } | null;
-      if (!(response.ok && data?.ok && data.id != null)) {
-        throw new Error(
-          response.status === 401
-            ? "Your session expired — sign in again to upload artwork."
-            : (data?.message ??
-                `Could not upload artwork (${response.status}).`)
-        );
+      if (file.type !== "application/pdf") {
+        throw new Error("Only PDF files are accepted.");
       }
-      const uploaded = {
-        id: Number(data.id),
-        displayName:
-          typeof data.displayName === "string" && data.displayName.trim() !== ""
-            ? data.displayName
-            : file.name,
-      };
+      if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+        throw new Error("Files must be 64 MB or smaller.");
+      }
+
+      const init = await initArtworkUpload(apiRoute, file);
+      await putArtworkFile(init.url, file);
+      const uploaded = await finalizeArtworkUpload(
+        apiRoute,
+        init.key,
+        init.token,
+        file
+      );
+
       setSnapshot((current) =>
         current
           ? {

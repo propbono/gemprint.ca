@@ -55,9 +55,9 @@ export type UploadDriver = {
   ): Promise<UploadInitResult>;
   verify(key: string): Promise<UploadVerifyResult | null>;
   /**
-   * Writes bytes directly to storage under `key` (used by the operator-only
-   * server-side admin artwork upload). Customer uploads use `init` +
-   * `verify` instead so the file bytes never pass through the app.
+   * Writes bytes directly to storage under `key`. Uploads use `init` +
+   * `verify` instead so the file bytes never pass through the app; this is
+   * retained for direct byte writes (e.g. dev/tests).
    */
   put(
     key: string,

@@ -1,9 +1,18 @@
 import { MAX_UPLOAD_BYTES, isValidStorageKey } from "@/lib/uploads";
+import {
+  createUploadSessionToken,
+  resolveUploadSessionSecret,
+} from "@/lib/upload-session";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { orderArtworkEndpoints } from "./order-artwork-endpoints";
 
 const mocks = vi.hoisted(() => ({
   resolveUploadDriver: vi.fn(),
+  reservePendingUpload: vi.fn(),
+  promotePendingUpload: vi.fn(),
+  releasePendingUpload: vi.fn(),
+  demotePendingUpload: vi.fn(),
+  getPendingUploadStatus: vi.fn(),
 }));
 
 vi.mock("@/lib/upload-storage", async (importOriginal) => {
@@ -11,20 +20,29 @@ vi.mock("@/lib/upload-storage", async (importOriginal) => {
   return { ...actual, resolveUploadDriver: mocks.resolveUploadDriver };
 });
 
+vi.mock("@/lib/upload-pending", () => ({
+  reservePendingUpload: mocks.reservePendingUpload,
+  promotePendingUpload: mocks.promotePendingUpload,
+  releasePendingUpload: mocks.releasePendingUpload,
+  demotePendingUpload: mocks.demotePendingUpload,
+  getPendingUploadStatus: mocks.getPendingUploadStatus,
+}));
+
 const PDF_BYTES = new Uint8Array([
   0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25,
 ]);
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
+const VALID_KEY = "print-files/2026/12/abc.pdf";
 
 type HandlerReq = Parameters<
   (typeof orderArtworkEndpoints)[number]["handler"]
 >[0];
 
-function endpoint() {
+function endpoint(path: string) {
   const found = orderArtworkEndpoints.find(
-    (candidate) => candidate.path === "/artwork-upload"
+    (candidate) => candidate.path === path
   );
-  if (!found) throw new Error("missing /artwork-upload endpoint");
+  if (!found) throw new Error(`missing ${path} endpoint`);
   return found;
 }
 
@@ -32,46 +50,15 @@ function makeStubDriver(kind: "local" | "s3" = "local") {
   return {
     kind,
     init: vi.fn(async () => ({ url: "https://storage.example/put" })),
-    verify: vi.fn(async () => null),
-    put: vi.fn(
-      async (
-        _key: string,
-        _bytes: Uint8Array,
-        _meta: { contentType: string }
-      ) => undefined
-    ),
+    verify: vi.fn(async () => ({ size: PDF_BYTES.length, head: PDF_BYTES })),
     delete: vi.fn(async () => undefined),
-    listKeys: vi.fn(async () => []),
-    createDownloadUrl: vi.fn(async () => "https://storage.example/get"),
-  };
-}
-
-type FakeUploadFile = {
-  name?: string;
-  type?: string;
-  size?: number;
-  arrayBuffer?: () => Promise<ArrayBuffer>;
-};
-
-function formWithFile(file: FakeUploadFile | null) {
-  return {
-    get: (name: string) => (name === "file" ? file : null),
-  } as unknown as FormData;
-}
-
-function pdfFile(name = "art.pdf"): FakeUploadFile {
-  return {
-    name,
-    type: "application/pdf",
-    size: PDF_BYTES.length,
-    arrayBuffer: async () => PDF_BYTES.slice().buffer,
   };
 }
 
 function makeReq(
   input: {
     user?: { collection: string; id?: number; role?: string } | null;
-    form?: FormData;
+    body?: unknown;
     create?: ReturnType<typeof vi.fn>;
   } = {}
 ) {
@@ -89,94 +76,248 @@ function makeReq(
           ? { collection: "users", id: 9, role: "operator" }
           : input.user,
       payload,
-      formData: vi.fn(async () => input.form ?? formWithFile(null)),
+      json: vi.fn(async () => input.body ?? {}),
     } as unknown as HandlerReq,
     create,
   };
 }
 
+const INIT_BODY = {
+  fileName: "art.pdf",
+  contentType: "application/pdf",
+  size: PDF_BYTES.length,
+};
+
+function validToken(key: string, expiresAt: number = Date.now() + 60_000) {
+  return createUploadSessionToken(key, expiresAt, resolveUploadSessionSecret());
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.resolveUploadDriver.mockReturnValue(makeStubDriver());
+  mocks.reservePendingUpload.mockResolvedValue({ allowed: true });
+  mocks.promotePendingUpload.mockResolvedValue(undefined);
+  mocks.releasePendingUpload.mockResolvedValue(undefined);
+  mocks.demotePendingUpload.mockResolvedValue(undefined);
+  mocks.getPendingUploadStatus.mockResolvedValue("pending");
 });
 
-describe("POST /api/orders/artwork-upload", () => {
-  const upload = endpoint();
+describe("POST /api/orders/artwork-upload/init", () => {
+  const init = endpoint("/artwork-upload/init");
 
   it("is registered as a POST endpoint", () => {
-    expect(upload.method).toBe("post");
+    expect(init.method).toBe("post");
   });
 
   it("rejects anonymous and customer callers with 401", async () => {
     const anonymous = makeReq({ user: null });
-    const anonymousResponse = await upload.handler(anonymous.req);
-    expect(anonymousResponse.status).toBe(401);
+    expect((await init.handler(anonymous.req)).status).toBe(401);
+    expect(mocks.reservePendingUpload).not.toHaveBeenCalled();
+
+    const customer = makeReq({ user: { collection: "customers", id: 4 } });
+    expect((await init.handler(customer.req)).status).toBe(401);
+    expect(mocks.reservePendingUpload).not.toHaveBeenCalled();
+  });
+
+  it("rejects a non-PDF type and an out-of-range size with 400", async () => {
+    const wrongType = makeReq({
+      body: { ...INIT_BODY, contentType: "image/png" },
+    });
+    expect((await init.handler(wrongType.req)).status).toBe(400);
+
+    const empty = makeReq({ body: { ...INIT_BODY, size: 0 } });
+    expect((await init.handler(empty.req)).status).toBe(400);
+
+    const oversize = makeReq({
+      body: { ...INIT_BODY, size: MAX_UPLOAD_BYTES + 1 },
+    });
+    expect((await init.handler(oversize.req)).status).toBe(400);
+    expect(mocks.reservePendingUpload).not.toHaveBeenCalled();
+  });
+
+  it("mints a key, reserves a pending slot and returns a signed URL + token", async () => {
+    const driver = makeStubDriver("s3");
+    mocks.resolveUploadDriver.mockReturnValue(driver);
+    const { req } = makeReq({ body: INIT_BODY });
+
+    const response = await init.handler(req);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      ok: boolean;
+      url: string;
+      key: string;
+      token: string;
+    };
+    expect(body.ok).toBe(true);
+    expect(body.url).toBe("https://storage.example/put");
+    expect(isValidStorageKey(body.key)).toBe(true);
+    expect(typeof body.token).toBe("string");
+    expect(body.token.length).toBeGreaterThan(0);
+
+    expect(mocks.reservePendingUpload).toHaveBeenCalledTimes(1);
+    const [clientKey, key, expiresAt] =
+      mocks.reservePendingUpload.mock.calls[0];
+    expect(clientKey).toBe("operator:9");
+    expect(key).toBe(body.key);
+    expect(typeof expiresAt).toBe("number");
+
+    expect(driver.init).toHaveBeenCalledTimes(1);
+    expect(driver.init).toHaveBeenCalledWith(body.key, {
+      contentType: "application/pdf",
+      size: PDF_BYTES.length,
+    });
+  });
+
+  it("returns 503 when storage is unavailable or init fails, releasing the slot", async () => {
+    mocks.resolveUploadDriver.mockReturnValue(null);
+    const noDriver = makeReq({ body: INIT_BODY });
+    expect((await init.handler(noDriver.req)).status).toBe(503);
+
+    const failing = makeStubDriver("local");
+    failing.init.mockRejectedValueOnce(new Error("signing down"));
+    mocks.resolveUploadDriver.mockReturnValue(failing);
+    const { req } = makeReq({ body: INIT_BODY });
+    expect((await init.handler(req)).status).toBe(503);
+    expect(mocks.releasePendingUpload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("POST /api/orders/artwork-upload/finalize", () => {
+  const finalize = endpoint("/artwork-upload/finalize");
+
+  it("is registered as a POST endpoint", () => {
+    expect(finalize.method).toBe("post");
+  });
+
+  it("rejects anonymous and customer callers with 401", async () => {
+    const anonymous = makeReq({ user: null });
+    expect((await finalize.handler(anonymous.req)).status).toBe(401);
     expect(anonymous.create).not.toHaveBeenCalled();
 
     const customer = makeReq({ user: { collection: "customers", id: 4 } });
-    const customerResponse = await upload.handler(customer.req);
-    expect(customerResponse.status).toBe(401);
+    expect((await finalize.handler(customer.req)).status).toBe(401);
     expect(customer.create).not.toHaveBeenCalled();
   });
 
-  it("rejects a missing file, non-PDF type and bad magic bytes with 400", async () => {
-    const missing = makeReq({ form: formWithFile(null) });
-    expect((await upload.handler(missing.req)).status).toBe(400);
+  it("rejects malformed bodies and a bad token with 400/401", async () => {
+    const badBody = makeReq({ body: { key: VALID_KEY } });
+    expect((await finalize.handler(badBody.req)).status).toBe(400);
 
-    const wrongType = makeReq({
-      form: formWithFile({
-        name: "logo.png",
-        type: "image/png",
-        size: PNG_BYTES.length,
-        arrayBuffer: async () => PNG_BYTES.slice().buffer,
-      }),
+    const badToken = makeReq({
+      body: {
+        key: VALID_KEY,
+        fileName: "art.pdf",
+        size: PDF_BYTES.length,
+        token: "not-a-valid-token",
+      },
     });
-    expect((await upload.handler(wrongType.req)).status).toBe(400);
-    expect(wrongType.create).not.toHaveBeenCalled();
-
-    const notPdf = makeReq({
-      form: formWithFile({
-        name: "fake.pdf",
-        type: "application/pdf",
-        size: PNG_BYTES.length,
-        arrayBuffer: async () => PNG_BYTES.slice().buffer,
-      }),
-    });
-    expect((await upload.handler(notPdf.req)).status).toBe(400);
-    expect(notPdf.create).not.toHaveBeenCalled();
+    expect((await finalize.handler(badToken.req)).status).toBe(401);
+    expect(badToken.create).not.toHaveBeenCalled();
   });
 
-  it("rejects an empty or oversize file with 400", async () => {
-    const empty = makeReq({
-      form: formWithFile({
-        name: "empty.pdf",
-        type: "application/pdf",
-        size: 0,
-        arrayBuffer: async () => new ArrayBuffer(0),
-      }),
-    });
-    expect((await upload.handler(empty.req)).status).toBe(400);
-
-    const oversize = makeReq({
-      form: formWithFile({
-        name: "huge.pdf",
-        type: "application/pdf",
-        size: MAX_UPLOAD_BYTES + 1,
-        arrayBuffer: async () => new ArrayBuffer(0),
-      }),
-    });
-    const response = await upload.handler(oversize.req);
-    expect(response.status).toBe(400);
-    expect(oversize.create).not.toHaveBeenCalled();
-  });
-
-  it("stores the PDF under a generated key and creates the print-file record", async () => {
+  it("rejects an expired session, cleaning up the object and releasing the slot", async () => {
     const driver = makeStubDriver("local");
     mocks.resolveUploadDriver.mockReturnValue(driver);
-    const form = formWithFile(pdfFile("../../uploads\\My Artwork"));
-    const { req, create } = makeReq({ form });
+    const expired = validToken(VALID_KEY, Date.now() - 1000);
+    const { req } = makeReq({
+      body: {
+        key: VALID_KEY,
+        fileName: "art.pdf",
+        size: PDF_BYTES.length,
+        token: expired,
+      },
+    });
 
-    const response = await upload.handler(req);
+    const response = await finalize.handler(req);
+    expect(response.status).toBe(410);
+    expect(driver.delete).toHaveBeenCalledWith(VALID_KEY);
+    expect(mocks.releasePendingUpload).toHaveBeenCalledWith(VALID_KEY);
+    expect(req.payload.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a missing, oversize, size-mismatched or non-PDF object", async () => {
+    const notFound = makeStubDriver("local");
+    notFound.verify.mockResolvedValueOnce(null);
+    mocks.resolveUploadDriver.mockReturnValue(notFound);
+    const missing = makeReq({
+      body: {
+        key: VALID_KEY,
+        fileName: "art.pdf",
+        size: PDF_BYTES.length,
+        token: validToken(VALID_KEY),
+      },
+    });
+    expect((await finalize.handler(missing.req)).status).toBe(404);
+    expect(missing.create).not.toHaveBeenCalled();
+
+    const oversize = makeStubDriver("local");
+    oversize.verify.mockResolvedValueOnce({
+      size: MAX_UPLOAD_BYTES + 1,
+      head: PDF_BYTES,
+    });
+    mocks.resolveUploadDriver.mockReturnValue(oversize);
+    const tooBig = makeReq({
+      body: {
+        key: VALID_KEY,
+        fileName: "art.pdf",
+        size: MAX_UPLOAD_BYTES,
+        token: validToken(VALID_KEY),
+      },
+    });
+    expect((await finalize.handler(tooBig.req)).status).toBe(413);
+    expect(oversize.delete).toHaveBeenCalledWith(VALID_KEY);
+    expect(tooBig.create).not.toHaveBeenCalled();
+
+    const mismatch = makeStubDriver("local");
+    mismatch.verify.mockResolvedValueOnce({
+      size: PDF_BYTES.length + 1,
+      head: PDF_BYTES,
+    });
+    mocks.resolveUploadDriver.mockReturnValue(mismatch);
+    const mismatched = makeReq({
+      body: {
+        key: VALID_KEY,
+        fileName: "art.pdf",
+        size: PDF_BYTES.length,
+        token: validToken(VALID_KEY),
+      },
+    });
+    const mismatchResponse = await finalize.handler(mismatched.req);
+    expect(mismatchResponse.status).toBe(400);
+    expect(mismatch.delete).toHaveBeenCalledWith(VALID_KEY);
+    expect(mismatched.create).not.toHaveBeenCalled();
+
+    const notPdf = makeStubDriver("local");
+    notPdf.verify.mockResolvedValueOnce({
+      size: PNG_BYTES.length,
+      head: PNG_BYTES,
+    });
+    mocks.resolveUploadDriver.mockReturnValue(notPdf);
+    const invalidPdf = makeReq({
+      body: {
+        key: VALID_KEY,
+        fileName: "fake.pdf",
+        size: PNG_BYTES.length,
+        token: validToken(VALID_KEY),
+      },
+    });
+    expect((await finalize.handler(invalidPdf.req)).status).toBe(400);
+    expect(invalidPdf.create).not.toHaveBeenCalled();
+  });
+
+  it("verifies the object, records the print file and returns its id/displayName", async () => {
+    const driver = makeStubDriver("local");
+    mocks.resolveUploadDriver.mockReturnValue(driver);
+    const { req, create } = makeReq({
+      body: {
+        key: VALID_KEY,
+        fileName: "../../uploads\\My Artwork.pdf",
+        size: PDF_BYTES.length,
+        token: validToken(VALID_KEY),
+      },
+    });
+
+    const response = await finalize.handler(req);
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
       ok: boolean;
@@ -189,12 +330,9 @@ describe("POST /api/orders/artwork-upload", () => {
       displayName: "My Artwork.pdf",
     });
 
-    expect(driver.put).toHaveBeenCalledTimes(1);
-    const [key, bytes, meta] = driver.put.mock.calls[0];
-    expect(isValidStorageKey(key)).toBe(true);
-    expect(key).not.toContain("My Artwork");
-    expect(Array.from(bytes)).toEqual(Array.from(PDF_BYTES));
-    expect(meta.contentType).toBe("application/pdf");
+    expect(driver.verify).toHaveBeenCalledWith(VALID_KEY);
+    expect(mocks.promotePendingUpload).toHaveBeenCalledWith(VALID_KEY);
+    expect(mocks.releasePendingUpload).toHaveBeenCalledWith(VALID_KEY);
 
     expect(create).toHaveBeenCalledTimes(1);
     const createArgs = create.mock.calls[0][0] as {
@@ -205,52 +343,46 @@ describe("POST /api/orders/artwork-upload", () => {
     expect(createArgs.collection).toBe("print-files");
     expect(createArgs.overrideAccess).toBe(true);
     expect(createArgs.data).toEqual({
-      filename: key,
+      filename: VALID_KEY,
       displayName: "My Artwork.pdf",
       mimeType: "application/pdf",
       filesize: PDF_BYTES.length,
       storageProvider: "local",
       uploadedBy: 9,
     });
-    // The private object key is never returned to the client.
-    expect(JSON.stringify(body)).not.toContain(key);
+    expect(JSON.stringify(body)).not.toContain(VALID_KEY);
   });
 
-  it("generates a unique key for every upload and records the s3 provider", async () => {
+  it("records the s3 provider and demotes on record write failure", async () => {
     const driver = makeStubDriver("s3");
     mocks.resolveUploadDriver.mockReturnValue(driver);
-    const first = makeReq({ form: formWithFile(pdfFile()) });
-    const second = makeReq({ form: formWithFile(pdfFile()) });
-
-    expect((await upload.handler(first.req)).status).toBe(200);
-    expect((await upload.handler(second.req)).status).toBe(200);
-    const keys = driver.put.mock.calls.map((call) => call[0]);
-    expect(keys).toHaveLength(2);
-    expect(keys[0]).not.toBe(keys[1]);
-    const secondArgs = second.create.mock.calls[0][0] as {
+    const okReq = makeReq({
+      body: {
+        key: VALID_KEY,
+        fileName: "art.pdf",
+        size: PDF_BYTES.length,
+        token: validToken(VALID_KEY),
+      },
+    });
+    expect((await finalize.handler(okReq.req)).status).toBe(200);
+    const createArgs = okReq.create.mock.calls[0][0] as {
       data: { storageProvider: string };
     };
-    expect(secondArgs.data.storageProvider).toBe("s3");
-  });
+    expect(createArgs.data.storageProvider).toBe("s3");
 
-  it("returns 503 and cleans up when storage or the record write fails", async () => {
-    const failingPut = makeStubDriver("local");
-    failingPut.put.mockRejectedValueOnce(new Error("storage down"));
-    mocks.resolveUploadDriver.mockReturnValue(failingPut);
-    const putFail = makeReq({ form: formWithFile(pdfFile()) });
-    expect((await upload.handler(putFail.req)).status).toBe(503);
-    expect(putFail.create).not.toHaveBeenCalled();
-
-    const driver = makeStubDriver("local");
-    mocks.resolveUploadDriver.mockReturnValue(driver);
     const failingCreate = makeReq({
-      form: formWithFile(pdfFile()),
+      body: {
+        key: VALID_KEY,
+        fileName: "art.pdf",
+        size: PDF_BYTES.length,
+        token: validToken(VALID_KEY),
+      },
       create: vi.fn(async (_args: unknown) => {
         throw new Error("db down");
       }),
     });
-    expect((await upload.handler(failingCreate.req)).status).toBe(503);
-    expect(driver.delete).toHaveBeenCalledTimes(1);
-    expect(driver.delete).toHaveBeenCalledWith(driver.put.mock.calls[0][0]);
+    const failingResponse = await finalize.handler(failingCreate.req);
+    expect(failingResponse.status).toBe(503);
+    expect(mocks.demotePendingUpload).toHaveBeenCalledWith(VALID_KEY);
   });
 });

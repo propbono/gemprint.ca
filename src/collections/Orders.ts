@@ -57,9 +57,10 @@ import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
  * (`src/components/admin/order-items.tsx`), which loads ONE catalogue
  * snapshot (`GET /api/orders/order-catalogue`) and cascades Category ->
  * Product -> option groups -> Quantity in the browser. Operators can also
- * upload new artwork straight from a row via `POST /api/orders/artwork-upload`
- * (operator-only, stores the PDF through the configured upload driver and
- * creates the `print-files` record). The server re-validates the combination
+ * upload new artwork straight from a row via `POST /api/orders/artwork-upload/init`
+ * + `.../finalize` (operator-only, the browser PUTs the PDF straight to
+ * storage through the configured upload driver and finalize creates the
+ * `print-files` record). The server re-validates the combination
  * and recomputes the price from `product-prices` in `recalculateOrderItems` —
  * client-submitted prices are never trusted.
  *

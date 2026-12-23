@@ -226,18 +226,21 @@ link.
 
 **New artwork from the order form.** Each item row's artwork picker keeps the
 existing print-files select (including **No artwork** to clear it) and adds an
-**Upload new artwork (PDF)** file input. It posts `multipart/form-data` to the
-operator-only `POST /api/orders/artwork-upload`
+**Upload new artwork (PDF)** file input. It uploads straight to storage
+(mirroring the customer direct-upload flow so large PDFs never pass through a
+serverless function body): `POST /api/orders/artwork-upload/init`
 (`src/payload/order-artwork-endpoints.ts`, guarded by `isAdminOrOperator`, 401
-for anonymous/customers), which validates the PDF MIME type, size (≤ 64 MB) and
-real `%PDF-` magic bytes, writes the bytes through the configured upload driver
-(S3/R2 or local `media/print-files`) under a server-generated private key,
-creates the `print-files` record (sanitised `displayName`, `uploadedBy`, no
-customer claim token) and returns `{ ok, id, displayName }`. On success the new
-file is added to the row's select, attached to `items.N.printFile` and the
-row's **Download artwork** link works for it immediately; upload failures show
-an inline error. This is separate from — and does not weaken — the customer
-direct-upload flow, sharing the same driver, limits and validation helpers.
+for anonymous/customers) validates the PDF MIME type and size (≤ 64 MB) and
+returns a short-lived PUT URL plus a signed session token; the browser PUTs the
+bytes to that URL (presigned S3/R2 or the local route in dev); then
+`POST /api/orders/artwork-upload/finalize` verifies the token, the stored
+object's real size and `%PDF-` magic bytes, creates the `print-files` record
+(sanitised `displayName`, `uploadedBy`, no customer claim token) and returns
+`{ ok, id, displayName }`. On success the new file is added to the row's
+select, attached to `items.N.printFile` and the row's **Download artwork** link
+works for it immediately; upload failures show an inline error. This is
+separate from — and does not weaken — the customer direct-upload flow, sharing
+the same driver, limits, session-token and validation helpers.
 
 **Server authority for order items.** `recalculateOrderItems`
 (`src/payload/order-items-pricing.ts`, `beforeChange`) re-validates every

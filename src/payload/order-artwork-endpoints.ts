@@ -5,33 +5,54 @@ import {
   generateStorageKey,
   isPdfMagicBytes,
   sanitizeArtworkDisplayName,
+  validateFinalize,
+  validateUploadInit,
 } from "@/lib/uploads";
-import { resolveUploadDriver } from "@/lib/upload-storage";
+import {
+  demotePendingUpload,
+  getPendingUploadStatus,
+  promotePendingUpload,
+  releasePendingUpload,
+  reservePendingUpload,
+  type PendingUploadStatus,
+  type ReservePendingUploadResult,
+} from "@/lib/upload-pending";
+import { resolvePendingUploadConfig } from "@/lib/upload-limits";
+import {
+  createUploadSessionToken,
+  resolveUploadSessionSecret,
+  verifyUploadSessionToken,
+} from "@/lib/upload-session";
+import {
+  resolveUploadDriver,
+  type UploadVerifyResult,
+} from "@/lib/upload-storage";
 import { isAdminOrOperator } from "./access";
 
 /**
- * Operator-only server-side artwork upload for the manual-order form.
+ * Operator-only direct-to-storage artwork upload for the manual-order form.
  *
- * `POST /api/orders/artwork-upload` accepts `multipart/form-data` with the
- * picked PDF in the `file` field. It validates the declared MIME type, size
- * and real PDF magic bytes, writes the bytes through the configured storage
- * driver (S3/R2 or local `media/print-files`) under a server-generated private
- * key, creates the `print-files` metadata record and returns
- * `{ ok: true, id, displayName }` so the admin items UI can attach it to the
- * row's `printFile` relationship immediately.
+ * `POST /api/orders/artwork-upload/init` accepts `{ fileName, contentType,
+ * size }` and returns a short-lived upload URL the browser PUTs the PDF
+ * straight to (a presigned S3/R2 URL, or the local-disk route in dev), plus a
+ * signed session token and the private storage key.
  *
- * This is the operator counterpart to the customer direct-upload flow: it
- * reuses the same storage driver and validation helpers, never accepts a
- * client path/key, and never logs the storage key. Guarded by
- * `isAdminOrOperator`; anonymous and customer sessions get 401.
+ * `POST /api/orders/artwork-upload/finalize` accepts `{ key, fileName, size,
+ * token }`, verifies the session token, checks the stored object's real size
+ * against the 64 MB cap and the declared size plus its real `%PDF-` magic
+ * bytes, creates the `print-files` metadata record and returns
+ * `{ ok, id, displayName }` so the admin items UI can attach it to the row's
+ * `printFile` relationship immediately.
+ *
+ * This mirrors the customer direct-upload flow (`init` + browser PUT +
+ * `finalize`) so the PDF bytes never pass through a function body — Vercel
+ * caps request bodies at ~4.5 MB, so a 64 MB print-ready PDF cannot be POSTed
+ * through the app. It reuses the same storage driver, validation helpers,
+ * session tokens and DB-backed pending-upload reservation (so the stale-object
+ * sweep also reclaims abandoned operator uploads), never accepts a client
+ * path/key, and never logs the storage key. Guarded by `isAdminOrOperator`;
+ * anonymous and customer sessions get 401.
  */
-
-type UploadFile = {
-  name: string;
-  type: string;
-  size: number;
-  arrayBuffer: () => Promise<ArrayBuffer>;
-};
 
 function unauthorized(): Response {
   return Response.json({ ok: false, message: "Unauthorized" }, { status: 401 });
@@ -45,20 +66,6 @@ function unavailable(message: string): Response {
   return Response.json({ ok: false, message }, { status: 503 });
 }
 
-function asUploadFile(value: unknown): UploadFile | null {
-  if (!value || typeof value !== "object") return null;
-  const candidate = value as Record<string, unknown>;
-  if (typeof candidate.arrayBuffer !== "function") return null;
-  const size = Number(candidate.size);
-  return {
-    name: typeof candidate.name === "string" ? candidate.name : "",
-    type: typeof candidate.type === "string" ? candidate.type : "",
-    size: Number.isFinite(size) ? size : 0,
-    arrayBuffer: () =>
-      (candidate.arrayBuffer as () => Promise<ArrayBuffer>).call(candidate),
-  };
-}
-
 function operatorIdOf(user: unknown): number | null {
   if (!user || typeof user !== "object") return null;
   const raw = (user as { id?: unknown }).id;
@@ -70,86 +77,25 @@ function operatorIdOf(user: unknown): number | null {
   return null;
 }
 
-type ParsedUpload =
-  | { ok: true; file: UploadFile }
-  | { ok: false; response: Response };
-
-async function parseUploadRequest(req: unknown): Promise<ParsedUpload> {
-  const formDataFn = (req as { formData?: () => Promise<FormData> }).formData;
-  if (typeof formDataFn !== "function") {
-    return {
-      ok: false,
-      response: badRequest("Expected a multipart/form-data request"),
-    };
-  }
-  let form: FormData;
-  try {
-    form = await formDataFn.call(req);
-  } catch {
-    return {
-      ok: false,
-      response: badRequest("Expected a multipart/form-data request"),
-    };
-  }
-  const file = asUploadFile(form.get("file"));
-  if (!file) {
-    return {
-      ok: false,
-      response: badRequest("No artwork file was provided"),
-    };
-  }
-  return { ok: true, file };
+function operatorClientKey(user: unknown): string {
+  const id = operatorIdOf(user);
+  return id != null ? `operator:${id}` : "operator";
 }
 
-type ValidatedUpload =
-  | { ok: true; bytes: Uint8Array; file: UploadFile }
+type ParsedJsonBody =
+  | { ok: true; value: unknown }
   | { ok: false; response: Response };
 
-async function validateUploadFile(file: UploadFile): Promise<ValidatedUpload> {
-  if (file.type !== PDF_MIME_TYPE) {
-    return {
-      ok: false,
-      response: badRequest("only PDF artwork is accepted"),
-    };
+async function parseJsonBody(req: unknown): Promise<ParsedJsonBody> {
+  const jsonFn = (req as { json?: () => Promise<unknown> }).json;
+  if (typeof jsonFn !== "function") {
+    return { ok: false, response: badRequest("Invalid request body") };
   }
-  if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
-    return {
-      ok: false,
-      response: badRequest(
-        `file must be between 1 byte and ${MAX_UPLOAD_BYTES} bytes`
-      ),
-    };
-  }
-  let bytes: Uint8Array;
   try {
-    bytes = new Uint8Array(await file.arrayBuffer());
+    return { ok: true, value: await jsonFn.call(req) };
   } catch {
-    return {
-      ok: false,
-      response: badRequest("Could not read the uploaded file"),
-    };
+    return { ok: false, response: badRequest("Invalid request body") };
   }
-  if (bytes.byteLength <= 0 || bytes.byteLength > MAX_UPLOAD_BYTES) {
-    return {
-      ok: false,
-      response: badRequest(
-        `file must be between 1 byte and ${MAX_UPLOAD_BYTES} bytes`
-      ),
-    };
-  }
-  if (bytes.byteLength !== file.size) {
-    return {
-      ok: false,
-      response: badRequest("uploaded file size does not match"),
-    };
-  }
-  if (!isPdfMagicBytes(bytes)) {
-    return {
-      ok: false,
-      response: badRequest("uploaded file is not a valid PDF"),
-    };
-  }
-  return { ok: true, bytes, file };
 }
 
 async function recordPrintFile(
@@ -183,40 +129,174 @@ async function recordPrintFile(
 export const orderArtworkEndpoints: Endpoint[] = [
   {
     method: "post",
-    path: "/artwork-upload",
+    path: "/artwork-upload/init",
     handler: async (req) => {
       if (!isAdminOrOperator({ req })) return unauthorized();
 
-      const parsed = await parseUploadRequest(req);
+      const parsed = await parseJsonBody(req);
       if (!parsed.ok) return parsed.response;
-      const validated = await validateUploadFile(parsed.file);
-      if (!validated.ok) return validated.response;
+      const validated = validateUploadInit(parsed.value);
+      if (!validated.ok) return badRequest(validated.error);
 
       const driver = resolveUploadDriver();
       if (!driver) {
         return unavailable("artwork upload is currently unavailable");
       }
 
-      const displayName = sanitizeArtworkDisplayName(validated.file.name);
       const key = generateStorageKey();
+      const expiresAt = Date.now() + resolvePendingUploadConfig().ttlMs;
+
+      let reservation: ReservePendingUploadResult;
       try {
-        await driver.put(key, validated.bytes, {
-          contentType: PDF_MIME_TYPE,
-        });
+        reservation = await reservePendingUpload(
+          operatorClientKey(req.user),
+          key,
+          expiresAt
+        );
       } catch {
-        return unavailable("could not store the uploaded file");
+        return unavailable("artwork upload is currently unavailable");
+      }
+      if (!reservation.allowed) {
+        return Response.json(
+          {
+            ok: false,
+            message:
+              "too many pending uploads — finalize or wait before starting another",
+          },
+          { status: 429 }
+        );
       }
 
-      const created = await recordPrintFile(req, {
+      let url: string;
+      try {
+        ({ url } = await driver.init(key, {
+          contentType: PDF_MIME_TYPE,
+          size: validated.size,
+        }));
+      } catch {
+        await releasePendingUpload(key).catch(() => undefined);
+        return unavailable("artwork upload is currently unavailable");
+      }
+
+      const token = createUploadSessionToken(
         key,
+        expiresAt,
+        resolveUploadSessionSecret()
+      );
+
+      return Response.json({ ok: true, url, key, token });
+    },
+  },
+  {
+    method: "post",
+    path: "/artwork-upload/finalize",
+    handler: async (req) => {
+      if (!isAdminOrOperator({ req })) return unauthorized();
+
+      const parsed = await parseJsonBody(req);
+      if (!parsed.ok) return parsed.response;
+      const validated = validateFinalize(parsed.value);
+      if (!validated.ok) return badRequest(validated.error);
+
+      const driver = resolveUploadDriver();
+      if (!driver) {
+        return unavailable("artwork upload is currently unavailable");
+      }
+
+      const cleanup = async (): Promise<void> => {
+        if (!driver.delete) return;
+        let status: PendingUploadStatus;
+        try {
+          status = await getPendingUploadStatus(validated.key);
+        } catch {
+          return;
+        }
+        if (status !== "pending") return;
+        await driver.delete(validated.key).catch(() => undefined);
+      };
+
+      const release = async (): Promise<void> => {
+        await releasePendingUpload(validated.key).catch(() => undefined);
+      };
+
+      const session = verifyUploadSessionToken(
+        validated.token,
+        validated.key,
+        Date.now(),
+        resolveUploadSessionSecret()
+      );
+      if (session === "invalid") {
+        return Response.json(
+          { ok: false, message: "invalid upload token" },
+          { status: 401 }
+        );
+      }
+      if (session === "expired") {
+        await cleanup();
+        await release();
+        return Response.json(
+          { ok: false, message: "upload session expired" },
+          { status: 410 }
+        );
+      }
+
+      let verified: UploadVerifyResult | null;
+      try {
+        verified = await driver.verify(validated.key);
+      } catch {
+        return unavailable("could not verify the uploaded file");
+      }
+      if (!verified) {
+        return Response.json(
+          { ok: false, message: "uploaded file not found" },
+          { status: 404 }
+        );
+      }
+
+      // The stored object's actual size is authoritative — a client can lie in
+      // the presigned PUT (Content-Length is not enforced by every S3-compatible
+      // backend), so an oversize object is rejected and cleaned up here.
+      if (verified.size > MAX_UPLOAD_BYTES) {
+        await cleanup();
+        await release();
+        return Response.json(
+          { ok: false, message: "uploaded file exceeds the 64 MB limit" },
+          { status: 413 }
+        );
+      }
+      if (verified.size !== validated.size) {
+        await cleanup();
+        await release();
+        return badRequest("uploaded file size does not match");
+      }
+      if (!isPdfMagicBytes(verified.head)) {
+        await cleanup();
+        await release();
+        return badRequest("uploaded file is not a valid PDF");
+      }
+
+      // Promote the pending record to `ready` before writing the print-file
+      // record so the sweep can never delete a finalized object on a
+      // failed/partial finalize.
+      try {
+        await promotePendingUpload(validated.key);
+      } catch {
+        return unavailable("could not finalize the uploaded file");
+      }
+
+      const displayName = sanitizeArtworkDisplayName(validated.fileName);
+      const created = await recordPrintFile(req, {
+        key: validated.key,
         displayName,
-        filesize: validated.bytes.byteLength,
+        filesize: verified.size,
         storageProvider: driver.kind === "s3" ? "s3" : "local",
       });
       if (!created) {
-        await driver.delete?.(key).catch(() => undefined);
+        await demotePendingUpload(validated.key).catch(() => undefined);
         return unavailable("could not record the uploaded file");
       }
+
+      await release();
 
       return Response.json({
         ok: true,
