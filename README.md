@@ -47,6 +47,7 @@ is untouched.
 | `DATABASE_URI` | Postgres connection string (a Neon branch or a local Postgres). |
 | `PAYLOAD_SECRET` | Encryption/JWT secret; required in production (at least 32 characters). Generate with `openssl rand -base64 32`. |
 | `PAYLOAD_SERVER_URL` | Absolute app URL; required in production, defaults to `http://localhost:3000` in development. |
+| `ORDER_NUMBER_FLOOR` | Legacy order number the single `GEM-####` series continues from (default `1529`); the first online order is `GEM-1530` on an empty orders table. |
 
 Local Postgres options: a local `postgres`/Docker container, or a free Neon branch.
 The public site still **builds and serves without `DATABASE_URI`** — only the `/admin`
@@ -68,6 +69,11 @@ foundation), and `pending-uploads` (hidden, DB-backed quota/sweep state for the
 upload flow — see "Print-file storage" below). A `pricing` global stores the default markup and the GTA/Ontario flat-rate
 shipping numbers. Access control is in `src/payload/access.ts` — operators see
 everything; customers may only read their own client's orders.
+
+`orders.orderNumber` is the single `GEM-####` series for both site and manual
+intake, continuing from `ORDER_NUMBER_FLOOR` (default `1529`) so the next order
+is `GEM-1530`; the storefront scans the whole orders table to allocate each
+number, so manual orders entered in Payload share the same sequence.
 
 ### SinaLite catalogue snapshot & product seed
 

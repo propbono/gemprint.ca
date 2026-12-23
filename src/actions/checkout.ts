@@ -397,7 +397,7 @@ async function createOrderWithUniqueNumber(
       collection: "orders",
       where: { orderNumber: { like: "GEM-%" } },
       select: { orderNumber: true },
-      limit: 10000,
+      pagination: false,
       depth: 0,
       overrideAccess: true,
     });
