@@ -379,7 +379,7 @@ export interface Order {
    */
   waveInvoiceUrl?: string | null;
   /**
-   * Wave pdfUrl — a bearer link; operators only, never logged.
+   * Wave pdfUrl — a bearer link; readable by the owning customer and operators, never logged.
    */
   wavePdfUrl?: string | null;
   /**
