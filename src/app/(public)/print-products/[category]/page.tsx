@@ -118,11 +118,7 @@ async function StorefrontCategory({
   category: CategorySlug;
   categoryInfo: CategoryInfo;
 }) {
-  const [catalog, pricing] = await Promise.all([
-    getStorefrontCatalog(),
-    getPricing(),
-  ]);
-  const defaultMarkup = pricing?.defaultMarkup ?? DEFAULT_MARKUP;
+  const catalog = await getStorefrontCatalog();
   const catalogCategory = catalog.find((item) => item.slug === category);
   const kitContent = getCategoryContent(category);
   const title =
@@ -149,7 +145,9 @@ async function StorefrontCategory({
   const cards: CategoryPageCard[] = (catalogCategory?.products ?? []).map(
     (product) => {
       const copy = kitContent?.cardCopy?.[product.slug];
-      const fromPrice = productFromPrice(product, defaultMarkup);
+      // Catalogue products already carry the stored-price cheapest (with the
+      // basePrice fallback applied) from `buildCatalog`.
+      const fromPrice = product.fromPrice ?? null;
       const seed = copy?.seed ? resolveConfigSeed(product, copy.seed) : null;
       const baseHref = `/print-products/${category}/${product.slug}`;
       const href = seed

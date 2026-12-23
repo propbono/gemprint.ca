@@ -4,6 +4,7 @@ import {
   getActiveCategories,
   getActiveProducts,
   getPricing,
+  getProductPriceRowsForProducts,
 } from "./payload-data";
 import { categoryCardImageFor } from "./product-images";
 import { DEFAULT_MARKUP } from "./storefront";
@@ -31,11 +32,17 @@ export async function getStorefrontCatalog(): Promise<CatalogCategory[]> {
     getActiveProducts(),
     getPricing(),
   ]);
+  // One batch query for every product's stored SinaLite price rows; products
+  // with no rows fall back to `basePrice × markup` inside `buildCatalog`.
+  const priceRowsByProduct = await getProductPriceRowsForProducts(
+    products.map((product) => product.id)
+  );
 
   return buildCatalog({
     categories,
     products,
     defaultMarkup: pricing?.defaultMarkup ?? DEFAULT_MARKUP,
     imageFor: (slug) => categoryImages.get(slug) ?? null,
+    priceRowsByProduct,
   });
 }

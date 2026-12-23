@@ -10,12 +10,13 @@ import {
   imageSizeFor,
   primaryImageFor,
 } from "@/lib/product-images";
+import { productFromPriceWithRows } from "@/lib/prices/storefront-prices";
 import {
   DEFAULT_MARKUP,
   type StorefrontProduct,
   isStorefrontEnabled,
-  productFromPrice,
 } from "@/lib/storefront";
+import type { CatalogCategory } from "@/lib/catalog";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import type { Product } from "@/payload-types";
 import { FAQ_ITEMS } from "@/utils/constants";
@@ -267,6 +268,25 @@ export async function generateMetadata({ params }: { params: Params }) {
   } satisfies Metadata;
 }
 
+/**
+ * The product's "from" price from the catalogue (built from the stored price
+ * matrix, with the basePrice fallback applied); falls back to the basePrice
+ * formula if the product is not in the catalogue.
+ */
+function fromPriceForProduct(
+  product: Product,
+  catalog: CatalogCategory[],
+  defaultMarkup: number
+): number | null {
+  const catalogProduct = catalog
+    .flatMap((item) => item.products)
+    .find((item) => item.id === product.id);
+  if (catalogProduct && catalogProduct.fromPrice !== undefined) {
+    return catalogProduct.fromPrice;
+  }
+  return productFromPriceWithRows(product, undefined, defaultMarkup);
+}
+
 export default async function ProductPage({
   params,
   searchParams,
@@ -287,7 +307,10 @@ export default async function ProductPage({
     getStorefrontCatalog(),
   ]);
   const defaultMarkup = pricing?.defaultMarkup ?? DEFAULT_MARKUP;
-  const fromPrice = productFromPrice(product, defaultMarkup);
+  // The catalogue is built from the stored SinaLite price matrix (with the
+  // basePrice fallback applied), so its per-product from-price is the same
+  // value used on category cards, the mega menu and the home widgets.
+  const fromPrice = fromPriceForProduct(product, catalog, defaultMarkup);
   const storefrontProduct = toStorefrontProduct(product);
 
   const categoryName = categoryOf(product)?.name ?? category;

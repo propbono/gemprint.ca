@@ -1,3 +1,4 @@
+import type { StoredPriceRow } from "@/lib/prices/storefront-prices";
 import type {
   Pricing,
   PrintFile,
@@ -128,6 +129,66 @@ export async function getProductCategoryById(
   } catch {
     return null;
   }
+}
+
+/**
+ * All stored SinaLite price-matrix rows for one product (one Payload query).
+ * Returns `[]` when the database is unreachable or the product has no rows,
+ * so callers fall back to the live SinaLite quote / `basePrice`.
+ */
+export async function getProductPriceRows(
+  productId: number
+): Promise<StoredPriceRow[]> {
+  try {
+    const payload = await getPayload({ config });
+    const result = await payload.find({
+      collection: "product-prices",
+      where: { product: { equals: productId } },
+      depth: 0,
+      pagination: false,
+      overrideAccess: true,
+    });
+    return result.docs as StoredPriceRow[];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Stored price-matrix rows for a batch of products, grouped by product id —
+ * one Payload query (`product in ids`), never N+1. Empty map when the database
+ * is unreachable so catalogue builders keep their `basePrice` fallback.
+ */
+export async function getProductPriceRowsForProducts(
+  productIds: number[]
+): Promise<Map<number, StoredPriceRow[]>> {
+  const grouped = new Map<number, StoredPriceRow[]>();
+  const ids = [...new Set(productIds.filter((id) => Number.isInteger(id)))];
+  if (ids.length === 0) return grouped;
+  try {
+    const payload = await getPayload({ config });
+    const result = await payload.find({
+      collection: "product-prices",
+      where: { product: { in: ids } },
+      depth: 0,
+      pagination: false,
+      overrideAccess: true,
+    });
+    for (const doc of result.docs as (StoredPriceRow & {
+      product?: number | { id: number } | null;
+    })[]) {
+      const product = doc.product;
+      const productId =
+        typeof product === "number" ? product : (product?.id ?? null);
+      if (productId == null) continue;
+      const rows = grouped.get(productId) ?? [];
+      rows.push(doc);
+      grouped.set(productId, rows);
+    }
+  } catch {
+    return new Map();
+  }
+  return grouped;
 }
 
 /** The product whose markup applies to a SinaLite SKU, used by the price endpoint. */

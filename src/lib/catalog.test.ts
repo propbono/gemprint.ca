@@ -114,6 +114,18 @@ describe("categoryFromPrice", () => {
     expect(categoryFromPrice([unpriced], 1.6)).toBeNull();
     expect(categoryFromPrice([], 1.6)).toBeNull();
   });
+
+  it("prefers an already-computed fromPrice (stored cheapest) over basePrice", () => {
+    expect(
+      categoryFromPrice(
+        [
+          { basePrice: 50, markup: null, fromPrice: 12 },
+          { basePrice: 5, markup: null },
+        ],
+        1.6
+      )
+    ).toBe(8);
+  });
 });
 
 describe("buildCatalog", () => {
@@ -145,6 +157,48 @@ describe("buildCatalog", () => {
 
     const withoutResolver = buildCatalog({ categories, products });
     expect(withoutResolver[0].image).toBe("/images/flyer.webp");
+  });
+
+  it("computes from-price from stored rows, falling back to basePrice when missing", () => {
+    const categories = [category(1, "flyers", "Flyers")];
+    const products = [
+      product(10, { category: 1, basePrice: 100, markup: null }),
+      product(11, { category: 1, basePrice: 10, markup: null }),
+    ];
+    const priceRowsByProduct = new Map([
+      [
+        10,
+        [
+          { optionIds: [1], basePrice: 20, priceOverride: null }, // 32
+          { optionIds: [2], basePrice: 5, priceOverride: null }, // 8
+        ],
+      ],
+    ]);
+    const catalog = buildCatalog({
+      categories,
+      products,
+      priceRowsByProduct,
+    });
+    const byId = new Map(
+      catalog[0].products.map((item) => [item.id, item.fromPrice])
+    );
+    expect(byId.get(10)).toBe(8); // cheapest stored row (5 × 1.6)
+    expect(byId.get(11)).toBe(16); // no rows → basePrice 10 × 1.6
+    expect(catalog[0].fromPrice).toBe(8);
+  });
+
+  it("uses priceOverride as the final retail from-price without markup", () => {
+    const categories = [category(1, "flyers", "Flyers")];
+    const products = [product(10, { category: 1, basePrice: 100, markup: 2 })];
+    const catalog = buildCatalog({
+      categories,
+      products,
+      priceRowsByProduct: new Map([
+        [10, [{ optionIds: [1], basePrice: 10, priceOverride: 13 }]],
+      ]),
+    });
+    expect(catalog[0].products[0].fromPrice).toBe(13);
+    expect(catalog[0].fromPrice).toBe(13);
   });
 
   it("orders featured categories before more-products before the rest", () => {

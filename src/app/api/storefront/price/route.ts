@@ -1,4 +1,9 @@
-import { getActiveProductById, getPricing } from "@/lib/payload-data";
+import {
+  getActiveProductById,
+  getPricing,
+  getProductPriceRows,
+} from "@/lib/payload-data";
+import { storedCombinationPrice } from "@/lib/prices/storefront-prices";
 import { extractClientIp } from "@/lib/rate-limit";
 import {
   createPriceCache,
@@ -174,9 +179,24 @@ async function resolvePrice(input: Exclude<ParsedRequest, { ok: false }>) {
     pricing?.defaultMarkup ?? DEFAULT_MARKUP
   );
 
+  // One Payload query per product for its stored SinaLite price matrix rows;
+  // combinations are matched in memory by option-id set. A missing row (e.g.
+  // catalogue not yet refreshed, or a brand-new combination) falls back to the
+  // live SinaLite quote so the storefront never breaks.
+  const priceRows = await getProductPriceRows(product.id);
+
   const tiers = await Promise.all(
     quantities.map(async (quantity, index) => {
       const combination = combinations[index];
+      const storedPrice = storedCombinationPrice(
+        priceRows,
+        combination,
+        markup
+      );
+      if (storedPrice !== null) {
+        return tierResponse(storedPrice, quantity);
+      }
+
       const cacheKey = priceCacheKey(product.sinaLiteProductId, combination);
       const price = await priceCache.getOrFetch(cacheKey, async () => {
         const sinaLitePrice = await fetchSinaLitePrice(
