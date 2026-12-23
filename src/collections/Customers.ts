@@ -1,4 +1,5 @@
 import type { CollectionConfig } from "payload";
+import { CUSTOMER_AUTH_TOKEN_EXPIRATION_SECONDS } from "../lib/customer-session";
 import {
   CUSTOMER_PASSWORD_RESET_EXPIRATION_MS,
   buildCustomerPasswordResetEmailForToken,
@@ -17,7 +18,7 @@ import { isAdminOrOperator, isCustomer } from "../payload/access";
 export const Customers: CollectionConfig = {
   slug: "customers",
   auth: {
-    tokenExpiration: 60 * 60 * 24 * 14,
+    tokenExpiration: CUSTOMER_AUTH_TOKEN_EXPIRATION_SECONDS,
     maxLoginAttempts: 5,
     lockTime: 10 * 60 * 1000,
     forgotPassword: {

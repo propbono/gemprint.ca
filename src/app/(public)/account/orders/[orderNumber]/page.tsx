@@ -154,7 +154,6 @@ export default async function AccountOrderDetailPage({
 
   const details = await getOrderRestrictedDetails(order);
   const displayNumber = order.orderNumber ?? orderNumber;
-  const notes = details.notes?.trim() ?? "";
   const addressLines = details.shippingAddress
     ? shippingAddressLines(details.shippingAddress)
     : [];
@@ -293,17 +292,6 @@ export default async function AccountOrderDetailPage({
                 </span>
               ))}
             </address>
-          </div>
-        ) : null}
-
-        {notes.length > 0 ? (
-          <div className="mb-8 rounded-xl border bg-card p-4 sm:p-5">
-            <Heading as="h2" className="mb-3 text-xl sm:text-xl">
-              Order notes
-            </Heading>
-            <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
-              {notes}
-            </p>
           </div>
         ) : null}
       </div>

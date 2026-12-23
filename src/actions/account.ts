@@ -1,10 +1,15 @@
 "use server";
 
 import {
+  CUSTOMER_AUTH_COOKIE_NAME,
+  customerAuthCookieOptions,
+} from "@/lib/customer-session";
+import {
   CUSTOMER_PASSWORD_RESET_INVALID_TOKEN_MESSAGE,
   CUSTOMER_PASSWORD_RESET_NEUTRAL_MESSAGE,
   CUSTOMER_PASSWORD_RESET_SUCCESS_MESSAGE,
 } from "@/lib/password-reset";
+import { cookies } from "next/headers";
 import { getPayload } from "payload";
 import { z } from "zod";
 import config from "../../payload.config";
@@ -25,7 +30,7 @@ export type SignupResult =
  * Customer self-signup. `customers.create` is operator-only by design, so this
  * action uses the local API with `overrideAccess: true` to create the account
  * and link its `client` (the scoping key for reading orders). It never sets a
- * session — the client then logs in through Payload's own `/api/customers/login`.
+ * session — the client then signs in through the `loginCustomer` action.
  */
 export async function signupCustomer(input: unknown): Promise<SignupResult> {
   const parsed = signupSchema.safeParse(input);
@@ -88,6 +93,78 @@ export async function signupCustomer(input: unknown): Promise<SignupResult> {
       error: "We could not create your account right now — please try again.",
     };
   }
+}
+
+const loginSchema = z.object({
+  email: z.string().trim().email("Enter a valid email.").max(200),
+  password: z.string().min(1, "Password is required.").max(200),
+});
+
+export type LoginResult = { ok: true } | { ok: false; error: string };
+
+const SIGN_IN_FALLBACK_ERROR =
+  "Sign in failed — check your email and password.";
+
+function loginErrorMessage(error: unknown): string {
+  if (!error || typeof error !== "object") return SIGN_IN_FALLBACK_ERROR;
+  const err = error as { message?: unknown; data?: unknown };
+  const data = err.data as { errors?: unknown } | null | undefined;
+  if (Array.isArray(data?.errors)) {
+    const first = data.errors[0] as { message?: unknown } | undefined;
+    if (typeof first?.message === "string" && first.message.trim()) {
+      return first.message;
+    }
+  }
+  if (typeof err.message === "string" && err.message.trim()) {
+    return err.message;
+  }
+  return SIGN_IN_FALLBACK_ERROR;
+}
+
+/**
+ * Signs a customer in through Payload's local login operation and stores the
+ * returned JWT in the storefront's own cookie. Payload stays the token
+ * authority (signature, expiry, lockout/maxLoginAttempts); only the cookie
+ * name is ours so `/admin`'s `payload-token` session is never overwritten.
+ */
+export async function loginCustomer(input: unknown): Promise<LoginResult> {
+  const parsed = loginSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? SIGN_IN_FALLBACK_ERROR,
+    };
+  }
+
+  try {
+    const payload = await getPayload({ config });
+    const result = await payload.login({
+      collection: "customers",
+      data: {
+        email: parsed.data.email.toLowerCase(),
+        password: parsed.data.password,
+      },
+    });
+    const token = result?.token;
+    if (typeof token !== "string" || token.length === 0) {
+      return { ok: false, error: SIGN_IN_FALLBACK_ERROR };
+    }
+    const cookieStore = await cookies();
+    cookieStore.set(
+      CUSTOMER_AUTH_COOKIE_NAME,
+      token,
+      customerAuthCookieOptions()
+    );
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: loginErrorMessage(error) };
+  }
+}
+
+/** Clears only the storefront customer cookie; the admin session is untouched. */
+export async function logoutCustomer(): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.set(CUSTOMER_AUTH_COOKIE_NAME, "", customerAuthCookieOptions(0));
 }
 
 const forgotPasswordSchema = z.object({

@@ -25,6 +25,8 @@ vi.mock("@/lib/customer-auth", () => ({
 }));
 
 vi.mock("@/actions/account", () => ({
+  loginCustomer: vi.fn(),
+  logoutCustomer: vi.fn(),
   signupCustomer: vi.fn(),
   requestCustomerPasswordReset: vi.fn(),
   resetCustomerPassword: vi.fn(),
@@ -59,7 +61,7 @@ beforeEach(() => {
 });
 
 describe("account order list", () => {
-  it("links each order to its detail page and keeps the invoice link", async () => {
+  it("links each order to its detail page with an explicit view-details action and keeps the invoice link separate", async () => {
     const element = await AccountPage({
       searchParams: Promise.resolve({}),
     });
@@ -68,11 +70,22 @@ describe("account order list", () => {
     const orderLink = screen.getByRole("link", { name: "GEM-1530" });
     expect(orderLink).toHaveAttribute("href", "/account/orders/GEM-1530");
 
+    const viewDetails = screen.getByRole("link", {
+      name: "View details for order GEM-1530",
+    });
+    expect(viewDetails).toHaveAttribute("href", "/account/orders/GEM-1530");
+    expect(viewDetails).toHaveTextContent(/View details\s*→/);
+    expect(viewDetails).not.toBe(orderLink);
+
     const invoice = screen.getByRole("link", {
       name: "Download invoice (PDF)",
     });
     expect(invoice).toHaveAttribute("href", "https://wave.example/invoice.pdf");
     expect(invoice).toHaveAttribute("target", "_blank");
+    // Invoice download must not be nested inside another link.
+    expect(invoice.closest("a")).toBe(invoice);
+    expect(orderLink.contains(invoice)).toBe(false);
+    expect(viewDetails.contains(invoice)).toBe(false);
 
     expect(screen.getByText("In production")).toBeInTheDocument();
     expect(screen.getByText("$123.45 CAD")).toBeInTheDocument();

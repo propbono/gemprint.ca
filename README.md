@@ -366,12 +366,12 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   online and an invoice follows. Checkout re-verifies each attached artwork's ownership
   token against the stored `claimToken` hash before linking the file, so a
   customer cannot attach someone else's artwork by guessing its id. Accounts
-  live at `/account` and use Payload's own
-  `customers` auth (login/logout via `/api/customers/login`); sign-up creates
-  the customer plus a `clients` row. `/account` lists the signed-in customer's
-  own orders (scoped by their `client`) and links each to
+  live at `/account` and use Payload's own `customers` auth; sign-up creates the
+  customer plus a `clients` row. `/account` lists the signed-in customer's own
+  orders (scoped by their `client`) and links each to
   `/account/orders/[orderNumber]`, an ownership-checked detail view with items,
-  statuses, totals, shipping address, notes and the invoice PDF link. **Order
+  statuses, totals, shipping address and the invoice PDF link (operator-only
+  fields such as order notes are never returned or rendered there). **Order
   again** rebuilds cart lines from the current catalogue and re-quotes every
   line through `/api/storefront/price` (never the old order prices), skipping
   items whose product or option combination no longer exists. Forgot password
@@ -388,6 +388,26 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   GTA/Ontario flat-rate shipping (with the free-shipping threshold) for
   delivery — pickup is free — and dedupes the shipping and billing addresses
   per client.
+
+  **Customer session cookie.** Payload 3 signs every auth collection with the
+  same `${cookiePrefix}-token` cookie (default `payload-token`), and
+  `auth.cookies` has no per-collection name override — so a customer login
+  would otherwise overwrite the `/admin` operator session (and `/admin` would
+  authenticate the customer and deny access). The storefront therefore keeps
+  two independent cookies:
+  - `payload-token` — Payload's default cookie for the admin `users`
+    collection. Admin login/logout and `/admin` are unchanged.
+  - `gemprint-customer-token` — the storefront `customers` session
+    (`httpOnly`, `sameSite=lax`, `secure` in production, path `/`, 14-day
+    `maxAge` matching `Customers.auth.tokenExpiration`).
+
+  Payload stays the token authority: `loginCustomer` / `logoutCustomer` in
+  `src/actions/account.ts` are server actions that call Payload's local
+  `login` operation (or just clear this cookie) and only ever touch
+  `gemprint-customer-token`; `src/lib/customer-auth.ts` reads that cookie and
+  verifies the JWT through `payload.auth({ headers: { Authorization: "JWT …" } })`,
+  requiring `user.collection === "customers"`. Signing in as a customer never
+  affects an existing admin session, and vice versa.
 
 ### Design-service fee ("Design it for me")
 

@@ -22,3 +22,10 @@ export type RebuildHeaderProps = {
   storefrontEnabled?: boolean;
   className?: string;
 };
+
+/** Minimal serialisable customer session for the client-side header menus. */
+export type HeaderAccount = {
+  signedIn: true;
+  name: string;
+  email: string;
+} | null;

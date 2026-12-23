@@ -17,6 +17,7 @@ vi.mock("@/lib/storefront", async (importOriginal) => {
 });
 
 vi.mock("@/actions/account", () => ({
+  loginCustomer: vi.fn(),
   requestCustomerPasswordReset: vi.fn(),
   resetCustomerPassword: vi.fn(),
   signupCustomer: vi.fn(),

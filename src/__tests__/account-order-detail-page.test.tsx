@@ -80,6 +80,7 @@ const ORDER = {
 };
 
 const DETAILS = {
+  // Operator-only fields must never be returned to the customer view or rendered.
   notes: "Pickup in Toronto.\nPlease call before printing.",
   shippingAddress: {
     id: 9,
@@ -110,7 +111,7 @@ async function renderPage(orderNumber = "GEM-1530") {
 }
 
 describe("account order detail page", () => {
-  it("renders the signed-in customer's own order with items, totals, address and notes", async () => {
+  it("renders the signed-in customer's own order with items, totals and address but never operator-only notes", async () => {
     await renderPage();
 
     expect(
@@ -124,7 +125,11 @@ describe("account order detail page", () => {
     expect(screen.getByText("$100.00")).toBeInTheDocument();
     expect(screen.getByText("$123.45 CAD")).toBeInTheDocument();
     expect(screen.getByText("315 Lambertlodge Ave")).toBeInTheDocument();
-    expect(screen.getByText(/Please call before printing/)).toBeInTheDocument();
+    expect(screen.queryByText("Order notes")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Please call before printing/)
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pickup in Toronto/)).not.toBeInTheDocument();
 
     const invoice = screen.getByRole("link", {
       name: "Download invoice (PDF)",

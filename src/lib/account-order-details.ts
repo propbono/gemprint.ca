@@ -7,13 +7,13 @@ import config from "../../payload.config";
  *
  * The order passed in MUST already have been ownership-checked (a customer's
  * own order via `getMyOrderByNumber`). Only after that check do we read the
- * fields whose collection/field access is operator-only: order notes, the
- * shipping address, item product names and attached artwork display names.
+ * fields whose collection/field access is operator-only: the shipping address,
+ * item product names and attached artwork display names. Operator-only fields
+ * such as `notes` are deliberately never returned to the customer view.
  * Nothing else (no print-file storage keys/claim tokens, no Wave operator
  * links) leaves this module.
  */
 export type OrderRestrictedDetails = {
-  notes: string | null;
   shippingAddress: Address | null;
   productNames: Map<number, string>;
   artworkFileNames: Map<number, string>;
@@ -21,7 +21,6 @@ export type OrderRestrictedDetails = {
 
 function emptyDetails(): OrderRestrictedDetails {
   return {
-    notes: null,
     shippingAddress: null,
     productNames: new Map(),
     artworkFileNames: new Map(),
@@ -77,7 +76,6 @@ export async function getOrderRestrictedDetails(
 
     const items = full.items ?? [];
     return {
-      notes: full.notes ?? null,
       shippingAddress: shippingAddressOf(full.shippingAddress),
       productNames: collectProductNames(items),
       artworkFileNames: collectArtworkNames(items),
