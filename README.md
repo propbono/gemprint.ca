@@ -133,13 +133,13 @@ offers only the legal moves for the current `jobStatus`, computed from the same
 pure rules the lifecycle hook enforces (`src/payload/order-status-transition.ts`):
 the next forward step, a one-step back correction, put on hold / resume (via
 `statusBeforeHold`), and cancel. For a pending Interac order it also shows
-**Confirm payment received**, which ticks `operatorPaymentConfirmed` so the
-existing `confirmManualPaymentAfterChange` hook marks the order paid. Every
-button posts to the guarded `POST /api/orders/:id/status` endpoint
+**Confirm payment received**, which calls the shared `markOrderPaid` payment
+path and then sets `operatorPaymentConfirmed`. Job-status buttons post to the
+guarded `POST /api/orders/:id/status` endpoint
 (`src/payload/order-status-endpoints.ts`), which performs a normal Payload
-update so `enforceJobStatusLifecycle` and `confirmManualPaymentAfterChange` stay
-the single source of truth — a refusal is returned verbatim from the hook and
-shown as a toast. Buttons that don't apply to the current state are not shown.
+update so `enforceJobStatusLifecycle` stays the single source of truth — a
+refusal is returned verbatim and shown as a toast. Buttons that don't apply to
+the current state are not shown.
 
 ### SinaLite catalogue snapshot & product seed
 
@@ -366,9 +366,9 @@ slice) marks it paid — it never claims paid from the redirect alone.
 their own bank to the receiving email, puts the order number (`GEM-####`)
 in the transfer's message/memo field, and the confirmation page shows the
 instructions. There is no gateway session and no webhook: the order stays
-**pending** until an operator ticks `operatorPaymentConfirmed` on the order in
-Payload admin, which routes through the same `markOrderPaid` convergence point
-as the webhook and marks it paid. Interac is on by default (it needs no
+**pending** until an operator clicks **Confirm payment received** on the order
+in Payload admin, which routes through the same `markOrderPaid` convergence
+point as the webhook and marks it paid. Interac is on by default (it needs no
 credentials — only the receiving email); set `INTERAC_ETRANSFER_ENABLED` to
 `false`/`0` to hide it.
 

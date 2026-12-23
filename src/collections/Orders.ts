@@ -10,7 +10,6 @@ import {
   assignOrderNumberBeforeValidate,
   validateOrderNumber,
 } from "../payload/order-number";
-import { confirmManualPaymentAfterChange } from "../payload/order-payment-confirm";
 import { orderStatusEndpoints } from "../payload/order-status-endpoints";
 import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
 
@@ -96,7 +95,6 @@ export const Orders: CollectionConfig = {
   hooks: {
     beforeValidate: [assignOrderNumberBeforeValidate],
     beforeChange: [enforceJobStatusLifecycle],
-    afterChange: [confirmManualPaymentAfterChange],
     beforeDelete: [preventDeletingPaidOrInvoicedOrder],
   },
   fields: [
@@ -393,8 +391,9 @@ export const Orders: CollectionConfig = {
             update: isAdminOrOperator,
           },
           admin: {
+            readOnly: true,
             description:
-              'Tick when the Interac e-Transfer has arrived; the order is marked paid. (Also available as the "Confirm payment received" button in the Job status panel.)',
+              "Set automatically by Confirm payment received — the order is marked paid through the shared payment path.",
           },
         },
       ],

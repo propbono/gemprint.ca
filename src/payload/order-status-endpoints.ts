@@ -8,13 +8,14 @@ import { isJobStatus } from "./order-status-transition";
  *
  * `POST /api/orders/:id/status` accepts either:
  *   - `{ "jobStatus": "paid" }` — a legal `jobStatus` move, or
- *   - `{ "confirmPayment": true }` — tick the manual Interac confirmation.
+ *   - `{ "confirmPayment": true }` — record a manual Interac payment.
  *
- * Both go through a normal `payload.update` so the collection's own hooks —
- * `enforceJobStatusLifecycle` (beforeChange) and `confirmManualPaymentAfterChange`
- * (afterChange) — stay the single source of truth. The endpoint never mutates
- * `jobStatus`/payment fields directly; a refusal is returned verbatim from the
- * hook's `ValidationError`.
+ * Job-status moves go through a normal `payload.update` so the collection's
+ * own `enforceJobStatusLifecycle` beforeChange hook stays the single source of
+ * truth. Payment confirmation is handled here, not in an `afterChange` hook,
+ * so arbitrary order updates never trigger a payment side effect: the endpoint
+ * calls `markOrderPaid` directly and only persists `operatorPaymentConfirmed`
+ * after the payment is recorded.
  */
 
 function unauthorized(): Response {
@@ -65,24 +66,54 @@ export const orderStatusEndpoints: Endpoint[] = [
 
       // "Confirm payment received" for a pending Interac order.
       if (raw.confirmPayment === true) {
-        try {
-          const updated = (await payload.update({
-            collection: "orders",
-            id,
-            data: { operatorPaymentConfirmed: true },
-            req,
-          })) as { paymentStatus?: string } | null | undefined;
-          if (updated?.paymentStatus !== "paid") {
-            return badRequest(
-              "Payment confirmation did not mark the order paid; please try again."
-            );
-          }
-          return Response.json({ ok: true, message: "Payment confirmed" });
-        } catch (error) {
-          return badRequest(
-            errorMessage(error, "Failed to confirm the payment")
-          );
+        const { markOrderPaid } = await import(
+          "@/lib/payments/mark-order-paid"
+        );
+
+        const order = (await payload.findByID({
+          collection: "orders",
+          id,
+          depth: 0,
+          overrideAccess: true,
+          disableErrors: true,
+        })) as
+          | {
+              paymentStatus?: string | null;
+              orderNumber?: string | null;
+              totals?: { total?: number | null } | null;
+            }
+          | null
+          | undefined;
+
+        if (!order) {
+          return badRequest("Order not found");
         }
+
+        if (order.paymentStatus === "paid") {
+          return Response.json({
+            ok: true,
+            message: "Payment already recorded",
+          });
+        }
+
+        const result = await markOrderPaid(id, {
+          provider: "interac",
+          reference: order.orderNumber ?? String(id),
+          gross: order.totals?.total ?? undefined,
+        });
+
+        if (!result.ok) {
+          return badRequest(result.error);
+        }
+
+        await payload.update({
+          collection: "orders",
+          id,
+          data: { operatorPaymentConfirmed: true },
+          req,
+        });
+
+        return Response.json({ ok: true, message: "Payment confirmed" });
       }
 
       // A job-status move.

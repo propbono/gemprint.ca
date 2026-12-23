@@ -15,7 +15,7 @@ import type {
  * There is no gateway session and no webhook: the customer sends an Interac
  * e-Transfer from their own bank to Gemprint's receiving email, puts the order
  * number in the transfer's message/memo field, and an operator confirms the
- * arrival (the `operatorPaymentConfirmed` checkbox on the order) which calls
+ * arrival (the "Confirm payment received" action on the order) which calls
  * the shared `markOrderPaid` convergence point.
  *
  * `start()` therefore creates nothing remote: it records the rail on the order
