@@ -1,5 +1,9 @@
 import type { CollectionConfig } from "payload";
-import { customerOrdersWhere, isAdminOrOperator } from "../payload/access";
+import {
+  customerOrdersWhere,
+  isAdminOrOperator,
+  isOwnClientOrderOrOperator,
+} from "../payload/access";
 import { preventDeletingPaidOrInvoicedOrder } from "../payload/order-delete-guard";
 import { enforceJobStatusLifecycle } from "../payload/order-lifecycle";
 import {
@@ -7,6 +11,7 @@ import {
   validateOrderNumber,
 } from "../payload/order-number";
 import { confirmManualPaymentAfterChange } from "../payload/order-payment-confirm";
+import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
 
 /**
  * Orders — ONE table for both intake paths.
@@ -27,8 +32,8 @@ import { confirmManualPaymentAfterChange } from "../payload/order-payment-confir
  * ITEM PRICING: `items[].unitPrice` and `items[].lineTotal` are the PRINT price
  * only (lineTotal is the quoted total for the line's quantity). A chosen
  * "Design it for me" add-on is stored separately as `items[].designFee` (CAD,
- * 0 when not chosen) and is part of `totals.subtotal` — the future Wave
- * invoice bills the sum of `designFee` as a separate "Design service" line.
+ * 0 when not chosen) and is part of `totals.subtotal` — the Wave invoice
+ * bills the sum of `designFee` as a separate "Design service" line.
  *
  * NUMBERING: `orderNumber` is the single `GEM-####` series shared by the
  * storefront and manual intake. Leaving it blank on create in the admin fills
@@ -67,6 +72,7 @@ export const Orders: CollectionConfig = {
     update: isAdminOrOperator,
     delete: isAdminOrOperator,
   },
+  endpoints: orderWaveEndpoints,
   hooks: {
     beforeValidate: [assignOrderNumberBeforeValidate],
     beforeChange: [enforceJobStatusLifecycle],
@@ -153,6 +159,17 @@ export const Orders: CollectionConfig = {
       ],
     },
     {
+      name: "waveInvoicingActions",
+      type: "ui",
+      label: "Wave invoice",
+      admin: {
+        position: "sidebar",
+        components: {
+          Field: "@/components/admin/wave-invoice-panel#WaveInvoicePanel",
+        },
+      },
+    },
+    {
       name: "waveInvoiceId",
       type: "text",
       admin: {
@@ -163,7 +180,8 @@ export const Orders: CollectionConfig = {
       name: "waveInvoiceNumber",
       type: "text",
       admin: {
-        description: "The Wave invoice number (Wave owns the sequence).",
+        description:
+          "The Wave invoice number (the GEM-Invoice-#### series Gemprint assigns).",
       },
     },
     {
@@ -181,11 +199,14 @@ export const Orders: CollectionConfig = {
       name: "wavePdfUrl",
       type: "text",
       access: {
-        read: isAdminOrOperator,
+        // The owning customer may read this so the account page can render
+        // the PDF link; everyone else stays operator-only. A bearer link is
+        // never returned for another client's order.
+        read: isOwnClientOrderOrOperator,
       },
       admin: {
         description:
-          "Wave pdfUrl — a bearer link; operators only, never logged.",
+          "Wave pdfUrl — a bearer link; readable by the owning customer and operators, never logged.",
       },
     },
     {
@@ -193,6 +214,28 @@ export const Orders: CollectionConfig = {
       type: "date",
       admin: {
         description: "When the Wave invoice was created.",
+      },
+    },
+    {
+      name: "wavePaymentId",
+      type: "text",
+      access: {
+        read: isAdminOrOperator,
+      },
+      admin: {
+        description:
+          "The Wave invoicePayment id, set when the order's payment was recorded on Wave.",
+      },
+    },
+    {
+      name: "wavePaymentRecordedAt",
+      type: "date",
+      access: {
+        read: isAdminOrOperator,
+      },
+      admin: {
+        description:
+          "When the order's payment was recorded on Wave (the idempotency guard).",
       },
     },
     {

@@ -1,0 +1,159 @@
+import type { Order } from "@/payload-types";
+import { describe, expect, it } from "vitest";
+import {
+  hasRecordedWavePayment,
+  isWaveSettingsComplete,
+  shouldCreateWaveInvoice,
+  shouldRecordWavePayment,
+  toWaveAddress,
+  type WavePaymentGuardShape,
+  type WaveSettingsShape,
+  waveInvoicingEnabledError,
+  wavePaymentMethodForProvider,
+} from "./service";
+
+describe("wavePaymentMethodForProvider", () => {
+  it("maps interac to BANK_TRANSFER and stripe to CREDIT_CARD", () => {
+    expect(wavePaymentMethodForProvider("interac")).toBe("BANK_TRANSFER");
+    expect(wavePaymentMethodForProvider("stripe")).toBe("CREDIT_CARD");
+  });
+
+  it("falls back to OTHER for unknown or missing providers", () => {
+    expect(wavePaymentMethodForProvider("paypal")).toBe("OTHER");
+    expect(wavePaymentMethodForProvider(null)).toBe("OTHER");
+    expect(wavePaymentMethodForProvider(undefined)).toBe("OTHER");
+  });
+});
+
+describe("isWaveSettingsComplete", () => {
+  const complete: WaveSettingsShape = {
+    businessId: "b",
+    hstSalesTaxId: "h",
+    productId: "p",
+    paymentAccountId: "a",
+  };
+
+  it("is complete only with all four ids", () => {
+    expect(isWaveSettingsComplete(complete)).toBe(true);
+    expect(isWaveSettingsComplete(null)).toBe(false);
+    expect(isWaveSettingsComplete(undefined)).toBe(false);
+    expect(isWaveSettingsComplete({ ...complete, businessId: "" })).toBe(false);
+    expect(isWaveSettingsComplete({ ...complete, productId: null })).toBe(
+      false
+    );
+  });
+});
+
+describe("waveInvoicingEnabledError", () => {
+  const complete: WaveSettingsShape = {
+    businessId: "b",
+    hstSalesTaxId: "h",
+    productId: "p",
+    paymentAccountId: "a",
+  };
+
+  it("is null when enabled and fully configured", () => {
+    expect(
+      waveInvoicingEnabledError(complete, {
+        WAVE_INVOICING_ENABLED: "true",
+        WAVE_ACCESS_TOKEN: "t",
+      })
+    ).toBeNull();
+  });
+
+  it("explains the flag being off", () => {
+    expect(waveInvoicingEnabledError(complete, {})).toContain(
+      "WAVE_INVOICING_ENABLED"
+    );
+  });
+
+  it("explains incomplete settings", () => {
+    expect(
+      waveInvoicingEnabledError(
+        { ...complete, hstSalesTaxId: "" },
+        { WAVE_INVOICING_ENABLED: "true", WAVE_ACCESS_TOKEN: "t" }
+      )
+    ).toContain("not fully configured");
+  });
+
+  it("explains a missing token/business id", () => {
+    expect(
+      waveInvoicingEnabledError(complete, { WAVE_INVOICING_ENABLED: "true" })
+    ).toContain("token or business id");
+  });
+});
+
+describe("idempotency guards", () => {
+  const paidOrder: WavePaymentGuardShape = {
+    waveInvoiceId: "wave-1",
+    wavePaymentId: null,
+    wavePaymentRecordedAt: null,
+    paymentStatus: "paid",
+  } as WavePaymentGuardShape;
+
+  it("shouldCreateWaveInvoice is false once a wave invoice id exists", () => {
+    expect(shouldCreateWaveInvoice({ waveInvoiceId: null } as Order)).toBe(
+      true
+    );
+    expect(shouldCreateWaveInvoice({ waveInvoiceId: "wave-1" } as Order)).toBe(
+      false
+    );
+    expect(shouldCreateWaveInvoice(null)).toBe(true);
+  });
+
+  it("hasRecordedWavePayment sees wavePaymentId or wavePaymentRecordedAt", () => {
+    expect(hasRecordedWavePayment(paidOrder)).toBe(false);
+    expect(hasRecordedWavePayment({ ...paidOrder, wavePaymentId: "p1" })).toBe(
+      true
+    );
+    expect(
+      hasRecordedWavePayment({
+        ...paidOrder,
+        wavePaymentRecordedAt: "2026-12-25T00:00:00.000Z",
+      })
+    ).toBe(true);
+    expect(hasRecordedWavePayment(null)).toBe(false);
+  });
+
+  it("shouldRecordWavePayment requires an invoice + paid + not yet recorded", () => {
+    expect(shouldRecordWavePayment(paidOrder)).toBe(true);
+    expect(shouldRecordWavePayment({ ...paidOrder, waveInvoiceId: null })).toBe(
+      false
+    );
+    expect(
+      shouldRecordWavePayment({ ...paidOrder, paymentStatus: "unpaid" })
+    ).toBe(false);
+    expect(shouldRecordWavePayment({ ...paidOrder, wavePaymentId: "p1" })).toBe(
+      false
+    );
+    expect(shouldRecordWavePayment(null)).toBe(false);
+  });
+});
+
+describe("toWaveAddress", () => {
+  it("maps a Gemprint address to Wave's AddressInput", () => {
+    expect(
+      toWaveAddress({
+        id: 1,
+        line1: "10 Dundas St E",
+        line2: null,
+        city: "Toronto",
+        province: "ON",
+        postalCode: "M5B 2G9",
+        country: "Canada",
+      } as never)
+    ).toEqual({
+      addressLine1: "10 Dundas St E",
+      addressLine2: undefined,
+      city: "Toronto",
+      provinceCode: "ON",
+      postalCode: "M5B 2G9",
+      countryCode: "CA",
+    });
+  });
+
+  it("returns null when there is no line1", () => {
+    expect(toWaveAddress(null)).toBeNull();
+    expect(toWaveAddress({ id: 1, line1: "" } as never)).toBeNull();
+  });
+});

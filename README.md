@@ -268,23 +268,24 @@ old quote-only behaviour and never breaks.
 | `INTERAC_ETRANSFER_ENABLED` | Interac-only dark-kill switch (default on — no credentials needed). Set to `false`/`0` to hide the option; also disabled when `PAYMENTS_ENABLED` is `false`/`0`. |
 | `INTERAC_ETRANSFER_EMAIL` | Interac e-Transfer receiving address (default `maimuna.gabeyre@gemprint.ca`; auto-deposit is ON). |
 
-### Wave invoicing (foundation)
+### Wave invoicing
 
-Invoicing is issued from **Wave Accounting** through its public GraphQL API. This
-slice is the **foundation only — it creates no invoices**. It ships the feature-gated
-client, the `wave-settings` global, and the order fields that link an order to its
-Wave invoice; the next slice wires the order-confirmed flow (customer upsert →
-`invoiceCreate` → approve → record payment → email) into `src/lib/wave/`.
+Invoicing is issued from **Wave Accounting** through its public GraphQL API. An
+operator turns an order into a real Wave invoice from the order edit view, its
+payment is mirrored onto Wave when the order is paid, and the invoice PDF is
+downloadable from both the customer account page and the admin.
 
 `src/lib/wave/` holds: `client.ts` (plain-`fetch` GraphQL transport, bearer auth,
 timeout, normalised errors), `queries.ts` (the typed operations +
-`buildInvoiceInputFromOrder`), and `types.ts` (Wave schema shapes). The token is
-used **only** in the `Authorization` header and is never logged or stored.
+`buildInvoiceInputFromOrder` + `computeNextInvoiceNumber`), `service.ts` (the
+create/record-payment orchestration), and `types.ts` (Wave schema shapes). The
+token is used **only** in the `Authorization` header and is never logged or stored.
 
 **Safety switch.** Every Wave operation is a no-op returning `{ skipped: true }`
 unless `WAVE_INVOICING_ENABLED` is set **and** a token + business id are present —
-so nothing breaks while the flag is off. `WAVE_BUSINESS_ID` is only a fallback for
-the `waveConfigured()` check; the authoritative ids live in the `wave-settings`
+so nothing breaks while the flag is off, and the storefront/account/admin
+behaviour is unchanged. `WAVE_BUSINESS_ID` is only a fallback for the
+`waveConfigured()` check; the authoritative ids live in the `wave-settings`
 global (Admin → Payments → Wave Invoicing):
 
 | Field | What it is |
@@ -298,11 +299,51 @@ global (Admin → Payments → Wave Invoicing):
 
 No secrets are stored in the DB — the API token lives only in
 `WAVE_ACCESS_TOKEN`. The order fields `waveInvoiceId` / `waveInvoiceNumber` /
-`waveInvoiceUrl` / `wavePdfUrl` / `waveInvoicedAt` mirror the created invoice;
-`invoiceStatus` (already on `orders`) is the mirror of Wave's invoice `status`
-(`none` / `DRAFT` / `SAVED` / `UNSENT` / `SENT` / `VIEWED` / `PARTIAL` / `PAID` /
-`UNPAID` / `OVERDUE` / `OVERPAID`). `waveInvoiceUrl`/`wavePdfUrl` are bearer links — operator-read only,
-never logged or wrapped in analytics.
+`waveInvoiceUrl` / `wavePdfUrl` / `waveInvoicedAt` mirror the created invoice,
+and `wavePaymentId` / `wavePaymentRecordedAt` record when its payment was
+mirrored onto Wave. `invoiceStatus` (already on `orders`) is the mirror of Wave's
+invoice `status` (`none` / `DRAFT` / `SAVED` / `UNSENT` / `SENT` / `VIEWED` /
+`PARTIAL` / `PAID` / `UNPAID` / `OVERDUE` / `OVERPAID`).
+
+**Invoice numbering.** Gemprint continues the existing `GEM-Invoice-####` series
+(`GEM-Invoice-0526`, `GEM-Invoice-0525`, …). The next number is computed from the
+largest matching Wave invoice number plus one (starting at `GEM-Invoice-0001`
+when none matches) and passed explicitly on `invoiceCreate` — Wave's
+"largest + 1" auto-numbering cannot parse the `GEM-Invoice-` prefix, so it is
+never allowed to auto-number. The order number still travels in `poNumber`.
+
+**Creating the invoice (operator, idempotent).** The order edit view's "Wave
+invoice" panel calls the operator-only `POST /api/orders/:id/wave-invoice`
+endpoint, which resolves (or creates) the Wave customer by email, creates a
+`SAVED` invoice with one line per checkout line plus the design-service and
+delivery lines (HST 13% on each), and stores the invoice id/number/URLs on the
+order. When `sendEmail` is on **and** the Wave business has `emailSendEnabled`,
+the invoice is emailed with the PDF attached; otherwise the send is skipped and
+the PDF link stays available — the send never blocks storing the link. An order
+that already has a `waveInvoiceId` returns the existing link and never creates a
+second invoice.
+
+**Recording the payment (idempotent).** When an order that already has a Wave
+invoice becomes paid — through the Interac operator confirmation or the Stripe
+webhook, both via `markOrderPaid` — or when the invoice is created on an
+already-paid order, the payment is recorded on Wave via
+`invoicePaymentCreateManual` (amount = order total, payment date = paid date,
+method mapped from the provider: interac → `BANK_TRANSFER`, stripe →
+`CREDIT_CARD`, otherwise `OTHER`). The order's own paid status is never rolled
+back by a Wave failure; the operator retries with the panel's "Record payment on
+Wave" action.
+
+**Retry note.** Wave's `invoiceCreate` has no idempotency key. The
+`waveInvoiceId` guard is the retry protection: a normal retry (the order already
+carries an id) never duplicates, but a retry after a lost response could —
+because the create succeeded but its response was dropped — so treat a lost
+response as "check Wave before retrying".
+
+**Invoice PDF.** The owning customer can download `wavePdfUrl` from `/account`
+(rendered only for that customer's own orders via a field-access ownership
+check), and the admin order view shows the invoice number/status and the same
+PDF link. `waveInvoiceUrl`/`wavePdfUrl` are bearer links — never logged or
+wrapped in analytics.
 
 | Variable | Purpose |
 | --- | --- |
@@ -311,13 +352,12 @@ never logged or wrapped in analytics.
 | `WAVE_BUSINESS_ID` | Fallback business id for `waveConfigured()`; the `wave-settings` global is authoritative. |
 | `WAVE_API_URL` | Override the endpoint (default `https://gql.waveapps.com/graphql/public`). |
 
-**What the captain configures in Wave** (once, before the first automated invoice):
+**What the captain configures in Wave** (once, before the first invoice):
 complete the business profile (legal/trading name, address, HST registration
 number, invoice template), create the **HST 13%** sales tax with the tax number and
 "show tax ID on invoices", create the one generic **"Print order"** product, and
 create a **Full Access** token in the Wave Developer Portal (Manage applications →
-Create token). Wave lets the invoice number auto-increment — Gemprint puts the
-order number in `poNumber` and omits `invoiceNumber`.
+Create token).
 
 ### Storefront conversion funnel analytics
 
