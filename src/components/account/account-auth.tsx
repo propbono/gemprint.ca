@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useToast } from "@/components/ui/use-toast";
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -236,6 +237,14 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
                 </FormItem>
               )}
             />
+            <div className="flex justify-end">
+              <Link
+                href="/account/forgot-password"
+                className="text-sm font-medium text-muted-foreground underline decoration-primary decoration-2 underline-offset-4 hover:text-foreground"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <Button type="submit" pending={busy} pendingLabel="Signing in…">
               Sign in
             </Button>

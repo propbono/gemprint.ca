@@ -79,6 +79,23 @@ password request succeeds, but the email is only logged
 `RESEND_API_KEY` / `EMAIL_FROM` pair powers the contact form
 (`src/actions/contact.ts`).
 
+### Customer password reset
+
+Signed-out customers request a reset at `/account/forgot-password`; the emailed
+link points at `/account/reset-password?token=…&email=…`, never at Payload's
+admin reset page. The flow uses Payload's own forgot/reset-password operations
+for the `customers` collection (token generation, 1-hour expiry and single use),
+with the branded email template configured in `Customers.auth.forgotPassword`
+and the URL/HTML builders in `src/lib/password-reset.ts`. Requests always return
+the same neutral message whether or not an account exists.
+
+Delivery goes through the same Resend adapter, so **`RESEND_API_KEY` (and a
+verified `EMAIL_FROM` sending domain) is required for reset emails to actually
+send**; without it Payload's console adapter only logs the email. The link is
+built from `PAYLOAD_SERVER_URL` (falling back to `NEXT_PUBLIC_BASE_URL`), so set
+it to the public site URL in production. Both pages are gated by
+`STOREFRONT_ENABLED` (404 when off) like the rest of `/account`.
+
 ### Collections
 
 `users` (operators, `role: admin | operator`), `customers` (buyer login, scoped to a
@@ -271,7 +288,10 @@ site keeps its pre-storefront behaviour and the new storefront routes return
   customer cannot attach someone else's artwork by guessing its id. Accounts
   live at `/account` and use Payload's own
   `customers` auth (login/logout via `/api/customers/login`); sign-up creates
-  the customer plus a `clients` row. Checkout asks for a delivery method —
+  the customer plus a `clients` row. Forgot password at
+  `/account/forgot-password` emails a link to `/account/reset-password`
+  (Payload's own reset token, 1-hour expiry, single use). Checkout asks for a
+  delivery method —
   free in-shop pickup in Toronto, or standard Ontario-only shipping — and
   collects a billing address, plus a shipping address for delivery (with a
   "same as shipping" checkbox); every address is Canada-only (a Canadian

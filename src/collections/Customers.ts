@@ -1,4 +1,8 @@
 import type { CollectionConfig } from "payload";
+import {
+  CUSTOMER_PASSWORD_RESET_EXPIRATION_MS,
+  buildCustomerPasswordResetEmailForToken,
+} from "../lib/password-reset";
 import { isAdminOrOperator, isCustomer } from "../payload/access";
 
 /**
@@ -16,6 +20,24 @@ export const Customers: CollectionConfig = {
     tokenExpiration: 60 * 60 * 24 * 14,
     maxLoginAttempts: 5,
     lockTime: 10 * 60 * 1000,
+    forgotPassword: {
+      expiration: CUSTOMER_PASSWORD_RESET_EXPIRATION_MS,
+      // Payload generates, expires and invalidates the token itself; this only
+      // replaces the admin reset link with our public customer reset page.
+      generateEmailHTML: ({ token, user } = {}) => {
+        const email = typeof user?.email === "string" ? user.email : "";
+        const name = typeof user?.name === "string" ? user.name : undefined;
+        if (!(token && email)) {
+          return "<p>We could not build your Gemprint password reset link. Please request a new one.</p>";
+        }
+        return buildCustomerPasswordResetEmailForToken({
+          token,
+          email,
+          name,
+        });
+      },
+      generateEmailSubject: () => "Reset your Gemprint password",
+    },
   },
   labels: {
     singular: "Customer",

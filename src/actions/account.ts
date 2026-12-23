@@ -1,5 +1,10 @@
 "use server";
 
+import {
+  CUSTOMER_PASSWORD_RESET_INVALID_TOKEN_MESSAGE,
+  CUSTOMER_PASSWORD_RESET_NEUTRAL_MESSAGE,
+  CUSTOMER_PASSWORD_RESET_SUCCESS_MESSAGE,
+} from "@/lib/password-reset";
 import { getPayload } from "payload";
 import { z } from "zod";
 import config from "../../payload.config";
@@ -81,6 +86,145 @@ export async function signupCustomer(input: unknown): Promise<SignupResult> {
     return {
       ok: false,
       error: "We could not create your account right now — please try again.",
+    };
+  }
+}
+
+const forgotPasswordSchema = z.object({
+  email: z.string().trim().email("Enter a valid email.").max(200),
+});
+
+export type CustomerPasswordResetRequestResult =
+  | { ok: true; message: string }
+  | { ok: false; error: string };
+
+/**
+ * Starts Payload's own forgot-password flow for a customer. Payload generates
+ * the token, stores its expiry and sends the branded email (through the
+ * configured Resend/console adapter). The result is always the same neutral
+ * success for existing and unknown emails, so accounts cannot be enumerated;
+ * only a malformed email is rejected.
+ */
+export async function requestCustomerPasswordReset(
+  input: unknown
+): Promise<CustomerPasswordResetRequestResult> {
+  const parsed = forgotPasswordSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Enter a valid email.",
+    };
+  }
+
+  const email = parsed.data.email.toLowerCase();
+
+  try {
+    const payload = await getPayload({ config });
+    await payload.forgotPassword({
+      collection: "customers",
+      data: { email },
+      overrideAccess: true,
+    });
+  } catch {
+    // Delivery failures, throttled repeat requests and other errors must not
+    // reveal whether the account exists. The response below is unchanged.
+  }
+
+  return { ok: true, message: CUSTOMER_PASSWORD_RESET_NEUTRAL_MESSAGE };
+}
+
+const resetPasswordSchema = z
+  .object({
+    token: z
+      .string()
+      .min(1, "This password reset link is missing its token.")
+      .max(400),
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters.")
+      .max(200),
+    confirmPassword: z.string().min(1, "Confirm your password."),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
+export type CustomerPasswordResetResult =
+  | { ok: true; message: string }
+  | {
+      ok: false;
+      error: string;
+      code: "invalid_token" | "validation" | "unknown";
+    };
+
+function isInvalidTokenError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { message?: unknown; status?: unknown };
+  if (err.status === 403 || err.status === 404) return true;
+  const message =
+    typeof err.message === "string" ? err.message.toLowerCase() : "";
+  return (
+    message.includes("token") &&
+    (message.includes("invalid") || message.includes("expired"))
+  );
+}
+
+function validationErrorMessage(error: unknown): string | null {
+  if (!error || typeof error !== "object") return null;
+  const err = error as { data?: unknown; name?: unknown };
+  if (err.name !== "ValidationError") return null;
+  const data = err.data as { errors?: { message?: unknown }[] } | undefined;
+  const first = data?.errors?.[0]?.message;
+  return typeof first === "string" && first.trim() ? first : null;
+}
+
+/**
+ * Completes Payload's reset-password flow for a customer. The token is
+ * validated (single use + expiry) by Payload itself; the returned session
+ * token is deliberately discarded — the customer signs in through the normal
+ * login form afterwards.
+ */
+export async function resetCustomerPassword(
+  input: unknown
+): Promise<CustomerPasswordResetResult> {
+  const parsed = resetPasswordSchema.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return {
+      ok: false,
+      code: "validation",
+      error: issue?.message ?? "Please check the form and try again.",
+    };
+  }
+
+  try {
+    const payload = await getPayload({ config });
+    await payload.resetPassword({
+      collection: "customers",
+      data: {
+        token: parsed.data.token,
+        password: parsed.data.password,
+      },
+      overrideAccess: true,
+    });
+    return { ok: true, message: CUSTOMER_PASSWORD_RESET_SUCCESS_MESSAGE };
+  } catch (error) {
+    if (isInvalidTokenError(error)) {
+      return {
+        ok: false,
+        code: "invalid_token",
+        error: CUSTOMER_PASSWORD_RESET_INVALID_TOKEN_MESSAGE,
+      };
+    }
+    const validationError = validationErrorMessage(error);
+    if (validationError) {
+      return { ok: false, code: "validation", error: validationError };
+    }
+    return {
+      ok: false,
+      code: "unknown",
+      error: "We could not reset your password right now — please try again.",
     };
   }
 }
