@@ -190,8 +190,8 @@ export function buildOrderCancelledEmail(data: OrderCancelledData): BuiltEmail {
   const name = (data.recipientName ?? "").trim();
   const greeting = name ? `Hi ${escapeHtml(name)}` : "Hi there";
   const intro = data.paid
-    ? `${greeting} &mdash; we&rsquo;ve cancelled order <strong style="color:${COLORS.ink};">${escapeHtml(orderNumber)}</strong> and nothing has been printed or charged beyond what you&rsquo;ve already paid. Here&rsquo;s the summary and what happens next.`
-    : `${greeting} &mdash; we&rsquo;ve cancelled order <strong style="color:${COLORS.ink};">${escapeHtml(orderNumber)}</strong>. Nothing has been printed and no payment was recorded. Here&rsquo;s the summary and what happens next.`;
+    ? `${greeting} &mdash; we&rsquo;ve cancelled order <strong style="color:${COLORS.ink};">${escapeHtml(orderNumber)}</strong>. Here&rsquo;s the summary and what happens next.`
+    : `${greeting} &mdash; we&rsquo;ve cancelled order <strong style="color:${COLORS.ink};">${escapeHtml(orderNumber)}</strong> and no payment was recorded. Here&rsquo;s the summary and what happens next.`;
 
   const cta = data.accountUrl
     ? buttonHtml({
@@ -234,8 +234,8 @@ function buildTextBody(
 ): string {
   const lines = [
     data.paid
-      ? `${ctx.greeting} — we've cancelled order ${data.orderNumber} and nothing has been printed or charged beyond what you've already paid.`
-      : `${ctx.greeting} — we've cancelled order ${data.orderNumber}. Nothing has been printed and no payment was recorded.`,
+      ? `${ctx.greeting} — we've cancelled order ${data.orderNumber}. Here's the summary and what happens next.`
+      : `${ctx.greeting} — we've cancelled order ${data.orderNumber} and no payment was recorded. Here's the summary and what happens next.`,
     "",
     `Order: ${data.orderNumber}`,
     `Order total: ${formatCad(data.total)} CAD`,
