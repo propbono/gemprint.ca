@@ -131,10 +131,9 @@ checkout, payment confirmation or a webhook response. A process crash between
 claim and send leaves the row `pending` (deliberate at-most-once; the operator
 resend in a later slice is the recovery path).
 
-**Escape hatch.** Migrations, seeds and backfills that write orders directly
-through the Payload local API pass `context: { skipOrderEmails: true }` to
-suppress customer sends. Programmatic callers can pass `{ skipOrderEmails: true }`
-to `markOrderPaid` or `{ skip: true }` to the notifier helpers.
+**Escape hatch.** Programmatic callers can pass `{ skipOrderEmails: true }` to
+`markOrderPaid` (migrations/seeds) or `{ skip: true }` to the notifier helpers
+(`sendOrderConfirmation` / `sendPaymentReceipt`) to suppress customer sends.
 
 **Configuration** (all optional — missing envs never break the site):
 

@@ -49,9 +49,9 @@ import type { EmailSendOutcome, EmailType, SendEmailResult } from "./types";
  * (deliberate at-most-once for automatic sends; operator resend is the
  * recovery path in a later slice).
  *
- * Escape hatch: pass `{ skip: true }` (or `context: { skipOrderEmails: true }`
- * on a Payload local-API write that feeds these helpers) to suppress sends
- * during migrations, seeds and data backfills.
+ * Escape hatch: pass `{ skip: true }` to suppress sends during migrations,
+ * seeds and data backfills (`markOrderPaid` accepts the same flag as
+ * `skipOrderEmails`).
  */
 
 export type OrderEmailOptions = {

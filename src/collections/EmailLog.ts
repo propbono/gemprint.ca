@@ -16,9 +16,7 @@ import { isAdminOrOperator } from "../payload/access";
  *
  * Rows are written only by `src/lib/emails/` through the local API
  * (`overrideAccess: true`) and are operator-readable for the audit trail. A
- * future operator resend reuses the row. Migrations, seeds and backfills that
- * write orders directly through the local API pass
- * `context: { skipOrderEmails: true }` to suppress customer sends.
+ * future operator resend reuses the row.
  */
 export const EmailLog: CollectionConfig = {
   slug: "email-log",
