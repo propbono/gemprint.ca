@@ -45,7 +45,7 @@ import type {
 } from "./types";
 
 /**
- * Customer order emails — slice 2 public API.
+ * Customer order emails — public API (slices 2–3).
  *
  * Builds on the email foundation (`email-log` claim-then-send + Resend sender
  * + shared brand layout) and ships all five customer emails:
@@ -72,8 +72,8 @@ import type {
  * Idempotency: the unique `email-log.key` (`order:<orderId>:<emailType>`) is
  * claimed BEFORE the send. A duplicate key returns `{ status: "duplicate" }`
  * and sends nothing. If the process dies mid-send the row stays `pending`
- * (deliberate at-most-once for automatic sends; operator resend is the
- * recovery path in a later slice).
+ * (deliberate at-most-once for automatic sends; `resendOrderEmail` below is
+ * the explicit operator recovery path).
  *
  * Escape hatch: pass `{ skip: true }` to suppress sends during migrations,
  * seeds and data backfills (`markOrderPaid` accepts the same flag as
