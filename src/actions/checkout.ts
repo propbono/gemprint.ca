@@ -14,6 +14,7 @@ import {
 } from "@/lib/checkout";
 import { getCurrentCustomer } from "@/lib/customer-auth";
 import { DEFAULT_DESIGN_FEE } from "@/lib/design-service";
+import { sendOrderConfirmation } from "@/lib/emails";
 import { quoteStorefrontLine } from "@/lib/order-pricing";
 import { getPricing } from "@/lib/payload-data";
 import { verifyClaimToken } from "@/lib/upload-token";
@@ -185,6 +186,29 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
       totals,
       notes,
     });
+
+    // Customer order confirmation: site orders only — this action is the only
+    // site-order creation path, and manual admin orders never auto-send a
+    // confirmation. Fire-safe: the notifier never throws and the send is
+    // bounded by its own timeout, so an email problem cannot fail checkout.
+    try {
+      await sendOrderConfirmation(payload, {
+        id: order.id,
+        orderNumber: order.orderNumber,
+        client: clientId,
+        channel: "site",
+        jobStatus: "quote",
+        invoiceStatus: "none",
+        paymentStatus: "unpaid",
+        items,
+        billingAddress: billingAddressId,
+        shippingAddress: shippingAddressId,
+        totals,
+        notes: notes ?? null,
+      } as unknown as Order);
+    } catch {
+      // Advisory only — never fail the order because of an email.
+    }
 
     return {
       ok: true,
