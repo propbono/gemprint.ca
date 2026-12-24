@@ -36,6 +36,7 @@ export type OrderCancelledData = {
   cancelledAt: string;
   recipientName: string | null;
   paid: boolean;
+  refunded: boolean;
   paidAmount: number;
   paidAt: string | null;
   methodLabel: string | null;
@@ -72,6 +73,7 @@ export function buildOrderCancelledData(
   const total = finiteNumber(order.totals?.total);
   const paid =
     order.paymentStatus === "paid" || order.paymentStatus === "refunded";
+  const refunded = order.paymentStatus === "refunded";
   const paidAmount = finiteNumber(order.paymentGross) || total;
   return {
     siteUrl,
@@ -86,6 +88,7 @@ export function buildOrderCancelledData(
       new Date().toISOString(),
     recipientName: nonEmpty(ctx.recipientName),
     paid,
+    refunded,
     paidAmount,
     paidAt: paid ? nonEmpty(order.paidAt) : null,
     methodLabel: paid
@@ -101,6 +104,12 @@ export function buildOrderCancelledData(
 }
 
 function paymentStateLabel(data: OrderCancelledData): string {
+  if (data.refunded) {
+    const amount = formatCad(data.paidAmount);
+    return data.methodLabel
+      ? `Refunded \u2014 ${data.methodLabel} (${amount})`
+      : `Refunded (${amount})`;
+  }
   if (!data.paid) return "Unpaid \u2014 no charge recorded";
   const amount = formatCad(data.paidAmount);
   return data.methodLabel
@@ -120,6 +129,19 @@ function refundMethodNote(data: OrderCancelledData): string {
 }
 
 function refundPanelHtml(data: OrderCancelledData): string {
+  if (data.refunded) {
+    const amountLabel = formatCad(data.paidAmount);
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px 0;background-color:${COLORS.successBg};border:1px solid ${COLORS.successBorder};border-radius:10px;">
+  <tr>
+    <td style="padding:18px 20px;">
+      <h2 style="margin:0 0 8px 0;font-family:${FONT_SANS};font-size:16px;font-weight:700;color:${COLORS.ink};">Your refund</h2>
+      <p style="margin:0;font-family:${FONT_SANS};font-size:14px;line-height:1.6;color:${COLORS.body};">
+        The full <strong style="color:${COLORS.ink};">${escapeHtml(amountLabel)}</strong> has already been refunded. It typically appears within 5–10 business days. ${escapeHtml(refundMethodNote(data))}
+      </p>
+    </td>
+  </tr>
+</table>`;
+  }
   if (data.paid) {
     const amountLabel = formatCad(data.paidAmount);
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px 0;background-color:${COLORS.successBg};border:1px solid ${COLORS.successBorder};border-radius:10px;">
@@ -245,7 +267,12 @@ function buildTextBody(
   ];
   if (data.itemsSummary) lines.push(`Items: ${data.itemsSummary}`);
   lines.push("");
-  if (data.paid) {
+  if (data.refunded) {
+    lines.push(
+      "Your refund",
+      `The full ${formatCad(data.paidAmount)} has already been refunded. It typically appears within 5–10 business days. ${refundMethodNote(data)}`
+    );
+  } else if (data.paid) {
     lines.push(
       "Your refund",
       `We're returning the full ${formatCad(data.paidAmount)} you paid. Expect a full refund within 5–10 business days. ${refundMethodNote(data)} We'll send a separate email the moment the refund is on its way.`

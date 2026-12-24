@@ -326,4 +326,34 @@ describe("order-cancelled template", () => {
     expect(email.html).toContain("card you paid with");
     expect(email.html).toContain("Credit card");
   });
+
+  it("renders completed-refund wording for an already-refunded order", () => {
+    const email = buildOrderCancelledEmail(
+      buildOrderCancelledData(
+        makeOrder({
+          jobStatus: "cancelled",
+          paymentStatus: "refunded",
+          paymentProvider: "interac",
+          paymentGross: 249.73,
+          paidAt: "2026-12-21T15:00:00.000Z",
+        }),
+        {
+          siteUrl: SITE_URL,
+          hasCustomerLogin: true,
+          recipientName: "Amina Okonkwo",
+        }
+      )
+    );
+    for (const body of [email.html, email.text]) {
+      expect(body).toContain("Your refund");
+      expect(body).toContain("already been refunded");
+      expect(body).toContain("typically appears within 5\u201310 business days");
+      expect(body).toContain("Refunded");
+      expect(body).toContain("Interac e-Transfer");
+      expect(body).not.toContain("Expect a full refund");
+      expect(body).not.toContain("separate email");
+    }
+    expect(email.html).not.toContain("no payment was recorded");
+    expect(email.text).not.toContain("no payment was recorded");
+  });
 });
