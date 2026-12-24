@@ -9,6 +9,7 @@ import sharp from "sharp";
 import { Addresses } from "./src/collections/Addresses";
 import { Clients } from "./src/collections/Clients";
 import { Customers } from "./src/collections/Customers";
+import { EmailLog } from "./src/collections/EmailLog";
 import { Orders } from "./src/collections/Orders";
 import { PaymentEvents } from "./src/collections/PaymentEvents";
 import { PendingUploads } from "./src/collections/PendingUploads";
@@ -78,6 +79,7 @@ export default buildConfig({
     PrintFiles,
     PendingUploads,
     PaymentEvents,
+    EmailLog,
   ],
   globals: [Pricing, WaveSettings],
   ...(emailConfig ? { email: resendAdapter(emailConfig) } : {}),

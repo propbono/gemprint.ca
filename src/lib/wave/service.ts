@@ -17,6 +17,7 @@
  */
 
 import { roundMoney } from "@/lib/checkout";
+import { clientEmailAddress } from "@/lib/emails/recipient";
 import type { Address, Client, Order } from "@/payload-types";
 import { getPayload } from "payload";
 import config from "../../../payload.config";
@@ -305,15 +306,6 @@ async function loadWaveSettings(
     .catch(() => null) as Promise<WaveSettingsShape | null>;
 }
 
-/** The client's email, falling back to the first contact with one. */
-function clientEmail(client: Client): string | null {
-  if (nonEmptyString(client.email)) return client.email.trim();
-  for (const contact of client.contacts ?? []) {
-    if (nonEmptyString(contact.email)) return contact.email.trim();
-  }
-  return null;
-}
-
 /** Two-letter country code for Wave's `countryCode`, from a free-text country. */
 function countryCode(country?: string | null): string | null {
   const value = country?.trim().toLowerCase();
@@ -345,7 +337,7 @@ async function resolveWaveCustomer(
   billing: Address | null,
   shipping: Address | null
 ): Promise<{ ok: true; customerId: string } | { ok: false; error: string }> {
-  const email = clientEmail(client);
+  const email = clientEmailAddress(client);
   if (!email) {
     return { ok: false, error: "the client has no email address" };
   }
@@ -821,7 +813,7 @@ async function prepareInvoice(
   const client = await loadClient(payload, order.client);
   if (!client) return { ok: false, error: "order client not found" };
 
-  const email = clientEmail(client);
+  const email = clientEmailAddress(client);
   if (!email) {
     return {
       ok: false,

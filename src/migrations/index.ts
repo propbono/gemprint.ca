@@ -17,6 +17,7 @@ import * as migration_20261231_000000_price_from_cursor from './20261231_000000_
 import * as migration_20261231_000000_pricing_outside_ontario from './20261231_000000_pricing_outside_ontario';
 import * as migration_20270101_000000_drop_sent_to_sinalite from './20270101_000000_drop_sent_to_sinalite';
 import * as migration_20270102_000000_order_tracking from './20270102_000000_order_tracking';
+import * as migration_20270103_000000_email_log from './20270103_000000_email_log';
 
 export const migrations = [
   {
@@ -113,5 +114,10 @@ export const migrations = [
     up: migration_20270102_000000_order_tracking.up,
     down: migration_20270102_000000_order_tracking.down,
     name: '20270102_000000_order_tracking'
+  },
+  {
+    up: migration_20270103_000000_email_log.up,
+    down: migration_20270103_000000_email_log.down,
+    name: '20270103_000000_email_log'
   },
 ];

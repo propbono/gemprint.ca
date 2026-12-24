@@ -22,7 +22,7 @@ export type PayloadEmailConfig = {
   defaultFromName: string;
 };
 
-function isPlausibleAddress(value: string): boolean {
+export function isPlausibleAddress(value: string): boolean {
   return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value);
 }
 

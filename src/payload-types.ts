@@ -79,6 +79,7 @@ export interface Config {
     'print-files': PrintFile;
     'pending-uploads': PendingUpload;
     'payment-events': PaymentEvent;
+    'email-log': EmailLog;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -97,6 +98,7 @@ export interface Config {
     'print-files': PrintFilesSelect<false> | PrintFilesSelect<true>;
     'pending-uploads': PendingUploadsSelect<false> | PendingUploadsSelect<true>;
     'payment-events': PaymentEventsSelect<false> | PaymentEventsSelect<true>;
+    'email-log': EmailLogSelect<false> | EmailLogSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -567,7 +569,7 @@ export interface PrintFile {
    */
   filename: string;
   /**
-   * The customer's original file name (display only).
+   * Original (customer) or sanitised (operator-uploaded) file name, display only.
    */
   displayName?: string | null;
   mimeType?: string | null;
@@ -595,7 +597,7 @@ export interface PendingUpload {
    */
   storageKey: string;
   /**
-   * Client IP (or 'unknown') that reserved the pending slot.
+   * Client IP (storefront) or operator key (manual order) that reserved the pending slot.
    */
   clientKey: string;
   /**
@@ -635,6 +637,39 @@ export interface PaymentEvent {
    * When the webhook was received.
    */
   receivedAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Customer order emails: one row per order + email type. The unique key is the idempotency boundary (claimed before sending).
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-log".
+ */
+export interface EmailLog {
+  id: number;
+  /**
+   * Idempotency key: order:<orderId>:<emailType> (e.g. order:1530:payment-receipt).
+   */
+  key: string;
+  order?: (number | null) | Order;
+  type: 'order-confirmation' | 'payment-receipt' | 'invoice-ready' | 'shipped-tracking' | 'order-cancelled';
+  /**
+   * The resolved address that was actually used.
+   */
+  recipient?: string | null;
+  subject?: string | null;
+  status: 'pending' | 'sent' | 'failed' | 'skipped';
+  /**
+   * The Resend message id (when sent).
+   */
+  providerId?: string | null;
+  /**
+   * Last failure/skip reason. Sanitized — never contains API keys or bearer URLs.
+   */
+  error?: string | null;
+  attempts?: number | null;
+  sentAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -705,6 +740,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'payment-events';
         value: number | PaymentEvent;
+      } | null)
+    | ({
+        relationTo: 'email-log';
+        value: number | EmailLog;
       } | null);
   globalSlug?: string | null;
   user:
@@ -1006,6 +1045,24 @@ export interface PaymentEventsSelect<T extends boolean = true> {
   type?: T;
   orderId?: T;
   receivedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-log_select".
+ */
+export interface EmailLogSelect<T extends boolean = true> {
+  key?: T;
+  order?: T;
+  type?: T;
+  recipient?: T;
+  subject?: T;
+  status?: T;
+  providerId?: T;
+  error?: T;
+  attempts?: T;
+  sentAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }

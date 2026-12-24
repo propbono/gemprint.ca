@@ -1,0 +1,144 @@
+// @vitest-environment node
+import type { Payload } from "payload";
+import { describe, expect, it, vi } from "vitest";
+import {
+  claimEmail,
+  emailLogKey,
+  isUniqueViolation,
+  markFailed,
+  markSent,
+  markSkipped,
+} from "./email-log";
+
+function fakePayload() {
+  const create = vi.fn(async (_args: Record<string, unknown>) => ({
+    id: 11,
+  }));
+  const update = vi.fn(async (_args: Record<string, unknown>) => ({
+    id: 11,
+  }));
+  const payload = { create, update } as unknown as Payload;
+  return { payload, create, update };
+}
+
+describe("emailLogKey", () => {
+  it("builds order:<orderId>:<emailType> keys", () => {
+    expect(emailLogKey(1530, "payment-receipt")).toBe(
+      "order:1530:payment-receipt"
+    );
+    expect(emailLogKey(1530, "order-confirmation")).not.toBe(
+      emailLogKey(1530, "payment-receipt")
+    );
+  });
+});
+
+describe("claimEmail", () => {
+  it("claims a pending row with attempts = 1", async () => {
+    const { payload, create } = fakePayload();
+    const result = await claimEmail(payload, {
+      key: "order:1530:order-confirmation",
+      order: 1530,
+      type: "order-confirmation",
+      recipient: "amina@harbourline.example",
+      subject: "Order GEM-1530 received",
+    });
+
+    expect(result).toEqual({ claimed: true, id: 11 });
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: "email-log",
+        overrideAccess: true,
+        data: expect.objectContaining({
+          key: "order:1530:order-confirmation",
+          order: 1530,
+          type: "order-confirmation",
+          recipient: "amina@harbourline.example",
+          subject: "Order GEM-1530 received",
+          status: "pending",
+          attempts: 1,
+        }),
+      })
+    );
+  });
+
+  it("returns duplicate when the unique key is already taken", async () => {
+    const { payload } = fakePayload();
+    (
+      payload.create as unknown as ReturnType<typeof vi.fn>
+    ).mockRejectedValueOnce(
+      new Error(
+        'duplicate key value violates unique constraint "email_log_key_idx"'
+      )
+    );
+
+    const result = await claimEmail(payload, {
+      key: "order:1530:order-confirmation",
+      order: 1530,
+      type: "order-confirmation",
+    });
+    expect(result).toEqual({ claimed: false, duplicate: true });
+  });
+
+  it("rethrows non-duplicate database errors", async () => {
+    const { payload } = fakePayload();
+    (
+      payload.create as unknown as ReturnType<typeof vi.fn>
+    ).mockRejectedValueOnce(new Error("connection terminated unexpectedly"));
+    await expect(
+      claimEmail(payload, {
+        key: "order:1:payment-receipt",
+        type: "payment-receipt",
+      })
+    ).rejects.toThrow("connection terminated");
+  });
+});
+
+describe("mark helpers", () => {
+  it("records a sent row with provider id and timestamp", async () => {
+    const { payload, update } = fakePayload();
+    await markSent(payload, 11, "msg_123");
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: "email-log",
+        id: 11,
+        overrideAccess: true,
+        data: expect.objectContaining({
+          status: "sent",
+          providerId: "msg_123",
+          error: null,
+        }),
+      })
+    );
+    const data = update.mock.calls[0][0].data as { sentAt: string };
+    expect(Number.isNaN(new Date(data.sentAt).getTime())).toBe(false);
+  });
+
+  it("sanitizes bearer URLs and keys out of failure/skip reasons", async () => {
+    const { payload, update } = fakePayload();
+    await markFailed(
+      payload,
+      11,
+      "provider rejected https://wave.example/pdf/inv.pdf?token=secret Bearer abc123 re_abcdef123456"
+    );
+    const failedData = update.mock.calls[0][0].data as { error: string };
+    expect(failedData.error).not.toContain("wave.example");
+    expect(failedData.error).not.toContain("secret");
+    expect(failedData.error).not.toContain("abc123");
+    expect(failedData.error).not.toContain("re_abcdef123456");
+    expect(failedData.error).toContain("[link]");
+
+    await markSkipped(payload, 11, "no valid recipient email on file");
+    expect(update.mock.calls[1][0].data).toMatchObject({
+      status: "skipped",
+      error: "no valid recipient email on file",
+    });
+  });
+});
+
+describe("isUniqueViolation", () => {
+  it("matches Postgres duplicate/unique errors", () => {
+    expect(isUniqueViolation(new Error("duplicate key value"))).toBe(true);
+    expect(isUniqueViolation(new Error("already exists"))).toBe(true);
+    expect(isUniqueViolation(new Error("timeout"))).toBe(false);
+  });
+});

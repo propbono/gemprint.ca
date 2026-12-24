@@ -1,4 +1,8 @@
 import { roundMoney } from "@/lib/checkout";
+import {
+  paymentMethodLabelForProvider,
+  sendPaymentReceipt,
+} from "@/lib/emails";
 import { recordWavePaymentForOrder } from "@/lib/wave/service";
 import type { Order } from "@/payload-types";
 import { getPayload } from "payload";
@@ -27,6 +31,8 @@ export type MarkOrderPaidInput = {
   gross?: number;
   fee?: number;
   paidAt?: Date | string;
+  /** Escape hatch for migrations/seeds: suppress the customer receipt. */
+  skipOrderEmails?: boolean;
 };
 
 export type MarkOrderPaidResult =
@@ -87,6 +93,20 @@ export async function markOrderPaid(
     // rolled back by a Wave failure — the operator can retry via the admin's
     // "Record payment on Wave" action.
     await recordWavePaymentIfInvoiced(payload, updated, orderId);
+
+    // Customer receipt: ONLY on this real unpaid -> paid transition (the
+    // alreadyPaid early return above never reaches here, so webhook replays
+    // and double-confirms never send a second receipt). Advisory — the
+    // notifier never throws and its own timeout bounds a Resend outage.
+    if (!input.skipOrderEmails) {
+      try {
+        await sendPaymentReceipt(payload, updated, {
+          methodLabel: paymentMethodLabelForProvider(input.provider),
+        });
+      } catch {
+        // Advisory only — the paid status is already committed.
+      }
+    }
 
     return { ok: true, order: updated, alreadyPaid: false };
   } catch (error) {

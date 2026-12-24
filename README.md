@@ -94,6 +94,67 @@ send**; without it Payload's console adapter only logs the email. The link is
 built from `PAYLOAD_SERVER_URL` (falling back to `NEXT_PUBLIC_BASE_URL`), so set
 it to the public site URL in production.
 
+### Order emails
+
+Customer transactional emails live in `src/lib/emails/` (sender, idempotency
+log, recipient resolution and plain inline-styled templates). **Slice 1 ships
+two emails**: the **order confirmation** (site orders only) and the **payment
+receipt**; invoice-ready, shipped-tracking and order-cancelled — plus an
+operator resend view — are scheduled for later slices. Both shipped emails are
+rendered from plain TypeScript builders (no React/Tailwind, no SVG) with a
+shared 600px table layout: hosted PNG wordmark
+(`/images/gemprint-logo-email.png`), cyan bar, mono uppercase kicker, rounded
+cards, and the business details from `src/utils/constants.tsx` in the
+transactional footer. Every template returns `{ subject, html, text }` — the
+plain-text alternative carries the same content and links.
+
+**Triggers (exact call sites):**
+
+| Email | Where | Rule |
+| --- | --- | --- |
+| `order-confirmation` | `src/actions/checkout.ts` `placeOrder()`, right after `createOrderWithUniqueNumber()` returns | Site orders only — this action is the only site-order creation path; manual admin orders never auto-send a confirmation. |
+| `payment-receipt` | `src/lib/payments/mark-order-paid.ts` `markOrderPaid()`, after the paid update succeeds | Only on the real unpaid -> paid transition (`alreadyPaid` repeats return early and never send). Passes the method label (`interac` -> "Interac e-Transfer", `stripe` -> "Credit card"). Renders the invoice PDF link only when `wavePdfUrl` already exists; otherwise it links to the account (when the client has a customer login). |
+
+**Log, idempotency & failure model.** Every automatic email is recorded in the
+`email-log` collection (operator-readable, admin group Orders). `key` is
+`order:<orderId>:<emailType>` and is **unique**: the row is claimed with
+`status: "pending"` BEFORE the send (the same claim pattern as
+`payment-events`), so a duplicate key skips the send and returns
+`duplicate` — at-most-once, no duplicate customer email from a webhook replay
+or double confirm. After the send the row is updated to `sent` (with the Resend
+message id in `providerId` and `sentAt`), `failed` (sanitized `error`) or
+`skipped` (no valid recipient on file, `ORDER_EMAILS_ENABLED` off, or
+`RESEND_API_KEY` unset). `error` never contains API keys, bearer tokens or Wave
+URLs. Sends go through the Resend SDK with a ~5s timeout; every notifier wraps
+everything in `try/catch` and never throws, so an email problem can never fail
+checkout, payment confirmation or a webhook response. A process crash between
+claim and send leaves the row `pending` (deliberate at-most-once; the operator
+resend in a later slice is the recovery path).
+
+**Escape hatch.** Migrations, seeds and backfills that write orders directly
+through the Payload local API pass `context: { skipOrderEmails: true }` to
+suppress customer sends. Programmatic callers can pass `{ skipOrderEmails: true }`
+to `markOrderPaid` or `{ skip: true }` to the notifier helpers.
+
+**Configuration** (all optional — missing envs never break the site):
+
+| Variable | Purpose |
+| --- | --- |
+| `RESEND_API_KEY` | Resend key. When unset, order emails resolve to `skipped` (a `skipped` log row is recorded) and nothing is sent. |
+| `EMAIL_FROM` | From header (default `Gemprint <orders@gemprint.ca>`); the sending domain must be verified in Resend. |
+| `EMAIL_TO` | Reply-To on order emails (default `orders@gemprint.ca`). |
+| `ORDER_EMAILS_ENABLED` | Kill switch for all customer order emails; on by default, `false` / `0` disables (skipped rows). Password resets and the contact form are unaffected. |
+| `PAYLOAD_SERVER_URL` / `NEXT_PUBLIC_BASE_URL` | Public site origin for absolute links and the hosted logo URL (falls back to `http://localhost:3000` locally). Set it to `https://gemprint.ca` in production. |
+
+**How to verify.** `npx vitest run src/lib/emails src/actions/checkout.emails.test.ts src/lib/payments/mark-order-paid.email.test.ts`
+covers the template builders (logo URL, order number, totals, HTML escaping),
+recipient resolution, the claim-then-send log, failure/timeout safety, the
+`ORDER_EMAILS_ENABLED` flag and both trigger call sites with Resend mocked (no
+real emails in tests). In production: place a real (or test) site order -> one
+confirmation email and one `order:<id>:order-confirmation` row; confirm payment
+-> one receipt and one `order:<id>:payment-receipt` row; repeating the confirm
+or replaying a webhook creates no second email.
+
 ### Collections
 
 `users` (operators, `role: admin | operator`), `customers` (buyer login, scoped to a
@@ -103,7 +164,8 @@ it to the public site URL in production.
 in `src/payload/order-lifecycle.ts`), `product-categories` (each with an editable
 `designFee`, CAD), `print-files` (artwork uploads),
 `payment-events` (operator-readable webhook dedupe/audit store for the payments
-foundation), `product-prices` (the SinaLite price cache, one sparse row per
+foundation), `email-log` (operator-readable customer order email audit +
+idempotency store — see "Order emails"), `product-prices` (the SinaLite price cache, one sparse row per
 product × option combination actually quoted — see "Price catalogue" below),
 and `pending-uploads` (hidden from the admin nav, surfaced by the operator
 dashboard launcher; DB-backed quota/sweep state for the upload flow — see
