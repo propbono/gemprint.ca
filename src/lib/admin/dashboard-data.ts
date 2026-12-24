@@ -183,7 +183,7 @@ async function loadOpsHealth(
 ): Promise<OpsHealth | null> {
   const pricing = await attempt<Pick<
     Pricing,
-    "lastPriceRefreshAt" | "priceRefreshDays"
+    "lastPriceRefreshAt" | "priceRefreshDays" | "priceRefreshCursor"
   > | null>(
     () =>
       payload.findGlobal({

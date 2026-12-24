@@ -57,6 +57,14 @@ export default buildConfig({
     meta: {
       titleSuffix: " | Gemprint Admin",
     },
+    components: {
+      views: {
+        dashboard: {
+          Component:
+            "@/components/admin/dashboard/OperatorDashboard#OperatorDashboard",
+        },
+      },
+    },
   },
   collections: [
     Users,

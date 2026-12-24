@@ -290,6 +290,47 @@ update so `enforceJobStatusLifecycle` stays the single source of truth — a
 refusal is returned verbatim and shown as a toast. Buttons that don't apply to
 the current state are not shown.
 
+### Admin dashboard
+
+`/admin` renders a custom server-component dashboard view
+(`admin.components.views.dashboard` in `payload.config.ts`) instead of Payload's
+default collection-card grid. It is read-only (no mutations), has zero new
+dependencies and ships no client JS:
+
+- **Needs attention** first: one linked row per queue bucket (Interac pending,
+  unpaid quotes, paid-not-in-production, shipped awaiting delivery, missing
+  Wave invoice, Wave mismatch, on hold, failed payment). Each row links to the
+  Orders list filtered by the same `where` that produced its count; zero-count
+  buckets are hidden except the top three.
+- **Today / 7 days / 30 days stats**: new orders, paid revenue (bucketed by
+  `paidAt`), AOV per paid order, and the 30-day site-vs-manual channel split.
+- **30-day trend**: one server-rendered inline-SVG bar chart of daily paid
+  revenue, with `<title>` tooltips, an accessible label, a faded “today
+  (partial)” bar and a friendly empty state.
+- **Recent orders**: the latest 8 with order link, client, channel, job
+  **Status**, payment status, total and relative created time.
+- **Ops & catalogue health**: price-refresh last run/cadence (warns when stale
+  past cadence × 1.5 or when the refresh cursor is non-empty), stale price rows,
+  pending uploads, active products and last Wave status sync.
+- **Quick actions** and **Collections & settings**: the launcher is generated
+  from the running `payload.config.collections` / `globals`, so every operator
+  collection and settings global (Orders, Products, Product Categories, Product
+  Prices, Clients, Customers, Addresses, Print Files, Pending Uploads, Payment
+  Events, Operators, Pricing & Shipping, Wave Invoicing) stays one click away.
+
+All dashboard day boundaries use `America/Toronto`. Data is loaded through the
+request's own Payload instance with `overrideAccess: false`, and every section
+degrades independently (unavailable placeholder) instead of taking down
+`/admin`.
+
+Source files: `src/lib/admin/dashboard-stats.ts` (pure helpers, buckets, ops
+math), `src/lib/admin/dashboard-data.ts` (server loader) and
+`src/components/admin/dashboard/*` (`OperatorDashboard.tsx` plus the section
+components, `styles.ts`, `format.ts`). After changing admin component wiring,
+run `npm run generate:importmap` and commit
+`src/app/(payload)/admin/importMap.js` — a stale import map silently falls back
+to the default Payload dashboard.
+
 ### SinaLite catalogue snapshot & product seed
 
 The storefront catalogue (7 launch categories) is sourced from SinaLite's public pricing
