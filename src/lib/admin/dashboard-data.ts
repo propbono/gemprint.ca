@@ -213,10 +213,6 @@ async function loadOpsHealth(
         return result.totalDocs;
       }, null),
       attempt(async () => {
-        // NOTE: the `pending-uploads` collection currently denies all reads
-        // (`read: () => false`), so with `overrideAccess: false` this count
-        // yields null (attempt catches the Forbidden error) until slice 2
-        // relaxes operator access for this aggregate.
         const result = await payload.count({
           collection: "pending-uploads",
           where: {
