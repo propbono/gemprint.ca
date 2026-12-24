@@ -452,7 +452,7 @@ describe("attention buckets", () => {
       `${ORDERS_ADMIN_PATH}?where%5BpaymentStatus%5D%5Bequals%5D=paid&where%5BinvoiceStatus%5D%5Bequals%5D=none`
     );
     expect(query("wave_mismatch")).toBe(
-      `${ORDERS_ADMIN_PATH}?where%5BpaymentStatus%5D%5Bequals%5D=paid&where%5BinvoiceStatus%5D%5Bin%5D%5B0%5D=UNPAID&where%5BinvoiceStatus%5D%5Bin%5D%5B1%5D=OVERDUE&where%5BinvoiceStatus%5D%5Bin%5D%5B2%5D=SENT&where%5BinvoiceStatus%5D%5Bin%5D%5B3%5D=VIEWED&where%5BinvoiceStatus%5D%5Bin%5D%5B4%5D=PARTIAL`
+      `${ORDERS_ADMIN_PATH}?where%5BpaymentStatus%5D%5Bequals%5D=paid&where%5BinvoiceStatus%5D%5Bin%5D%5B0%5D=DRAFT&where%5BinvoiceStatus%5D%5Bin%5D%5B1%5D=SAVED&where%5BinvoiceStatus%5D%5Bin%5D%5B2%5D=UNSENT&where%5BinvoiceStatus%5D%5Bin%5D%5B3%5D=SENT&where%5BinvoiceStatus%5D%5Bin%5D%5B4%5D=VIEWED&where%5BinvoiceStatus%5D%5Bin%5D%5B5%5D=PARTIAL&where%5BinvoiceStatus%5D%5Bin%5D%5B6%5D=UNPAID&where%5BinvoiceStatus%5D%5Bin%5D%5B7%5D=OVERDUE`
     );
     expect(query("on_hold")).toBe(
       `${ORDERS_ADMIN_PATH}?where%5BjobStatus%5D%5Bequals%5D=on_hold`

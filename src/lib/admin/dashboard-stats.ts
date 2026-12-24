@@ -539,14 +539,17 @@ function invoiceStatusIs(value: InvoiceStatus): OrderWhere {
 
 /**
  * Invoice statuses that mean "the order is paid but the Wave invoice is not":
- * unpaid, overdue, sent/viewed (not yet paid) and partially paid.
+ * every non-terminal, non-none status (only PAID and OVERPAID are terminal).
  */
 const WAVE_MISMATCH_INVOICE_STATUSES: readonly InvoiceStatus[] = [
-  "UNPAID",
-  "OVERDUE",
+  "DRAFT",
+  "SAVED",
+  "UNSENT",
   "SENT",
   "VIEWED",
   "PARTIAL",
+  "UNPAID",
+  "OVERDUE",
 ];
 
 const ATTENTION_BUCKET_SPECS: readonly AttentionBucketSpec[] = [
