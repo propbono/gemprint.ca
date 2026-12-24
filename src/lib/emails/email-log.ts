@@ -36,7 +36,7 @@ export type ClaimEmailResult =
  * when the unique key is already taken; any other DB error is thrown so the
  * caller can log it (the notifier catches everything).
  */
-function orderIdForRelation(
+export function orderIdForRelation(
   value: number | string | null | undefined
 ): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;

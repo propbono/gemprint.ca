@@ -59,6 +59,18 @@ describe("Orders admin layout", () => {
     );
   });
 
+  it("renders the Emails panel in the sidebar on update", () => {
+    const field = fields.find((f) => f.name === "emailActions");
+    expect(field?.type).toBe("ui");
+    expect(field?.label).toBe("Emails");
+    expect(field?.admin?.position).toBe("sidebar");
+    expect(field?.admin?.condition).toBeTypeOf("function");
+    expect(field?.admin?.components?.Field).toBe(
+      "@/components/admin/order-emails-panel#OrderEmailsPanel"
+    );
+    expect(collapsibleContaining(fields, "emailActions")).toBeUndefined();
+  });
+
   it("keeps the Wave action panel out of the main-column collapsible", () => {
     expect(
       collapsibleContaining(fields, "waveInvoicingActions")

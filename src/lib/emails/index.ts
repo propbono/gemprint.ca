@@ -4,9 +4,11 @@ import type { Payload } from "payload";
 import {
   claimEmail,
   emailLogKey,
+  isUniqueViolation,
   markFailed,
   markSent,
   markSkipped,
+  orderIdForRelation,
 } from "./email-log";
 import { resolveOrderRecipient } from "./recipient";
 import {
@@ -35,7 +37,12 @@ import {
   buildShippedTrackingData,
   buildShippedTrackingEmail,
 } from "./templates/shipped-tracking";
-import type { EmailSendOutcome, EmailType, SendEmailResult } from "./types";
+import type {
+  BuiltEmail,
+  EmailSendOutcome,
+  EmailType,
+  SendEmailResult,
+} from "./types";
 
 /**
  * Customer order emails — slice 2 public API.
@@ -86,6 +93,27 @@ export type PaymentReceiptOptions = OrderEmailOptions & {
 export { emailLogKey, paymentMethodLabelForProvider };
 export type { EmailSendOutcome, EmailType };
 export type { SendEmailResult } from "./types";
+
+/** All five customer order email types, in the operator panel's display order. */
+export const EMAIL_TYPES: EmailType[] = [
+  "order-confirmation",
+  "payment-receipt",
+  "invoice-ready",
+  "shipped-tracking",
+  "order-cancelled",
+];
+
+export function isEmailType(value: unknown): value is EmailType {
+  return typeof value === "string" && (EMAIL_TYPES as string[]).includes(value);
+}
+
+const EMAIL_TYPE_LABELS: Record<EmailType, string> = {
+  "order-confirmation": "Order confirmation",
+  "payment-receipt": "Payment receipt",
+  "invoice-ready": "Invoice ready",
+  "shipped-tracking": "Shipped / tracking",
+  "order-cancelled": "Order cancellation",
+};
 
 type LogLevel = "info" | "warn";
 
@@ -227,6 +255,91 @@ async function deliver(
   return { status: "failed", error };
 }
 
+type PrepareOptions = {
+  methodLabel?: string;
+};
+
+async function prepareEmail(
+  payload: Payload,
+  order: Order,
+  type: EmailType,
+  options: PrepareOptions = {}
+): Promise<{ email: PreparedEmail; recipient: string | null }> {
+  const full = await loadFullOrder(payload, order);
+  const orderId = (full as { id?: number | string }).id ?? order.id;
+  const key = emailLogKey(orderId, type);
+  const recipient = await resolveOrderRecipient(payload, full).catch(
+    () => null
+  );
+  const siteUrl = resolvePublicSiteUrl();
+  const hasCustomerLogin = recipient?.hasCustomerLogin ?? false;
+  const recipientName = recipient?.name ?? null;
+
+  let built: BuiltEmail;
+  switch (type) {
+    case "order-confirmation":
+      built = buildOrderConfirmationEmail(
+        buildOrderConfirmationData(full, {
+          siteUrl,
+          hasCustomerLogin,
+          recipientName,
+        })
+      );
+      break;
+    case "payment-receipt":
+      built = buildPaymentReceiptEmail(
+        buildPaymentReceiptData(full, {
+          siteUrl,
+          hasCustomerLogin,
+          methodLabel: options.methodLabel,
+        })
+      );
+      break;
+    case "invoice-ready":
+      built = buildInvoiceReadyEmail(
+        buildInvoiceReadyData(full, {
+          siteUrl,
+          hasCustomerLogin,
+          recipientName,
+        })
+      );
+      break;
+    case "shipped-tracking":
+      built = buildShippedTrackingEmail(
+        buildShippedTrackingData(full, {
+          siteUrl,
+          hasCustomerLogin,
+          recipientName,
+        })
+      );
+      break;
+    case "order-cancelled":
+      built = buildOrderCancelledEmail(
+        buildOrderCancelledData(full, {
+          siteUrl,
+          hasCustomerLogin,
+          recipientName,
+        })
+      );
+      break;
+    default:
+      throw new Error(`Unknown order email type: ${String(type)}`);
+  }
+
+  return {
+    recipient: recipient?.email ?? null,
+    email: {
+      key,
+      orderId,
+      type,
+      recipient: recipient?.email ?? null,
+      subject: built.subject,
+      html: built.html,
+      text: built.text,
+    },
+  };
+}
+
 /**
  * Send the site-order confirmation. Never throws; returns the advisory outcome.
  */
@@ -236,33 +349,8 @@ export async function sendOrderConfirmation(
   options: OrderEmailOptions = {}
 ): Promise<EmailSendOutcome> {
   try {
-    const full = await loadFullOrder(payload, order);
-    const type: EmailType = "order-confirmation";
-    const orderId = (full as { id?: number | string }).id ?? order.id;
-    const key = emailLogKey(orderId, type);
-    const recipient = await resolveOrderRecipient(payload, full).catch(
-      () => null
-    );
-    const siteUrl = resolvePublicSiteUrl();
-    const data = buildOrderConfirmationData(full, {
-      siteUrl,
-      hasCustomerLogin: recipient?.hasCustomerLogin ?? false,
-      recipientName: recipient?.name ?? null,
-    });
-    const built = buildOrderConfirmationEmail(data);
-    return await deliver(
-      payload,
-      {
-        key,
-        orderId,
-        type,
-        recipient: recipient?.email ?? null,
-        subject: built.subject,
-        html: built.html,
-        text: built.text,
-      },
-      options
-    );
+    const { email } = await prepareEmail(payload, order, "order-confirmation");
+    return await deliver(payload, email, options);
   } catch (error) {
     const message = sanitizeEmailError(error);
     log(
@@ -284,33 +372,10 @@ export async function sendPaymentReceipt(
   options: PaymentReceiptOptions = {}
 ): Promise<EmailSendOutcome> {
   try {
-    const full = await loadFullOrder(payload, order);
-    const type: EmailType = "payment-receipt";
-    const orderId = (full as { id?: number | string }).id ?? order.id;
-    const key = emailLogKey(orderId, type);
-    const recipient = await resolveOrderRecipient(payload, full).catch(
-      () => null
-    );
-    const siteUrl = resolvePublicSiteUrl();
-    const data = buildPaymentReceiptData(full, {
-      siteUrl,
-      hasCustomerLogin: recipient?.hasCustomerLogin ?? false,
+    const { email } = await prepareEmail(payload, order, "payment-receipt", {
       methodLabel: options.methodLabel,
     });
-    const built = buildPaymentReceiptEmail(data);
-    return await deliver(
-      payload,
-      {
-        key,
-        orderId,
-        type,
-        recipient: recipient?.email ?? null,
-        subject: built.subject,
-        html: built.html,
-        text: built.text,
-      },
-      options
-    );
+    return await deliver(payload, email, options);
   } catch (error) {
     const message = sanitizeEmailError(error);
     log(
@@ -333,33 +398,8 @@ export async function sendInvoiceReady(
   options: OrderEmailOptions = {}
 ): Promise<EmailSendOutcome> {
   try {
-    const full = await loadFullOrder(payload, order);
-    const type: EmailType = "invoice-ready";
-    const orderId = (full as { id?: number | string }).id ?? order.id;
-    const key = emailLogKey(orderId, type);
-    const recipient = await resolveOrderRecipient(payload, full).catch(
-      () => null
-    );
-    const siteUrl = resolvePublicSiteUrl();
-    const data = buildInvoiceReadyData(full, {
-      siteUrl,
-      hasCustomerLogin: recipient?.hasCustomerLogin ?? false,
-      recipientName: recipient?.name ?? null,
-    });
-    const built = buildInvoiceReadyEmail(data);
-    return await deliver(
-      payload,
-      {
-        key,
-        orderId,
-        type,
-        recipient: recipient?.email ?? null,
-        subject: built.subject,
-        html: built.html,
-        text: built.text,
-      },
-      options
-    );
+    const { email } = await prepareEmail(payload, order, "invoice-ready");
+    return await deliver(payload, email, options);
   } catch (error) {
     const message = sanitizeEmailError(error);
     log(
@@ -381,33 +421,8 @@ export async function sendOrderShipped(
   options: OrderEmailOptions = {}
 ): Promise<EmailSendOutcome> {
   try {
-    const full = await loadFullOrder(payload, order);
-    const type: EmailType = "shipped-tracking";
-    const orderId = (full as { id?: number | string }).id ?? order.id;
-    const key = emailLogKey(orderId, type);
-    const recipient = await resolveOrderRecipient(payload, full).catch(
-      () => null
-    );
-    const siteUrl = resolvePublicSiteUrl();
-    const data = buildShippedTrackingData(full, {
-      siteUrl,
-      hasCustomerLogin: recipient?.hasCustomerLogin ?? false,
-      recipientName: recipient?.name ?? null,
-    });
-    const built = buildShippedTrackingEmail(data);
-    return await deliver(
-      payload,
-      {
-        key,
-        orderId,
-        type,
-        recipient: recipient?.email ?? null,
-        subject: built.subject,
-        html: built.html,
-        text: built.text,
-      },
-      options
-    );
+    const { email } = await prepareEmail(payload, order, "shipped-tracking");
+    return await deliver(payload, email, options);
   } catch (error) {
     const message = sanitizeEmailError(error);
     log(
@@ -430,33 +445,8 @@ export async function sendOrderCancelled(
   options: OrderEmailOptions = {}
 ): Promise<EmailSendOutcome> {
   try {
-    const full = await loadFullOrder(payload, order);
-    const type: EmailType = "order-cancelled";
-    const orderId = (full as { id?: number | string }).id ?? order.id;
-    const key = emailLogKey(orderId, type);
-    const recipient = await resolveOrderRecipient(payload, full).catch(
-      () => null
-    );
-    const siteUrl = resolvePublicSiteUrl();
-    const data = buildOrderCancelledData(full, {
-      siteUrl,
-      hasCustomerLogin: recipient?.hasCustomerLogin ?? false,
-      recipientName: recipient?.name ?? null,
-    });
-    const built = buildOrderCancelledEmail(data);
-    return await deliver(
-      payload,
-      {
-        key,
-        orderId,
-        type,
-        recipient: recipient?.email ?? null,
-        subject: built.subject,
-        html: built.html,
-        text: built.text,
-      },
-      options
-    );
+    const { email } = await prepareEmail(payload, order, "order-cancelled");
+    return await deliver(payload, email, options);
   } catch (error) {
     const message = sanitizeEmailError(error);
     log(
@@ -465,5 +455,245 @@ export async function sendOrderCancelled(
       `[emails] order-cancelled failed for order ${(order as { id?: unknown } | null)?.id ?? "?"}: ${message}`
     );
     return { status: "failed", error: message };
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Operator resend (slice 3)                                                   */
+/* -------------------------------------------------------------------------- */
+
+export type ResendEmailErrorCode =
+  | "invalid_type"
+  | "not_found"
+  | "no_recipient"
+  | "disabled"
+  | "not_configured"
+  | "failed";
+
+export type ResendEmailResult =
+  | { ok: true; message: string; providerId?: string }
+  | { ok: false; code: ResendEmailErrorCode; message: string };
+
+function resendConfigProblem(): {
+  code: "disabled" | "not_configured";
+  message: string;
+} | null {
+  if (!orderEmailsEnabled()) {
+    return {
+      code: "disabled",
+      message: "Order emails are disabled (ORDER_EMAILS_ENABLED is off)",
+    };
+  }
+  if (!(process.env.RESEND_API_KEY ?? "").trim()) {
+    return {
+      code: "not_configured",
+      message: "Order emails are not configured (RESEND_API_KEY is not set)",
+    };
+  }
+  return null;
+}
+
+type LogRow = {
+  id: number | string;
+  attempts?: number | null;
+};
+
+async function findLogRow(
+  payload: Payload,
+  key: string
+): Promise<LogRow | null> {
+  const found = await payload.find({
+    collection: "email-log",
+    where: { key: { equals: key } },
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  });
+  const doc = found?.docs?.[0] as LogRow | undefined;
+  return doc ?? null;
+}
+
+/**
+ * Explicit operator resend: upsert the existing `email-log` row (same unique
+ * key) as `pending` and increment `attempts`. Unlike the automatic claim, an
+ * existing row never blocks the send — the operator asked for it explicitly.
+ */
+async function beginResendAttempt(
+  payload: Payload,
+  email: PreparedEmail
+): Promise<number | string> {
+  const orderRef = orderIdForRelation(email.orderId);
+  const base = {
+    order: orderRef,
+    type: email.type,
+    recipient: email.recipient,
+    subject: email.subject,
+    status: "pending" as const,
+    error: null,
+  };
+
+  const updateExisting = async (row: LogRow): Promise<number | string> => {
+    const attempts = (typeof row.attempts === "number" ? row.attempts : 0) + 1;
+    const updated = await payload.update({
+      collection: "email-log",
+      id: row.id,
+      overrideAccess: true,
+      data: { ...base, attempts },
+    });
+    return (updated as { id?: number | string } | null)?.id ?? row.id;
+  };
+
+  const existing = await findLogRow(payload, email.key);
+  if (existing) return updateExisting(existing);
+
+  try {
+    const created = await payload.create({
+      collection: "email-log",
+      overrideAccess: true,
+      data: { key: email.key, ...base, attempts: 1 },
+    });
+    return created.id;
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    const race = await findLogRow(payload, email.key);
+    if (race) return updateExisting(race);
+    throw error;
+  }
+}
+
+/** Load the order for a resend (depth 2 so templates get full data). */
+async function loadOrderForResend(
+  payload: Payload,
+  order: Order | number | string
+): Promise<Order | null> {
+  if (order != null && typeof order === "object") return order as Order;
+  return (await payload
+    .findByID({
+      collection: "orders",
+      id: order,
+      depth: 2,
+      overrideAccess: true,
+      disableErrors: true,
+    })
+    .catch(() => null)) as Order | null;
+}
+
+/** Send the prepared email and record the outcome on the existing log row. */
+async function dispatchResend(
+  payload: Payload,
+  email: PreparedEmail,
+  logId: number | string,
+  recipient: string,
+  type: EmailType
+): Promise<ResendEmailResult> {
+  let result: SendEmailResult;
+  try {
+    result = await sendEmail({
+      to: recipient,
+      subject: email.subject,
+      html: email.html,
+      text: email.text,
+    });
+  } catch (error) {
+    result = { ok: false, error: sanitizeEmailError(error) };
+  }
+
+  if (result.ok) {
+    await bestEffort(payload, () =>
+      markSent(payload, logId, result.providerId)
+    );
+    log(
+      payload,
+      "info",
+      `[emails] resent ${email.key} resend=${result.providerId ?? "unknown"}`
+    );
+    return {
+      ok: true,
+      message: `${EMAIL_TYPE_LABELS[type]} sent to ${recipient}`,
+      providerId: result.providerId,
+    };
+  }
+
+  if (result.skipped) {
+    await bestEffort(payload, () => markSkipped(payload, logId, result.error));
+    const code = /ORDER_EMAILS_ENABLED/i.test(result.error)
+      ? "disabled"
+      : "not_configured";
+    return {
+      ok: false,
+      code,
+      message: `Order emails could not be sent: ${result.error}`,
+    };
+  }
+
+  const error = sanitizeEmailError(result.error);
+  await bestEffort(payload, () => markFailed(payload, logId, error));
+  log(payload, "warn", `[emails] resend failed ${email.key}: ${error}`);
+  return {
+    ok: false,
+    code: "failed",
+    message: `Email could not be sent: ${error}`,
+  };
+}
+
+/**
+ * Operator-initiated resend of one order email type.
+ *
+ * Rebuilds the email fresh from the order's current state (tracking fields,
+ * `wavePdfUrl`, paid/unpaid wording, current contact email) and sends it to
+ * the order's current contact address. It bypasses the automatic at-most-once
+ * claim: the existing `email-log` row (same key) is reused, its `attempts`
+ * counter incremented, and the result recorded — no duplicate row is created.
+ * Never throws; returns a structured failure the endpoint maps to a status.
+ */
+export async function resendOrderEmail(
+  payload: Payload,
+  order: Order | number | string,
+  type: EmailType
+): Promise<ResendEmailResult> {
+  if (!isEmailType(type)) {
+    return {
+      ok: false,
+      code: "invalid_type",
+      message: `Unknown email type: ${JSON.stringify(type)}`,
+    };
+  }
+
+  try {
+    const full = await loadOrderForResend(payload, order);
+    if (!full) {
+      return { ok: false, code: "not_found", message: "Order not found" };
+    }
+
+    const { email, recipient } = await prepareEmail(payload, full, type);
+    if (!recipient) {
+      return {
+        ok: false,
+        code: "no_recipient",
+        message: "No email address on file for this client",
+      };
+    }
+
+    const configProblem = resendConfigProblem();
+    if (configProblem) return { ok: false, ...configProblem };
+
+    const logId = await beginResendAttempt(payload, email);
+    return await dispatchResend(payload, email, logId, recipient, type);
+  } catch (error) {
+    const message = sanitizeEmailError(error);
+    const orderLabel =
+      order != null && typeof order === "object"
+        ? ((order as { id?: unknown }).id ?? "?")
+        : String(order);
+    log(
+      payload,
+      "warn",
+      `[emails] resend failed for order ${orderLabel}: ${message}`
+    );
+    return {
+      ok: false,
+      code: "failed",
+      message: `Email could not be sent: ${message}`,
+    };
   }
 }
