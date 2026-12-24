@@ -99,8 +99,10 @@ it to the public site URL in production.
 Customer transactional emails live in `src/lib/emails/` (sender, idempotency
 log, recipient resolution and plain inline-styled templates). **All five
 emails ship now**: **order confirmation**, **payment receipt**,
-**invoice-ready**, **shipped-tracking** and **order-cancelled**. The operator
-resend view + `email-log` admin UI are scheduled for a later slice. Every
+**invoice-ready**, **shipped-tracking** and **order-cancelled**. Operators get an
+**Email Log** admin list (`email-log`) and an **Emails** panel on the admin order
+view with per-type status and a **Resend** action (see "Operator visibility &
+resend" below). Every
 email is rendered from plain TypeScript builders (no React/Tailwind, no SVG)
 with a shared 600px table layout: hosted PNG wordmark
 (`/images/gemprint-logo-email.png`), cyan bar, mono uppercase kicker, rounded
@@ -139,8 +141,51 @@ API keys, bearer tokens or Wave URLs. Sends go through the Resend SDK with a
 and the status hook always returns `doc`, so an email problem can never fail
 checkout, payment confirmation, invoice creation, a webhook response or an
 order status update. A process crash between claim and send leaves the row
-`pending` (deliberate at-most-once; the operator resend in a later slice is the
-recovery path).
+`pending` (deliberate at-most-once; the operator **Resend** action is the
+recovery path — see below).
+
+**Operator visibility & resend (slice 3).**
+
+- **Email Log admin list** — the `email-log` collection lives under the admin
+  **Orders** group, newest first (`defaultSort: -createdAt`), with useful list
+  columns (`type`, `status`, `recipient`, `order`, `sentAt`, `attempts`,
+  `updatedAt`) and list search over `key` / `recipient`; the `type` and
+  `status` select fields are filterable in the list UI. The `order`
+  relationship resolves to its `orderNumber` (`useAsTitle`) so each row is
+  readable. Operators can **read** the log but cannot create, hand-edit or
+  delete rows (collection access denies all writes; rows are written only by
+  `src/lib/emails/` and the guarded resend endpoint through the local API).
+- **Order "Emails" panel** (`src/components/admin/order-emails-panel.tsx`,
+  sidebar `ui` field `emailActions` in `Orders.ts`, shown on update) — loads
+  `GET /api/orders/:id/emails` (guard `isAdminOrOperator`) and renders all five
+  email types (order-confirmation, payment-receipt, invoice-ready,
+  shipped-tracking, order-cancelled) with status badge
+  (`sent` / `failed` / `skipped` / `pending` / `never`), recipient, sent time
+  and the sanitized error/attempt count. Each row has a **Resend** action that
+  calls `POST /api/orders/:id/emails/:type/resend` (guard
+  `isAdminOrOperator`), disables all buttons while the request is in flight,
+  shows a success/error toast and refreshes the list. Failures never throw;
+  the endpoint returns a clear `{ ok: false, message }` with 400 (unknown
+  type / order not found / **"No email address on file for this client"**),
+  503 (`ORDER_EMAILS_ENABLED` off or `RESEND_API_KEY` unset — nothing is sent
+  and the existing log row is left untouched) or 502 (Resend provider failure,
+  with the log row recorded `failed` and the error sanitized). `waveInvoiceUrl`
+  and secrets are never returned to the panel.
+- **Resend semantics** — resend rebuilds the email **fresh from the order's
+  current state** (current tracking fields, current `wavePdfUrl`, current
+  paid/unpaid wording, current contact email via `resolveOrderRecipient`) and
+  sends it to the order's **current** contact address. It **bypasses the
+  automatic at-most-once claim**: the existing `email-log` row (same unique
+  `key`) is reused, `attempts` is incremented, `status`/`sentAt`/`providerId`/
+  `error`/`recipient`/`subject` are updated, and no duplicate row is ever
+  created (a missing row is created once with `attempts: 1`). Automatic
+  triggers are untouched — they still claim the unique key first and skip on
+  a duplicate.
+- **Manual orders** never auto-send an order confirmation. On a manual order's
+  Emails panel the never-sent `order-confirmation` row offers a prominent
+  **"Send order confirmation"** button — it is the same resend endpoint for
+  type `order-confirmation`, so it sends the confirmation to the current
+  contact email and records/increments the `email-log` row.
 
 **Escape hatch.** Programmatic callers can pass `{ skipOrderEmails: true }` to
 `markOrderPaid` (migrations/seeds), set `req.context.skipOrderEmails = true` on
@@ -158,7 +203,7 @@ notifier helper (`sendOrderConfirmation`, `sendPaymentReceipt`,
 | `ORDER_EMAILS_ENABLED` | Kill switch for all customer order emails; on by default, `false` / `0` disables (skipped rows). Password resets and the contact form are unaffected. |
 | `PAYLOAD_SERVER_URL` / `NEXT_PUBLIC_BASE_URL` | Public site origin for absolute links and the hosted logo URL (falls back to `http://localhost:3000` locally). Set it to `https://gemprint.ca` in production. |
 
-**How to verify.** `npx vitest run src/lib/emails src/actions/checkout.emails.test.ts src/lib/payments/mark-order-paid.email.test.ts src/lib/wave/service-invoice-email.test.ts src/payload/order-status-emails.test.ts`
+**How to verify.** `npx vitest run src/lib/emails src/actions/checkout.emails.test.ts src/lib/payments/mark-order-paid.email.test.ts src/lib/wave/service-invoice-email.test.ts src/payload/order-status-emails.test.ts src/payload/order-email-endpoints.test.ts src/components/admin/order-emails-panel.test.tsx src/collections/email-log-admin-config.test.ts`
 covers the template builders (logo URL, order number, totals, HTML escaping,
 invoice unpaid/paid variants, tracking safe-URL gating, cancellation
 paid/refunded/unpaid wording), recipient resolution, the claim-then-send log,
@@ -169,7 +214,12 @@ site with Resend mocked (no real emails in tests). In production: place a real
 `order:<id>:payment-receipt` row; create a Wave invoice -> one invoice-ready
 email (paid variant if the order was already paid); move the job to shipped ->
 one tracking email; cancel -> one cancellation email. Repeating any of these
-creates no second email.
+creates no second email. In the admin: open the order -> the **Emails** sidebar
+panel lists the five types with their log status; **Resend** re-sends the
+currently-relevant email to the client's current contact address and bumps
+`attempts` on the same `email-log` row; a manual order shows **Send order
+confirmation** until its confirmation has been sent; the **Orders -> Email Log**
+admin list shows every row (newest first) and is searchable by key/recipient.
 
 ### Collections
 

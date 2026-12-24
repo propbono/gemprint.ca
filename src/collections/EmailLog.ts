@@ -15,8 +15,11 @@ import { isAdminOrOperator } from "../payload/access";
  * missing Resend key). `error` never stores secrets, API keys or bearer URLs.
  *
  * Rows are written only by `src/lib/emails/` through the local API
- * (`overrideAccess: true`) and are operator-readable for the audit trail. A
- * future operator resend reuses the row.
+ * (`overrideAccess: true`) and are operator-readable for the audit trail.
+ * Operators cannot create, hand-edit or delete rows in the admin: the
+ * operator "Emails" panel on the order view resends through the guarded
+ * `POST /api/orders/:id/emails/:type/resend` endpoint, which reuses the
+ * existing row (same unique key) and increments `attempts`.
  */
 export const EmailLog: CollectionConfig = {
   slug: "email-log",
@@ -27,11 +30,24 @@ export const EmailLog: CollectionConfig = {
   admin: {
     group: "Orders",
     useAsTitle: "key",
-    defaultColumns: ["key", "type", "status", "recipient", "sentAt"],
+    defaultColumns: [
+      "type",
+      "status",
+      "recipient",
+      "order",
+      "sentAt",
+      "attempts",
+      "updatedAt",
+    ],
+    // List search across the idempotency key and the addressed recipient.
+    listSearchableFields: ["key", "recipient"],
     description:
-      "Customer order emails: one row per order + email type. The unique key is the idempotency boundary (claimed before sending).",
+      "Customer order emails: one row per order + email type. The unique key is the idempotency boundary (claimed before sending). Read-only here; resend from the order's Emails panel.",
   },
+  defaultSort: "-createdAt",
   access: {
+    // Operators can read the audit trail; rows are written only by the email
+    // library / guarded resend endpoint through the local API (overrideAccess).
     read: isAdminOrOperator,
     create: () => false,
     update: () => false,

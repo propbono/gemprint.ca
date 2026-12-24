@@ -8,6 +8,7 @@ import {
 import { orderArtworkEndpoints } from "../payload/order-artwork-endpoints";
 import { orderCatalogueEndpoints } from "../payload/order-catalogue-endpoints";
 import { applyOrderCreateDefaults } from "../payload/order-defaults";
+import { orderEmailEndpoints } from "../payload/order-email-endpoints";
 import { preventDeletingPaidOrInvoicedOrder } from "../payload/order-delete-guard";
 import {
   preserveReadOnlyOrderFields,
@@ -134,6 +135,7 @@ export const Orders: CollectionConfig = {
     ...orderQuoteEndpoints,
     ...orderWaveEndpoints,
     ...orderStatusEndpoints,
+    ...orderEmailEndpoints,
   ],
   hooks: {
     beforeValidate: [assignOrderNumberBeforeValidate, applyOrderCreateDefaults],
@@ -194,6 +196,18 @@ export const Orders: CollectionConfig = {
         condition: showOnUpdate,
         components: {
           Field: "@/components/admin/wave-invoice-panel#WaveInvoicePanel",
+        },
+      },
+    },
+    {
+      name: "emailActions",
+      type: "ui",
+      label: "Emails",
+      admin: {
+        position: "sidebar",
+        condition: showOnUpdate,
+        components: {
+          Field: "@/components/admin/order-emails-panel#OrderEmailsPanel",
         },
       },
     },
