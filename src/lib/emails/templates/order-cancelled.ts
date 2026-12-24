@@ -149,7 +149,7 @@ function refundPanelHtml(data: OrderCancelledData): string {
     <td style="padding:18px 20px;">
       <h2 style="margin:0 0 8px 0;font-family:${FONT_SANS};font-size:16px;font-weight:700;color:${COLORS.ink};">Your refund</h2>
       <p style="margin:0;font-family:${FONT_SANS};font-size:14px;line-height:1.6;color:${COLORS.body};">
-        We&rsquo;re returning the full <strong style="color:${COLORS.ink};">${escapeHtml(amountLabel)}</strong> you paid. Expect a full refund within 5–10 business days. ${escapeHtml(refundMethodNote(data))} We&rsquo;ll send a separate email the moment the refund is on its way.
+        We&rsquo;re returning the full <strong style="color:${COLORS.ink};">${escapeHtml(amountLabel)}</strong> you paid. Expect a full refund within 5–10 business days. ${escapeHtml(refundMethodNote(data))}
       </p>
     </td>
   </tr>
@@ -275,7 +275,7 @@ function buildTextBody(
   } else if (data.paid) {
     lines.push(
       "Your refund",
-      `We're returning the full ${formatCad(data.paidAmount)} you paid. Expect a full refund within 5–10 business days. ${refundMethodNote(data)} We'll send a separate email the moment the refund is on its way.`
+      `We're returning the full ${formatCad(data.paidAmount)} you paid. Expect a full refund within 5–10 business days. ${refundMethodNote(data)}`
     );
   } else {
     lines.push(

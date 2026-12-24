@@ -291,6 +291,8 @@ describe("order-cancelled template", () => {
       expect(body).toContain("full refund within 5\u201310 business days");
       expect(body).toContain("Interac e-Transfers are returned");
       expect(body).toContain("https://gemprint.ca/account/orders/GEM-1530");
+      expect(body).not.toContain("separate email");
+      expect(body).not.toContain("the moment the refund");
     }
   });
 
