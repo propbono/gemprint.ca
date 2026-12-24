@@ -347,7 +347,9 @@ describe("order-cancelled template", () => {
     for (const body of [email.html, email.text]) {
       expect(body).toContain("Your refund");
       expect(body).toContain("already been refunded");
-      expect(body).toContain("typically appears within 5\u201310 business days");
+      expect(body).toContain(
+        "typically appears within 5\u201310 business days"
+      );
       expect(body).toContain("Refunded");
       expect(body).toContain("Interac e-Transfer");
       expect(body).not.toContain("Expect a full refund");

@@ -757,7 +757,7 @@ global (Admin → Payments → Wave Invoicing):
 | `hstSalesTaxId` | The Wave SalesTax id for **HST 13%** (Ontario; place of supply = delivery province). |
 | `productId` | The one generic Wave product **"Print order"** used for every invoice line. |
 | `paymentAccountId` | The Wave account (CASH_AND_BANK or a clearing account) to record payments against. |
-| `sendEmail` | Off by default (**false**): Wave does not email invoices — the customer downloads the PDF from `/account` (or we email it ourselves later). Enable only if Wave's `Business.emailSendEnabled` is also turned on. |
+| `sendEmail` | Off by default (**false**): Wave does not email invoices — Gemprint sends its own branded invoice-ready email instead (see "Order emails") and the customer can also download the PDF from `/account`. Enable only if Wave's `Business.emailSendEnabled` is also turned on; when Wave emails the invoice, our own invoice-ready email is skipped. |
 | `dueDays` | Due in N days from the invoice date (default **0** = due on receipt). |
 
 No secrets are stored in the DB — the API token lives only in
@@ -782,9 +782,10 @@ endpoint, which resolves (or creates) the Wave customer by email, creates a
 delivery lines (HST 13% on each), and stores the invoice id/number/URLs on the
 order. **Wave does not email invoices by default**: `sendEmail` defaults to
 `false`, so `invoiceSend` is never called unless an operator explicitly turns
-the checkbox on (and the Wave business has `emailSendEnabled`). The customer
-downloads the invoice PDF from `/account`; we email it ourselves later if
-needed. A skipped send never blocks storing the link. An order that already has
+the checkbox on (and the Wave business has `emailSendEnabled`). Gemprint sends
+its own branded invoice-ready email (see "Order emails") unless
+Wave emailed the invoice; the customer can also download the PDF from
+`/account`. A skipped send never blocks storing the link. An order that already has
 a `waveInvoiceId` returns the existing link and never creates a second invoice.
 
 **Recording the payment (idempotent).** When an order that already has a Wave

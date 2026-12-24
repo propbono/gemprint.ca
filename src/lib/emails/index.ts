@@ -55,12 +55,12 @@ import type { EmailSendOutcome, EmailType, SendEmailResult } from "./types";
  * - `sendOrderCancelled(payload, order)` — called by the same hook on the
  *   `jobStatus -> cancelled` transition.
  *
- * Both notifiers are advisory: they resolve the recipient, build the template,
- * claim the `email-log` row (a `skipped` row when there is no valid recipient
- * or order emails are disabled), send through Resend with a short timeout, and
- * record the result. Everything is wrapped in try/catch — a notifier never
- * throws, so checkout, payment confirmation and webhook responses can never be
- * failed by an email problem.
+ * Every notifier is advisory: it resolves the recipient, builds the template,
+ * claims the `email-log` row (a `skipped` row when there is no valid recipient
+ * or order emails are disabled), sends through Resend with a short timeout, and
+ * records the result. Everything is wrapped in try/catch — a notifier never
+ * throws, so checkout, payment confirmation, invoice creation, webhook
+ * responses and order status updates can never be failed by an email problem.
  *
  * Idempotency: the unique `email-log.key` (`order:<orderId>:<emailType>`) is
  * claimed BEFORE the send. A duplicate key returns `{ status: "duplicate" }`

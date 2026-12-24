@@ -1,8 +1,7 @@
 /**
  * Shared types for customer order emails.
  *
- * The five email types are the full catalogue; slice 1 ships the builders and
- * triggers for `order-confirmation` and `payment-receipt` only.
+ * The five email types are the full catalogue of customer order emails.
  */
 
 export type EmailType =
