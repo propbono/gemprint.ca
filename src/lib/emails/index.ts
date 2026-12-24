@@ -530,6 +530,8 @@ async function beginResendAttempt(
     subject: email.subject,
     status: "pending" as const,
     error: null,
+    sentAt: null,
+    providerId: null,
   };
 
   const updateExisting = async (row: LogRow): Promise<number | string> => {
