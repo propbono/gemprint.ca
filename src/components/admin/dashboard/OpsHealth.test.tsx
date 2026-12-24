@@ -1,7 +1,7 @@
+import { buildOpsHealth } from "@/lib/admin/dashboard-stats";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { buildOpsHealth } from "@/lib/admin/dashboard-stats";
 import { OpsHealth } from "./OpsHealth";
 
 vi.mock("next/link", () => ({

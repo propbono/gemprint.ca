@@ -1,7 +1,7 @@
+import type { RecentOrderRow } from "@/lib/admin/dashboard-stats";
 import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { RecentOrderRow } from "@/lib/admin/dashboard-stats";
 import { RecentOrders } from "./RecentOrders";
 
 vi.mock("next/link", () => ({

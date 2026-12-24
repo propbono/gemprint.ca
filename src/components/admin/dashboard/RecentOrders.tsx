@@ -1,10 +1,10 @@
-import Link from "next/link";
 import type {
   OrderChannel,
   PaymentStatus,
   RecentOrderRow,
 } from "@/lib/admin/dashboard-stats";
 import { JOB_STATUS_LABELS } from "@/payload/order-status-transition";
+import Link from "next/link";
 import { formatCurrency, formatRelativeTime } from "./format";
 import { COLORS, pillToneStyle, styles } from "./styles";
 

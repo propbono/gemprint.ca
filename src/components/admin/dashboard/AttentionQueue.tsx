@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { AttentionCount } from "@/lib/admin/dashboard-data";
-import { COLORS, styles, TONE_COLORS } from "./styles";
+import Link from "next/link";
+import { COLORS, TONE_COLORS, styles } from "./styles";
 
 /**
  * "Needs attention" queue — the first thing the operator sees.

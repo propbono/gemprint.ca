@@ -105,9 +105,9 @@ in `src/payload/order-lifecycle.ts`), `product-categories` (each with an editabl
 `payment-events` (operator-readable webhook dedupe/audit store for the payments
 foundation), `product-prices` (the SinaLite price cache, one sparse row per
 product × option combination actually quoted — see "Price catalogue" below),
-and `pending-uploads` (hidden,
-DB-backed quota/sweep state for the upload flow — see "Print-file storage"
-below). A `pricing` global stores the default markup, the GTA/Ontario/outside-Ontario
+and `pending-uploads` (hidden from the admin nav, surfaced by the operator
+dashboard launcher; DB-backed quota/sweep state for the upload flow — see
+"Print-file storage" below). A `pricing` global stores the default markup, the GTA/Ontario/outside-Ontario
 flat-rate shipping numbers and the price-refresh cadence/status. Access control is in `src/payload/access.ts` — operators see
 everything; customers may only read their own client's orders.
 

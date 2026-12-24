@@ -1,4 +1,4 @@
-import { barHeights, type TrendPoint } from "@/lib/admin/dashboard-stats";
+import { type TrendPoint, barHeights } from "@/lib/admin/dashboard-stats";
 import { formatCurrency, formatDayLong, formatDayShort } from "./format";
 import { COLORS, styles } from "./styles";
 

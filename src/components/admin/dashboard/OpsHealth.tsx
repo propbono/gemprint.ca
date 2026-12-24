@@ -1,6 +1,6 @@
+import type { OpsHealth as OpsHealthData } from "@/lib/admin/dashboard-stats";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { OpsHealth as OpsHealthData } from "@/lib/admin/dashboard-stats";
 import { formatCount, formatRelativeTime } from "./format";
 import { COLORS, pillToneStyle, styles } from "./styles";
 

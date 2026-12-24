@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 // same way the app does (see src/payload/order-list-config.test.ts).
 import configPromise from "../../../../payload.config";
 import {
-  buildLauncherGroups,
   type LauncherConfig,
+  buildLauncherGroups,
 } from "./CollectionsLauncher";
 
 const DASHBOARD_COMPONENT =

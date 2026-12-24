@@ -1,18 +1,18 @@
-import { render, screen } from "@testing-library/react";
-import type { AdminViewServerProps } from "payload";
-import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type DashboardData,
   loadDashboardData,
 } from "@/lib/admin/dashboard-data";
 import {
   ATTENTION_BUCKETS,
+  type OrderLite,
   buildOpsHealth,
   computeDailyTrend,
   computeStats,
-  type OrderLite,
 } from "@/lib/admin/dashboard-stats";
+import { render, screen } from "@testing-library/react";
+import type { AdminViewServerProps } from "payload";
+import type { ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OperatorDashboard } from "./OperatorDashboard";
 
 vi.mock("@payloadcms/ui", () => ({

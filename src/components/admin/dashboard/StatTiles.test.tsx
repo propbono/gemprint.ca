@@ -1,6 +1,6 @@
+import { type OrderLite, computeStats } from "@/lib/admin/dashboard-stats";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { computeStats, type OrderLite } from "@/lib/admin/dashboard-stats";
 import { StatTiles } from "./StatTiles";
 
 const NOW = new Date("2026-01-15T17:00:00.000Z");

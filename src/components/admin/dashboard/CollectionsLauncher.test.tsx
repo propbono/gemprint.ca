@@ -2,9 +2,9 @@ import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
-  buildLauncherGroups,
   CollectionsLauncher,
   type LauncherConfig,
+  buildLauncherGroups,
 } from "./CollectionsLauncher";
 
 vi.mock("next/link", () => ({

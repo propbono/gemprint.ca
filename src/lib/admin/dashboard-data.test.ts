@@ -2,9 +2,9 @@
 import type { Payload, PayloadRequest } from "payload";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  loadDashboardData,
   RECENT_ORDERS_LIMIT,
   TREND_DAYS,
+  loadDashboardData,
 } from "./dashboard-data";
 import { ATTENTION_BUCKETS } from "./dashboard-stats";
 

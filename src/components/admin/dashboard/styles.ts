@@ -1,5 +1,5 @@
-import type { CSSProperties } from "react";
 import type { AttentionTone } from "@/lib/admin/dashboard-stats";
+import type { CSSProperties } from "react";
 
 /**
  * Shared inline-style objects for the operator dashboard.

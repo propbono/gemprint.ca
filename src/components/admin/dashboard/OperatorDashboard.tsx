@@ -1,20 +1,20 @@
-import { Gutter } from "@payloadcms/ui";
-import type { AdminViewServerProps } from "payload";
 import { loadDashboardData } from "@/lib/admin/dashboard-data";
 import { isAdminOrOperator } from "@/payload/access";
+import { Gutter } from "@payloadcms/ui";
+import type { AdminViewServerProps } from "payload";
 import { AttentionQueue } from "./AttentionQueue";
 import {
-  adminRouteOf,
   CollectionsLauncher,
   type LauncherConfig,
+  adminRouteOf,
 } from "./CollectionsLauncher";
-import { formatTorontoDate } from "./format";
 import { OpsHealth } from "./OpsHealth";
 import { QuickActions } from "./QuickActions";
 import { RecentOrders } from "./RecentOrders";
 import { StatTiles } from "./StatTiles";
-import { styles } from "./styles";
 import { TrendChart } from "./TrendChart";
+import { formatTorontoDate } from "./format";
+import { styles } from "./styles";
 
 /**
  * Custom Payload dashboard view (`admin.components.views.dashboard`).

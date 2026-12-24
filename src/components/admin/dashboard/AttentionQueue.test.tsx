@@ -1,8 +1,8 @@
+import type { AttentionCount } from "@/lib/admin/dashboard-data";
+import { ATTENTION_BUCKETS } from "@/lib/admin/dashboard-stats";
 import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { AttentionCount } from "@/lib/admin/dashboard-data";
-import { ATTENTION_BUCKETS } from "@/lib/admin/dashboard-stats";
 import { AttentionQueue } from "./AttentionQueue";
 
 vi.mock("next/link", () => ({

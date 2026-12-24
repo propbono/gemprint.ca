@@ -1,10 +1,10 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
 import {
-  computeDailyTrend,
   type OrderLite,
   type TrendPoint,
+  computeDailyTrend,
 } from "@/lib/admin/dashboard-stats";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { TrendChart } from "./TrendChart";
 
 const NOW = new Date("2026-01-15T17:00:00.000Z");
