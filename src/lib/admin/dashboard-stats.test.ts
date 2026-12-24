@@ -1,29 +1,29 @@
-// @vitest-environment node
-import { describe, expect, it } from "vitest";
 import {
   JOB_STATUS_VALUES,
   type JobStatus,
 } from "@/payload/order-status-transition";
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
 import {
   ATTENTION_BUCKETS,
+  DAY_MS,
   ORDERS_ADMIN_PATH,
+  type OrderLite,
+  STATS_WINDOWS,
   barHeights,
   buildOpsHealth,
   computeDailyTrend,
   computeStats,
-  DAY_MS,
   dayKey,
   endOfTorontoDay,
   formatElapsedAge,
   lastDayKeys,
   normalizePriceRefreshDays,
   ordersListHref,
-  type OrderLite,
   priceRefreshHealth,
+  serializeWhere,
   stalePriceCutoff,
   startOfTorontoDay,
-  STATS_WINDOWS,
-  serializeWhere,
   windowBounds,
 } from "./dashboard-stats";
 
@@ -622,6 +622,7 @@ describe("ops health helpers", () => {
         thresholdDays: 1.5,
         lastRefreshAt: "2026-01-15T06:00:00.000Z",
       },
+      priceRefreshCursorActive: false,
       stalePriceRows: 12,
       pendingUploads: 4,
       activeProducts: 25,
@@ -640,9 +641,26 @@ describe("ops health helpers", () => {
       now: NOW,
     });
     expect(ops.priceRefresh).toBeNull();
+    expect(ops.priceRefreshCursorActive).toBe(false);
     expect(ops.lastWaveStatusSyncedAt).toBeNull();
     expect(ops.waveSyncAge).toBe("never");
     expect(ops.activeProducts).toBe(25);
+  });
+
+  it("flags a non-empty price refresh cursor as an unfinished run", () => {
+    const ops = buildOpsHealth({
+      pricing: {
+        lastPriceRefreshAt: "2026-01-15T06:00:00.000Z",
+        priceRefreshDays: "1",
+        priceRefreshCursor: " 4821 ",
+      },
+      stalePriceRows: 0,
+      pendingUploads: 0,
+      activeProducts: 25,
+      lastWaveStatusSyncedAt: null,
+      now: NOW,
+    });
+    expect(ops.priceRefreshCursorActive).toBe(true);
   });
 });
 

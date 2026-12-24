@@ -4,15 +4,15 @@ import { cache } from "react";
 import {
   ATTENTION_BUCKETS,
   type AttentionBucket,
-  buildOpsHealth,
-  computeDailyTrend,
-  computeStats,
   type DashboardStats,
   type OpsHealth,
   type OrderLite,
   type RecentOrderRow,
-  stalePriceCutoff,
   type TrendPoint,
+  buildOpsHealth,
+  computeDailyTrend,
+  computeStats,
+  stalePriceCutoff,
   windowBounds,
 } from "./dashboard-stats";
 
@@ -183,7 +183,7 @@ async function loadOpsHealth(
 ): Promise<OpsHealth | null> {
   const pricing = await attempt<Pick<
     Pricing,
-    "lastPriceRefreshAt" | "priceRefreshDays"
+    "lastPriceRefreshAt" | "priceRefreshDays" | "priceRefreshCursor"
   > | null>(
     () =>
       payload.findGlobal({
@@ -213,10 +213,6 @@ async function loadOpsHealth(
         return result.totalDocs;
       }, null),
       attempt(async () => {
-        // NOTE: the `pending-uploads` collection currently denies all reads
-        // (`read: () => false`), so with `overrideAccess: false` this count
-        // yields null (attempt catches the Forbidden error) until slice 2
-        // relaxes operator access for this aggregate.
         const result = await payload.count({
           collection: "pending-uploads",
           where: {

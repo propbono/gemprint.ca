@@ -1,4 +1,5 @@
 import type { CollectionConfig } from "payload";
+import { isAdminOrOperator } from "../payload/access";
 
 /**
  * DB-backed pending-upload records for the storefront artwork upload flow and
@@ -26,7 +27,7 @@ export const PendingUploads: CollectionConfig = {
     useAsTitle: "storageKey",
   },
   access: {
-    read: () => false,
+    read: isAdminOrOperator,
     create: () => false,
     update: () => false,
     delete: () => false,

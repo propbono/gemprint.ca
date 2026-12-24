@@ -2,9 +2,9 @@
 import type { Payload, PayloadRequest } from "payload";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  loadDashboardData,
   RECENT_ORDERS_LIMIT,
   TREND_DAYS,
+  loadDashboardData,
 } from "./dashboard-data";
 import { ATTENTION_BUCKETS } from "./dashboard-stats";
 
@@ -116,6 +116,7 @@ function createPayload() {
   const findGlobal = vi.fn(async (_args: FindGlobalArgs) => ({
     priceRefreshDays: "1",
     lastPriceRefreshAt: "2026-01-15T06:00:00.000Z",
+    priceRefreshCursor: null as string | null,
   }));
 
   const payload = { count, find, findGlobal } as unknown as Payload;
@@ -392,6 +393,7 @@ describe("loadDashboardData ops health", () => {
         thresholdDays: 1.5,
         lastRefreshAt: "2026-01-15T06:00:00.000Z",
       },
+      priceRefreshCursorActive: false,
       stalePriceRows: 12,
       pendingUploads: 4,
       activeProducts: 25,
@@ -439,6 +441,18 @@ describe("loadDashboardData ops health", () => {
       overrideAccess: false,
       req,
     });
+  });
+
+  it("reports an active price refresh cursor from the pricing global", async () => {
+    mocks.findGlobal.mockResolvedValue({
+      priceRefreshDays: "1",
+      lastPriceRefreshAt: "2026-01-15T06:00:00.000Z",
+      priceRefreshCursor: "4821",
+    });
+
+    const data = await loadDashboardData(mocks.payload, req);
+    expect(data.ops?.priceRefreshCursorActive).toBe(true);
+    expect(data.ops?.priceRefresh).not.toBeNull();
   });
 
   it("keeps the other ops values when the pricing read fails", async () => {

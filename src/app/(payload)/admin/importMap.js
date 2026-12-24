@@ -3,6 +3,7 @@ import { OrderStatusPanel as OrderStatusPanel_2314fa86a1141573d7a4fe169d4754b9 }
 import { WaveInvoicePanel as WaveInvoicePanel_204bcb97d90888953f63c6ab23fe6c6b } from '@/components/admin/wave-invoice-panel'
 import { OrderItemArtworkDownload as OrderItemArtworkDownload_3a78fc34ffe4deb1c0983615b6756ef6 } from '@/components/admin/order-item-artwork'
 import { OrderItemsField as OrderItemsField_48eac9e77776761aec8398609aebfea5 } from '@/components/admin/order-items'
+import { OperatorDashboard as OperatorDashboard_9ce83d52ffd256443c5fe36afe9c029b } from '@/components/admin/dashboard/OperatorDashboard'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 
 /** @type import('payload').ImportMap */
@@ -12,5 +13,6 @@ export const importMap = {
   "@/components/admin/wave-invoice-panel#WaveInvoicePanel": WaveInvoicePanel_204bcb97d90888953f63c6ab23fe6c6b,
   "@/components/admin/order-item-artwork#OrderItemArtworkDownload": OrderItemArtworkDownload_3a78fc34ffe4deb1c0983615b6756ef6,
   "@/components/admin/order-items#OrderItemsField": OrderItemsField_48eac9e77776761aec8398609aebfea5,
+  "@/components/admin/dashboard/OperatorDashboard#OperatorDashboard": OperatorDashboard_9ce83d52ffd256443c5fe36afe9c029b,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
 }
