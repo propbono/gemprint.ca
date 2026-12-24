@@ -97,12 +97,12 @@ it to the public site URL in production.
 ### Order emails
 
 Customer transactional emails live in `src/lib/emails/` (sender, idempotency
-log, recipient resolution and plain inline-styled templates). **Slice 1 ships
-two emails**: the **order confirmation** (site orders only) and the **payment
-receipt**; invoice-ready, shipped-tracking and order-cancelled — plus an
-operator resend view — are scheduled for later slices. Both shipped emails are
-rendered from plain TypeScript builders (no React/Tailwind, no SVG) with a
-shared 600px table layout: hosted PNG wordmark
+log, recipient resolution and plain inline-styled templates). **All five
+emails ship now**: **order confirmation**, **payment receipt**,
+**invoice-ready**, **shipped-tracking** and **order-cancelled**. The operator
+resend view + `email-log` admin UI are scheduled for a later slice. Every
+email is rendered from plain TypeScript builders (no React/Tailwind, no SVG)
+with a shared 600px table layout: hosted PNG wordmark
 (`/images/gemprint-logo-email.png`), cyan bar, mono uppercase kicker, rounded
 cards, and the business details from `src/utils/constants.tsx` in the
 transactional footer. Every template returns `{ subject, html, text }` — the
@@ -114,26 +114,39 @@ plain-text alternative carries the same content and links.
 | --- | --- | --- |
 | `order-confirmation` | `src/actions/checkout.ts` `placeOrder()`, right after `createOrderWithUniqueNumber()` returns | Site orders only — this action is the only site-order creation path; manual admin orders never auto-send a confirmation. |
 | `payment-receipt` | `src/lib/payments/mark-order-paid.ts` `markOrderPaid()`, after the paid update succeeds | Only on the real unpaid -> paid transition (`alreadyPaid` repeats return early and never send). Passes the method label (`interac` -> "Interac e-Transfer", `stripe` -> "Credit card"). Renders the invoice PDF link only when `wavePdfUrl` already exists; otherwise it links to the account (when the client has a customer login). |
+| `invoice-ready` | `src/lib/wave/service.ts` `finalizeInvoice()`, after the Wave invoice fields are stored and after `maybeSendInvoiceEmail()` | Sent for site **and** manual orders. Skipped when Wave itself emailed the invoice (`emailed === true`). Two variants chosen at render time from the order's current `paymentStatus`: **unpaid** (Amount due + How-to-pay box with Interac e-Transfer receiver, amount, order-number memo and auto-deposit note, plus card instructions) or **paid** (PAID badge, paid date (when recorded) + method label, amount, no How-to-pay box). Only the customer-readable `wavePdfUrl` (http/https only) is ever linked; the operator-only `waveInvoiceUrl` is never included. Site-order-first and paid-first ordering both produce the right variant because the template reads current payment state and the `email-log` key is per type. |
+| `shipped-tracking` | `src/payload/order-status-emails.ts` guarded `Orders.hooks.afterChange`, on the transition `previousDoc.jobStatus !== "shipped" && doc.jobStatus === "shipped"` | Carrier + tracking number; the **Track shipment** button and copyable link appear only when `safeTrackingUrl(trackingUrl)` returns a safe http/https URL (otherwise the number is shown as plain text). Includes items/total, delivery address and the account link when the client has a customer login. Still sends (without the tracking card) when tracking fields are all empty. |
+| `order-cancelled` | Same `afterChange` hook, on the transition `previousDoc.jobStatus !== "cancelled" && doc.jobStatus === "cancelled"` | Order number, placed/cancelled dates, payment state and items. **Paid** orders get the refund paragraph (default "full refund within 5–10 business days" + payment-method note); already-**refunded** orders get the "already been refunded" wording; **unpaid** orders get the "nothing was charged" wording with no refund promise. |
+
+**Deliberately silent statuses:** `in_production`, `delivered`, `on_hold` (and
+`quote` / `paid` job-status edits — the payment receipt covers the real
+payment). The status hook fires only on an update with a `previousDoc` whose
+`jobStatus` actually changed into `shipped` or `cancelled`; creates, backfills
+and ordinary edits to already-shipped/cancelled orders are ignored.
 
 **Log, idempotency & failure model.** Every automatic email is recorded in the
 `email-log` collection (operator-readable, admin group Orders). `key` is
 `order:<orderId>:<emailType>` and is **unique**: the row is claimed with
 `status: "pending"` BEFORE the send (the same claim pattern as
 `payment-events`), so a duplicate key skips the send and returns
-`duplicate` — at-most-once, no duplicate customer email from a webhook replay
-or double confirm. After the send the row is updated to `sent` (with the Resend
-message id in `providerId` and `sentAt`), `failed` (sanitized `error`) or
-`skipped` (no valid recipient on file, `ORDER_EMAILS_ENABLED` off, or
-`RESEND_API_KEY` unset). `error` never contains API keys, bearer tokens or Wave
-URLs. Sends go through the Resend SDK with a ~5s timeout; every notifier wraps
-everything in `try/catch` and never throws, so an email problem can never fail
-checkout, payment confirmation or a webhook response. A process crash between
-claim and send leaves the row `pending` (deliberate at-most-once; the operator
-resend in a later slice is the recovery path).
+`duplicate` — at-most-once, no duplicate customer email from a webhook replay,
+double confirm or repeated status edit. After the send the row is updated to
+`sent` (with the Resend message id in `providerId` and `sentAt`), `failed`
+(sanitized `error`) or `skipped` (no valid recipient on file,
+`ORDER_EMAILS_ENABLED` off, or `RESEND_API_KEY` unset). `error` never contains
+API keys, bearer tokens or Wave URLs. Sends go through the Resend SDK with a
+~5s timeout; every notifier wraps everything in `try/catch` and never throws,
+and the status hook always returns `doc`, so an email problem can never fail
+checkout, payment confirmation, invoice creation, a webhook response or an
+order status update. A process crash between claim and send leaves the row
+`pending` (deliberate at-most-once; the operator resend in a later slice is the
+recovery path).
 
 **Escape hatch.** Programmatic callers can pass `{ skipOrderEmails: true }` to
-`markOrderPaid` (migrations/seeds) or `{ skip: true }` to the notifier helpers
-(`sendOrderConfirmation` / `sendPaymentReceipt`) to suppress customer sends.
+`markOrderPaid` (migrations/seeds), set `req.context.skipOrderEmails = true` on
+an order update to suppress status emails, or pass `{ skip: true }` to any
+notifier helper (`sendOrderConfirmation`, `sendPaymentReceipt`,
+`sendInvoiceReady`, `sendOrderShipped`, `sendOrderCancelled`).
 
 **Configuration** (all optional — missing envs never break the site):
 
@@ -145,14 +158,18 @@ resend in a later slice is the recovery path).
 | `ORDER_EMAILS_ENABLED` | Kill switch for all customer order emails; on by default, `false` / `0` disables (skipped rows). Password resets and the contact form are unaffected. |
 | `PAYLOAD_SERVER_URL` / `NEXT_PUBLIC_BASE_URL` | Public site origin for absolute links and the hosted logo URL (falls back to `http://localhost:3000` locally). Set it to `https://gemprint.ca` in production. |
 
-**How to verify.** `npx vitest run src/lib/emails src/actions/checkout.emails.test.ts src/lib/payments/mark-order-paid.email.test.ts`
-covers the template builders (logo URL, order number, totals, HTML escaping),
-recipient resolution, the claim-then-send log, failure/timeout safety, the
-`ORDER_EMAILS_ENABLED` flag and both trigger call sites with Resend mocked (no
-real emails in tests). In production: place a real (or test) site order -> one
-confirmation email and one `order:<id>:order-confirmation` row; confirm payment
--> one receipt and one `order:<id>:payment-receipt` row; repeating the confirm
-or replaying a webhook creates no second email.
+**How to verify.** `npx vitest run src/lib/emails src/actions/checkout.emails.test.ts src/lib/payments/mark-order-paid.email.test.ts src/lib/wave/service-invoice-email.test.ts src/payload/order-status-emails.test.ts`
+covers the template builders (logo URL, order number, totals, HTML escaping,
+invoice unpaid/paid variants, tracking safe-URL gating, cancellation
+paid/refunded/unpaid wording), recipient resolution, the claim-then-send log,
+failure/timeout safety, the `ORDER_EMAILS_ENABLED` flag and every trigger call
+site with Resend mocked (no real emails in tests). In production: place a real
+(or test) site order -> one confirmation email and one
+`order:<id>:order-confirmation` row; confirm payment -> one receipt and one
+`order:<id>:payment-receipt` row; create a Wave invoice -> one invoice-ready
+email (paid variant if the order was already paid); move the job to shipped ->
+one tracking email; cancel -> one cancellation email. Repeating any of these
+creates no second email.
 
 ### Collections
 
@@ -740,7 +757,7 @@ global (Admin → Payments → Wave Invoicing):
 | `hstSalesTaxId` | The Wave SalesTax id for **HST 13%** (Ontario; place of supply = delivery province). |
 | `productId` | The one generic Wave product **"Print order"** used for every invoice line. |
 | `paymentAccountId` | The Wave account (CASH_AND_BANK or a clearing account) to record payments against. |
-| `sendEmail` | Off by default (**false**): Wave does not email invoices — the customer downloads the PDF from `/account` (or we email it ourselves later). Enable only if Wave's `Business.emailSendEnabled` is also turned on. |
+| `sendEmail` | Off by default (**false**): Wave does not email invoices — Gemprint sends its own branded invoice-ready email instead (see "Order emails") and the customer can also download the PDF from `/account`. Enable only if Wave's `Business.emailSendEnabled` is also turned on; when Wave emails the invoice, our own invoice-ready email is skipped. |
 | `dueDays` | Due in N days from the invoice date (default **0** = due on receipt). |
 
 No secrets are stored in the DB — the API token lives only in
@@ -765,9 +782,10 @@ endpoint, which resolves (or creates) the Wave customer by email, creates a
 delivery lines (HST 13% on each), and stores the invoice id/number/URLs on the
 order. **Wave does not email invoices by default**: `sendEmail` defaults to
 `false`, so `invoiceSend` is never called unless an operator explicitly turns
-the checkbox on (and the Wave business has `emailSendEnabled`). The customer
-downloads the invoice PDF from `/account`; we email it ourselves later if
-needed. A skipped send never blocks storing the link. An order that already has
+the checkbox on (and the Wave business has `emailSendEnabled`). Gemprint sends
+its own branded invoice-ready email (see "Order emails") unless
+Wave emailed the invoice; the customer can also download the PDF from
+`/account`. A skipped send never blocks storing the link. An order that already has
 a `waveInvoiceId` returns the existing link and never creates a second invoice.
 
 **Recording the payment (idempotent).** When an order that already has a Wave

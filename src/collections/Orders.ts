@@ -19,6 +19,7 @@ import {
   validateOrderNumber,
 } from "../payload/order-number";
 import { orderQuoteEndpoints } from "../payload/order-quote-endpoints";
+import { sendOrderStatusEmails } from "../payload/order-status-emails";
 import { orderStatusEndpoints } from "../payload/order-status-endpoints";
 import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
 
@@ -141,6 +142,7 @@ export const Orders: CollectionConfig = {
       recalculateOrderItems,
       enforceJobStatusLifecycle,
     ],
+    afterChange: [sendOrderStatusEmails],
     beforeDelete: [preventDeletingPaidOrInvoicedOrder],
   },
   fields: [
