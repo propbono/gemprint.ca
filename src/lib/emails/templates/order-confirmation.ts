@@ -126,7 +126,7 @@ export function orderConfirmationItems(
   return rows;
 }
 
-function deliveryOf(order: Pick<Order, "shippingAddress">): {
+export function orderDeliveryOf(order: Pick<Order, "shippingAddress">): {
   label: string;
   lines: string[];
 } | null {
@@ -189,7 +189,7 @@ export function buildOrderConfirmationData(
     shipping: typeof totals.shipping === "number" ? totals.shipping : 0,
     tax: typeof totals.tax === "number" ? totals.tax : 0,
     total: typeof totals.total === "number" ? totals.total : 0,
-    delivery: deliveryOf(order),
+    delivery: orderDeliveryOf(order),
     websiteUrl: siteUrl,
     payUrl: `${siteUrl}/checkout/confirmation?order=${encodeURIComponent(orderNumber)}`,
     accountUrl,

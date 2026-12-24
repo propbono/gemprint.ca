@@ -17,6 +17,7 @@
  */
 
 import { roundMoney } from "@/lib/checkout";
+import { sendInvoiceReady } from "@/lib/emails";
 import { clientEmailAddress } from "@/lib/emails/recipient";
 import type { Address, Client, Order } from "@/payload-types";
 import { getPayload } from "payload";
@@ -912,7 +913,8 @@ type InvoiceFinalization = {
   paymentSkippedReason: string | null;
 };
 
-async function finalizeInvoice(
+/** Exported for tests (the invoice-ready trigger lives here). */
+export async function finalizeInvoice(
   payload: Payload,
   orderId: number | string,
   order: Order,
@@ -928,7 +930,7 @@ async function finalizeInvoice(
   }
 ): Promise<InvoiceFinalization> {
   // Store the link FIRST — email/payment must never block storing it.
-  await payload.update({
+  const updatedOrder = (await payload.update({
     collection: "orders",
     id: orderId,
     overrideAccess: true,
@@ -940,7 +942,7 @@ async function finalizeInvoice(
       waveInvoicedAt: new Date().toISOString(),
       invoiceStatus: created.status ?? undefined,
     },
-  });
+  })) as Order | null | undefined;
 
   const emailResult = await maybeSendInvoiceEmail(
     settings,
@@ -948,6 +950,17 @@ async function finalizeInvoice(
     email,
     created.invoiceId
   );
+
+  // Customer invoice email: our own branded template, unless Wave itself
+  // emailed the invoice (`emailed === true`). Advisory — never blocks the
+  // stored invoice fields.
+  if (!emailResult.emailed) {
+    try {
+      await sendInvoiceReady(payload, updatedOrder ?? order);
+    } catch {
+      // Advisory only — the invoice fields are already committed.
+    }
+  }
 
   if (order.paymentStatus !== "paid") {
     return {

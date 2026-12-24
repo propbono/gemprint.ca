@@ -1,4 +1,8 @@
 import { roundMoney } from "@/lib/checkout";
+import {
+  DEFAULT_INTERAC_ETRANSFER_EMAIL,
+  interacReceiverEmail,
+} from "@/lib/payments/interac-config";
 import { getPayload } from "payload";
 import config from "../../../../payload.config";
 import type {
@@ -26,8 +30,7 @@ import type {
 
 export const INTERAC_PROVIDER_ID = "interac";
 
-/** Gemprint's Interac e-Transfer receiving address (auto-deposit is ON). */
-export const DEFAULT_INTERAC_ETRANSFER_EMAIL = "maimuna.gabeyre@gemprint.ca";
+export { DEFAULT_INTERAC_ETRANSFER_EMAIL, interacReceiverEmail };
 
 /**
  * Interac e-Transfer is on by default (it needs no third-party credentials —
@@ -51,13 +54,6 @@ export function interacEnabled(
   if (flag == null || flag.trim() === "") return true;
   const normalized = flag.trim().toLowerCase();
   return normalized !== "false" && normalized !== "0";
-}
-
-export function interacReceiverEmail(
-  env: Record<string, string | undefined> = process.env
-): string {
-  const email = (env.INTERAC_ETRANSFER_EMAIL ?? "").trim();
-  return email === "" ? DEFAULT_INTERAC_ETRANSFER_EMAIL : email;
 }
 
 /** Format a dollar amount the way the customer should send it. */
