@@ -162,9 +162,10 @@ export function buildShippedTrackingEmail(
   const accountNote = data.accountUrl
     ? `<p style="margin:0 0 24px 0;font-family:${FONT_SANS};font-size:14px;line-height:1.6;color:${COLORS.body};">You can also see this order, its invoice and tracking in <a href="${escapeHref(data.accountUrl)}" style="color:${COLORS.link};text-decoration:underline;">your Gemprint account</a>.</p>`
     : "";
-  const trackingFallback = !data.trackingUrl
-    ? `<p style="margin:0 0 24px 0;font-family:${FONT_SANS};font-size:14px;line-height:1.6;color:${COLORS.body};">We&rsquo;ll email you again with a tracking link if the carrier provides one.</p>`
-    : "";
+  const trackingFallback =
+    !data.carrier && !data.trackingNumber && !data.trackingUrl
+      ? `<p style="margin:0 0 24px 0;font-family:${FONT_SANS};font-size:14px;line-height:1.6;color:${COLORS.body};">We don&rsquo;t have tracking details for this shipment yet &mdash; reply to this email and we&rsquo;ll help you track it down.</p>`
+      : "";
 
   const deliveryHtml = data.delivery
     ? `${headingHtml(data.delivery.label, { size: 16, marginBottom: 8 })}
@@ -221,7 +222,7 @@ function buildTextBody(
     lines.push("");
   } else {
     lines.push(
-      "We'll email you again with a tracking link if the carrier provides one.",
+      "We don't have tracking details for this shipment yet — reply to this email and we'll help you track it down.",
       ""
     );
   }

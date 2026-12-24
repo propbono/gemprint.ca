@@ -235,6 +235,8 @@ describe("shipped-tracking template", () => {
       expect(email.html).not.toContain("not-a-url");
       expect(email.text).not.toContain("Track shipment");
       expect(email.text).not.toContain("javascript:");
+      expect(email.html).not.toContain("We don&rsquo;t have tracking details");
+      expect(email.text).not.toContain("We don't have tracking details");
     }
   });
 
@@ -255,7 +257,8 @@ describe("shipped-tracking template", () => {
     expect(email.html).not.toContain("Tracking number");
     expect(email.html).not.toContain("/account/orders/");
     expect(email.text).not.toContain("/account/orders/");
-    expect(email.html).toContain("We&rsquo;ll email you again");
+    expect(email.html).toContain("We don&rsquo;t have tracking details");
+    expect(email.text).toContain("We don't have tracking details");
   });
 });
 
