@@ -162,6 +162,27 @@ describe("invoice-ready template — paid variant", () => {
     expect(email.html).not.toContain("Expect a full refund");
   });
 
+  it("omits the paid date when paidAt is missing instead of showing a wrong date", () => {
+    const email = buildInvoiceReadyEmail(
+      buildInvoiceReadyData(
+        invoiceOrder({
+          paymentStatus: "paid",
+          paidAt: null,
+          paymentProvider: "interac",
+          updatedAt: "2026-12-29T15:00:00.000Z",
+        }),
+        { siteUrl: SITE_URL, hasCustomerLogin: true }
+      )
+    );
+
+    expect(email.html).toContain("PAID");
+    expect(email.html).toContain("Paid in full");
+    expect(email.html).toContain("Method");
+    expect(email.text).toContain("Method: Interac e-Transfer");
+    expect(email.html).not.toContain("December 29, 2026");
+    expect(email.text).not.toContain("Paid:");
+  });
+
   it("escapes user-controlled data", () => {
     const email = buildInvoiceReadyEmail(
       buildInvoiceReadyData(

@@ -128,7 +128,7 @@ export function buildInvoiceReadyData(
     tax: finiteNumber(totals.tax),
     total,
     paid,
-    paidAt: paid ? (nonEmpty(order.paidAt) ?? nonEmpty(order.updatedAt)) : null,
+    paidAt: paid ? nonEmpty(order.paidAt) : null,
     paidMethodLabel: paid
       ? paymentMethodLabelForProvider(order.paymentProvider)
       : null,
@@ -148,13 +148,10 @@ function summaryRowsHtml(data: InvoiceReadyData, issuedLong: string): string {
 
   const rows = [row("Issued", escapeHtml(issuedLong), true)];
   if (data.paid) {
-    rows.push(
-      row(
-        "Paid",
-        escapeHtml(data.paidAt ? formatOrderDate(data.paidAt) : "Paid")
-      ),
-      row("Method", escapeHtml(data.paidMethodLabel ?? "Payment"))
-    );
+    if (data.paidAt) {
+      rows.push(row("Paid", escapeHtml(formatOrderDate(data.paidAt))));
+    }
+    rows.push(row("Method", escapeHtml(data.paidMethodLabel ?? "Payment")));
   } else {
     rows.push(row("Due", escapeHtml(data.dueLabel)));
   }
