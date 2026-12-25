@@ -1,7 +1,9 @@
+import { EMAIL_TYPES, EMAIL_TYPE_LABELS } from "@/lib/emails/types";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OrderEmailsPanel } from "./order-emails-panel";
 import {
+  ORDER_EMAIL_TYPES,
   emailsEndpoint,
   formatSentAt,
   isManualConfirmationToSend,
@@ -76,6 +78,13 @@ afterEach(() => {
 });
 
 describe("order emails panel helpers", () => {
+  it("derives the panel catalogue from the shared email-type source", () => {
+    expect(ORDER_EMAIL_TYPES.map((entry) => entry.type)).toEqual(EMAIL_TYPES);
+    for (const entry of ORDER_EMAIL_TYPES) {
+      expect(entry.label).toBe(EMAIL_TYPE_LABELS[entry.type]);
+    }
+  });
+
   it("shows all five email types even when no log rows exist", () => {
     const rows = mergeEmailRows([]);
     expect(rows.map((row) => row.type)).toEqual([
