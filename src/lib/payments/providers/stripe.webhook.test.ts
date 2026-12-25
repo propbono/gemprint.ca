@@ -159,7 +159,9 @@ describe("normalizeStripeEvent", () => {
     const event = normalizeStripeEvent(
       stripeEvent(
         "checkout.session.completed",
-        checkoutSession({ metadata: { orderId: "42", orderNumber: "GEM-1530" } })
+        checkoutSession({
+          metadata: { orderId: "42", orderNumber: "GEM-1530" },
+        })
       )
     );
     expect(event?.outcome).toBe("ignored");
@@ -171,7 +173,11 @@ describe("normalizeStripeEvent", () => {
       stripeEvent(
         "checkout.session.completed",
         checkoutSession({
-          metadata: { orderId: "42", orderNumber: "GEM-1530", brand: "archdrill" },
+          metadata: {
+            orderId: "42",
+            orderNumber: "GEM-1530",
+            brand: "archdrill",
+          },
         })
       )
     );

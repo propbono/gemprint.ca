@@ -101,7 +101,7 @@ export type NormalizedPaymentEvent = {
   provider: PaymentProviderId;
   /** The provider's event id — the dedupe key, together with `provider`. */
   eventId: string;
-  /** The Gemprint order id, when the provider carries it (metadata / client_reference_id). */
+  /** The Gemprint order id, when the provider carries it in session/event metadata. */
   orderId?: string | number | null;
   /** The provider's payment reference (session / intent / capture id). */
   reference: string;
