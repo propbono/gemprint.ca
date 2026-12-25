@@ -156,6 +156,44 @@ function orderNumberLabel(order: Order): string {
   return order.orderNumber ?? String(order.id);
 }
 
+/** True when any item was flagged to email artwork over the 64 MB limit. */
+function orderHasArtworkToEmail(order: Order): boolean {
+  return (order.items ?? []).some((item) => {
+    const options = item.options;
+    if (!options || typeof options !== "object" || Array.isArray(options)) {
+      return false;
+    }
+    return (
+      (options as { artworkEmailRequired?: unknown }).artworkEmailRequired ===
+      true
+    );
+  });
+}
+
+function ArtworkToEmailNote({
+  show,
+  orderNumber,
+}: {
+  show: boolean;
+  orderNumber: string;
+}) {
+  if (!show) return null;
+  return (
+    <p
+      data-testid="confirmation-artwork-email"
+      className="mt-4 rounded-lg bg-muted p-3 text-sm"
+    >
+      One of your artwork files was over the 64 MB upload limit. Email it to{" "}
+      <a className="font-medium underline" href="mailto:orders@gemprint.ca">
+        orders@gemprint.ca
+      </a>{" "}
+      with your order number{" "}
+      <span className="font-mono font-bold">{orderNumber}</span> and we&apos;ll
+      match it to your order.
+    </p>
+  );
+}
+
 /**
  * Stripe Checkout return: if the webhook has not landed yet, reconcile the
  * Checkout Session directly before rendering so the page shows Payment
@@ -244,6 +282,11 @@ export default async function ConfirmationPage({
             paymentStatus={order.paymentStatus}
             cancelled={cancelledParam === "1"}
             provider={order.paymentProvider}
+          />
+
+          <ArtworkToEmailNote
+            show={orderHasArtworkToEmail(order)}
+            orderNumber={orderNumber}
           />
 
           {interacDetails && (

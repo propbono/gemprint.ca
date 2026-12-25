@@ -93,7 +93,11 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   try {
     const payload = await getPayload({ config });
 
-    const quoted = await quoteCheckoutLines(payload, parsed.data.lines);
+    const quoted = await quoteCheckoutLines(
+      payload,
+      parsed.data.lines,
+      clientId
+    );
     if (!quoted.ok) {
       return { ok: false, error: quoted.error };
     }
@@ -166,7 +170,13 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     const items: Order["items"] = quotedLines.map((entry) => ({
       product: entry.productId,
       quantity: entry.line.quantity,
-      options: { optionIds: entry.line.optionIds, labels: entry.optionLabels },
+      options: {
+        optionIds: entry.line.optionIds,
+        labels: entry.optionLabels,
+        ...(entry.line.artworkEmailRequired === true
+          ? { artworkEmailRequired: true }
+          : {}),
+      },
       unitPrice: roundMoney(entry.unitPrice / entry.line.quantity),
       lineTotal: roundMoney(entry.unitPrice),
       designFee: roundMoney(entry.designFee),
@@ -253,21 +263,27 @@ function resolveShipping(input: {
   return { ok: true, rate: shipping.rate };
 }
 
-/** Per-item notes plus a pickup marker, when present. */
+/** Per-item notes plus pickup and oversized-artwork markers, when present. */
 function buildOrderNotes(
   deliveryMethod: "shipping" | "pickup",
   quotedLines: QuotedLine[]
 ): string | undefined {
   const pickupNote = deliveryMethod === "pickup" ? "Pickup in Toronto." : null;
-  const notes = [
-    pickupNote,
-    ...quotedLines
-      .filter((entry) => entry.line.notes && entry.line.notes.trim().length > 0)
-      .map(
-        (entry) =>
-          `${entry.productName} (x${entry.line.quantity}): ${entry.line.notes?.trim()}`
-      ),
-  ]
+  const lineNotes = quotedLines.flatMap((entry) => {
+    const productLine = `${entry.productName} (x${entry.line.quantity})`;
+    const notes: string[] = [];
+    const customerNote = entry.line.notes?.trim();
+    if (customerNote) {
+      notes.push(`${productLine}: ${customerNote}`);
+    }
+    if (entry.line.artworkEmailRequired === true) {
+      notes.push(
+        `${productLine}: artwork to be emailed — file exceeded 64 MB upload limit.`
+      );
+    }
+    return notes;
+  });
+  const notes = [pickupNote, ...lineNotes]
     .filter((entry): entry is string => Boolean(entry))
     .join("\n");
   return notes.length > 0 ? notes : undefined;
@@ -275,7 +291,8 @@ function buildOrderNotes(
 
 async function quoteCheckoutLines(
   payload: Payload,
-  lines: CheckoutLine[]
+  lines: CheckoutLine[],
+  clientId: number
 ): Promise<{ ok: true; lines: QuotedLine[] } | { ok: false; error: string }> {
   const quoted: QuotedLine[] = [];
   for (const line of lines) {
@@ -289,12 +306,28 @@ async function quoteCheckoutLines(
       const claim = await verifyPrintFileClaim(
         payload,
         line.printFileId,
-        line.uploadToken
+        line.uploadToken,
+        clientId
       );
       if (!claim.ok) {
         return { ok: false, error: claim.error };
       }
       printFileId = claim.printFileId;
+    }
+
+    // Every line must have artwork attached, "Design it for me" chosen, or the
+    // explicit over-64-MB email marker. Never silently create an order missing
+    // artwork.
+    if (
+      printFileId == null &&
+      line.designService !== true &&
+      line.artworkEmailRequired !== true
+    ) {
+      return {
+        ok: false,
+        error:
+          "Artwork is required for every item — attach a file, choose Design it for me, or email oversized artwork after ordering.",
+      };
     }
 
     // Only the boolean choice is taken from the client; the fee itself is
@@ -317,14 +350,18 @@ async function quoteCheckoutLines(
 }
 
 /**
- * Looks up a print-file by id and verifies the cart line's ownership token
- * against the stored claim hash. Returns a clear error (never a silent drop)
- * when the file is missing, the token is absent, or the token does not match.
+ * Looks up a print-file by id and verifies ownership either through the cart
+ * line's upload token against the stored claim hash, OR because the database
+ * proves the file is already attached to an order belonging to this customer's
+ * client (a reorder reusing their own prior artwork). Client-supplied order
+ * numbers/tokens are never trusted. Returns a clear error (never a silent drop)
+ * when the file is missing or neither ownership proof holds.
  */
 async function verifyPrintFileClaim(
   payload: Payload,
   printFileId: number,
-  uploadToken: string | null | undefined
+  uploadToken: string | null | undefined,
+  clientId: number
 ): Promise<{ ok: true; printFileId: number } | { ok: false; error: string }> {
   const printFile = await payload
     .findByID({
@@ -350,7 +387,11 @@ async function verifyPrintFileClaim(
     storedClaim !== null &&
     suppliedToken !== null &&
     verifyClaimToken(suppliedToken, storedClaim);
-  if (!tokenMatches) {
+
+  const ownsFile =
+    tokenMatches ||
+    (await printFileIsOnClientOrder(payload, printFileId, clientId));
+  if (!ownsFile) {
     return {
       ok: false,
       error:
@@ -359,6 +400,29 @@ async function verifyPrintFileClaim(
   }
 
   return { ok: true, printFileId: printFile.id };
+}
+
+/** DB proof: this print-file is attached to an order for the customer's client. */
+async function printFileIsOnClientOrder(
+  payload: Payload,
+  printFileId: number,
+  clientId: number
+): Promise<boolean> {
+  try {
+    const existing = await payload.find({
+      collection: "orders",
+      where: {
+        client: { equals: clientId },
+        "items.printFile": { equals: printFileId },
+      },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    });
+    return existing.docs.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 async function findOrCreateAddress(

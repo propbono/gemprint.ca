@@ -25,9 +25,11 @@ import {
 } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
 import {
+  type CartLine,
   cartTotal,
   designServiceTotal,
   lineDesignFee,
+  lineHasArtwork,
   lineTotal,
 } from "@/lib/cart";
 import {
@@ -392,6 +394,84 @@ function submitLabel(busy: boolean, hasPaymentStep: boolean): string {
   return hasPaymentStep ? "Continue to payment" : "Place order";
 }
 
+function artworkEmailNoteSuffix(line: CartLine): string {
+  return line.artworkEmailRequired === true
+    ? " · Artwork to be emailed after ordering (over 64 MB)"
+    : "";
+}
+
+function LineArtworkEmailNotice({ line }: { line: CartLine }) {
+  if (line.artworkEmailRequired !== true) return null;
+  return (
+    <p
+      data-testid="checkout-line-artwork-email"
+      className="text-xs text-muted-foreground"
+    >
+      Your file was over the 64 MB upload limit — after you place the order,
+      email it to orders@gemprint.ca with your order number and we&apos;ll match
+      it to this item.
+    </p>
+  );
+}
+
+function LineArtworkEmailSummary({ line }: { line: CartLine }) {
+  if (line.artworkEmailRequired !== true) return null;
+  return (
+    <span className="font-mono text-xs text-muted-foreground">
+      Artwork to be emailed after ordering
+    </span>
+  );
+}
+
+function checkoutBlocked(state: { lines: CartLine[] }): boolean {
+  return (
+    state.lines.length === 0 ||
+    state.lines.some((line) => !lineHasArtwork(line))
+  );
+}
+
+function CheckoutBlockedNotice({ empty }: { empty: boolean }) {
+  if (empty) {
+    return (
+      <div className="rounded-2xl border p-10 text-center">
+        <h2 className="text-xl font-bold text-foreground">
+          Your cart is empty
+        </h2>
+        <p className="mt-2 text-muted-foreground">
+          Add a print product before checking out.
+        </p>
+        <Link
+          href="/print-products"
+          className="mt-5 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
+        >
+          Browse print products
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <div
+      data-testid="checkout-artwork-blocked"
+      className="mx-auto max-w-xl rounded-2xl border p-8 text-center"
+    >
+      <h2 className="text-2xl font-bold tracking-tight">
+        Artwork required before checkout
+      </h2>
+      <p className="mt-2 text-muted-foreground">
+        Attach artwork to every item before checkout, or choose &ldquo;Design it
+        for me&rdquo;. If your file is over 64 MB, select it in the cart and
+        we&apos;ll show you how to email it after ordering.
+      </p>
+      <Link
+        href="/cart"
+        className="mt-6 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
+      >
+        Back to cart
+      </Link>
+    </div>
+  );
+}
+
 function PaymentNote({ enabled }: { enabled: boolean }) {
   if (enabled) {
     return (
@@ -707,6 +787,7 @@ export function CheckoutForm({
           designService: line.designService === true,
           printFileId: line.printFileId ?? null,
           uploadToken: line.uploadToken ?? null,
+          artworkEmailRequired: line.artworkEmailRequired === true,
           notes: notes[line.id]?.trim() || null,
         })),
         contact: {
@@ -843,23 +924,8 @@ export function CheckoutForm({
     );
   }
 
-  if (lines.length === 0) {
-    return (
-      <div className="rounded-2xl border p-10 text-center">
-        <h2 className="text-xl font-bold text-foreground">
-          Your cart is empty
-        </h2>
-        <p className="mt-2 text-muted-foreground">
-          Add a print product before checking out.
-        </p>
-        <Link
-          href="/print-products"
-          className="mt-5 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
-        >
-          Browse print products
-        </Link>
-      </div>
-    );
+  if (checkoutBlocked(state)) {
+    return <CheckoutBlockedNotice empty={lines.length === 0} />;
   }
 
   return (
@@ -1057,7 +1123,9 @@ export function CheckoutForm({
                         {line.printFileName
                           ? ` · Artwork: ${line.printFileName}`
                           : ""}
+                        {artworkEmailNoteSuffix(line)}
                       </p>
+                      <LineArtworkEmailNotice line={line} />
                       {line.designService === true && (
                         <p
                           data-testid="checkout-line-design-service"
@@ -1149,6 +1217,7 @@ export function CheckoutForm({
                         .filter((part) => part)
                         .join(" · ")}
                     </span>
+                    <LineArtworkEmailSummary line={line} />
                     {line.designService === true && (
                       <span className="font-mono text-xs text-muted-foreground">
                         + design service {formatDesignFee(lineDesignFee(line))}

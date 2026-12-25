@@ -40,9 +40,7 @@ type FinalizeResult =
 
 function validateFile(file: File): string | null {
   if (file.type !== "application/pdf") return "Only PDF files are accepted.";
-  if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
-    return "Files must be 64 MB or smaller.";
-  }
+  if (file.size <= 0) return "The selected file is empty.";
   return null;
 }
 
@@ -129,6 +127,104 @@ async function finalizeUpload(
   }
 }
 
+function AttachedArtwork({
+  fileName,
+  onRemove,
+}: {
+  fileName: string | null;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-3">
+      <span className="font-medium text-foreground">
+        Attached: {fileName ?? "Artwork file"}
+      </span>
+      <button
+        type="button"
+        className="text-sm font-medium text-destructive underline-offset-4 hover:underline"
+        onClick={onRemove}
+      >
+        Remove
+      </button>
+    </div>
+  );
+}
+
+function OversizedArtworkNotice({
+  fileName,
+  uploading,
+  onChooseFile,
+  onRemove,
+}: {
+  fileName: string | null | undefined;
+  uploading: boolean;
+  onChooseFile: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div
+      data-testid="artwork-too-large-instructions"
+      className="mt-2 flex flex-col gap-2"
+    >
+      <p className="font-medium text-foreground">
+        This file is over the 64 MB upload limit
+        {fileName ? ` (${fileName})` : ""}.
+      </p>
+      <p className="text-muted-foreground">
+        You can still place your order. After you get your order number, email
+        the artwork to{" "}
+        <a className="font-medium underline" href="mailto:orders@gemprint.ca">
+          orders@gemprint.ca
+        </a>{" "}
+        with your order number and we&apos;ll match it to this item. Or choose a
+        smaller PDF (64 MB or less) to attach now.
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          disabled={uploading}
+          aria-busy={uploading || undefined}
+          onClick={onChooseFile}
+          className="flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50"
+        >
+          {uploading && <Spinner className="size-3.5" />}
+          {uploading ? "Uploading…" : "Choose a smaller PDF"}
+        </button>
+        <button
+          type="button"
+          className="text-sm font-medium text-destructive underline-offset-4 hover:underline"
+          onClick={onRemove}
+        >
+          Remove
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AttachArtworkButton({
+  uploading,
+  onClick,
+}: {
+  uploading: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        disabled={uploading}
+        aria-busy={uploading || undefined}
+        onClick={onClick}
+        className="flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50"
+      >
+        {uploading && <Spinner className="size-3.5" />}
+        {uploading ? "Uploading…" : "Attach print-ready PDF"}
+      </button>
+    </div>
+  );
+}
+
 /**
  * One print-ready PDF per line item, uploaded straight to storage (never
  * through an app function body). Shows the product's artwork guidance and, when
@@ -149,7 +245,29 @@ export function ArtworkUpload({
   const [status, setStatus] = useState<UploadStatus>({ phase: "idle" });
 
   const attached = Boolean(line?.printFileId);
+  const oversized = line?.artworkEmailRequired === true;
   const guidance = artworkGuidance(categorySlug);
+
+  // Over the 64 MB upload limit: never call the upload APIs. Mark the line so
+  // it still satisfies the checkout gate, and tell the customer to email the
+  // artwork with their order number once the order exists.
+  async function handleSelectedFile(file: File) {
+    if (file.size > MAX_UPLOAD_BYTES) {
+      dispatch({
+        type: "setArtworkEmailRequired",
+        id: lineId,
+        fileName: file.name,
+      });
+      setStatus({ phase: "idle" });
+      toast({
+        title: "Artwork over the 64 MB limit",
+        description:
+          "You can still place your order — after you get your order number, email the artwork to orders@gemprint.ca and we'll match it.",
+      });
+      return;
+    }
+    await upload(file);
+  }
 
   async function upload(file: File) {
     const report = (ok: boolean) =>
@@ -237,46 +355,36 @@ export function ArtworkUpload({
     <div className="mt-3 rounded-md border bg-background p-3 text-sm">
       <p className="text-muted-foreground">{guidance}</p>
 
+      <input
+        ref={inputRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        aria-label="Upload print-ready PDF"
+        className="hidden"
+        onChange={async (event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) await handleSelectedFile(file);
+        }}
+      />
+
       {attached ? (
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <span className="font-medium text-foreground">
-            Attached: {line?.printFileName}
-          </span>
-          <button
-            type="button"
-            className="text-sm font-medium text-destructive underline-offset-4 hover:underline"
-            onClick={() => dispatch({ type: "removePrintFile", id: lineId })}
-          >
-            Remove
-          </button>
-        </div>
+        <AttachedArtwork
+          fileName={line?.printFileName ?? null}
+          onRemove={() => dispatch({ type: "removePrintFile", id: lineId })}
+        />
+      ) : oversized ? (
+        <OversizedArtworkNotice
+          fileName={line?.artworkEmailFileName}
+          uploading={status.phase === "uploading"}
+          onChooseFile={() => inputRef.current?.click()}
+          onRemove={() => dispatch({ type: "removePrintFile", id: lineId })}
+        />
       ) : (
-        <div className="mt-2">
-          <input
-            ref={inputRef}
-            type="file"
-            accept="application/pdf,.pdf"
-            aria-label="Upload print-ready PDF"
-            className="hidden"
-            onChange={async (event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) await upload(file);
-            }}
-          />
-          <button
-            type="button"
-            disabled={status.phase === "uploading"}
-            aria-busy={status.phase === "uploading" || undefined}
-            onClick={() => inputRef.current?.click()}
-            className="flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50"
-          >
-            {status.phase === "uploading" && <Spinner className="size-3.5" />}
-            {status.phase === "uploading"
-              ? "Uploading…"
-              : "Attach print-ready PDF"}
-          </button>
-        </div>
+        <AttachArtworkButton
+          uploading={status.phase === "uploading"}
+          onClick={() => inputRef.current?.click()}
+        />
       )}
 
       {status.phase === "error" && (

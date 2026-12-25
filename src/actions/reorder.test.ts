@@ -120,8 +120,54 @@ describe("buildReorderLines server action", () => {
           quantity: 250,
           designService: true,
           designFee: 25,
+          printFileId: null,
+          printFileName: null,
         },
       ],
+    });
+  });
+
+  it("carries prior artwork id and display name without exposing the storage key", async () => {
+    mocks.getMyOrderByNumber.mockResolvedValue({
+      ...ORDER,
+      items: [
+        {
+          ...ORDER.items[0],
+          printFile: {
+            id: 42,
+            displayName: "cards.pdf",
+            filename: "print-files/private-storage-key.pdf",
+          },
+        },
+      ],
+    });
+    mocks.getPayload.mockResolvedValue({
+      find: vi.fn(async () => ({ docs: [LIVE_PRODUCT] })),
+    });
+
+    const result = await buildReorderLines("GEM-1530");
+
+    expect(result).toMatchObject({
+      ok: true,
+      lines: [{ printFileId: 42, printFileName: "cards.pdf" }],
+    });
+    expect(JSON.stringify(result)).not.toContain("private-storage-key");
+  });
+
+  it("does not crash when the prior print-file record is missing/deleted", async () => {
+    mocks.getMyOrderByNumber.mockResolvedValue({
+      ...ORDER,
+      items: [{ ...ORDER.items[0], printFile: null }],
+    });
+    mocks.getPayload.mockResolvedValue({
+      find: vi.fn(async () => ({ docs: [LIVE_PRODUCT] })),
+    });
+
+    const result = await buildReorderLines("GEM-1530");
+
+    expect(result).toMatchObject({
+      ok: true,
+      lines: [{ printFileId: null, printFileName: null }],
     });
   });
 });

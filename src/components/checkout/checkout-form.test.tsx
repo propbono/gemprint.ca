@@ -77,6 +77,8 @@ const CART_LINE = {
   quotedAt: "2026-01-01T00:00:00.000Z",
   quotedQuantity: 250,
   quantitySteps: [250],
+  printFileId: 42,
+  printFileName: "art.pdf",
 };
 
 const CUSTOMER = {
@@ -133,6 +135,84 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("CheckoutForm artwork gate", () => {
+  it("shows a blocking state with a link back to cart when artwork is missing", () => {
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      savedBilling: null,
+      lines: [{ ...CART_LINE, printFileId: null, printFileName: null }],
+    });
+
+    expect(screen.getByTestId("checkout-artwork-blocked")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to cart" })).toHaveAttribute(
+      "href",
+      "/cart"
+    );
+    expect(screen.queryByLabelText("Recipient *")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /place order/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("allows the form for a Design it for me line without a file", () => {
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      savedBilling: null,
+      lines: [
+        {
+          ...CART_LINE,
+          printFileId: null,
+          printFileName: null,
+          designService: true,
+          designFee: 25,
+        },
+      ],
+    });
+
+    expect(
+      screen.queryByTestId("checkout-artwork-blocked")
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Recipient *")).toBeInTheDocument();
+  });
+
+  it("shows the oversized-artwork email note and sends the marker to the server", async () => {
+    mocks.mockPlaceOrder.mockResolvedValueOnce({
+      ok: true,
+      orderId: 999,
+      orderNumber: "GEM-1530",
+      totals: { subtotal: 100, tax: 15.6, shipping: 20, total: 135.6 },
+    });
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      savedBilling: null,
+      lines: [
+        {
+          ...CART_LINE,
+          printFileId: null,
+          printFileName: null,
+          artworkEmailRequired: true,
+          artworkEmailFileName: "huge.pdf",
+        },
+      ],
+    });
+
+    const note = screen.getByTestId("checkout-line-artwork-email");
+    expect(note).toHaveTextContent("64 MB");
+    expect(note).toHaveTextContent("orders@gemprint.ca");
+    expect(note).toHaveTextContent("order number");
+
+    fireEvent.click(screen.getByRole("button", { name: /place order/i }));
+    await waitFor(() => {
+      expect(mocks.mockPlaceOrder).toHaveBeenCalledTimes(1);
+    });
+    const payload = mocks.mockPlaceOrder.mock.calls[0][0] as {
+      lines: Record<string, unknown>[];
+    };
+    expect(payload.lines[0].artworkEmailRequired).toBe(true);
+    expect(payload.lines[0].printFileId).toBeNull();
+  });
 });
 
 describe("CheckoutForm billing + pre-fill", () => {

@@ -66,6 +66,14 @@ export type CartLine = {
   /** Display name of the attached artwork (never a key or URL). */
   printFileName?: string | null;
   /**
+   * True when the customer's PDF was over the 64 MB upload limit. The line
+   * still satisfies the artwork gate: they place the order first, then email
+   * the artwork to orders@gemprint.ca with their order number.
+   */
+  artworkEmailRequired?: boolean;
+  /** Display name of the oversized file, if known (never a key or URL). */
+  artworkEmailFileName?: string | null;
+  /**
    * Random ownership token from `/uploads/finalize`, kept only in localStorage
    * like the rest of the cart. Checkout re-verifies it against the print-file
    * record so a customer cannot attach someone else's artwork by id.
@@ -117,6 +125,19 @@ export function lineTotal(line: CartLine): number {
   return roundMoney(line.price + lineDesignFee(line));
 }
 
+/**
+ * A line satisfies the artwork gate when artwork is attached, "Design it for
+ * me" is chosen, or the customer flagged an oversized PDF to email after
+ * ordering (over the 64 MB upload limit).
+ */
+export function lineHasArtwork(line: CartLine): boolean {
+  return (
+    line.printFileId != null ||
+    line.designService === true ||
+    line.artworkEmailRequired === true
+  );
+}
+
 /** Sum of the "Design it for me" fees across the cart. */
 export function designServiceTotal(state: CartState): number {
   return roundMoney(
@@ -156,6 +177,11 @@ export type CartAction =
       printFileId: number;
       printFileName: string;
       uploadToken: string;
+    }
+  | {
+      type: "setArtworkEmailRequired";
+      id: string;
+      fileName?: string | null;
     }
   | { type: "removePrintFile"; id: string }
   | { type: "clear" };
@@ -256,6 +282,23 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
                 printFileId: action.printFileId,
                 printFileName: action.printFileName,
                 uploadToken: action.uploadToken,
+                artworkEmailRequired: false,
+                artworkEmailFileName: null,
+              }
+            : line
+        ),
+      };
+    case "setArtworkEmailRequired":
+      return {
+        lines: state.lines.map((line) =>
+          line.id === action.id
+            ? {
+                ...line,
+                printFileId: null,
+                printFileName: null,
+                uploadToken: null,
+                artworkEmailRequired: true,
+                artworkEmailFileName: action.fileName ?? null,
               }
             : line
         ),
@@ -269,6 +312,8 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
                 printFileId: null,
                 printFileName: null,
                 uploadToken: null,
+                artworkEmailRequired: false,
+                artworkEmailFileName: null,
               }
             : line
         ),
@@ -426,6 +471,11 @@ function toCartLine(entry: unknown): CartLine | null {
       typeof entry.printFileName === "string" ? entry.printFileName : null,
     uploadToken:
       typeof entry.uploadToken === "string" ? entry.uploadToken : null,
+    artworkEmailRequired: entry.artworkEmailRequired === true,
+    artworkEmailFileName:
+      typeof entry.artworkEmailFileName === "string"
+        ? entry.artworkEmailFileName
+        : null,
   };
 }
 

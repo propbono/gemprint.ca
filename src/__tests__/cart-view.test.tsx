@@ -1,7 +1,8 @@
 import { CartProvider } from "@/components/cart/cart-provider";
 import { CartView } from "@/components/cart/cart-view";
-import { render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { MAX_UPLOAD_BYTES } from "@/lib/uploads";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const STORAGE_KEY = "gemprint:cart:v1";
 
@@ -36,8 +37,31 @@ describe("CartView checkout button", () => {
     localStorage.clear();
   });
 
-  it("shows an enabled Checkout link to /checkout when the cart has items", async () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ lines: [line] }));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("shows an enabled Checkout link to /checkout when every line has artwork", async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        lines: [
+          { ...line, printFileId: 42, printFileName: "art.pdf" },
+          {
+            ...line,
+            id: "line-design",
+            optionIds: [7],
+            designService: true,
+          },
+          {
+            ...line,
+            id: "line-too-large",
+            optionIds: [8],
+            artworkEmailRequired: true,
+          },
+        ],
+      })
+    );
 
     renderCart();
 
@@ -46,6 +70,64 @@ describe("CartView checkout button", () => {
     );
     expect(checkout).toHaveAttribute("href", "/checkout");
     expect(checkout).not.toHaveAttribute("disabled");
+    expect(screen.getByText("File attached · art.pdf")).toBeInTheDocument();
+  });
+
+  it("blocks checkout with accessible messaging when a line lacks artwork", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ lines: [line] }));
+
+    renderCart();
+
+    await screen.findByTestId("cart-line");
+    expect(
+      screen.queryByRole("link", { name: "Checkout" })
+    ).not.toBeInTheDocument();
+    const checkout = screen.getByRole("button", { name: "Checkout" });
+    expect(checkout).toBeDisabled();
+    expect(checkout).toHaveAttribute("aria-disabled", "true");
+    expect(checkout).toHaveAttribute(
+      "aria-describedby",
+      "checkout-artwork-requirement"
+    );
+    expect(screen.getByTestId("cart-line-artwork-required")).toHaveTextContent(
+      "Attach artwork to every item before checkout"
+    );
+    expect(
+      document.getElementById("checkout-artwork-requirement")
+    ).toHaveTextContent("Attach artwork to every item before checkout");
+  });
+
+  it("offers email-after-ordering instructions for a file over 64 MB without uploading", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ lines: [line] }));
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderCart();
+
+    await screen.findByTestId("cart-line");
+    const input = screen.getByLabelText("Upload print-ready PDF");
+    const bigFile = new File(["pdf"], "huge-artwork.pdf", {
+      type: "application/pdf",
+    });
+    Object.defineProperty(bigFile, "size", {
+      value: MAX_UPLOAD_BYTES + 1,
+    });
+    fireEvent.change(input, { target: { files: [bigFile] } });
+
+    const instructions = await screen.findByTestId(
+      "artwork-too-large-instructions"
+    );
+    expect(instructions).toHaveTextContent("64 MB");
+    expect(instructions).toHaveTextContent("orders@gemprint.ca");
+    expect(instructions).toHaveTextContent("order number");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // The marker satisfies the gate and the line stays visibly flagged.
+    const checkout = await screen.findByRole("link", { name: "Checkout" });
+    expect(checkout).toHaveAttribute("href", "/checkout");
+    expect(
+      screen.getByText("Artwork over 64 MB — email after ordering")
+    ).toBeInTheDocument();
   });
 
   it("does not render a Checkout button for an empty cart", () => {

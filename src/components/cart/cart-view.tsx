@@ -13,6 +13,7 @@ import {
   cartTotal,
   designServiceTotal,
   lineDesignFee,
+  lineHasArtwork,
   lineTotal,
 } from "@/lib/cart";
 import { HST_RATE } from "@/lib/checkout";
@@ -185,12 +186,27 @@ function QuantityPicker({ line }: { line: CartLine }) {
   );
 }
 
-function CartLineItem({ line }: { line: CartLine }) {
+function CartLineItem({
+  line,
+  missingArtwork,
+}: {
+  line: CartLine;
+  missingArtwork: boolean;
+}) {
   const { dispatch } = useCart();
   const { toast } = useToast();
   const spec = [line.variantName, ...line.optionLabels]
     .filter((part) => part && part.trim().length > 0)
     .join(" · ");
+
+  const artworkLabel =
+    line.printFileId != null
+      ? `File attached · ${line.printFileName ?? "Artwork file"}`
+      : line.artworkEmailRequired === true
+        ? "Artwork over 64 MB — email after ordering"
+        : line.designService === true
+          ? "Artwork by design service"
+          : "Artwork not attached yet";
 
   return (
     <li className="flex gap-5 py-6 first:pt-0" data-testid="cart-line">
@@ -239,10 +255,16 @@ function CartLineItem({ line }: { line: CartLine }) {
               className="size-3.5 text-foreground"
               aria-hidden="true"
             />
-            {line.printFileName
-              ? `File attached · ${line.printFileName}`
-              : "Artwork not attached yet"}
+            {artworkLabel}
           </li>
+          {missingArtwork && (
+            <li
+              data-testid="cart-line-artwork-required"
+              className="flex items-center gap-1.5 font-medium text-destructive"
+            >
+              Attach artwork to every item before checkout
+            </li>
+          )}
           {line.designService === true && (
             <li
               data-testid="cart-line-design-service"
@@ -290,6 +312,7 @@ function CartLineItem({ line }: { line: CartLine }) {
 export function CartView() {
   const { state, hydrated } = useCart();
   const lines = state.lines;
+  const missingArtwork = lines.some((line) => !lineHasArtwork(line));
   // `subtotal` is the taxable base: print lines plus any design-service fees.
   const subtotal = cartTotal(state);
   const designTotal = designServiceTotal(state);
@@ -346,7 +369,11 @@ export function CartView() {
       <section className="flex flex-col gap-6">
         <ul className="flex flex-col divide-y">
           {lines.map((line) => (
-            <CartLineItem key={line.id} line={line} />
+            <CartLineItem
+              key={line.id}
+              line={line}
+              missingArtwork={!lineHasArtwork(line)}
+            />
           ))}
         </ul>
 
@@ -420,16 +447,41 @@ export function CartView() {
               </dd>
             </div>
           </dl>
-          <Link
-            href="/checkout"
-            aria-label="Checkout"
-            onClick={trackCheckoutStarted}
-            className="flex h-12 items-center justify-center gap-2 rounded-lg bg-primary text-base font-bold text-primary-foreground hover:bg-primary/90"
-          >
-            <LuLock className="size-4" aria-hidden="true" />
-            Secure checkout
-            <LuArrowRight className="size-4" aria-hidden="true" />
-          </Link>
+          {missingArtwork ? (
+            <>
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                aria-label="Checkout"
+                aria-describedby="checkout-artwork-requirement"
+                data-testid="checkout-blocked"
+                className="flex h-12 cursor-not-allowed items-center justify-center gap-2 rounded-lg bg-primary text-base font-bold text-primary-foreground opacity-50"
+              >
+                <LuLock className="size-4" aria-hidden="true" />
+                Secure checkout
+                <LuArrowRight className="size-4" aria-hidden="true" />
+              </button>
+              <p
+                id="checkout-artwork-requirement"
+                role="alert"
+                className="text-center text-sm font-medium text-destructive"
+              >
+                Attach artwork to every item before checkout.
+              </p>
+            </>
+          ) : (
+            <Link
+              href="/checkout"
+              aria-label="Checkout"
+              onClick={trackCheckoutStarted}
+              className="flex h-12 items-center justify-center gap-2 rounded-lg bg-primary text-base font-bold text-primary-foreground hover:bg-primary/90"
+            >
+              <LuLock className="size-4" aria-hidden="true" />
+              Secure checkout
+              <LuArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          )}
           <p className="text-center text-xs text-muted-foreground">
             Pay by card via Stripe or Interac e-Transfer
           </p>

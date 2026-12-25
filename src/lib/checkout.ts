@@ -188,6 +188,11 @@ export const checkoutLineSchema = z.object({
   designService: z.boolean().optional().default(false),
   printFileId: z.number().int().positive().nullish(),
   uploadToken: z.string().trim().min(1).max(256).nullish(),
+  /**
+   * True when the customer's PDF was over the 64 MB upload limit. Satisfies the
+   * artwork gate; staff expect the artwork by email after the order exists.
+   */
+  artworkEmailRequired: z.boolean().optional().default(false),
   notes: z.string().trim().max(2000).nullish(),
 });
 

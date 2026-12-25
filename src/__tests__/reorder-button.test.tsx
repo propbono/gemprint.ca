@@ -40,6 +40,8 @@ const template = {
   turnaroundLabel: null,
   designService: true,
   designFee: 25,
+  printFileId: null,
+  printFileName: null,
 };
 
 function CartProbe() {
@@ -50,7 +52,7 @@ function CartProbe() {
       {state.lines
         .map(
           (line) =>
-            `${line.productName}:${line.quantity}:${line.price}:${line.designFee}:${line.quotedQuantity}`
+            `${line.productName}:${line.quantity}:${line.price}:${line.designFee}:${line.quotedQuantity}:${line.printFileId ?? "none"}:${line.printFileName ?? "none"}:${line.uploadToken ? "token" : "no-token"}`
         )
         .join(",")}
     </div>
@@ -133,6 +135,53 @@ describe("ReorderButton", () => {
     expect(mocks.toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Added to cart" })
     );
+  });
+
+  it("carries reused artwork printFileId and name into the cart without an upload token", async () => {
+    mocks.buildReorderLines.mockResolvedValue({
+      ok: true,
+      lines: [
+        {
+          ...template,
+          designService: false,
+          designFee: null,
+          printFileId: 42,
+          printFileName: "cards.pdf",
+        },
+      ],
+      skipped: 0,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => quoteResponse(42))
+    );
+    renderButton();
+
+    await screen.findByText(/ready\|/);
+    fireEvent.click(screen.getByTestId("reorder-button"));
+
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/cart"));
+    expect(
+      await screen.findByText(
+        /Business Cards:250:42:null:250:42:cards\.pdf:no-token/
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("keeps design-service reorder lines working without a file", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => quoteResponse(42))
+    );
+    renderButton();
+
+    await screen.findByText(/ready\|/);
+    fireEvent.click(screen.getByTestId("reorder-button"));
+
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/cart"));
+    expect(
+      await screen.findByText(/Business Cards:250:42:25:250:none:none:no-token/)
+    ).toBeInTheDocument();
   });
 
   it("skips lines that cannot be quoted and reports the skipped count", async () => {
