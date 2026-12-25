@@ -1,11 +1,24 @@
 "use server";
 
 import { formSchema } from "@/components/contact-form/types";
-import ContactFormEmailTemplate from "@/components/email-templates/contact-form";
-import type { ReactElement } from "react";
+import { buildContactFormEmailHtml } from "@/lib/emails/templates/contact-form";
 import { Resend } from "resend";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+/**
+ * Lazy Resend client: the v6 SDK throws when constructed without an API key,
+ * so it is only built when a submission is actually sent instead of at import
+ * time (which would break builds/imports without runtime envs).
+ */
+let cachedClient: Resend | null = null;
+let cachedClientKey: string | null = null;
+
+function getResendClient(apiKey: string): Resend {
+  if (cachedClient && cachedClientKey === apiKey) return cachedClient;
+  cachedClient = new Resend(apiKey);
+  cachedClientKey = apiKey;
+  return cachedClient;
+}
+
 export const sendContactEmail = async (
   newContactFormData: unknown
 ): Promise<{ error: string | null; success: boolean }> => {
@@ -47,12 +60,17 @@ export const sendContactEmail = async (
     throw new Error("Missing environment variables: EMAIL_TO");
 
   try {
-    const { error } = await resend.emails.send({
+    const apiKey = (process.env.RESEND_API_KEY ?? "").trim();
+    if (!apiKey)
+      throw new Error("Missing environment variables: RESEND_API_KEY");
+
+    const { error } = await getResendClient(apiKey).emails.send({
       from: process.env.EMAIL_FROM,
       to: process.env.EMAIL_TO,
       cc: sendCopy ? email : undefined,
       subject: "New Contact Form Submission",
-      react: ContactFormEmailTemplate({
+      // Resend v6 has no bundled React renderer: send pre-rendered HTML.
+      html: buildContactFormEmailHtml({
         firstName,
         lastName,
         email,
@@ -61,7 +79,7 @@ export const sendContactEmail = async (
         inquiryType,
         referralSource,
         sendCopy,
-      }) as ReactElement,
+      }),
     });
     if (error) return { error: error.message, success: false };
 
