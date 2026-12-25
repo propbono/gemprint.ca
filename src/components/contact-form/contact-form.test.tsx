@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -18,7 +17,7 @@ vi.mock("@/lib/capture", () => ({
   captureEvent: mocks.captureEvent,
 }));
 
-import ContactFormEmailTemplate from "@/components/email-templates/contact-form";
+import { buildContactFormEmailHtml } from "@/lib/emails/templates/contact-form";
 import { ContactForm } from "./index";
 import { INQUIRY_TYPES, REFERRAL_SOURCES, formSchema } from "./types";
 
@@ -190,26 +189,34 @@ describe("contact form schema", () => {
 
 describe("contact form email template", () => {
   it("includes the referral source in the composed message when provided", () => {
-    const html = renderToStaticMarkup(
-      ContactFormEmailTemplate({
-        firstName: "Jane",
-        email: "jane@example.com",
-        message: "Hello",
-        referralSource: "Referral / word of mouth",
-      })
-    );
+    const html = buildContactFormEmailHtml({
+      firstName: "Jane",
+      email: "jane@example.com",
+      message: "Hello",
+      referralSource: "Referral / word of mouth",
+    });
     expect(html).toContain("How did they hear about us:");
     expect(html).toContain("Referral / word of mouth");
   });
 
   it("omits the referral line when no source was given", () => {
-    const html = renderToStaticMarkup(
-      ContactFormEmailTemplate({
-        firstName: "Jane",
-        email: "jane@example.com",
-        message: "Hello",
-      })
-    );
+    const html = buildContactFormEmailHtml({
+      firstName: "Jane",
+      email: "jane@example.com",
+      message: "Hello",
+    });
     expect(html).not.toContain("How did they hear about us:");
+  });
+
+  it("escapes visitor-supplied values and notes the copy", () => {
+    const html = buildContactFormEmailHtml({
+      firstName: "<b>Jane</b>",
+      email: "jane@example.com",
+      message: "Hello <script>alert(1)</script>",
+      sendCopy: true,
+    });
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
+    expect(html).toContain("A copy was sent to jane@example.com.");
   });
 });
