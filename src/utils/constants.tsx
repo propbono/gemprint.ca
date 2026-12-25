@@ -48,7 +48,7 @@ export const FAQ_ITEMS = [
   },
   {
     title: "How do I supply my artwork?",
-    text: "Please upload your artwork per item in the cart before you check out. Each file must be a print-ready PDF up to 64 MB. If your files are bigger than 64 MB (each), please upload them to wetransfer.com and send us the links.",
+    text: "Please upload your artwork per item in the cart before you check out. Each file must be a print-ready PDF up to 64 MB. If a file is bigger than 64 MB, select it in the cart anyway — you can still place your order and email the artwork to us afterwards.",
   },
   {
     title: "Can I add items or make changes to an existing order?",

@@ -581,17 +581,23 @@ deleted.
   free pickup until a shipping option is chosen at checkout). The
   server-returned quote (`unitPrice`, `currency`, `quotedAt`) is stored per
   line; a client price is never trusted.
-- Artwork (one print-ready PDF per line, ≤ 64 MB) is uploaded directly from the
-  browser to storage via the presigned flow in `/api/storefront/uploads/*` —
-  see "Print-file storage" below.
+- Artwork: one print-ready PDF per line is uploaded directly from the browser
+  to storage via the presigned flow in `/api/storefront/uploads/*` — see
+  "Print-file storage" below. A PDF over 64 MB is never uploaded: the cart
+  marks the line instead and shows instructions to place the order, then email
+  the file to `orders@gemprint.ca` with the order number.
 - Signed-in customers check out at `/checkout` and place an order as a
   `channel: site` row with `jobStatus: quote`. When a payment provider is
   enabled, checkout continues to a payment step and the customer pays by card
   via Stripe Checkout or by Interac e-Transfer before the order is marked paid
   (see [Payments](#payments)); when no provider is enabled, no payment is taken
-  online and an invoice follows. Checkout re-verifies each attached artwork's ownership
-  token against the stored `claimToken` hash before linking the file, so a
-  customer cannot attach someone else's artwork by guessing its id. Accounts
+  online and an invoice follows. Checkout (and the cart's checkout button)
+  refuses to place an order until every line has artwork attached, "Design it
+  for me" chosen, or the over-64-MB email marker set. It re-verifies each
+  attached artwork's ownership before linking the file — the cart's upload
+  token against the stored `claimToken` hash, or proof the file is already
+  attached to an order for the signed-in customer's `client` (reorder reuse) —
+  so a customer cannot attach someone else's artwork by guessing its id. Accounts
   live at `/account` and use Payload's own `customers` auth; sign-up creates the
   customer plus a `clients` row. `/account` lists the signed-in customer's own
   orders (scoped by their `client`) and links each to
@@ -600,9 +606,10 @@ deleted.
   operator fills in tracking — a **Tracking** block (carrier, tracking number
   and a safe **Track shipment** link when a tracking URL is set; operator-only
   fields such as order notes are never returned or rendered there). **Order
-  again** rebuilds cart lines from the current catalogue and re-quotes every
-  line through `/api/storefront/price` (never the old order prices), skipping
-  items whose product or option combination no longer exists. Forgot password
+  again** rebuilds cart lines from the current catalogue, re-quotes every line
+  through `/api/storefront/price` (never the old order prices), reuses the
+  order's prior artwork (its `printFile` id + display name) on each rebuilt
+  line, and skips items whose product or option combination no longer exists. Forgot password
   at `/account/forgot-password` emails a link to `/account/reset-password`
   (Payload's own reset token, 1-hour expiry, single use). Checkout asks for a
   delivery method —
