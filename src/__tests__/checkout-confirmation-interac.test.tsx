@@ -205,3 +205,34 @@ describe("checkout confirmation — Stripe return reconciliation", () => {
     expect(mocks.reconcileStripeCheckoutSession).not.toHaveBeenCalled();
   });
 });
+
+describe("checkout confirmation — oversized artwork email note", () => {
+  it("tells the customer where to email artwork with their order number", async () => {
+    await renderPage(
+      fakeOrder({
+        orderNumber: "GEM-1540",
+        paymentProvider: "stripe",
+        paymentStatus: "paid",
+        items: [{ options: { artworkEmailRequired: true } }] as never,
+      })
+    );
+
+    const note = screen.getByTestId("confirmation-artwork-email");
+    expect(note).toHaveTextContent("orders@gemprint.ca");
+    expect(note).toHaveTextContent("GEM-1540");
+  });
+
+  it("does not show the email note for normal orders", async () => {
+    await renderPage(
+      fakeOrder({
+        paymentProvider: "stripe",
+        paymentStatus: "paid",
+        items: [{ options: { optionIds: [1] } }] as never,
+      })
+    );
+
+    expect(
+      screen.queryByTestId("confirmation-artwork-email")
+    ).not.toBeInTheDocument();
+  });
+});

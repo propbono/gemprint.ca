@@ -44,6 +44,7 @@ export type ReorderOrderItem = {
   quantity: number;
   options?: Order["items"][number]["options"];
   designFee?: number | null;
+  printFile?: Order["items"][number]["printFile"];
 };
 
 export type ReorderLineTemplate = {
@@ -63,6 +64,8 @@ export type ReorderLineTemplate = {
   turnaroundLabel: string | null;
   designService: boolean;
   designFee: number | null;
+  printFileId: number | null;
+  printFileName: string | null;
 };
 
 export type ReorderBuildResult = {
@@ -95,6 +98,35 @@ function hasDesignServiceFlag(options: unknown): boolean {
     return false;
   }
   return (options as { designService?: unknown }).designService === true;
+}
+
+/**
+ * Prior artwork from a stored order item's `printFile` relationship, limited to
+ * the record id + customer-facing display name. A missing/deleted record (or an
+ * unpopulated bare id) yields nulls, so the line simply asks for a new upload.
+ * The private storage key (`filename`) is never read or exposed.
+ */
+function priorPrintFile(item: ReorderOrderItem): {
+  printFileId: number | null;
+  printFileName: string | null;
+} {
+  const raw = item.printFile;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { printFileId: null, printFileName: null };
+  }
+  const id = relationshipId(raw);
+  const numericId = typeof id === "string" ? Number(id) : id;
+  if (numericId == null || !Number.isInteger(numericId) || numericId <= 0) {
+    return { printFileId: null, printFileName: null };
+  }
+  const displayName = (raw as { displayName?: unknown }).displayName;
+  return {
+    printFileId: numericId,
+    printFileName:
+      typeof displayName === "string" && displayName.trim().length > 0
+        ? displayName.trim()
+        : null,
+  };
 }
 
 function turnaroundLabelFor(
@@ -151,6 +183,8 @@ function buildTemplate(
       ? item.designFee
       : null;
 
+  const priorArtwork = priorPrintFile(item);
+
   return {
     productId: product.id,
     productName: product.name,
@@ -172,6 +206,8 @@ function buildTemplate(
     turnaroundLabel: turnaroundLabelFor(optionGroups, options),
     designService,
     designFee,
+    printFileId: priorArtwork.printFileId,
+    printFileName: priorArtwork.printFileName,
   };
 }
 

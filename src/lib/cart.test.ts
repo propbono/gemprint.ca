@@ -8,6 +8,7 @@ import {
   cartTotal,
   designServiceTotal,
   lineDesignFee,
+  lineHasArtwork,
   lineTotal,
   newLineId,
   parseStoredCart,
@@ -127,6 +128,65 @@ describe("addLine", () => {
     expect(second.lines[0].designService).toBe(true);
   });
 
+  it("forks two identical selections carrying different print files", () => {
+    const first = addLine(
+      EMPTY_CART,
+      line({ id: "a", printFileId: 42, printFileName: "a.pdf" })
+    );
+    const second = addLine(
+      first,
+      line({ id: "b", printFileId: 43, printFileName: "b.pdf" })
+    );
+    expect(second.lines).toHaveLength(2);
+    expect(second.lines.map((l) => l.id)).toEqual(["a", "b"]);
+    expect(second.lines.map((l) => l.printFileId)).toEqual([42, 43]);
+  });
+
+  it("forks when only one line has artwork attached", () => {
+    const first = addLine(
+      EMPTY_CART,
+      line({ id: "a", printFileId: 42, printFileName: "a.pdf" })
+    );
+    const second = addLine(
+      first,
+      line({ id: "b", printFileId: null, printFileName: null })
+    );
+    expect(second.lines).toHaveLength(2);
+    expect(second.lines.map((l) => l.id)).toEqual(["a", "b"]);
+    expect(second.lines[0].printFileId).toBe(42);
+    expect(second.lines[1].printFileId).toBeNull();
+  });
+
+  it("forks when only the oversized-email marker differs", () => {
+    const first = addLine(
+      EMPTY_CART,
+      line({ id: "a", artworkEmailRequired: true })
+    );
+    const second = addLine(
+      first,
+      line({ id: "b", artworkEmailRequired: false })
+    );
+    expect(second.lines).toHaveLength(2);
+    expect(second.lines.map((l) => l.id)).toEqual(["a", "b"]);
+    expect(second.lines[0].artworkEmailRequired).toBe(true);
+    expect(second.lines[1].artworkEmailRequired).toBe(false);
+  });
+
+  it("merges two identical selections carrying the same artwork", () => {
+    const first = addLine(
+      EMPTY_CART,
+      line({ id: "a", printFileId: 42, printFileName: "a.pdf" })
+    );
+    const second = addLine(
+      first,
+      line({ id: "b", printFileId: 42, printFileName: "a.pdf" })
+    );
+    expect(second.lines).toHaveLength(1);
+    expect(second.lines[0].quantity).toBe(500);
+    expect(second.lines[0].printFileId).toBe(42);
+    expect(second.lines[0].printFileName).toBe("a.pdf");
+  });
+
   it("forks when the merged quantity is not a price break", () => {
     const first = addLine(
       EMPTY_CART,
@@ -197,9 +257,51 @@ describe("cartReducer", () => {
     expect(removed.lines[0].uploadToken).toBeNull();
   });
 
+  it("marks a line as email-required for an oversized file and clears it on re-attach", () => {
+    const state = addLine(
+      EMPTY_CART,
+      line({ id: "a", printFileId: 42, printFileName: "old.pdf" })
+    );
+    const oversized = cartReducer(state, {
+      type: "setArtworkEmailRequired",
+      id: "a",
+      fileName: "big.pdf",
+    });
+    expect(oversized.lines[0].artworkEmailRequired).toBe(true);
+    expect(oversized.lines[0].artworkEmailFileName).toBe("big.pdf");
+    expect(oversized.lines[0].printFileId).toBeNull();
+    expect(oversized.lines[0].uploadToken).toBeNull();
+
+    const reattached = cartReducer(oversized, {
+      type: "setPrintFile",
+      id: "a",
+      printFileId: 43,
+      printFileName: "small.pdf",
+      uploadToken: "token-abc",
+    });
+    expect(reattached.lines[0].artworkEmailRequired).toBe(false);
+    expect(reattached.lines[0].printFileId).toBe(43);
+
+    const removed = cartReducer(oversized, {
+      type: "removePrintFile",
+      id: "a",
+    });
+    expect(removed.lines[0].artworkEmailRequired).toBe(false);
+    expect(removed.lines[0].artworkEmailFileName).toBeNull();
+  });
+
   it("clears the cart", () => {
     const state = addLine(EMPTY_CART, line());
     expect(cartReducer(state, { type: "clear" }).lines).toHaveLength(0);
+  });
+});
+
+describe("lineHasArtwork", () => {
+  it("accepts a print file, design service, or oversized-email marker", () => {
+    expect(lineHasArtwork(line())).toBe(false);
+    expect(lineHasArtwork(line({ printFileId: 42 }))).toBe(true);
+    expect(lineHasArtwork(line({ designService: true }))).toBe(true);
+    expect(lineHasArtwork(line({ artworkEmailRequired: true }))).toBe(true);
   });
 });
 
@@ -298,6 +400,22 @@ describe("parseStoredCart", () => {
     expect(parsed[0].printFileId).toBe(42);
     expect(parsed[0].printFileName).toBe("art.pdf");
     expect(parsed[0].uploadToken).toBe("token-abc");
+  });
+
+  it("round-trips the oversized-artwork email marker", () => {
+    const parsed = parseStoredCart({
+      lines: [
+        line({
+          artworkEmailRequired: true,
+          artworkEmailFileName: "big.pdf",
+        }),
+        line({ id: "legacy" }),
+      ],
+    });
+    expect(parsed[0].artworkEmailRequired).toBe(true);
+    expect(parsed[0].artworkEmailFileName).toBe("big.pdf");
+    expect(parsed[1].artworkEmailRequired).toBe(false);
+    expect(parsed[1].artworkEmailFileName).toBeNull();
   });
 
   it("drops malformed entries instead of crashing", () => {

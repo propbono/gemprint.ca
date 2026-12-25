@@ -50,6 +50,7 @@ const VALID_PAYLOAD = {
       variantId: "2",
       optionIds: [542, 9, 30, 140, 133, 540],
       quantity: 250,
+      artworkEmailRequired: true,
       notes: "Please call before printing.",
     },
   ],
@@ -78,6 +79,7 @@ function makePayload(
     existingOrderNumbers?: string[];
     existingAddresses?: Record<string, unknown>[];
     printFile?: Record<string, unknown> | null;
+    printFileOrders?: Array<{ client: number; printFileId: number }>;
   } = {}
 ) {
   const calls: {
@@ -117,6 +119,18 @@ function makePayload(
       async (args: { collection: string; where: Record<string, unknown> }) => {
         calls.find.push(args);
         if (args.collection === "orders") {
+          const where = args.where as {
+            client?: { equals?: number };
+            "items.printFile"?: { equals?: number };
+          };
+          if (where["items.printFile"]) {
+            const match = (overrides.printFileOrders ?? []).some(
+              (order) =>
+                order.client === where.client?.equals &&
+                order.printFileId === where["items.printFile"]?.equals
+            );
+            return { docs: match ? [{ id: 1 }] : [] };
+          }
           return {
             docs: (overrides.existingOrderNumbers ?? []).map((orderNumber) => ({
               orderNumber,
@@ -577,5 +591,155 @@ describe("placeOrder (artwork ownership token verification)", () => {
         "An attached artwork file could not be found — please re-upload it.",
     });
     expect(calls.create.find((c) => c.collection === "orders")).toBeUndefined();
+  });
+});
+
+describe("placeOrder (reused prior artwork ownership)", () => {
+  const token = "the-uploader-token";
+
+  function payloadWithPrintFile(overrides: {
+    printFileId?: number | null;
+    uploadToken?: string | null;
+    notes?: string | null;
+  }) {
+    return {
+      ...VALID_PAYLOAD,
+      lines: [
+        {
+          productId: 1,
+          variantId: "2",
+          optionIds: [542, 9, 30, 140, 133, 540],
+          quantity: 250,
+          printFileId: "printFileId" in overrides ? overrides.printFileId : 42,
+          uploadToken:
+            "uploadToken" in overrides ? overrides.uploadToken : null,
+          notes: overrides.notes ?? null,
+        },
+      ],
+    };
+  }
+
+  it("accepts the customer's own prior artwork without an upload token", async () => {
+    const { payload, calls } = makePayload({
+      printFile: { id: 42, claimToken: null },
+      printFileOrders: [{ client: 42, printFileId: 42 }],
+    });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder(payloadWithPrintFile({}));
+
+    expect(result).toMatchObject({ ok: true, orderId: 999 });
+    const orderCreate = calls.create.find((c) => c.collection === "orders");
+    const items = orderCreate?.data.items as Record<string, unknown>[];
+    expect(items[0]).toMatchObject({ printFile: 42 });
+    expect(calls.find).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          collection: "orders",
+          where: {
+            client: { equals: 42 },
+            "items.printFile": { equals: 42 },
+          },
+        }),
+      ])
+    );
+  });
+
+  it("rejects another customer's print-file without a token", async () => {
+    const { payload, calls } = makePayload({
+      printFile: { id: 42, claimToken: hashClaimToken(token) },
+      printFileOrders: [{ client: 99, printFileId: 42 }],
+    });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder(payloadWithPrintFile({}));
+
+    expect(result).toEqual({
+      ok: false,
+      error:
+        "An attached artwork file could not be verified — please re-upload it.",
+    });
+    expect(calls.create.find((c) => c.collection === "orders")).toBeUndefined();
+  });
+
+  it("still rejects an unowned/dangling existing print-file without a token", async () => {
+    const { payload, calls } = makePayload({
+      printFile: { id: 42, claimToken: hashClaimToken(token) },
+      printFileOrders: [],
+    });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder(payloadWithPrintFile({}));
+
+    expect(result.ok).toBe(false);
+    expect(calls.create.find((c) => c.collection === "orders")).toBeUndefined();
+  });
+});
+
+describe("placeOrder (artwork gate and oversized-email exception)", () => {
+  function line(overrides: Record<string, unknown> = {}) {
+    return {
+      productId: 1,
+      variantId: "2",
+      optionIds: [542, 9, 30, 140, 133, 540],
+      quantity: 250,
+      ...overrides,
+    };
+  }
+
+  it("rejects a line with no artwork, design service, or email marker", async () => {
+    const { payload, calls } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder({
+      ...VALID_PAYLOAD,
+      lines: [line({ artworkEmailRequired: false })],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result).toMatchObject({
+      error: expect.stringContaining("Artwork is required"),
+    });
+    expect(calls.create.find((c) => c.collection === "orders")).toBeUndefined();
+  });
+
+  it("accepts a line with Design it for me and no file", async () => {
+    const { payload, calls } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder({
+      ...VALID_PAYLOAD,
+      lines: [line({ designService: true })],
+    });
+
+    expect(result).toMatchObject({ ok: true });
+    const orderCreate = calls.create.find((c) => c.collection === "orders");
+    const items = orderCreate?.data.items as Record<string, unknown>[];
+    expect(items[0]).toMatchObject({ printFile: null, designFee: 25 });
+  });
+
+  it("accepts the oversized-email marker and persists operator-visible notes/options", async () => {
+    const { payload, calls } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await placeOrder({
+      ...VALID_PAYLOAD,
+      lines: [
+        line({
+          artworkEmailRequired: true,
+          notes: "Please call before printing.",
+        }),
+      ],
+    });
+
+    expect(result).toMatchObject({ ok: true });
+    const orderCreate = calls.create.find((c) => c.collection === "orders");
+    expect(orderCreate?.data.notes).toContain("Please call before printing.");
+    expect(orderCreate?.data.notes).toContain(
+      "artwork to be emailed — file exceeded 64 MB upload limit"
+    );
+    const items = orderCreate?.data.items as Record<string, unknown>[];
+    expect(items[0].options).toMatchObject({ artworkEmailRequired: true });
+    expect(items[0].printFile).toBeNull();
   });
 });

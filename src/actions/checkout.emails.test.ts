@@ -44,6 +44,7 @@ const VALID_PAYLOAD = {
       variantId: "2",
       optionIds: [1],
       quantity: 250,
+      artworkEmailRequired: true,
       notes: "",
     },
   ],

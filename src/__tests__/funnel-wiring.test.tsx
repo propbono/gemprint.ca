@@ -33,6 +33,8 @@ const CART_LINE = {
   quotedAt: "2026-12-16T00:00:00.000Z",
   quotedQuantity: 250,
   quantitySteps: [250, 500],
+  printFileId: 42,
+  printFileName: "art.pdf",
 };
 
 const OPTION_GROUPS: StorefrontOptionGroup[] = [

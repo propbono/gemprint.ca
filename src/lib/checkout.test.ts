@@ -343,6 +343,23 @@ describe("checkoutPayloadSchema", () => {
     }
   });
 
+  it("carries the oversized-artwork email marker and defaults it off", () => {
+    const withMarker = checkoutPayloadSchema.safeParse({
+      ...validPayload,
+      lines: [{ ...validPayload.lines[0], artworkEmailRequired: true }],
+    });
+    expect(withMarker.success).toBe(true);
+    if (withMarker.success) {
+      expect(withMarker.data.lines[0].artworkEmailRequired).toBe(true);
+    }
+
+    const without = checkoutPayloadSchema.safeParse(validPayload);
+    expect(without.success).toBe(true);
+    if (without.success) {
+      expect(without.data.lines[0].artworkEmailRequired).toBe(false);
+    }
+  });
+
   it("strips a client-supplied design fee amount (never trusted)", () => {
     const result = checkoutPayloadSchema.safeParse({
       ...validPayload,

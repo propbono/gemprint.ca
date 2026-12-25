@@ -122,6 +122,50 @@ describe("buildReorderTemplates", () => {
     expect(result.lines).toHaveLength(0);
     expect(result.skipped).toBe(1);
   });
+
+  it("carries the prior print-file id and display name, never the storage key", () => {
+    const result = buildReorderTemplates(
+      [
+        {
+          ...storedItem,
+          printFile: {
+            id: 42,
+            displayName: "cards.pdf",
+            filename: "print-files/private-key.pdf",
+          } as never,
+        },
+      ],
+      [liveProduct]
+    );
+
+    expect(result.lines[0]).toMatchObject({
+      printFileId: 42,
+      printFileName: "cards.pdf",
+    });
+    expect(JSON.stringify(result.lines[0])).not.toContain("private-key");
+  });
+
+  it("leaves artwork null when the item had no printFile", () => {
+    const result = buildReorderTemplates([storedItem], [liveProduct]);
+    expect(result.lines[0].printFileId).toBeNull();
+    expect(result.lines[0].printFileName).toBeNull();
+  });
+
+  it("leaves artwork null for a deleted/unpopulated print-file relationship", () => {
+    const missingRecord = buildReorderTemplates(
+      [{ ...storedItem, printFile: 42 as never }],
+      [liveProduct]
+    );
+    expect(missingRecord.lines[0].printFileId).toBeNull();
+    expect(missingRecord.lines[0].printFileName).toBeNull();
+
+    const deletedRecord = buildReorderTemplates(
+      [{ ...storedItem, printFile: null }],
+      [liveProduct]
+    );
+    expect(deletedRecord.lines[0].printFileId).toBeNull();
+    expect(deletedRecord.lines[0].printFileName).toBeNull();
+  });
 });
 
 describe("reorderQuoteBody", () => {
