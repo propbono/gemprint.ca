@@ -269,6 +269,15 @@ describe("print products index (rebuild kit v3)", () => {
       "Browse business cards, flyers, postcards, brochures, banners and real estate signs from Gemprint Toronto. Compare formats and configure a print order."
     );
     expect(metadata.alternates?.canonical).toBe("/print-products");
+
+    const ogImages = metadata.openGraph?.images as unknown as
+      | Array<{ url?: string }>
+      | undefined;
+    const ogUrl = ogImages?.[0]?.url ?? "";
+    expect(ogUrl).toContain("/api/og?");
+    expect(decodeURIComponent(ogUrl)).toContain(
+      "img=/images/brochures/brochures_1.jpg"
+    );
   });
 });
 

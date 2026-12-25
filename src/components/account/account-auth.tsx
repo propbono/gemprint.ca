@@ -136,6 +136,10 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
       submittingRef.current = false;
       return;
     }
+    // `signupCustomer` is neutral about whether the email already had an
+    // account, so always sign in with the submitted credentials: a new
+    // account signs in normally, an existing one with the right password
+    // signs in, and a wrong password gets the standard sign-in error.
     const message = await login(values.email, values.password);
     if (message) {
       setError(message);

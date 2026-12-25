@@ -5,6 +5,7 @@ import {
 } from "@/lib/payments/interac-config";
 import { getPayload } from "payload";
 import config from "../../../../payload.config";
+import { isEnabledFlag, paymentsGloballyEnabled } from "../flags";
 import type {
   PaymentInstructions,
   PaymentOrder,
@@ -34,26 +35,18 @@ export { DEFAULT_INTERAC_ETRANSFER_EMAIL, interacReceiverEmail };
 
 /**
  * Interac e-Transfer is on by default (it needs no third-party credentials —
- * the receiving email is the whole configuration). `INTERAC_ETRANSFER_ENABLED`
- * can turn it off: "false" / "0" disables it, any other non-empty value (or an
- * unset value) keeps it on. The global `PAYMENTS_ENABLED` dark-kill switch also
- * disables it when set to "false" / "0". `INTERAC_ETRANSFER_EMAIL` overrides
- * the receiver.
+ * the receiving email is the whole configuration). The global
+ * `PAYMENTS_ENABLED` switch is checked FIRST and disables it on any
+ * non-canonical value. Only then does `INTERAC_ETRANSFER_ENABLED` apply: a
+ * canonical `true`/`1` (or unset/blank, the default) keeps it on; any other
+ * explicit non-empty value disables it. Same fail-closed semantics as
+ * `stripeEnabled`. `INTERAC_ETRANSFER_EMAIL` overrides the receiver.
  */
 export function interacEnabled(
   env: Record<string, string | undefined> = process.env
 ): boolean {
-  const globalFlag = env.PAYMENTS_ENABLED;
-  if (globalFlag != null && globalFlag.trim() !== "") {
-    const normalizedGlobal = globalFlag.trim().toLowerCase();
-    if (normalizedGlobal === "false" || normalizedGlobal === "0") {
-      return false;
-    }
-  }
-  const flag = env.INTERAC_ETRANSFER_ENABLED;
-  if (flag == null || flag.trim() === "") return true;
-  const normalized = flag.trim().toLowerCase();
-  return normalized !== "false" && normalized !== "0";
+  if (!paymentsGloballyEnabled(env)) return false;
+  return isEnabledFlag(env.INTERAC_ETRANSFER_ENABLED);
 }
 
 /** Format a dollar amount the way the customer should send it. */

@@ -157,7 +157,7 @@ describe("AccountAuth sign-up", () => {
   });
 
   it("submits the sign-up without the confirm-password field when they match", async () => {
-    vi.mocked(signupCustomer).mockResolvedValue({ ok: true, customerId: 7 });
+    vi.mocked(signupCustomer).mockResolvedValue({ ok: true });
     vi.mocked(loginCustomer).mockResolvedValue({ ok: true });
 
     render(<AccountAuth returnTo="/checkout" />);

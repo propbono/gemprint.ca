@@ -1,8 +1,9 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getPayload: vi.fn(),
+  headers: vi.fn(),
   cookieStore: {
     get: vi.fn(),
     set: vi.fn(),
@@ -17,8 +18,13 @@ vi.mock("payload", async (importOriginal) => {
 
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => mocks.cookieStore),
+  headers: mocks.headers,
 }));
 
+import {
+  resetPasswordResetRateLimit,
+  resetSignupRateLimit,
+} from "@/lib/action-rate-limit";
 import {
   CUSTOMER_AUTH_COOKIE_NAME,
   CUSTOMER_AUTH_TOKEN_EXPIRATION_SECONDS,
@@ -33,15 +39,137 @@ import {
   logoutCustomer,
   requestCustomerPasswordReset,
   resetCustomerPassword,
+  signupCustomer,
 } from "./account";
 
 const forgotPassword = vi.fn();
 const resetPassword = vi.fn();
 const login = vi.fn();
+const find = vi.fn();
+const create = vi.fn();
+
+const VALID_SIGNUP = {
+  name: "Jane Doe",
+  company: "Acme",
+  email: "Jane@Example.com",
+  phone: "4165551234",
+  password: "password123",
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.getPayload.mockResolvedValue({ forgotPassword, resetPassword, login });
+  mocks.getPayload.mockResolvedValue({
+    forgotPassword,
+    resetPassword,
+    login,
+    find,
+    create,
+  });
+  mocks.headers.mockResolvedValue(
+    new Headers({ "x-forwarded-for": "198.51.100.7" })
+  );
+  resetSignupRateLimit();
+  resetPasswordResetRateLimit();
+});
+
+afterEach(() => {
+  process.env.SIGNUP_RATE_LIMIT_MAX = undefined;
+  process.env.SIGNUP_RATE_LIMIT_WINDOW_MS = undefined;
+  process.env.PASSWORD_RESET_RATE_LIMIT_MAX = undefined;
+  process.env.PASSWORD_RESET_RATE_LIMIT_WINDOW_MS = undefined;
+  resetSignupRateLimit();
+  resetPasswordResetRateLimit();
+});
+
+describe("signupCustomer", () => {
+  it("creates a client and customer for a new email and returns a neutral ok", async () => {
+    find.mockResolvedValue({ docs: [] });
+    create.mockResolvedValueOnce({ id: 21 }).mockResolvedValueOnce({ id: 42 });
+
+    const result = await signupCustomer(VALID_SIGNUP);
+
+    expect(result).toEqual({ ok: true });
+    expect(JSON.stringify(result)).not.toContain("42");
+    expect(find).toHaveBeenCalledWith({
+      collection: "customers",
+      where: { email: { equals: "jane@example.com" } },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenNthCalledWith(1, {
+      collection: "clients",
+      overrideAccess: true,
+      data: {
+        name: "Acme",
+        email: "jane@example.com",
+        phone: "4165551234",
+      },
+    });
+    expect(create).toHaveBeenNthCalledWith(2, {
+      collection: "customers",
+      overrideAccess: true,
+      data: {
+        name: "Jane Doe",
+        company: "Acme",
+        phone: "4165551234",
+        email: "jane@example.com",
+        password: "password123",
+        client: 21,
+      },
+    });
+  });
+
+  it("returns the same neutral success for an existing email without writes or leaks", async () => {
+    find.mockResolvedValue({
+      docs: [{ id: 99, email: "jane@example.com" }],
+    });
+
+    const existing = await signupCustomer({
+      ...VALID_SIGNUP,
+      email: "jane@example.com",
+    });
+
+    expect(existing).toEqual({ ok: true });
+    expect(create).not.toHaveBeenCalled();
+    const serialized = JSON.stringify(existing);
+    expect(serialized).not.toContain("99");
+    expect(serialized).not.toMatch(/exists|sign in|already/i);
+
+    // A brand-new email produces an identical shape.
+    find.mockResolvedValue({ docs: [] });
+    create.mockResolvedValueOnce({ id: 21 }).mockResolvedValueOnce({ id: 43 });
+    const fresh = await signupCustomer({
+      ...VALID_SIGNUP,
+      email: "fresh@example.com",
+    });
+    expect(fresh).toEqual(existing);
+  });
+
+  it("rate limits signups per IP without touching Payload", async () => {
+    process.env.SIGNUP_RATE_LIMIT_MAX = "1";
+    find.mockResolvedValue({ docs: [] });
+    create.mockResolvedValueOnce({ id: 21 }).mockResolvedValueOnce({ id: 42 });
+
+    await expect(signupCustomer(VALID_SIGNUP)).resolves.toEqual({ ok: true });
+
+    const limited = await signupCustomer(VALID_SIGNUP);
+    expect(limited.ok).toBe(false);
+    if (!limited.ok) expect(limited.error).toMatch(/too many/i);
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects invalid input before calling Payload", async () => {
+    const result = await signupCustomer({
+      ...VALID_SIGNUP,
+      email: "not-an-email",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(mocks.getPayload).not.toHaveBeenCalled();
+  });
 });
 
 describe("loginCustomer", () => {
@@ -216,6 +344,25 @@ describe("requestCustomerPasswordReset", () => {
       ok: true,
       message: CUSTOMER_PASSWORD_RESET_NEUTRAL_MESSAGE,
     });
+  });
+
+  it("rate limits repeated requests per IP without calling Payload", async () => {
+    process.env.PASSWORD_RESET_RATE_LIMIT_MAX = "1";
+    forgotPassword.mockResolvedValue("reset-token");
+
+    await expect(
+      requestCustomerPasswordReset({ email: "jane@example.com" })
+    ).resolves.toEqual({
+      ok: true,
+      message: CUSTOMER_PASSWORD_RESET_NEUTRAL_MESSAGE,
+    });
+
+    const limited = await requestCustomerPasswordReset({
+      email: "nobody@example.com",
+    });
+    expect(limited.ok).toBe(false);
+    if (!limited.ok) expect(limited.error).toMatch(/too many/i);
+    expect(forgotPassword).toHaveBeenCalledTimes(1);
   });
 
   it("rejects a malformed email without calling Payload", async () => {
