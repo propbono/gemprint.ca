@@ -1030,6 +1030,36 @@ npx vitest run         # unit tests (no DB/env required)
 `npm run lint:fix-all` / `npm run format:fix-all` explicitly when you want Biome
 to edit files.
 
+### Dependency security & maintenance cadence
+
+Dependency automation is **security-only**. Dependabot alerts and automated
+security updates are enabled in the repository settings (Settings → Code
+security), so GitHub opens a PR only when a dependency has a published
+vulnerability. There is deliberately no `.github/dependabot.yml` version-update
+schedule: routine version bumps stay off to avoid weekly PR noise, and upgrades
+are planned instead.
+
+- **Security advisories - immediate.** When a Dependabot alert (or `npm audit`)
+  reports a vulnerable dependency, ship the patch in its own PR as soon as it is
+  triaged, ahead of any scheduled batch. Never hold a security fix for the
+  monthly window.
+- **Monthly maintenance batch - first Tuesday.** On the first Tuesday of each
+  month, land the accumulated safe patch/minor updates in a single maintenance
+  PR containing dependency manifest/lockfile changes only (no application code),
+  kept separate from feature work.
+- **Quarterly major upgrades - one major per PR.** Major-version bumps are done
+  once a quarter, always one major at a time, so a regression is unambiguous and
+  cheap to revert.
+- **CI must stay green.** Every dependency PR passes the same gates as code
+  (`.github/workflows/ci.yml`: typecheck, lint, format check, unit tests), and
+  the local quality gates above (`lint:check`, `format:check`, `typecheck`,
+  `npx vitest run`, `npm run build`) are run before opening the PR. Never merge a
+  dependency PR with a red check.
+- **Rollback.** If a bump breaks production, revert the dependency PR (`git revert
+  <merge commit>`) or roll back to the previous Vercel deployment, then pin the
+  offending package in `package.json` in a follow-up PR with a note about the
+  upstream regression.
+
 ### Migrations
 
 Migrations live in `src/migrations/` and are applied with `npm run migrate` (locally)
