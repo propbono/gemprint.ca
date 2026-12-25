@@ -36,7 +36,7 @@ is untouched.
 admin user is ever created automatically. Seed the first operator with
 `npm run create-first-user` (see [Common commands](#common-commands)).
 
-- Node: **24** is required (see `.nvmrc` / `engines`). Payload 3.96 expects
+- Node: **24** is required (see `.nvmrc` / `engines`). Payload 3.97 expects
   Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
 - The project is ESM (`"type": "module"` in `package.json`); `postcss.config.js` was
   renamed to `postcss.config.cjs` for that reason.
