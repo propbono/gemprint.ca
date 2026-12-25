@@ -2,6 +2,7 @@ import { getPayload } from "payload";
 import Stripe from "stripe";
 import config from "../../../../payload.config";
 import type {
+  NormalizedPaymentEvent,
   PaymentOrder,
   PaymentProvider,
   PaymentStartContext,
@@ -18,12 +19,16 @@ import type {
  * delivery line and an HST line when those totals are non-zero — and their sum
  * must equal `order.totals.total` (asserted before we mint a session).
  *
- * Webhook handling (`checkout.session.completed` -> paid) lands in the next
- * slice; `verifyAndParseWebhook` is stubbed so the shared webhook route stays
- * wired but answers 400 until the real signature verification ships.
+ * Webhook handling verifies the `Stripe-Signature` header against the raw
+ * request body with `stripe.webhooks.constructEvent` and reduces
+ * `checkout.session.completed` / `checkout.session.async_payment_succeeded`
+ * to a `NormalizedPaymentEvent` for the shared webhook router.
  */
 
 export const STRIPE_PROVIDER_ID = "stripe";
+
+/** The single currency this store quotes and charges in. */
+export const STRIPE_ORDER_CURRENCY = "cad";
 
 /** Card statements read `<account prefix>* GEMPRINT` by default. */
 const DEFAULT_STATEMENT_SUFFIX = "GEMPRINT";
@@ -256,12 +261,99 @@ export const stripeProvider: PaymentProvider = {
   mode: "automatic",
   enabled: () => stripeEnabled(),
   start,
-  /**
-   * TODO(next slice): verify the `Stripe-Signature` header against the raw
-   * request body with `stripe.webhooks.constructEvent` and reduce
-   * `checkout.session.completed` to a `NormalizedPaymentEvent`.
-   */
-  async verifyAndParseWebhook() {
-    return null;
-  },
+  verifyAndParseWebhook,
 };
+
+/**
+ * Verify the `Stripe-Signature` header against the raw request body and reduce
+ * the event to a `NormalizedPaymentEvent`.
+ *
+ * Returns `null` (never throws) when the request cannot be verified: the
+ * `STRIPE_WEBHOOK_SECRET` is missing (fail closed), the signature header is
+ * missing, or `constructEvent` rejects the signature. The shared router then
+ * answers 400 — never 500 — for an unverifiable payload.
+ */
+async function verifyAndParseWebhook(
+  request: Request,
+  rawBody: string
+): Promise<NormalizedPaymentEvent | null> {
+  const webhookSecret = (process.env.STRIPE_WEBHOOK_SECRET ?? "").trim();
+  if (!webhookSecret) return null;
+
+  const signature = request.headers.get("stripe-signature");
+  if (!signature) return null;
+
+  let event: Stripe.Event;
+  try {
+    // `constructEvent` is a static on the Stripe namespace — no live client or
+    // secret key is needed (the webhook secret is the verification key).
+    event = Stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
+  } catch {
+    return null;
+  }
+
+  return normalizeStripeEvent(event);
+}
+
+/**
+ * Reduce a verified Stripe event to the provider-neutral webhook shape.
+ *
+ * - `checkout.session.completed` / `checkout.session.async_payment_succeeded`
+ *   with `payment_status === "paid"` reduce to a `paid` outcome; gross is the
+ *   session total in dollars (`amount_total / 100`) and must reconcile against
+ *   the order in `markOrderPaid`.
+ * - Those event types with any other `payment_status` reduce to an `ignored`
+ *   outcome (a valid, signed event we deliberately do not act on).
+ * - Every other event type is `ignored` (recorded for the audit trail, never
+ *   applied).
+ *
+ * Order identity comes from the same metadata `start()` sets
+ * (`metadata.orderId`), falling back to `client_reference_id`; the provider
+ * reference is the payment intent id (falling back to the session id).
+ */
+export function normalizeStripeEvent(
+  event: Stripe.Event
+): NormalizedPaymentEvent | null {
+  const session =
+    event.type === "checkout.session.completed" ||
+    event.type === "checkout.session.async_payment_succeeded"
+      ? (event.data.object as Stripe.Checkout.Session | null)
+      : null;
+
+  if (!session) {
+    return {
+      provider: STRIPE_PROVIDER_ID,
+      eventId: event.id,
+      reference: event.id,
+      outcome: "ignored",
+      rawType: event.type,
+    };
+  }
+
+  const orderId =
+    session.metadata?.orderId ?? session.client_reference_id ?? null;
+  const paymentIntentId =
+    typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : (session.payment_intent?.id ?? null);
+  const reference = paymentIntentId ?? session.id;
+  const currency =
+    typeof session.currency === "string" && session.currency.length > 0
+      ? session.currency
+      : STRIPE_ORDER_CURRENCY;
+  const gross =
+    typeof session.amount_total === "number"
+      ? session.amount_total / 100
+      : undefined;
+
+  return {
+    provider: STRIPE_PROVIDER_ID,
+    eventId: event.id,
+    orderId,
+    reference,
+    outcome: session.payment_status === "paid" ? "paid" : "ignored",
+    gross,
+    currency,
+    rawType: event.type,
+  };
+}

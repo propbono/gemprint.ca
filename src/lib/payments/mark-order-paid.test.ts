@@ -296,6 +296,51 @@ describe("markOrderPaid", () => {
     expect(payload.update).not.toHaveBeenCalled();
   });
 
+  it("rejects a payment whose currency is not CAD", async () => {
+    const { payload } = makePayload(
+      fakeOrder({
+        jobStatus: "quote",
+        totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
+      })
+    );
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_123",
+      gross: 100,
+      currency: "usd",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: "payment currency does not match order currency",
+    });
+    expect(payload.update).not.toHaveBeenCalled();
+  });
+
+  it("accepts an explicit CAD currency", async () => {
+    const { payload, calls } = makePayload(
+      fakeOrder({
+        jobStatus: "quote",
+        totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
+      })
+    );
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_123",
+      gross: 100,
+      currency: "cad",
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.alreadyPaid).toBe(false);
+    expect(calls.update[0].data).toMatchObject({ paymentStatus: "paid" });
+  });
+
   it("rejects a payment when the order total is unavailable", async () => {
     const { payload } = makePayload(fakeOrder({ jobStatus: "quote" }));
     mocks.getPayload.mockResolvedValue(payload);
