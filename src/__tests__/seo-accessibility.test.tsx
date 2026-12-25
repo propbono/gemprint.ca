@@ -35,16 +35,29 @@ describe("JsonLd", () => {
     expect(JSON.parse(script?.innerHTML ?? "{}").name).toBe("</script><b>x");
   });
 
-  it("does not emit a hardcoded review rating", () => {
+  it("does not emit review rich-result markup for customer testimonials", () => {
     expect(JSON.stringify(DEFAULT_LD_SCHEMA)).not.toContain("ratingValue");
     const { container } = render(
       <CustomerTestimonials testimonials={TESTIMONIALS} defaultColumns={2} />
     );
-    const script = container.querySelector(
-      'script#schema-customer-testimonials[type="application/ld+json"]'
+    expect(
+      container.querySelector("script#schema-customer-testimonials")
+    ).toBeNull();
+    const ldScripts = Array.from(
+      container.querySelectorAll('script[type="application/ld+json"]')
     );
-    expect(script).toBeTruthy();
-    expect(script?.innerHTML).not.toContain("ratingValue");
+    for (const script of ldScripts) {
+      const json = script.innerHTML;
+      expect(json).not.toContain('"Review"');
+      expect(json).not.toContain("reviewBody");
+      expect(json).not.toContain("aggregateRating");
+    }
+    // The visible testimonials still render unchanged.
+    expect(container.textContent).toContain("Customer Testimonials");
+    for (const testimonial of TESTIMONIALS.slice(0, 2)) {
+      expect(container.textContent).toContain(testimonial.text);
+      expect(container.textContent).toContain(testimonial.name);
+    }
   });
 });
 
