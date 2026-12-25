@@ -185,6 +185,39 @@ describe("contact form schema", () => {
       }).success
     ).toBe(false);
   });
+
+  it("keeps the custom required messages for missing email and message", () => {
+    const missing = formSchema.safeParse({
+      ...VALID_FORM_VALUES,
+      email: undefined,
+      message: undefined,
+    });
+    expect(missing.success).toBe(false);
+    if (!missing.success) {
+      const byField = new Map(
+        missing.error.issues.map((issue) => [
+          issue.path.map(String).join("."),
+          issue.message,
+        ])
+      );
+      expect(byField.get("email")).toBe("Email is required");
+      expect(byField.get("message")).toBe("Message is required");
+    }
+  });
+
+  it("reports an invalid email with its friendly message", () => {
+    const invalid = formSchema.safeParse({
+      ...VALID_FORM_VALUES,
+      email: "not-an-email",
+    });
+    expect(invalid.success).toBe(false);
+    if (!invalid.success) {
+      const issue = invalid.error.issues.find(
+        (candidate) => candidate.path[0] === "email"
+      );
+      expect(issue?.message).toBe("Please enter a valid email address");
+    }
+  });
 });
 
 describe("contact form email template", () => {

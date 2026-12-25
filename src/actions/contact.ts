@@ -26,9 +26,9 @@ export const sendContactEmail = async (
 
   if (!result.success) {
     let errorMessage = "";
-    result.error.format();
     for (const issue of result.error.issues) {
-      errorMessage = `${errorMessage + issue.path[0]}: ${issue.message}. `;
+      const field = issue.path.map(String).join(".");
+      errorMessage = `${errorMessage + field}: ${issue.message}. `;
     }
 
     return {
