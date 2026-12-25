@@ -1,4 +1,8 @@
-import type { EmailLogStatus, EmailType } from "@/lib/emails/types";
+import {
+  EMAIL_TYPE_LABELS,
+  type EmailLogStatus,
+  type EmailType,
+} from "@/lib/emails/types";
 
 /**
  * Pure helpers for the order "Emails" admin panel
@@ -16,27 +20,27 @@ export type OrderEmailTypeConfig = {
 export const ORDER_EMAIL_TYPES: OrderEmailTypeConfig[] = [
   {
     type: "order-confirmation",
-    label: "Order confirmation",
+    label: EMAIL_TYPE_LABELS["order-confirmation"],
     hint: "Manual orders never auto-send this.",
   },
   {
     type: "payment-receipt",
-    label: "Payment receipt",
+    label: EMAIL_TYPE_LABELS["payment-receipt"],
     hint: "Sent when the order becomes paid.",
   },
   {
     type: "invoice-ready",
-    label: "Invoice ready",
+    label: EMAIL_TYPE_LABELS["invoice-ready"],
     hint: "Sent when the Wave invoice is created.",
   },
   {
     type: "shipped-tracking",
-    label: "Shipped / tracking",
+    label: EMAIL_TYPE_LABELS["shipped-tracking"],
     hint: "Sent when the job moves to shipped.",
   },
   {
     type: "order-cancelled",
-    label: "Order cancelled",
+    label: EMAIL_TYPE_LABELS["order-cancelled"],
     hint: "Sent when the job moves to cancelled.",
   },
 ];

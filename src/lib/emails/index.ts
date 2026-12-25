@@ -37,11 +37,13 @@ import {
   buildShippedTrackingData,
   buildShippedTrackingEmail,
 } from "./templates/shipped-tracking";
-import type {
-  BuiltEmail,
-  EmailSendOutcome,
-  EmailType,
-  SendEmailResult,
+import {
+  EMAIL_TYPE_LABELS,
+  EMAIL_TYPES,
+  type BuiltEmail,
+  type EmailSendOutcome,
+  type EmailType,
+  type SendEmailResult,
 } from "./types";
 
 /**
@@ -91,29 +93,18 @@ export type PaymentReceiptOptions = OrderEmailOptions & {
 };
 
 export { emailLogKey, paymentMethodLabelForProvider };
+export {
+  EMAIL_TYPE_LABELS,
+  EMAIL_TYPE_SELECT_OPTIONS,
+  EMAIL_TYPES,
+  ORDER_EMAIL_TYPE_DEFS,
+} from "./types";
 export type { EmailSendOutcome, EmailType };
 export type { SendEmailResult } from "./types";
-
-/** All five customer order email types, in the operator panel's display order. */
-export const EMAIL_TYPES: EmailType[] = [
-  "order-confirmation",
-  "payment-receipt",
-  "invoice-ready",
-  "shipped-tracking",
-  "order-cancelled",
-];
 
 export function isEmailType(value: unknown): value is EmailType {
   return typeof value === "string" && (EMAIL_TYPES as string[]).includes(value);
 }
-
-const EMAIL_TYPE_LABELS: Record<EmailType, string> = {
-  "order-confirmation": "Order confirmation",
-  "payment-receipt": "Payment receipt",
-  "invoice-ready": "Invoice ready",
-  "shipped-tracking": "Shipped / tracking",
-  "order-cancelled": "Order cancellation",
-};
 
 type LogLevel = "info" | "warn";
 

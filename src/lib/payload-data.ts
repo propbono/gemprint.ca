@@ -1,3 +1,4 @@
+import { logger } from "@/lib/logger";
 import type { StoredPriceRow } from "@/lib/prices/storefront-prices";
 import type {
   Pricing,
@@ -33,7 +34,12 @@ export const getActiveProductBySlug = cache(
         overrideAccess: true,
       });
       return result.docs[0] ?? null;
-    } catch {
+    } catch (error) {
+      logger.error(
+        "payload read failed",
+        { operation: "getActiveProductBySlug", collection: "products", slug },
+        error
+      );
       return null;
     }
   }
@@ -51,7 +57,12 @@ export const getActiveCategories = cache(
         overrideAccess: true,
       });
       return result.docs;
-    } catch {
+    } catch (error) {
+      logger.error(
+        "payload read failed",
+        { operation: "getActiveCategories", collection: "product-categories" },
+        error
+      );
       return [];
     }
   }
@@ -70,7 +81,12 @@ export const getActiveProducts = cache(async (): Promise<Product[]> => {
       overrideAccess: true,
     });
     return result.docs;
-  } catch {
+  } catch (error) {
+    logger.error(
+      "payload read failed",
+      { operation: "getActiveProducts", collection: "products" },
+      error
+    );
     return [];
   }
 });
@@ -97,7 +113,16 @@ export const getActiveProductsByCategory = cache(
         overrideAccess: true,
       });
       return products.docs;
-    } catch {
+    } catch (error) {
+      logger.error(
+        "payload read failed",
+        {
+          operation: "getActiveProductsByCategory",
+          collection: "product-categories",
+          categorySlug,
+        },
+        error
+      );
       return [];
     }
   }
@@ -107,7 +132,12 @@ export const getPricing = cache(async (): Promise<Pricing | null> => {
   try {
     const payload = await getPayload({ config });
     return await payload.findGlobal({ slug: "pricing", overrideAccess: true });
-  } catch {
+  } catch (error) {
+    logger.error(
+      "payload read failed",
+      { operation: "getPricing", collection: "pricing" },
+      error
+    );
     return null;
   }
 });
@@ -125,7 +155,16 @@ export async function getProductCategoryById(
       overrideAccess: true,
       disableErrors: true,
     });
-  } catch {
+  } catch (error) {
+    logger.error(
+      "payload read failed",
+      {
+        operation: "getProductCategoryById",
+        collection: "product-categories",
+        id,
+      },
+      error
+    );
     return null;
   }
 }
@@ -149,7 +188,16 @@ export async function getProductPriceRows(
       overrideAccess: true,
     });
     return result.docs as StoredPriceRow[];
-  } catch {
+  } catch (error) {
+    logger.error(
+      "payload read failed",
+      {
+        operation: "getProductPriceRows",
+        collection: "product-prices",
+        productId,
+      },
+      error
+    );
     return [];
   }
 }
@@ -167,7 +215,12 @@ export async function getActiveProductById(
       overrideAccess: true,
       disableErrors: true,
     });
-  } catch {
+  } catch (error) {
+    logger.error(
+      "payload read failed",
+      { operation: "getActiveProductById", collection: "products", id },
+      error
+    );
     return null;
   }
 }
@@ -201,7 +254,12 @@ export async function createPrintFileRecord(input: {
       },
       overrideAccess: true,
     });
-  } catch {
+  } catch (error) {
+    logger.error(
+      "payload write failed",
+      { operation: "createPrintFileRecord", collection: "print-files" },
+      error
+    );
     return null;
   }
 }
@@ -261,12 +319,22 @@ export async function authenticateOperator(headers: Headers): Promise<boolean> {
           headers: new Headers({ Authorization: `JWT ${token}` }),
         });
         if (user?.collection === "users") return true;
-      } catch {
+      } catch (error) {
         // Try the next candidate token.
+        logger.debug(
+          "operator token rejected",
+          { operation: "authenticateOperator", collection: "users" },
+          error
+        );
       }
     }
     return false;
-  } catch {
+  } catch (error) {
+    logger.error(
+      "payload auth failed",
+      { operation: "authenticateOperator", collection: "users" },
+      error
+    );
     return false;
   }
 }
@@ -293,7 +361,16 @@ export async function getExistingPrintFileKeys(
       disableErrors: true,
     });
     return new Set(result.docs.map((doc) => doc.filename));
-  } catch {
+  } catch (error) {
+    logger.error(
+      "payload read failed",
+      {
+        operation: "getExistingPrintFileKeys",
+        collection: "print-files",
+        count: keys.length,
+      },
+      error
+    );
     return null;
   }
 }
@@ -309,7 +386,12 @@ export async function getPrintFileById(id: number): Promise<PrintFile | null> {
       overrideAccess: true,
       disableErrors: true,
     });
-  } catch {
+  } catch (error) {
+    logger.error(
+      "payload read failed",
+      { operation: "getPrintFileById", collection: "print-files", id },
+      error
+    );
     return null;
   }
 }

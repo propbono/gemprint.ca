@@ -1,3 +1,4 @@
+import { EMAIL_TYPE_SELECT_OPTIONS } from "../lib/emails/types";
 import type { CollectionConfig } from "payload";
 import { isAdminOrOperator } from "../payload/access";
 
@@ -74,13 +75,8 @@ export const EmailLog: CollectionConfig = {
       name: "type",
       type: "select",
       required: true,
-      options: [
-        { label: "Order confirmation", value: "order-confirmation" },
-        { label: "Payment receipt", value: "payment-receipt" },
-        { label: "Invoice ready", value: "invoice-ready" },
-        { label: "Shipped / tracking", value: "shipped-tracking" },
-        { label: "Order cancelled", value: "order-cancelled" },
-      ],
+      // Derived from the single email-type source of truth.
+      options: EMAIL_TYPE_SELECT_OPTIONS,
     },
     {
       name: "recipient",
