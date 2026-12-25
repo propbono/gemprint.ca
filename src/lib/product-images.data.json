@@ -20,6 +20,14 @@
     ]
   },
   "products": {
+    "business-cards-16pt-aq": [
+      "/images/products/business-cards-16pt-aq.webp",
+      "/images/products/business-cards-16pt-aq-detail.webp"
+    ],
+    "business-cards-16pt-uv": [
+      "/images/products/business-cards-16pt-uv.webp",
+      "/images/products/business-cards-16pt-uv-detail.webp"
+    ],
     "banners-13oz-matte-vinyl": ["/images/products/vinyl-banners.webp"],
     "4mm-coroplast-yard-signs": [
       "/images/products/lawn-signs.webp",

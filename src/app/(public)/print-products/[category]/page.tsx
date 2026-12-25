@@ -3,7 +3,7 @@ import {
   type CategoryPageCard,
 } from "@/components/category/category-page";
 import { JsonLd } from "@/components/json-ld";
-import { CATEGORY_BLURBS } from "@/lib/catalog";
+import { CATEGORY_BLURBS, categoryPageCardImage } from "@/lib/catalog";
 import { getCategoryContent, resolveConfigSeed } from "@/lib/category-content";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import {
@@ -128,7 +128,13 @@ async function StorefrontCategory({
           product.description ??
           CATEGORY_BLURBS[category] ??
           content.description,
-        image: copy?.image ?? product.image ?? content.heroImage,
+        image: categoryPageCardImage({
+          copyImage: copy?.image,
+          slug: product.slug,
+          categorySlug: category,
+          image: product.image,
+          fallbackImage: content.heroImage,
+        }),
         fromPrice,
         href,
       };

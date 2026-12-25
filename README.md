@@ -508,7 +508,8 @@ npm run seed:products    # idempotently upsert products + product-categories int
   18pt products): the original 14pt products (SKUs 2 `14pt + AQ` and 7
   `14pt + UV (High Gloss)`) and the new 16pt products (SKU 15, product
   `Business cards 16pt + AQ`, slug `business-cards-16pt-aq`; SKU 16, product
-  `Business cards 16pt + UV`, slug `business-cards-16pt-uv`), all with the same
+  `Business cards 16pt + UV`, slug `business-cards-16pt-uv`), each with its own
+  dedicated 16pt product photography; the 14pt products keep the original
   business-cards photography. The 14pt products and URLs stay live — nothing is
   deactivated, deleted, or redirected. Rolling this out to an environment that
   already has the catalogue: deploying leaves the existing 14pt rows untouched

@@ -340,7 +340,7 @@ describe("16pt business cards (live SinaLite snapshot)", () => {
       minQuantity: 250,
       maxQuantity: 25000,
       basePrice: 13.03,
-      image: "/images/products/business-cards.webp",
+      image: "/images/products/business-cards-16pt-aq.webp",
       active: true,
     });
     expect(uv?.data).toMatchObject({
@@ -350,7 +350,7 @@ describe("16pt business cards (live SinaLite snapshot)", () => {
       minQuantity: 25,
       maxQuantity: 25000,
       basePrice: 9.25,
-      image: "/images/products/business-cards.webp",
+      image: "/images/products/business-cards-16pt-uv.webp",
       active: true,
     });
   });

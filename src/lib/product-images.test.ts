@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildSeedPlan, loadSnapshot } from "@/payload/product-seed.mjs";
 import { describe, expect, it } from "vitest";
@@ -29,18 +29,67 @@ describe("galleryImagesFor", () => {
     ]);
   });
 
-  it("reuses the business-cards gallery for both 16pt products", () => {
-    const expected = [
+  it("gives each 16pt product its own dedicated photography", () => {
+    expect(
+      galleryImagesFor({
+        slug: "business-cards-16pt-aq",
+        categorySlug: "business-cards",
+      })
+    ).toEqual([
+      "/images/products/business-cards-16pt-aq.webp",
+      "/images/products/business-cards-16pt-aq-detail.webp",
+    ]);
+    expect(
+      galleryImagesFor({
+        slug: "business-cards-16pt-uv",
+        categorySlug: "business-cards",
+      })
+    ).toEqual([
+      "/images/products/business-cards-16pt-uv.webp",
+      "/images/products/business-cards-16pt-uv-detail.webp",
+    ]);
+  });
+
+  it("leaves the 14pt business cards on the original category gallery", () => {
+    const categoryGallery = [
       "/images/products/business-cards.webp",
       "/images/products/business-cards-flatlay.webp",
       "/images/products/business-cards-hand.webp",
       "/images/products/business-cards-detail.webp",
     ];
-    for (const slug of ["business-cards-16pt-aq", "business-cards-16pt-uv"]) {
+    for (const slug of [
+      "business-cards-14pt-aq",
+      "business-cards-14pt-uv-high-gloss",
+    ]) {
       expect(
         galleryImagesFor({ slug, categorySlug: "business-cards" })
-      ).toEqual(expected);
+      ).toEqual(categoryGallery);
     }
+  });
+
+  it("never shares an image between the 16pt products and the 14pt gallery", () => {
+    const legacy = new Set(
+      galleryImagesFor({ categorySlug: "business-cards" })
+    );
+    for (const slug of ["business-cards-16pt-aq", "business-cards-16pt-uv"]) {
+      const gallery = galleryImagesFor({
+        slug,
+        categorySlug: "business-cards",
+      });
+      expect(gallery.length).toBeGreaterThan(0);
+      for (const image of gallery) {
+        expect(legacy.has(image)).toBe(false);
+      }
+    }
+    const aq = galleryImagesFor({
+      slug: "business-cards-16pt-aq",
+      categorySlug: "business-cards",
+    });
+    const uv = galleryImagesFor({
+      slug: "business-cards-16pt-uv",
+      categorySlug: "business-cards",
+    });
+    expect(aq.some((image) => uv.includes(image))).toBe(false);
   });
 
   it("never falls back to a stale or missing product image", () => {
@@ -152,6 +201,30 @@ describe("primaryImageFor / seedImageFor", () => {
         categorySlug: "flyers",
       })
     ).toBe("/images/products/flyers.webp");
+    expect(
+      primaryImageFor({
+        slug: "business-cards-16pt-aq",
+        categorySlug: "business-cards",
+      })
+    ).toBe("/images/products/business-cards-16pt-aq.webp");
+    expect(
+      primaryImageFor({
+        slug: "business-cards-16pt-uv",
+        categorySlug: "business-cards",
+      })
+    ).toBe("/images/products/business-cards-16pt-uv.webp");
+    expect(
+      primaryImageFor({
+        slug: "business-cards-14pt-aq",
+        categorySlug: "business-cards",
+      })
+    ).toBe("/images/products/business-cards.webp");
+    expect(
+      primaryImageFor({
+        slug: "business-cards-14pt-uv-high-gloss",
+        categorySlug: "business-cards",
+      })
+    ).toBe("/images/products/business-cards.webp");
     expect(primaryImageFor({ categorySlug: "nope", image: "/x.webp" })).toBe(
       "/x.webp"
     );
@@ -162,6 +235,15 @@ describe("primaryImageFor / seedImageFor", () => {
     expect(seedImageFor("banners-signage", "banners-13oz-matte-vinyl")).toBe(
       "/images/products/vinyl-banners.webp"
     );
+    expect(seedImageFor("business-cards", "business-cards-16pt-aq")).toBe(
+      "/images/products/business-cards-16pt-aq.webp"
+    );
+    expect(seedImageFor("business-cards", "business-cards-16pt-uv")).toBe(
+      "/images/products/business-cards-16pt-uv.webp"
+    );
+    expect(seedImageFor("business-cards", "business-cards-14pt-aq")).toBe(
+      "/images/products/business-cards.webp"
+    );
     expect(seedImageFor("banners-signage", "unknown-sku")).toBe(
       "/images/categories/category-banners.webp"
     );
@@ -171,6 +253,25 @@ describe("primaryImageFor / seedImageFor", () => {
     expect(seedImageFor("nope", "unknown-sku")).toBeUndefined();
   });
 });
+
+/** Reads intrinsic pixel dimensions straight from a WebP file header. */
+function webpSize(file: string) {
+  const buf = readFileSync(file);
+  const fourcc = buf.toString("ascii", 12, 16);
+  if (fourcc === "VP8X") {
+    return {
+      width: 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16)),
+      height: 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16)),
+    };
+  }
+  if (fourcc === "VP8 ") {
+    return {
+      width: buf.readUInt16LE(26) & 0x3fff,
+      height: buf.readUInt16LE(28) & 0x3fff,
+    };
+  }
+  throw new Error(`unsupported WebP chunk ${fourcc} in ${file}`);
+}
 
 describe("kit photography coverage", () => {
   const plan = buildSeedPlan(loadSnapshot());
@@ -183,6 +284,46 @@ describe("kit photography coverage", () => {
         `no kit image for ${product.slug}`
       ).toMatch(/^\/images\/(products|categories)\//);
       expect(product.data.image).toBe(seedImageFor(categorySlug, product.slug));
+    }
+  });
+
+  it("maps the 16pt business cards onto their own new 1024px photography", () => {
+    const seen = new Set<string>();
+    for (const slug of ["business-cards-16pt-aq", "business-cards-16pt-uv"]) {
+      const gallery = galleryImagesFor({
+        slug,
+        categorySlug: "business-cards",
+      });
+      expect(gallery.length).toBeGreaterThan(0);
+      expect(primaryImageFor({ slug, categorySlug: "business-cards" })).toBe(
+        gallery[0]
+      );
+      for (const image of gallery) {
+        expect(image).toMatch(
+          new RegExp(`^/images/products/${slug}(-detail)?\\.webp$`)
+        );
+        expect(seen.has(image)).toBe(false);
+        seen.add(image);
+        expect(imageSizeFor(image)).toEqual({ width: 1024, height: 1024 });
+      }
+    }
+  });
+
+  it("ships the 16pt images as real 1024x1024 WebP files", () => {
+    for (const slug of ["business-cards-16pt-aq", "business-cards-16pt-uv"]) {
+      const gallery = galleryImagesFor({
+        slug,
+        categorySlug: "business-cards",
+      });
+      expect(gallery.length).toBeGreaterThanOrEqual(2);
+      for (const image of gallery) {
+        const file = resolve(process.cwd(), "public", image.slice(1));
+        expect(existsSync(file), `${image} missing`).toBe(true);
+        expect(webpSize(file), `${image} dimensions`).toEqual({
+          width: 1024,
+          height: 1024,
+        });
+      }
     }
   });
 
