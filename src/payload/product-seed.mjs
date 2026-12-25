@@ -222,6 +222,13 @@ export function seedMarkupFor(categorySlug) {
   return SEED_MARKUPS[categorySlug];
 }
 
+/** Spread shape for `products.markup`: `{ markup }` for a seeded category, or
+ * `{}` so the key stays absent and an upsert never overwrites a markup the
+ * operator set on a non-seeded product. */
+function seededMarkupField(markup) {
+  return markup === undefined ? {} : { markup };
+}
+
 /** Category slug -> kit photography (reads `src/lib/product-images.data.json`). */
 const PRODUCT_IMAGES_PATH = new URL(
   "../lib/product-images.data.json",
@@ -379,9 +386,7 @@ export function buildSeedPlan(snapshot) {
           optionGroups: mapped.optionGroups,
           paperFinish: paperFinishFor(variant, sku, group),
           image: seedImageFor(group.category, slug),
-          // Only categories with a seeded markup carry the field; the key is
-          // absent otherwise so an upsert leaves other products' markups alone.
-          ...(markup === undefined ? {} : { markup }),
+          ...seededMarkupField(markup),
           active: true,
         },
       });
