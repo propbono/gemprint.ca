@@ -1,4 +1,4 @@
-import { isEmailType, resendOrderEmail } from "@/lib/emails";
+import { EMAIL_TYPES, isEmailType, resendOrderEmail } from "@/lib/emails";
 import type { Endpoint } from "payload";
 import { isAdminOrOperator } from "./access";
 
@@ -127,7 +127,7 @@ export const orderEmailEndpoints: Endpoint[] = [
       const rawType = routeType(req) ?? bodyType;
       if (!isEmailType(rawType)) {
         return badRequest(
-          `Unknown email type: ${JSON.stringify(rawType)}. Expected one of: order-confirmation, payment-receipt, invoice-ready, shipped-tracking, order-cancelled.`
+          `Unknown email type: ${JSON.stringify(rawType)}. Expected one of: ${EMAIL_TYPES.join(", ")}.`
         );
       }
 

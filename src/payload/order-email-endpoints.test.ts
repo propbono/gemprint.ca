@@ -12,6 +12,7 @@ vi.mock("@/lib/emails/resend-client", async (importOriginal) => {
   return { ...actual, sendEmail: mocks.sendEmail };
 });
 
+import { EMAIL_TYPES } from "@/lib/emails";
 import { orderEmailEndpoints } from "./order-email-endpoints";
 
 const originalEnv = { ...process.env };
@@ -211,6 +212,16 @@ describe("POST /api/orders/:id/emails/:type/resend", () => {
     const response = await resend.handler(makeReq({ type: "refund-receipt" }));
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ ok: false });
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("derives the Expected one of message from EMAIL_TYPES exactly", async () => {
+    const response = await resend.handler(makeReq({ type: "refund-receipt" }));
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.message).toBe(
+      `Unknown email type: "refund-receipt". Expected one of: ${EMAIL_TYPES.join(", ")}.`
+    );
     expect(mocks.sendEmail).not.toHaveBeenCalled();
   });
 
