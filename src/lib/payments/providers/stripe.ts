@@ -1,7 +1,7 @@
 import { getPayload } from "payload";
 import Stripe from "stripe";
 import config from "../../../../payload.config";
-import { isKillSwitchEngaged, paymentsGloballyEnabled } from "../flags";
+import { isEnabledFlag, paymentsGloballyEnabled } from "../flags";
 import type {
   NormalizedPaymentEvent,
   PaymentOrder,
@@ -50,16 +50,16 @@ export function toCents(dollars: number): number {
 /**
  * Stripe is enabled when a secret key is present, unless a kill switch turns
  * it off. The global `PAYMENTS_ENABLED` switch is checked FIRST and wins over
- * `STRIPE_PAYMENTS_ENABLED` and the key: `false`/`0` disables the rail even
- * when `STRIPE_PAYMENTS_ENABLED` is `true`. Only then does
- * `STRIPE_PAYMENTS_ENABLED` apply (unset/blank means enabled when the key is
- * set; `false`/`0` disables it). Same flag semantics as `interacEnabled`.
+ * `STRIPE_PAYMENTS_ENABLED` and the key. Only a canonical `true`/`1` (or an
+ * unset/blank value, the default) keeps a flag on; any other explicit
+ * non-empty value disables it. Same fail-closed semantics as
+ * `interacEnabled`.
  */
 export function stripeEnabled(
   env: Record<string, string | undefined> = process.env
 ): boolean {
   if (!paymentsGloballyEnabled(env)) return false;
-  if (isKillSwitchEngaged(env.STRIPE_PAYMENTS_ENABLED)) return false;
+  if (!isEnabledFlag(env.STRIPE_PAYMENTS_ENABLED)) return false;
   return (env.STRIPE_SECRET_KEY ?? "").trim().length > 0;
 }
 

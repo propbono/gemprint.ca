@@ -57,6 +57,12 @@ describe("interac enabled() switch", () => {
     expect(interacEnabled({ INTERAC_ETRANSFER_ENABLED: "1" })).toBe(true);
   });
 
+  it("fails closed on off/no/typo values", () => {
+    for (const value of ["off", "OFF", "no", "NO", "disabled", "yes", "on"]) {
+      expect(interacEnabled({ INTERAC_ETRANSFER_ENABLED: value })).toBe(false);
+    }
+  });
+
   it("respects the global PAYMENTS_ENABLED dark-kill switch", () => {
     expect(interacEnabled({ PAYMENTS_ENABLED: "false" })).toBe(false);
     expect(interacEnabled({ PAYMENTS_ENABLED: "FALSE" })).toBe(false);
@@ -73,6 +79,15 @@ describe("interac enabled() switch", () => {
       interacEnabled({
         PAYMENTS_ENABLED: "0",
         INTERAC_ETRANSFER_ENABLED: "1",
+      })
+    ).toBe(false);
+    expect(interacEnabled({ PAYMENTS_ENABLED: "off" })).toBe(false);
+    expect(interacEnabled({ PAYMENTS_ENABLED: "no" })).toBe(false);
+    expect(interacEnabled({ PAYMENTS_ENABLED: "disabled" })).toBe(false);
+    expect(
+      interacEnabled({
+        PAYMENTS_ENABLED: "off",
+        INTERAC_ETRANSFER_ENABLED: "true",
       })
     ).toBe(false);
   });

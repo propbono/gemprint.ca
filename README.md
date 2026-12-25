@@ -800,8 +800,8 @@ instructions. There is no gateway session and no webhook: the order stays
 **pending** until an operator clicks **Confirm payment received** on the order
 in Payload admin, which routes through the same `markOrderPaid` convergence
 point as the webhook and marks it paid. Interac is on by default (it needs no
-credentials — only the receiving email); set `INTERAC_ETRANSFER_ENABLED` to
-`false`/`0` to hide it.
+credentials — only the receiving email); set `INTERAC_ETRANSFER_ENABLED` to a
+non-truthy value (e.g. `false`/`0`/`off`) to hide it.
 
 Payment providers plug into the registry in `src/lib/payments/`
 (`types.ts`, `registry.ts`, `providers/stripe.ts`, `providers/interac.ts`).
@@ -813,11 +813,11 @@ old quote-only behaviour and never breaks.
 | Variable | Purpose |
 | --- | --- |
 | `STRIPE_SECRET_KEY` | Stripe secret key (server-only). When unset, the "Card — Stripe" option does not appear. |
-| `STRIPE_PAYMENTS_ENABLED` | Stripe-only dark-kill switch. With `STRIPE_SECRET_KEY` set the rail is enabled by default; set to `false`/`0` to hide the option without removing the key. |
-| `PAYMENTS_ENABLED` | Global dark-kill switch for every payment rail, checked **first**: `false`/`0` hides all payment options (Stripe and Interac) even when a per-rail flag is `true` and the Stripe key is set. |
+| `STRIPE_PAYMENTS_ENABLED` | Stripe-only dark-kill switch. With `STRIPE_SECRET_KEY` set the rail is enabled by default (`true`/`1` or blank); any other non-empty value (e.g. `false`/`0`/`off`) hides the option without removing the key. |
+| `PAYMENTS_ENABLED` | Global dark-kill switch for every payment rail, checked **first**: only `true`/`1` or blank keeps payments on; any other non-empty value (e.g. `false`/`0`/`off`) hides all payment options (Stripe and Interac) even when a per-rail flag is `true` and the Stripe key is set. |
 | `STRIPE_STATEMENT_SUFFIX` | Card-statement descriptor suffix (default `GEMPRINT`). Stripe prepends the account-level prefix, so the statement reads `<account prefix>* GEMPRINT`. Must be 1–22 Latin letters/digits with at least one letter; an invalid value falls back to `GEMPRINT`. The **prefix itself is set in the Stripe Dashboard** (the Stripe account belongs to Gabeyre Global Inc) and is not configured in code — never pass a full static descriptor per charge. |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (`whsec_...`). Required for `/api/payments/webhook/stripe` to verify deliveries; missing secret or an invalid signature answers 400 and is never accepted. Create it in the Stripe Dashboard (Developers > Webhooks) and point the endpoint at `https://gemprint.ca/api/payments/webhook/stripe` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`. |
-| `INTERAC_ETRANSFER_ENABLED` | Interac-only dark-kill switch (default on — no credentials needed). Set to `false`/`0` to hide the option; also disabled when `PAYMENTS_ENABLED` is `false`/`0`. |
+| `INTERAC_ETRANSFER_ENABLED` | Interac-only dark-kill switch (default on — no credentials needed). `true`/`1` or blank keeps it on; any other non-empty value (e.g. `false`/`0`/`off`) hides the option; also disabled when `PAYMENTS_ENABLED` is not `true`/`1`/blank. |
 | `INTERAC_ETRANSFER_EMAIL` | Interac e-Transfer receiving address (default `maimuna.gabeyre@gemprint.ca`; auto-deposit is ON). |
 
 ### Wave invoicing

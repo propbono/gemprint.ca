@@ -122,6 +122,17 @@ describe("stripeEnabled", () => {
     ).toBe(false);
   });
 
+  it("fails closed on off/no/typo values", () => {
+    for (const value of ["off", "OFF", "no", "NO", "disabled", "yes", "on"]) {
+      expect(
+        stripeEnabled({
+          STRIPE_SECRET_KEY: "sk_test_123",
+          STRIPE_PAYMENTS_ENABLED: value,
+        })
+      ).toBe(false);
+    }
+  });
+
   it("global PAYMENTS_ENABLED=false wins over the Stripe rail flag and key", () => {
     expect(
       stripeEnabled({
@@ -144,6 +155,15 @@ describe("stripeEnabled", () => {
         PAYMENTS_ENABLED: " FALSE ",
       })
     ).toBe(false);
+    for (const value of ["off", "no", "disabled"]) {
+      expect(
+        stripeEnabled({
+          STRIPE_SECRET_KEY: "sk_test_123",
+          STRIPE_PAYMENTS_ENABLED: "true",
+          PAYMENTS_ENABLED: value,
+        })
+      ).toBe(false);
+    }
   });
 
   it("rail flag false disables Stripe even with global enabled and key present", () => {

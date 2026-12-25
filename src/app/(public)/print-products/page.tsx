@@ -10,7 +10,7 @@ export async function generateMetadata() {
   const description =
     "Browse business cards, flyers, postcards, brochures, banners and real estate signs from Gemprint Toronto. Compare formats and configure a print order.";
 
-  const img = `${process.env.NEXT_PUBLIC_BASE_URL}/images/brochures/brochures_1.jpg`;
+  const img = "/images/brochures/brochures_1.jpg";
 
   return {
     title: { absolute: pageTitle },

@@ -3,7 +3,7 @@ import {
   DEFAULT_INTERAC_ETRANSFER_EMAIL,
   interacReceiverEmail,
 } from "@/lib/payments/interac-config";
-import { isKillSwitchEngaged, paymentsGloballyEnabled } from "../flags";
+import { isEnabledFlag, paymentsGloballyEnabled } from "../flags";
 import { getPayload } from "payload";
 import config from "../../../../payload.config";
 import type {
@@ -36,17 +36,17 @@ export { DEFAULT_INTERAC_ETRANSFER_EMAIL, interacReceiverEmail };
 /**
  * Interac e-Transfer is on by default (it needs no third-party credentials —
  * the receiving email is the whole configuration). The global
- * `PAYMENTS_ENABLED` dark-kill switch is checked FIRST: "false" / "0"
- * disables it regardless of `INTERAC_ETRANSFER_ENABLED`. Only then does
- * `INTERAC_ETRANSFER_ENABLED` apply: "false" / "0" disables it, any other
- * non-empty value (or unset) keeps it on. Same flag semantics as
+ * `PAYMENTS_ENABLED` switch is checked FIRST and disables it on any
+ * non-canonical value. Only then does `INTERAC_ETRANSFER_ENABLED` apply: a
+ * canonical `true`/`1` (or unset/blank, the default) keeps it on; any other
+ * explicit non-empty value disables it. Same fail-closed semantics as
  * `stripeEnabled`. `INTERAC_ETRANSFER_EMAIL` overrides the receiver.
  */
 export function interacEnabled(
   env: Record<string, string | undefined> = process.env
 ): boolean {
   if (!paymentsGloballyEnabled(env)) return false;
-  return !isKillSwitchEngaged(env.INTERAC_ETRANSFER_ENABLED);
+  return isEnabledFlag(env.INTERAC_ETRANSFER_ENABLED);
 }
 
 /** Format a dollar amount the way the customer should send it. */
