@@ -778,6 +778,16 @@ and shows the order **paid** immediately when the session is `paid` for this
 exact order id, brand and amount; otherwise it stays **pending** and polls
 briefly while the webhook remains the eventual backstop.
 
+The Checkout Session also carries `custom_text.submit.message` (a short note
+before paying) and `custom_text.after_submit.message` (shown after the customer
+submits payment, telling them their payment is being confirmed and that they
+are being redirected back to Gemprint, and what to do if they are not).
+**Hosted Checkout limitation:** Stripe's hosted Checkout accepts only plain
+text in `custom_text` (max 1200 characters, no markup and no arbitrary
+clickable link or button) — Stripe renders its own return-to-merchant control.
+A custom clickable post-payment link/button would require switching to embedded
+Checkout in a future task.
+
 **Stripe webhook.** `POST /api/payments/webhook/stripe` reads the raw request
 body and verifies the `Stripe-Signature` header with
 `stripe.webhooks.constructEvent` against `STRIPE_WEBHOOK_SECRET`. A missing or

@@ -24,6 +24,15 @@ import type {
  * request body with `stripe.webhooks.constructEvent` and reduces
  * `checkout.session.completed` / `checkout.session.async_payment_succeeded`
  * to a `NormalizedPaymentEvent` for the shared webhook router.
+ *
+ * Hosted Checkout post-payment messaging: after a successful card payment the
+ * browser waits a few seconds while Stripe redirects back to `success_url`, so
+ * the Session carries `custom_text.submit.message` (a short pre-payment note)
+ * and `custom_text.after_submit.message` (what happens next). Stripe's hosted
+ * Checkout accepts ONLY plain text here (up to 1200 characters, no markup and
+ * no arbitrary clickable link or button); Stripe renders its own "return to
+ * merchant" control, and a custom clickable post-payment link/button would
+ * require switching to embedded Checkout in a future task.
  */
 
 export const STRIPE_PROVIDER_ID = "stripe";
@@ -40,6 +49,22 @@ const DEFAULT_STATEMENT_SUFFIX = "GEMPRINT";
  * prefix is set in the Stripe dashboard and is NOT configured here).
  */
 const STATEMENT_SUFFIX_PATTERN = /^[A-Z0-9]{1,22}$/;
+
+/**
+ * Pre-payment note shown alongside Stripe's Pay button. Stripe hosted Checkout
+ * renders `custom_text` as plain text only (no markup/links) and rejects any
+ * message longer than 1200 characters.
+ */
+export const STRIPE_CHECKOUT_SUBMIT_MESSAGE =
+  "After payment, you will be redirected back to Gemprint (gemprint.ca) to confirm your order.";
+
+/**
+ * Post-submission note shown after the customer clicks Pay while Stripe
+ * confirms the payment and redirects back to Gemprint. Must stay truthful even
+ * when a card attempt fails and Stripe keeps the customer on the page.
+ */
+export const STRIPE_CHECKOUT_AFTER_SUBMIT_MESSAGE =
+  "Please wait while we confirm your payment and redirect you back to Gemprint (gemprint.ca) to finish your order. If your card payment did not go through, please check the message above and try again. If you are not redirected shortly, return to gemprint.ca.";
 
 /** Dollar amount (already rounded to 2dp) -> Stripe minor units (cents). */
 export function toCents(dollars: number): number {
@@ -220,6 +245,13 @@ async function start(
         // Gemprint computes and adds its own HST line item, so Stripe
         // Automatic Tax must stay off or it applies a second 13% on top.
         automatic_tax: { enabled: false },
+        // Hosted Checkout accepts plain text only here (max 1200 chars, no
+        // markup/clickable links). A clickable post-payment button would need
+        // embedded Checkout.
+        custom_text: {
+          submit: { message: STRIPE_CHECKOUT_SUBMIT_MESSAGE },
+          after_submit: { message: STRIPE_CHECKOUT_AFTER_SUBMIT_MESSAGE },
+        },
         metadata: {
           orderId: String(order.id),
           orderNumber: order.orderNumber,
