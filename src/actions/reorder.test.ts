@@ -63,13 +63,28 @@ const LIVE_PRODUCT = {
   category: { id: 3, slug: "business-cards" },
 };
 
+const PRINT_FILE = {
+  id: 42,
+  displayName: "cards.pdf",
+  filename: "print-files/private-storage-key.pdf",
+};
+
+function makePayload(
+  printFiles: Array<{ id: number; displayName: string | null }> = []
+) {
+  const find = vi.fn(async (args: { collection: string }) => {
+    if (args.collection === "products") return { docs: [LIVE_PRODUCT] };
+    if (args.collection === "print-files") return { docs: printFiles };
+    return { docs: [] };
+  });
+  return { find };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getCurrentCustomer.mockResolvedValue(CUSTOMER);
   mocks.getMyOrderByNumber.mockResolvedValue(ORDER);
-  mocks.getPayload.mockResolvedValue({
-    find: vi.fn(async () => ({ docs: [LIVE_PRODUCT] })),
-  });
+  mocks.getPayload.mockResolvedValue(makePayload());
 });
 
 describe("buildReorderLines server action", () => {
@@ -130,23 +145,20 @@ describe("buildReorderLines server action", () => {
   it("carries prior artwork id and display name without exposing the storage key", async () => {
     mocks.getMyOrderByNumber.mockResolvedValue({
       ...ORDER,
-      items: [
-        {
-          ...ORDER.items[0],
-          printFile: {
-            id: 42,
-            displayName: "cards.pdf",
-            filename: "print-files/private-storage-key.pdf",
-          },
-        },
-      ],
+      items: [{ ...ORDER.items[0], printFile: PRINT_FILE }],
     });
-    mocks.getPayload.mockResolvedValue({
-      find: vi.fn(async () => ({ docs: [LIVE_PRODUCT] })),
-    });
+    const { find } = makePayload([PRINT_FILE]);
+    mocks.getPayload.mockResolvedValue({ find });
 
     const result = await buildReorderLines("GEM-1530");
 
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: "print-files",
+        overrideAccess: true,
+        where: { id: { in: [42] } },
+      })
+    );
     expect(result).toMatchObject({
       ok: true,
       lines: [{ printFileId: 42, printFileName: "cards.pdf" }],
@@ -159,9 +171,45 @@ describe("buildReorderLines server action", () => {
       ...ORDER,
       items: [{ ...ORDER.items[0], printFile: null }],
     });
-    mocks.getPayload.mockResolvedValue({
-      find: vi.fn(async () => ({ docs: [LIVE_PRODUCT] })),
+    mocks.getPayload.mockResolvedValue(makePayload());
+
+    const result = await buildReorderLines("GEM-1530");
+
+    expect(result).toMatchObject({
+      ok: true,
+      lines: [{ printFileId: null, printFileName: null }],
     });
+  });
+
+  it("resolves a bare print-file relationship id via an overrideAccess read", async () => {
+    mocks.getMyOrderByNumber.mockResolvedValue({
+      ...ORDER,
+      items: [{ ...ORDER.items[0], printFile: 42 }],
+    });
+    const { find } = makePayload([PRINT_FILE]);
+    mocks.getPayload.mockResolvedValue({ find });
+
+    const result = await buildReorderLines("GEM-1530");
+
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: "print-files",
+        overrideAccess: true,
+        where: { id: { in: [42] } },
+      })
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      lines: [{ printFileId: 42, printFileName: "cards.pdf" }],
+    });
+  });
+
+  it("leaves artwork null when a bare print-file id no longer exists", async () => {
+    mocks.getMyOrderByNumber.mockResolvedValue({
+      ...ORDER,
+      items: [{ ...ORDER.items[0], printFile: 42 }],
+    });
+    mocks.getPayload.mockResolvedValue(makePayload());
 
     const result = await buildReorderLines("GEM-1530");
 

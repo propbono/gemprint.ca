@@ -7,9 +7,65 @@ import {
   buildReorderTemplates,
   orderItemProductId,
 } from "@/lib/reorder";
-import type { Product } from "@/payload-types";
+import type { Order, PrintFile, Product } from "@/payload-types";
 import { getPayload } from "payload";
 import config from "../../payload.config";
+
+type OrderItem = Order["items"][number];
+type OrderPrintFile = OrderItem["printFile"];
+
+function printFileIdOf(value: OrderPrintFile): number | null {
+  if (typeof value === "number") {
+    return Number.isInteger(value) && value > 0 ? value : null;
+  }
+  if (value && typeof value === "object" && "id" in value) {
+    const id = (value as { id?: unknown }).id;
+    if (typeof id === "number" && Number.isInteger(id) && id > 0) return id;
+  }
+  return null;
+}
+
+async function resolvePrintFiles(
+  payload: Awaited<ReturnType<typeof getPayload>>,
+  items: Order["items"]
+): Promise<Order["items"]> {
+  const ids = new Set<number>();
+  for (const item of items) {
+    const id = printFileIdOf(item.printFile);
+    if (id != null) ids.add(id);
+  }
+  if (ids.size === 0) return items;
+
+  const result = await payload.find({
+    collection: "print-files",
+    where: { id: { in: [...ids] } },
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+  });
+
+  const displayNames = new Map<number, string | null>();
+  for (const doc of result.docs as PrintFile[]) {
+    displayNames.set(
+      doc.id,
+      typeof doc.displayName === "string" && doc.displayName.trim().length > 0
+        ? doc.displayName.trim()
+        : null
+    );
+  }
+
+  return items.map((item) => {
+    const id = printFileIdOf(item.printFile);
+    if (id == null || !displayNames.has(id)) return item;
+    return {
+      ...item,
+      printFile: {
+        id,
+        displayName: displayNames.get(id) ?? null,
+      } as unknown as OrderPrintFile,
+    };
+  });
+}
 
 function toReorderProduct(product: Product): ReorderProductSource {
   const category = product.category;
@@ -45,8 +101,10 @@ function toReorderProduct(product: Product): ReorderProductSource {
  * Ownership is checked exactly like the account page: the signed-in customer
  * and their own order number. Another customer's order (or a missing one)
  * returns the same "Order not found" error, and no product data is read.
- * Prices are never read from the order — the client re-quotes every line
- * through `/api/storefront/price`.
+ * Prior artwork ids/display names are resolved only after that ownership
+ * check (`print-files` is operator-only, so the customer-scoped order read
+ * returns bare ids). Prices are never read from the order — the client
+ * re-quotes every line through `/api/storefront/price`.
  */
 export async function buildReorderLines(
   orderNumber: string
@@ -67,9 +125,10 @@ export async function buildReorderLines(
 
   try {
     const payload = await getPayload({ config });
+    const items = await resolvePrintFiles(payload, order.items);
     const productIds = [
       ...new Set(
-        order.items
+        items
           .map((item) => orderItemProductId(item.product))
           .filter((id): id is number => id != null)
       ),
@@ -87,10 +146,7 @@ export async function buildReorderLines(
       products = result.docs;
     }
 
-    const built = buildReorderTemplates(
-      order.items,
-      products.map(toReorderProduct)
-    );
+    const built = buildReorderTemplates(items, products.map(toReorderProduct));
     return { ok: true, ...built };
   } catch {
     return {

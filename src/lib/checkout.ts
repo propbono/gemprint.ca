@@ -191,6 +191,9 @@ export const checkoutLineSchema = z.object({
   /**
    * True when the customer's PDF was over the 64 MB upload limit. Satisfies the
    * artwork gate; staff expect the artwork by email after the order exists.
+   * This is a customer declaration only — the oversized file is never uploaded,
+   * so the server cannot measure it and must rely on the operator note the
+   * order stores as the follow-up trigger.
    */
   artworkEmailRequired: z.boolean().optional().default(false),
   notes: z.string().trim().max(2000).nullish(),
