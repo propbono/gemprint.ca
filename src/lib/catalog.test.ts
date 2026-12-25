@@ -4,6 +4,7 @@ import {
   buildCatalog,
   buildQuickQuoteProducts,
   categoryFromPrice,
+  categoryPageCardImage,
   defaultOptionId,
   isBusinessCardProduct,
   isQuantityGroup,
@@ -86,6 +87,91 @@ describe("toCatalogProduct", () => {
     expect(mapped.image).toBe("/images/x.webp");
     expect(mapped.description).toBe("desc");
   });
+
+  it("resolves the dedicated 16pt business-card photography from the shared mapping", () => {
+    expect(
+      toCatalogProduct(
+        product(20, {
+          slug: "business-cards-16pt-aq",
+          image: "/images/products/business-cards.webp",
+        }),
+        1.6,
+        "business-cards"
+      ).image
+    ).toBe("/images/products/business-cards-16pt-aq.webp");
+    expect(
+      toCatalogProduct(
+        product(21, {
+          slug: "business-cards-16pt-uv",
+          image: "/images/products/business-cards.webp",
+        }),
+        1.6,
+        "business-cards"
+      ).image
+    ).toBe("/images/products/business-cards-16pt-uv.webp");
+  });
+
+  it("keeps the 14pt business cards on the original category photo", () => {
+    for (const slug of [
+      "business-cards-14pt-aq",
+      "business-cards-14pt-uv-high-gloss",
+    ]) {
+      expect(
+        toCatalogProduct(
+          product(22, { slug, image: "/images/products/business-cards.webp" }),
+          1.6,
+          "business-cards"
+        ).image
+      ).toBe("/images/products/business-cards.webp");
+    }
+  });
+});
+
+describe("categoryPageCardImage", () => {
+  it("prefers the kit card photo over the shared mapping", () => {
+    expect(
+      categoryPageCardImage({
+        copyImage: "/images/products/business-cards-flatlay.webp",
+        slug: "business-cards-14pt-uv-high-gloss",
+        categorySlug: "business-cards",
+        image: "/images/products/business-cards.webp",
+        fallbackImage: "/images/hero.webp",
+      })
+    ).toBe("/images/products/business-cards-flatlay.webp");
+  });
+
+  it("shows the new 16pt photography when the kit has no card copy", () => {
+    expect(
+      categoryPageCardImage({
+        copyImage: null,
+        slug: "business-cards-16pt-aq",
+        categorySlug: "business-cards",
+        image: "/images/products/business-cards.webp",
+        fallbackImage: "/images/hero.webp",
+      })
+    ).toBe("/images/products/business-cards-16pt-aq.webp");
+    expect(
+      categoryPageCardImage({
+        copyImage: null,
+        slug: "business-cards-16pt-uv",
+        categorySlug: "business-cards",
+        image: "/images/products/business-cards.webp",
+        fallbackImage: "/images/hero.webp",
+      })
+    ).toBe("/images/products/business-cards-16pt-uv.webp");
+  });
+
+  it("falls back to the category hero when nothing else resolves", () => {
+    expect(
+      categoryPageCardImage({
+        copyImage: null,
+        slug: "unknown-sku",
+        categorySlug: "promotional-products",
+        image: null,
+        fallbackImage: "/images/hero.webp",
+      })
+    ).toBe("/images/hero.webp");
+  });
 });
 
 describe("categoryFromPrice", () => {
@@ -156,7 +242,49 @@ describe("buildCatalog", () => {
     expect(withResolver[0].image).toBe("/images/cat.webp");
 
     const withoutResolver = buildCatalog({ categories, products });
-    expect(withoutResolver[0].image).toBe("/images/flyer.webp");
+    expect(withoutResolver[0].image).toBe("/images/products/flyers.webp");
+  });
+
+  it("maps the 16pt business cards onto their new photos for cards and the dropdown", () => {
+    const categories = [category(1, "business-cards", "Business Cards")];
+    const products = [
+      product(20, {
+        category: 1,
+        slug: "business-cards-16pt-aq",
+        image: "/images/products/business-cards.webp",
+      }),
+      product(21, {
+        category: 1,
+        slug: "business-cards-16pt-uv",
+        image: "/images/products/business-cards.webp",
+      }),
+      product(22, {
+        category: 1,
+        slug: "business-cards-14pt-aq",
+        image: "/images/products/business-cards.webp",
+      }),
+      product(23, {
+        category: 1,
+        slug: "business-cards-14pt-uv-high-gloss",
+        image: "/images/products/business-cards.webp",
+      }),
+    ];
+    const catalog = buildCatalog({ categories, products });
+    const bySlug = new Map(
+      catalog[0].products.map((item) => [item.slug, item.image])
+    );
+    expect(bySlug.get("business-cards-16pt-aq")).toBe(
+      "/images/products/business-cards-16pt-aq.webp"
+    );
+    expect(bySlug.get("business-cards-16pt-uv")).toBe(
+      "/images/products/business-cards-16pt-uv.webp"
+    );
+    expect(bySlug.get("business-cards-14pt-aq")).toBe(
+      "/images/products/business-cards.webp"
+    );
+    expect(bySlug.get("business-cards-14pt-uv-high-gloss")).toBe(
+      "/images/products/business-cards.webp"
+    );
   });
 
   it("computes from-price from basePrice × markup (never from stored rows)", () => {

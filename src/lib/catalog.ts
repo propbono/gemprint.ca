@@ -1,4 +1,8 @@
-import { CATEGORY_IMAGES, PRODUCT_IMAGES } from "@/lib/product-images";
+import {
+  CATEGORY_IMAGES,
+  PRODUCT_IMAGES,
+  primaryImageFor,
+} from "@/lib/product-images";
 import {
   DEFAULT_MARKUP,
   type StorefrontOptionGroup,
@@ -80,6 +84,28 @@ export function quickQuoteImage(args: {
   );
 }
 
+/**
+ * The image a category page card renders: the kit's per-product card photo
+ * wins, then the shared product photography mapping, then the category hero.
+ */
+export function categoryPageCardImage(args: {
+  copyImage?: string | null;
+  slug?: string | null;
+  categorySlug?: string | null;
+  image?: string | null;
+  fallbackImage: string;
+}): string {
+  return (
+    args.copyImage ??
+    primaryImageFor({
+      slug: args.slug,
+      categorySlug: args.categorySlug,
+      image: args.image,
+    }) ??
+    args.fallbackImage
+  );
+}
+
 /** Short, factual blurbs for the mega menu / mobile sheet (descriptive copy, not pricing). */
 export const CATEGORY_BLURBS: Record<string, string> = {
   "business-cards": "Matte, gloss UV & laminated",
@@ -137,11 +163,16 @@ export function toStorefrontProduct(product: Product): StorefrontProduct {
 /** Maps a Payload product row into the catalogue product shape the surfaces render. */
 export function toCatalogProduct(
   product: Product,
-  defaultMarkup: number = DEFAULT_MARKUP
+  defaultMarkup: number = DEFAULT_MARKUP,
+  categorySlug?: string | null
 ): CatalogProduct {
   return {
     ...toStorefrontProduct(product),
-    image: product.image ?? null,
+    image: primaryImageFor({
+      slug: product.slug,
+      categorySlug,
+      image: product.image,
+    }),
     description: product.description ?? null,
     fromPrice: productFromPrice(product, defaultMarkup),
   };
@@ -211,7 +242,7 @@ export function buildCatalog(args: {
     .map((category) => {
       const products = args.products
         .filter((product) => categoryIdOf(product) === category.id)
-        .map((product) => toCatalogProduct(product, markup))
+        .map((product) => toCatalogProduct(product, markup, category.slug))
         .sort((a, b) => a.name.localeCompare(b.name));
       const resolvedImage =
         imageFor(category.slug) ??
