@@ -1,6 +1,7 @@
 import { CheckoutHeader } from "@/components/checkout/checkout-header";
 import { InteracInstructions } from "@/components/checkout/interac-instructions";
 import { PayNowButton } from "@/components/checkout/pay-now-button";
+import { PaymentStatusPoller } from "@/components/checkout/payment-status-poller";
 import { StepCircle } from "@/components/rebuild-ui";
 import {
   getCurrentCustomer,
@@ -12,11 +13,13 @@ import {
   buildInteracDetails,
   interacInstructionsText,
 } from "@/lib/payments/providers/interac";
+import { STRIPE_PROVIDER_ID } from "@/lib/payments/providers/stripe";
+import { reconcileStripeCheckoutSession } from "@/lib/payments/providers/stripe-reconcile";
 import {
   getEnabledPaymentProviders,
   getPaymentProvider,
 } from "@/lib/payments/registry";
-import type { Order } from "@/payload-types";
+import type { Customer, Order } from "@/payload-types";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -60,6 +63,22 @@ function PaymentStatus({
           <span>
             Payment is <strong>awaiting</strong> — we mark your order paid as
             soon as your Interac e-Transfer arrives. See the instructions below.
+          </span>
+        </p>
+      );
+    }
+    const providerDefinition = getPaymentProvider(provider);
+    if (providerDefinition?.mode === "automatic") {
+      const label =
+        provider === STRIPE_PROVIDER_ID ? "Stripe" : providerDefinition.label;
+      return (
+        <p className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm">
+          <LuClock
+            className="mt-0.5 size-4 shrink-0 text-foreground"
+            aria-hidden="true"
+          />
+          <span>
+            <strong>Confirming</strong> your payment with {label}…
           </span>
         </p>
       );
@@ -137,6 +156,32 @@ function orderNumberLabel(order: Order): string {
   return order.orderNumber ?? String(order.id);
 }
 
+/**
+ * Stripe Checkout return: if the webhook has not landed yet, reconcile the
+ * Checkout Session directly before rendering so the page shows Payment
+ * received immediately. The helper never throws and is a no-op when the
+ * webhook already marked the order paid.
+ */
+async function reconcileReturnedStripeOrder(
+  customer: Customer,
+  order: Order
+): Promise<Order> {
+  if (
+    order.paymentStatus !== "pending" ||
+    order.paymentProvider !== STRIPE_PROVIDER_ID ||
+    !order.paymentReference
+  ) {
+    return order;
+  }
+  const reconciled = await reconcileStripeCheckoutSession(
+    order,
+    order.paymentReference
+  );
+  if (reconciled !== "paid") return order;
+  const refreshed = await getMyOrder(customer, order.id);
+  return refreshed ?? order;
+}
+
 export default async function ConfirmationPage({
   searchParams,
 }: {
@@ -150,7 +195,7 @@ export default async function ConfirmationPage({
   // `order` is either the numeric order id (checkout redirect) or the order
   // number string (Stripe or Interac redirects).
   const numericId = Number(orderParam);
-  const order =
+  let order =
     Number.isInteger(numericId) && numericId > 0
       ? await getMyOrder(customer, numericId)
       : orderParam
@@ -158,9 +203,15 @@ export default async function ConfirmationPage({
         : null;
   if (!order) notFound();
 
+  order = await reconcileReturnedStripeOrder(customer, order);
+
   const orderNumber = orderNumberLabel(order);
   const retryProviderId = resolveRetryProvider(cancelledParam, order);
   const isInterac = order.paymentProvider === INTERAC_PROVIDER_ID;
+  const isAutomaticPending =
+    order.paymentStatus === "pending" &&
+    cancelledParam !== "1" &&
+    getPaymentProvider(order.paymentProvider)?.mode === "automatic";
   const interacDetails = isInterac
     ? buildInteracDetails({ orderNumber, totals: order.totals })
     : null;
@@ -168,6 +219,7 @@ export default async function ConfirmationPage({
   return (
     <>
       <CheckoutHeader backHref="/print-products" backLabel="Back to shop" />
+      <PaymentStatusPoller active={isAutomaticPending} />
       <div className="mx-auto max-w-2xl px-4 py-10 md:px-6 md:py-16">
         <div className="flex flex-col items-center gap-2 text-center">
           <span className="flex size-12 items-center justify-center rounded-full bg-primary">

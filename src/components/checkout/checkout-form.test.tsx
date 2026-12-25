@@ -550,6 +550,109 @@ describe("CheckoutForm payment step", () => {
     });
   });
 
+  it("shows an immediate redirecting state and locks the payment method while Stripe starts", async () => {
+    vi.mocked(placeOrder).mockResolvedValue({
+      ok: true,
+      orderId: 1,
+      orderNumber: "GEM-1530",
+      totals: PLACED_TOTALS,
+    });
+    let resolveStart!: (
+      value: Awaited<ReturnType<typeof startPayment>>
+    ) => void;
+    vi.mocked(startPayment).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveStart = resolve;
+        })
+    );
+
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      paymentMethods: PAYMENT_METHODS,
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /continue to payment/i })
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /pay now/i }));
+
+    const redirectButton = await screen.findByRole("button", {
+      name: /redirecting to secure payment/i,
+    });
+    expect(redirectButton).toBeDisabled();
+    expect(
+      screen.getByRole("radio", { name: /card — stripe/i })
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", {
+        name: /cancel payment and start over/i,
+      })
+    ).toBeDisabled();
+
+    resolveStart({
+      ok: true,
+      redirectTo: "https://checkout.stripe.com/pay/cs_1",
+    });
+    await waitFor(() => {
+      expect(locationAssign).toHaveBeenCalledWith(
+        "https://checkout.stripe.com/pay/cs_1"
+      );
+    });
+  });
+
+  it("keeps the manual wording while starting an Interac payment", async () => {
+    vi.mocked(placeOrder).mockResolvedValue({
+      ok: true,
+      orderId: 1,
+      orderNumber: "GP-2026-0001",
+      totals: PLACED_TOTALS,
+    });
+    let resolveStart!: (
+      value: Awaited<ReturnType<typeof startPayment>>
+    ) => void;
+    vi.mocked(startPayment).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveStart = resolve;
+        })
+    );
+
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      paymentMethods: PAYMENT_METHODS_WITH_INTERAC,
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /continue to payment/i })
+    );
+    fireEvent.click(
+      await screen.findByRole("radio", { name: /interac e-transfer/i })
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /continue to payment instructions/i,
+      })
+    );
+
+    expect(
+      await screen.findByRole("button", { name: /starting payment/i })
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", {
+        name: /redirecting to secure payment/i,
+      })
+    ).not.toBeInTheDocument();
+
+    resolveStart({
+      ok: true,
+      redirectTo: "/checkout/confirmation?order=GP-2026-0001",
+    });
+    await waitFor(() => {
+      expect(locationAssign).toHaveBeenCalledWith(
+        "/checkout/confirmation?order=GP-2026-0001"
+      );
+    });
+  });
+
   it("shows Interac e-Transfer alongside card and starts it without a hosted redirect", async () => {
     vi.mocked(placeOrder).mockResolvedValue({
       ok: true,

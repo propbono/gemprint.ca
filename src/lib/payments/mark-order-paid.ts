@@ -61,6 +61,13 @@ export async function markOrderPaid(
     return { ok: false, error: "order not found" };
   }
 
+  // Idempotency short-circuit BEFORE amount/currency reconciliation: once the
+  // order is paid, a replayed or older event (whose amount may no longer
+  // reconcile after an edit) must be a no-op 200, not a 500 retry loop.
+  if (isAlreadyPaid(existing)) {
+    return { ok: true, order: existing, alreadyPaid: true };
+  }
+
   const currencyError = reconcileCurrencyError(input.currency);
   if (currencyError) {
     return { ok: false, error: currencyError };
@@ -69,10 +76,6 @@ export async function markOrderPaid(
   const reconciliationError = reconcileGrossError(existing, input.gross);
   if (reconciliationError) {
     return { ok: false, error: reconciliationError };
-  }
-
-  if (isAlreadyPaid(existing)) {
-    return { ok: true, order: existing, alreadyPaid: true };
   }
 
   const paidAt = input.paidAt ? new Date(input.paidAt) : new Date();

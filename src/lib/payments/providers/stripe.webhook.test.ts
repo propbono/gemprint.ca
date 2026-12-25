@@ -118,13 +118,65 @@ describe("normalizeStripeEvent", () => {
     expect(event?.reference).toBe("pi_async_1");
   });
 
-  it("falls back to client_reference_id when metadata orderId is absent", () => {
+  it("does not fall back to client_reference_id when metadata orderId is absent", () => {
     const event = normalizeStripeEvent(
       stripeEvent(
         "checkout.session.completed",
-        checkoutSession({ metadata: {} })
+        checkoutSession({ metadata: {}, client_reference_id: "42" })
       )
     );
+    expect(event?.orderId).toBeUndefined();
+    expect(event?.outcome).toBe("ignored");
+  });
+
+  it("ignores a foreign ArchDrill-style paid session on the shared account", () => {
+    const event = normalizeStripeEvent(
+      stripeEvent(
+        "checkout.session.completed",
+        checkoutSession({
+          metadata: { userId: "user_archdrill_1", lifetime: "true" },
+          client_reference_id: "3f1c2a9e-8b7d-4c6a-9e2f-1a2b3c4d5e6f",
+          amount_total: 5700,
+        })
+      )
+    );
+    expect(event?.outcome).toBe("ignored");
+    expect(event?.orderId).toBeUndefined();
+  });
+
+  it("ignores a paid session with no metadata at all", () => {
+    const event = normalizeStripeEvent(
+      stripeEvent(
+        "checkout.session.completed",
+        checkoutSession({ metadata: null, client_reference_id: "42" })
+      )
+    );
+    expect(event?.outcome).toBe("ignored");
+    expect(event?.orderId).toBeUndefined();
+  });
+
+  it("accepts our metadata.orderId without requiring the brand marker", () => {
+    const event = normalizeStripeEvent(
+      stripeEvent("checkout.session.completed", checkoutSession())
+    );
+    expect(event?.outcome).toBe("paid");
+    expect(event?.orderId).toBe("42");
+  });
+
+  it("accepts our session metadata carrying brand: gemprint", () => {
+    const event = normalizeStripeEvent(
+      stripeEvent(
+        "checkout.session.completed",
+        checkoutSession({
+          metadata: {
+            orderId: "42",
+            orderNumber: "GEM-1530",
+            brand: "gemprint",
+          },
+        })
+      )
+    );
+    expect(event?.outcome).toBe("paid");
     expect(event?.orderId).toBe("42");
   });
 
@@ -251,5 +303,23 @@ describe("stripeProvider.verifyAndParseWebhook", () => {
       outcome: "ignored",
       rawType: "charge.refunded",
     });
+  });
+
+  it("verifies a signed foreign paid session as ignored", async () => {
+    const event = await verify(
+      stripeEvent(
+        "checkout.session.completed",
+        checkoutSession({
+          metadata: { userId: "user_archdrill_1", lifetime: "true" },
+          client_reference_id: "3f1c2a9e-8b7d-4c6a-9e2f-1a2b3c4d5e6f",
+          amount_total: 5700,
+        })
+      )
+    );
+    expect(event).toMatchObject({
+      provider: "stripe",
+      outcome: "ignored",
+    });
+    expect(event?.orderId).toBeUndefined();
   });
 });

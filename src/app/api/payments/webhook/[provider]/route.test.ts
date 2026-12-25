@@ -169,6 +169,53 @@ describe("POST /api/payments/webhook/stripe", () => {
     );
   });
 
+  it("ignores a foreign ArchDrill-style paid session with 200 and no order changes", async () => {
+    const response = await post(
+      stripeEvent({
+        data: {
+          object: checkoutSession({
+            metadata: { userId: "user_archdrill_1", lifetime: "true" },
+            client_reference_id: "3f1c2a9e-8b7d-4c6a-9e2f-1a2b3c4d5e6f",
+            amount_total: 5700,
+          }),
+        },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "stripe",
+        eventId: "evt_test_1",
+        type: "checkout.session.completed",
+        orderId: null,
+      })
+    );
+  });
+
+  it("answers 200 for a signed paid session missing metadata orderId", async () => {
+    const response = await post(
+      stripeEvent({
+        data: {
+          object: checkoutSession({
+            metadata: {},
+            client_reference_id: "42",
+          }),
+        },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "stripe",
+        orderId: null,
+      })
+    );
+  });
+
   it("passes the provider currency through for reconciliation", async () => {
     await post(
       stripeEvent({
