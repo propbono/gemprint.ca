@@ -1042,12 +1042,19 @@ to edit files.
 
 ### Dependency security & maintenance cadence
 
-Dependency automation is **security-only**. Dependabot alerts and automated
-security updates are enabled in the repository settings (Settings → Code
-security), so GitHub opens a PR only when a dependency has a published
-vulnerability. There is deliberately no `.github/dependabot.yml` version-update
-schedule: routine version bumps stay off to avoid weekly PR noise, and upgrades
-are planned instead.
+Dependency automation is **security-only**. Dependabot alerts are enabled in the
+repository settings (Settings → Code security), so GitHub surfaces published
+vulnerability advisories in the Security tab and alert list. Automated
+security-update PRs are intentionally **off**, and there is deliberately no
+`.github/dependabot.yml` version-update schedule either: routine version bumps
+stay off so GitHub never opens noisy surprise PRs, and upgrades are planned
+instead.
+
+Nothing is left unhandled by that choice: security advisories are still triaged
+immediately from the Dependabot alert list or `npm audit` output and shipped in a
+dedicated security PR, while routine safe updates land in the monthly
+first-Tuesday maintenance batch and majors stay on the quarterly one-major-per-PR
+cadence described below.
 
 - **Security advisories - immediate.** When a Dependabot alert (or `npm audit`)
   reports a vulnerable dependency, ship the patch in its own PR as soon as it is
