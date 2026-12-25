@@ -477,7 +477,7 @@ npm run seed:products    # idempotently upsert products + product-categories int
   deps). It fetches `GET /product`, `GET /product/{id}/6` (option lists) and
   `POST /price/{id}/6` (the minimum-configuration "from" price per SKU), then
   writes the snapshot. The snapshot is
-  **curated**: only the 7 launch categories (14 SKUs) and only the sizes / finishes the site shows
+  **curated**: only the 7 launch categories (16 SKUs) and only the sizes / finishes the site shows
   (not all 192 SKUs, not all 16 flyer sizes). Re-run it and commit the result whenever
   the catalogue changes.
 - `seed:products` runs `src/payload/seed-products.mjs` through Payload's local API
@@ -503,6 +503,24 @@ npm run seed:products    # idempotently upsert products + product-categories int
   (from admin, or via SQL `DELETE FROM products; DELETE FROM product_categories;`)
   and run `npm run seed:products`. Alternatively let `npm run db:setup` run
   `bootstrap-seed`, which creates the full catalogue only when it is empty.
+- **16pt business cards alongside the 14pt ones.** Business Cards now offers four
+  stock/finish variants across 14pt and 16pt from SinaLite (plus the unchanged
+  18pt products): the original 14pt products (SKUs 2 `14pt + AQ` and 7
+  `14pt + UV (High Gloss)`) and the new 16pt products (SKU 15, product
+  `Business cards 16pt + AQ`, slug `business-cards-16pt-aq`; SKU 16, product
+  `Business cards 16pt + UV`, slug `business-cards-16pt-uv`), all with the same
+  business-cards photography. The 14pt products and URLs stay live — nothing is
+  deactivated, deleted, or redirected. Rolling this out to an environment that
+  already has the catalogue: deploying leaves the existing 14pt rows untouched
+  (the build-time `bootstrap-seed` never overwrites an existing catalogue), so run
+  `npm run seed:products` once after deploy (the `upsert` full sync) to create the
+  two new 16pt products with their 16pt option groups, Stock/Coating values and
+  `basePrice` from the committed snapshot (prices are authoritative from the live
+  SinaLite API, never hardcoded). On a fresh/empty database, or a wipe & reseed,
+  the new snapshot seeds all business-card products directly. The 16pt products
+  start with no cached prices; the nightly price refresh and the on-demand
+  write-through price cache populates their `product_prices` rows from SinaLite
+  (cached prices are keyed per product, never reused from the 14pt products).
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
   existing snapshot untouched — this only affects re-seeding products/`basePrice`;
   runtime prices keep coming from the sparse `product-prices` cache (see

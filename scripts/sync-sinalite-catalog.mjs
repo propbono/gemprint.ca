@@ -3,7 +3,7 @@
  * Fetch + snapshot SinaLite's public pricing catalogue for gemprint.ca.
  *
  * Reads the anonymous pricing API (https://liveapi.sinalite.com, store 6 =
- * Canada) for the 7 launch categories (14 SKUs) and writes a curated snapshot to
+ * Canada) for the 7 launch categories (16 SKUs) and writes a curated snapshot to
  * `src/data/sinalite-catalog.json`. The snapshot seeds the Payload `products`
  * collection (option groups + the SKU's `basePrice` "from" price); runtime
  * storefront prices come from the stored `product-prices` matrix, so the
@@ -21,7 +21,7 @@
  *                                    (the cheapest reachable combination, found
  *                                    by pricing options against the live engine)
  *
- * The snapshot is curated: only the 7 launch categories (14 SKUs) (not all 192 SKUs) and
+ * The snapshot is curated: only the 7 launch categories (16 SKUs) (not all 192 SKUs) and
  * only the sizes / fold types / finishes the site actually shows (not, say,
  * all 16 flyer sizes or all 74 banner sizes). See CURATION below.
  */
@@ -49,6 +49,8 @@ const PRODUCTS = [
     variants: [
       { sinaLiteProductId: 2, name: "14pt + AQ" },
       { sinaLiteProductId: 7, name: "14pt + UV (High Gloss)" },
+      { sinaLiteProductId: 15, name: "16pt + AQ" },
+      { sinaLiteProductId: 16, name: "16pt + UV" },
       { sinaLiteProductId: 9, name: "18pt Matte / Silk Lamination" },
       { sinaLiteProductId: 10, name: "18pt Gloss Lamination" },
     ],
@@ -110,6 +112,8 @@ const CURATION = {
   // Business cards: keep every option (each SKU already exposes the right set).
   2: {},
   7: {},
+  15: {},
+  16: {},
   9: {},
   10: {},
   // Postcards: the site sells 4x6, 5x7, 6x9 (site copy matches these three).

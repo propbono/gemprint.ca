@@ -29,6 +29,20 @@ describe("galleryImagesFor", () => {
     ]);
   });
 
+  it("reuses the business-cards gallery for both 16pt products", () => {
+    const expected = [
+      "/images/products/business-cards.webp",
+      "/images/products/business-cards-flatlay.webp",
+      "/images/products/business-cards-hand.webp",
+      "/images/products/business-cards-detail.webp",
+    ];
+    for (const slug of ["business-cards-16pt-aq", "business-cards-16pt-uv"]) {
+      expect(
+        galleryImagesFor({ slug, categorySlug: "business-cards" })
+      ).toEqual(expected);
+    }
+  });
+
   it("never falls back to a stale or missing product image", () => {
     const withOld = galleryImagesFor({
       slug: "ncr-forms-20lb-uncoated",
