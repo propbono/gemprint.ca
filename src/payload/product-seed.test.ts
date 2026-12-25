@@ -86,16 +86,16 @@ describe("buildSeedPlan", () => {
     });
   });
 
-  it("seeds door-hanger markup 1.9 and leaves other categories null", () => {
+  it("seeds per-category markup and leaves unlisted categories null", () => {
     expect(seedMarkupFor("door-hangers")).toBe(1.9);
-    expect(seedMarkupFor("business-cards")).toBeNull();
+    expect(seedMarkupFor("business-cards")).toBe(2.5);
     expect(seedMarkupFor("ncr-forms")).toBeNull();
+    const seeded = {
+      "business-cards": 2.5,
+      "door-hangers": 1.9,
+    };
     for (const product of plan.products) {
-      if (product.categorySlug === "door-hangers") {
-        expect(product.seedMarkup).toBe(1.9);
-      } else {
-        expect(product.seedMarkup).toBeNull();
-      }
+      expect(product.seedMarkup).toBe(seeded[product.categorySlug] ?? null);
     }
   });
 
@@ -104,6 +104,40 @@ describe("buildSeedPlan", () => {
     expect(seedDesignFeeFor("flyers")).toBe(40);
     expect(seedDesignFeeFor("signs")).toBe(49);
     expect(seedDesignFeeFor("something-else")).toBe(49);
+  });
+
+  it("seeds markup 2.5 for every business-cards product (14pt, 16pt, 18pt)", () => {
+    const businessCards = plan.products.filter(
+      (product) => product.categorySlug === "business-cards"
+    );
+    expect(businessCards).toHaveLength(6);
+    expect(new Set(businessCards.map((product) => product.seedMarkup))).toEqual(
+      new Set([2.5])
+    );
+    expect(
+      businessCards.map((product) => product.data.sinaLiteProductId).sort()
+    ).toEqual(["10", "15", "16", "2", "7", "9"]);
+    for (const slug of ["business-cards-16pt-aq", "business-cards-16pt-uv"]) {
+      expect(
+        businessCards.find((product) => product.slug === slug)?.seedMarkup
+      ).toBe(2.5);
+    }
+    expect(seedMarkupFor("business-cards")).toBe(2.5);
+  });
+
+  it("leaves the markup unset for unlisted categories", () => {
+    const others = plan.products.filter(
+      (product) =>
+        product.categorySlug !== "business-cards" &&
+        product.categorySlug !== "door-hangers"
+    );
+    expect(others.length).toBeGreaterThan(0);
+    for (const product of others) {
+      expect(product.seedMarkup).toBeNull();
+      expect("markup" in product.data).toBe(false);
+    }
+    expect(seedMarkupFor("flyers")).toBeNull();
+    expect(seedMarkupFor("postcards")).toBeNull();
   });
 
   it("treats an already-seeded catalogue as complete (nothing missing)", () => {
@@ -374,6 +408,11 @@ describe("16pt business cards (live SinaLite snapshot)", () => {
   const aq = bySlug.get("business-cards-16pt-aq");
   const uv = bySlug.get("business-cards-16pt-uv");
 
+  it("seeds markup 2.5 on the 16pt products (SKUs 15 and 16)", () => {
+    expect(aq?.seedMarkup).toBe(2.5);
+    expect(uv?.seedMarkup).toBe(2.5);
+  });
+
   function optionGroup(product: typeof aq, group: string) {
     return product?.data.optionGroups.find((entry) => entry.group === group);
   }
@@ -513,15 +552,23 @@ describe("runProductSeed (create-missing)", () => {
         categoryCreates.map((call) => [call.data.slug, call.data.designFee])
       )
     ).toMatchObject({ "business-cards": 25, flyers: 40, postcards: 49 });
-    expect(payload.db.commitTransaction).toHaveBeenCalledWith("tx-1");
-    expect(payload.db.rollbackTransaction).not.toHaveBeenCalled();
+    const productCreates = create.mock.calls
+      .map(
+        (call) =>
+          call[0] as { collection: string; data: Record<string, unknown> }
+      )
+      .filter((call) => call.collection === "products");
+    const businessCardCreates = productCreates.filter((call) =>
+      String(call.data.slug).startsWith("business-cards-")
+    );
+    expect(businessCardCreates).toHaveLength(6);
+    for (const call of businessCardCreates) {
+      expect(call.data.markup).toBe(2.5);
+    }
 
     // The seeded markup is applied on the create path: door hangers get 1.9,
     // every other category keeps the global default (no `markup` key).
     const doorHangerIds = new Set(["69", "70", "71", "72"]);
-    const productCreates = create.mock.calls
-      .map((call) => call[0])
-      .filter((call) => call.collection === "products");
     const doorHangerCreates = productCreates.filter((call) =>
       doorHangerIds.has(call.data.sinaLiteProductId)
     );
@@ -530,10 +577,16 @@ describe("runProductSeed (create-missing)", () => {
       expect(call.data.markup).toBe(1.9);
     }
     for (const call of productCreates.filter(
-      (c) => !doorHangerIds.has(c.data.sinaLiteProductId)
+      (entry) =>
+        !(
+          businessCardCreates.includes(entry) ||
+          doorHangerCreates.includes(entry)
+        )
     )) {
-      expect(call.data.markup).toBeUndefined();
+      expect("markup" in call.data).toBe(false);
     }
+    expect(payload.db.commitTransaction).toHaveBeenCalledWith("tx-1");
+    expect(payload.db.rollbackTransaction).not.toHaveBeenCalled();
   });
 
   it("refreshes the design fee on existing categories in upsert mode only", async () => {

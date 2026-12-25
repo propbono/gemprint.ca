@@ -219,13 +219,15 @@ export function seedDesignFeeFor(categorySlug) {
 
 /**
  * Per-category seeded markup (price multiplier) applied when products are
- * seeded. Door hangers launch at 1.9 (captain's launch decision); every other
- * category keeps the `pricing` global's `defaultMarkup` (no per-product
- * override). The create path always applies it; the upsert path only applies
- * it when the existing product has no explicit markup yet, so an operator's
- * per-product markup edit is never clobbered.
+ * seeded. Business Cards launch at 2.5 (`retail = round(basePrice x 2.5)`) and
+ * door hangers launch at 1.9 (captain's launch decision); every other category
+ * keeps the `pricing` global's `defaultMarkup` (1.6, no per-product override).
+ * The create path always applies it; the upsert path only applies it when the
+ * existing product has no explicit markup yet, so an operator's per-product
+ * markup edit is never clobbered.
  */
 const SEED_MARKUPS = {
+  "business-cards": 2.5,
   "door-hangers": 1.9,
 };
 

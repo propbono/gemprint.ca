@@ -18,6 +18,7 @@ import * as migration_20261231_000000_pricing_outside_ontario from './20261231_0
 import * as migration_20270101_000000_drop_sent_to_sinalite from './20270101_000000_drop_sent_to_sinalite';
 import * as migration_20270102_000000_order_tracking from './20270102_000000_order_tracking';
 import * as migration_20270103_000000_email_log from './20270103_000000_email_log';
+import * as migration_20270104_000000_business_cards_markup from './20270104_000000_business_cards_markup';
 import * as migration_20270104_000000_customer_email_verification from './20270104_000000_customer_email_verification';
 import * as migration_20270105_000000_payment_event_status from './20270105_000000_payment_event_status';
 import * as migration_20270106_000000_payment_event_audit from './20270106_000000_payment_event_audit';
@@ -127,6 +128,11 @@ export const migrations = [
     up: migration_20270103_000000_email_log.up,
     down: migration_20270103_000000_email_log.down,
     name: '20270103_000000_email_log'
+  },
+  {
+    up: migration_20270104_000000_business_cards_markup.up,
+    down: migration_20270104_000000_business_cards_markup.down,
+    name: '20270104_000000_business_cards_markup'
   },
   {
     up: migration_20270104_000000_customer_email_verification.up,
