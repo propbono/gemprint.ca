@@ -5,7 +5,7 @@ import { withPayload } from "@payloadcms/next/withPayload";
  *
  * A "reasonable" (not strict-nonce) policy: Next.js App Router emits inline
  * bootstrap/streaming scripts (`self.__next_f.push(...)`) that have no nonce
- * hook without a middleware, and framer-motion/radix/embla set inline style
+ * hook without a middleware, and radix/embla set inline style
  * attributes, so `script-src` and `style-src` both need `'unsafe-inline'`.
  * `script-src` does NOT include `'unsafe-eval'` on the storefront.
  *
