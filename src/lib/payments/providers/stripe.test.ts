@@ -214,7 +214,7 @@ describe("stripeProvider.start", () => {
     expect(params.cancel_url).toBe(
       "https://gemprint.ca/checkout/confirmation?order=GEM-1530&cancelled=1"
     );
-    expect(params.client_reference_id).toBe("1");
+    expect(params).not.toHaveProperty("client_reference_id");
     expect(params.metadata).toEqual({
       orderId: "1",
       orderNumber: "GEM-1530",

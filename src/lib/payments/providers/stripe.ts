@@ -214,7 +214,6 @@ async function start(
         cancel_url: `${origin}/checkout/confirmation?order=${encodeURIComponent(
           order.orderNumber
         )}&cancelled=1`,
-        client_reference_id: String(order.id),
         // Gemprint computes and adds its own HST line item, so Stripe
         // Automatic Tax must stay off or it applies a second 13% on top.
         automatic_tax: { enabled: false },
