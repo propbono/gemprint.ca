@@ -44,8 +44,19 @@ describe("buildSeedPlan", () => {
       "banners-signage",
       "ncr-forms",
     ]);
-    expect(plan.products).toHaveLength(14);
-    expect(new Set(plan.products.map((product) => product.slug)).size).toBe(14);
+    expect(plan.products).toHaveLength(16);
+    expect(new Set(plan.products.map((product) => product.slug)).size).toBe(16);
+    const businessCardSlugs = plan.products
+      .filter((product) => product.categorySlug === "business-cards")
+      .map((product) => product.slug);
+    expect(businessCardSlugs).toEqual([
+      "business-cards-14pt-aq",
+      "business-cards-14pt-uv-high-gloss",
+      "business-cards-16pt-aq",
+      "business-cards-16pt-uv",
+      "business-cards-18pt-matte-silk-lamination",
+      "business-cards-18pt-gloss-lamination",
+    ]);
   });
 
   it("prices the launch categories with the standard design fee", () => {
@@ -106,6 +117,22 @@ describe("option group ordering & labels", () => {
 
   it("orders business cards per the captain's list", () => {
     expect(groupLabels("business-cards-14pt-aq")).toEqual([
+      "Size",
+      "Printed Sides",
+      "Coating",
+      "Round Corners",
+      "Turnaround",
+      "Quantity",
+    ]);
+    expect(groupLabels("business-cards-16pt-aq")).toEqual([
+      "Size",
+      "Printed Sides",
+      "Coating",
+      "Round Corners",
+      "Turnaround",
+      "Quantity",
+    ]);
+    expect(groupLabels("business-cards-16pt-uv")).toEqual([
       "Size",
       "Printed Sides",
       "Coating",
@@ -186,6 +213,12 @@ describe("normalizePrintedSides", () => {
     expect(normalizePrintedSides("14PT Printed 2 Sides (4/4)")).toBe(
       "Front and Back"
     );
+    expect(normalizePrintedSides("16PT Printed 1 Side (4/0)")).toBe(
+      "Front only"
+    );
+    expect(normalizePrintedSides("16PT Printed 2 Sides (4/4)")).toBe(
+      "Front and Back"
+    );
     expect(normalizePrintedSides("4mm Coroplast Printed 1 Sided (4/0)")).toBe(
       "Front only"
     );
@@ -202,6 +235,9 @@ describe("normalizePrintedSides", () => {
     expect(normalizeOptionValue("Round Corners", "NO")).toBe("No");
     expect(normalizeOptionValue("Stock", "14PT Printed 1 Side (4/0)")).toBe(
       "Front only"
+    );
+    expect(normalizeOptionValue("Stock", "16PT Printed 2 Sides (4/4)")).toBe(
+      "Front and Back"
     );
     expect(normalizeOptionValue("Coating", "Gloss AQ")).toBe("Gloss AQ");
   });
@@ -258,14 +294,128 @@ describe("paperFinishFor", () => {
     ).toBe("14pt + AQ");
     expect(
       paperFinishFor(
+        { name: "16pt + AQ" },
+        { name: "Business cards 16pt + AQ" },
+        { category: "business-cards" }
+      )
+    ).toBe("16pt + AQ");
+    expect(
+      paperFinishFor(
         {},
         { name: "Business Cards 14pt + AQ" },
         { category: "business-cards" }
       )
     ).toBe("14pt + AQ");
     expect(
+      paperFinishFor(
+        {},
+        { name: "Business cards 16pt + AQ" },
+        { category: "business-cards" }
+      )
+    ).toBe("16pt + AQ");
+    expect(
       paperFinishFor({}, { name: "Some Product" }, { category: "flyers" })
     ).toBeNull();
+  });
+});
+
+describe("16pt business cards (live SinaLite snapshot)", () => {
+  const plan = buildSeedPlan(loadSnapshot());
+  const bySlug = new Map(
+    plan.products.map((product) => [product.slug, product])
+  );
+
+  const aq = bySlug.get("business-cards-16pt-aq");
+  const uv = bySlug.get("business-cards-16pt-uv");
+
+  function optionGroup(product: typeof aq, group: string) {
+    return product?.data.optionGroups.find((entry) => entry.group === group);
+  }
+
+  it("plans both 16pt products from SKUs 15 and 16 with the live base prices", () => {
+    expect(aq?.data).toMatchObject({
+      name: "Business cards 16pt + AQ",
+      sinaLiteProductId: "15",
+      paperFinish: "16pt + AQ",
+      minQuantity: 250,
+      maxQuantity: 25000,
+      basePrice: 13.03,
+      image: "/images/products/business-cards.webp",
+      active: true,
+    });
+    expect(uv?.data).toMatchObject({
+      name: "Business cards 16pt + UV",
+      sinaLiteProductId: "16",
+      paperFinish: "16pt + UV",
+      minQuantity: 25,
+      maxQuantity: 25000,
+      basePrice: 9.25,
+      image: "/images/products/business-cards.webp",
+      active: true,
+    });
+  });
+
+  it("carries the 16pt Stock, Coating and quantity option values", () => {
+    for (const product of [aq, uv]) {
+      expect(optionGroup(product, "Stock")?.values).toEqual([
+        { optionId: 550, value: "Front only" },
+        { optionId: 551, value: "Front and Back" },
+      ]);
+    }
+    expect(optionGroup(aq, "qty")?.values).toEqual([
+      { optionId: 9, value: "250" },
+      { optionId: 12, value: "500" },
+      { optionId: 13, value: "750" },
+      { optionId: 14, value: "1000" },
+      { optionId: 22, value: "2500" },
+      { optionId: 23, value: "5000" },
+      { optionId: 25, value: "10000" },
+      { optionId: 60, value: "15000" },
+      { optionId: 61, value: "20000" },
+      { optionId: 62, value: "25000" },
+    ]);
+    expect(optionGroup(uv, "qty")?.values).toEqual([
+      { optionId: 5, value: "50" },
+      { optionId: 6, value: "75" },
+      { optionId: 7, value: "100" },
+      { optionId: 9, value: "250" },
+      { optionId: 12, value: "500" },
+      { optionId: 13, value: "750" },
+      { optionId: 14, value: "1000" },
+      { optionId: 22, value: "2500" },
+      { optionId: 23, value: "5000" },
+      { optionId: 25, value: "10000" },
+      { optionId: 60, value: "15000" },
+      { optionId: 61, value: "20000" },
+      { optionId: 62, value: "25000" },
+      { optionId: 105, value: "25" },
+    ]);
+    expect(optionGroup(aq, "Coating")?.values).toEqual([
+      { optionId: 133, value: "Gloss AQ" },
+    ]);
+    expect(optionGroup(uv, "Coating")?.values).toEqual(
+      expect.arrayContaining([
+        { optionId: 107, value: "UV" },
+        { optionId: 145, value: "UV PG 1 Only" },
+      ])
+    );
+  });
+
+  it("keeps the 14pt products planned alongside the 16pt ones", () => {
+    expect(bySlug.get("business-cards-14pt-aq")?.data).toMatchObject({
+      name: "Business Cards 14pt + AQ",
+      sinaLiteProductId: "2",
+      paperFinish: "14pt + AQ",
+      active: true,
+    });
+    expect(bySlug.get("business-cards-14pt-uv-high-gloss")?.data).toMatchObject(
+      {
+        name: "Business Cards 14pt + UV (High Gloss)",
+        sinaLiteProductId: "7",
+        paperFinish: "14pt + UV (High Gloss)",
+        active: true,
+      }
+    );
   });
 });
 
@@ -303,9 +453,9 @@ describe("runProductSeed (create-missing)", () => {
     const stats = await runProductSeed(payload, { mode: "create-missing" });
 
     expect(stats.skipped).toBe(false);
-    expect(stats.productsCreated).toBe(14);
+    expect(stats.productsCreated).toBe(16);
     expect(stats.categoriesCreated).toBe(7);
-    expect(create).toHaveBeenCalledTimes(21);
+    expect(create).toHaveBeenCalledTimes(23);
     const categoryCreates = create.mock.calls
       .map(
         (call) =>

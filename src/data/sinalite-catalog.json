@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-23T16:02:07.352Z",
+  "generatedAt": "2026-12-25T16:28:20.939Z",
   "source": "https://liveapi.sinalite.com (store 6 = Canada)",
   "storeCode": 6,
   "notes": [
@@ -512,6 +512,252 @@
         }
       ],
       "basePrice": 28.26
+    },
+    "15": {
+      "id": 15,
+      "sku": "businesscard_16pt_aq",
+      "name": "Business cards 16pt + AQ",
+      "category": "Business Cards",
+      "minQty": 250,
+      "maxQty": 25000,
+      "optionGroups": [
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 4,
+              "name": "3.5 x 2"
+            }
+          ]
+        },
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 78,
+              "name": "2 - 4 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 133,
+              "name": "Gloss AQ"
+            }
+          ]
+        },
+        {
+          "group": "Round Corners",
+          "options": [
+            {
+              "id": 540,
+              "name": "NO"
+            },
+            {
+              "id": 541,
+              "name": "YES"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 550,
+              "name": "16PT Printed 1 Side (4/0)"
+            },
+            {
+              "id": 551,
+              "name": "16PT Printed 2 Sides (4/4)"
+            }
+          ]
+        }
+      ],
+      "basePrice": 13.03
+    },
+    "16": {
+      "id": 16,
+      "sku": "businesscard_16pt_uv",
+      "name": "Business cards 16pt + UV",
+      "category": "Business Cards",
+      "minQty": 25,
+      "maxQty": 25000,
+      "optionGroups": [
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 4,
+              "name": "3.5 x 2"
+            }
+          ]
+        },
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 5,
+              "name": "50"
+            },
+            {
+              "id": 6,
+              "name": "75"
+            },
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            },
+            {
+              "id": 105,
+              "name": "25"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 78,
+              "name": "2 - 4 Business Days"
+            },
+            {
+              "id": 79,
+              "name": "Next Business Day"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 107,
+              "name": "UV"
+            },
+            {
+              "id": 145,
+              "name": "UV PG 1 Only"
+            }
+          ]
+        },
+        {
+          "group": "Round Corners",
+          "options": [
+            {
+              "id": 540,
+              "name": "NO"
+            },
+            {
+              "id": 541,
+              "name": "YES"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 550,
+              "name": "16PT Printed 1 Side (4/0)"
+            },
+            {
+              "id": 551,
+              "name": "16PT Printed 2 Sides (4/4)"
+            }
+          ]
+        }
+      ],
+      "basePrice": 9.25
     },
     "18": {
       "id": 18,
@@ -2562,6 +2808,14 @@
         {
           "sinaLiteProductId": 7,
           "name": "14pt + UV (High Gloss)"
+        },
+        {
+          "sinaLiteProductId": 15,
+          "name": "16pt + AQ"
+        },
+        {
+          "sinaLiteProductId": 16,
+          "name": "16pt + UV"
         },
         {
           "sinaLiteProductId": 9,

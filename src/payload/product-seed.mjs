@@ -292,7 +292,7 @@ export function paperFinishFor(variant, sku, group) {
   if (
     categoryName &&
     productName.length > categoryName.length &&
-    productName.startsWith(prefix)
+    productName.toLowerCase().startsWith(prefix.toLowerCase())
   ) {
     return productName.slice(prefix.length).trim();
   }
