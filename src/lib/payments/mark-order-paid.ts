@@ -30,6 +30,8 @@ export type MarkOrderPaidInput = {
   reference: string;
   gross?: number;
   fee?: number;
+  /** Provider-reported currency; reconciled against the order's (CAD-only). */
+  currency?: string;
   paidAt?: Date | string;
   /** Escape hatch for migrations/seeds: suppress the customer receipt. */
   skipOrderEmails?: boolean;
@@ -57,6 +59,11 @@ export async function markOrderPaid(
 
   if (!existing) {
     return { ok: false, error: "order not found" };
+  }
+
+  const currencyError = reconcileCurrencyError(input.currency);
+  if (currencyError) {
+    return { ok: false, error: currencyError };
   }
 
   const reconciliationError = reconcileGrossError(existing, input.gross);
@@ -120,6 +127,21 @@ export async function markOrderPaid(
 
 function isAlreadyPaid(order: Order): boolean {
   return order.paymentStatus === "paid";
+}
+
+/** Every Gemprint order is quoted and charged in Canadian dollars. */
+const ORDER_CURRENCY = "cad";
+
+/**
+ * Return an operator-visible reconciliation error when the provider reports a
+ * non-CAD currency, or `null` when the currency (when provided) matches.
+ */
+function reconcileCurrencyError(currency?: string): string | null {
+  if (currency == null || currency.trim() === "") return null;
+  if (currency.trim().toLowerCase() !== ORDER_CURRENCY) {
+    return "payment currency does not match order currency";
+  }
+  return null;
 }
 
 /**

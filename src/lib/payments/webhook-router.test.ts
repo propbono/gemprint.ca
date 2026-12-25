@@ -58,7 +58,7 @@ beforeEach(() => {
 
 describe("handlePaymentWebhook", () => {
   it("returns 404 for an unknown provider", async () => {
-    const result = await handlePaymentWebhook("missing", request);
+    const result = await handlePaymentWebhook("missing", request, "{}");
     expect(result).toEqual({ status: 404, error: "unknown payment provider" });
   });
 
@@ -67,13 +67,13 @@ describe("handlePaymentWebhook", () => {
       ...makeProvider(async () => null),
       enabled: () => false,
     });
-    const result = await handlePaymentWebhook("fake", request);
+    const result = await handlePaymentWebhook("fake", request, "{}");
     expect(result.status).toBe(404);
   });
 
   it("returns 400 when the webhook cannot be verified", async () => {
     registerPaymentProvider(makeProvider(async () => null));
-    const result = await handlePaymentWebhook("fake", request);
+    const result = await handlePaymentWebhook("fake", request, "{}");
     expect(result).toEqual({ status: 400, error: "invalid webhook signature" });
   });
 
@@ -83,7 +83,7 @@ describe("handlePaymentWebhook", () => {
         throw new Error("bad signature");
       })
     );
-    const result = await handlePaymentWebhook("fake", request);
+    const result = await handlePaymentWebhook("fake", request, "{}");
     expect(result).toEqual({ status: 400, error: "invalid webhook signature" });
   });
 
@@ -102,8 +102,8 @@ describe("handlePaymentWebhook", () => {
       makeProvider(async () => paidEvent({ gross: 100 }))
     );
 
-    const first = await handlePaymentWebhook("fake", request);
-    const second = await handlePaymentWebhook("fake", request);
+    const first = await handlePaymentWebhook("fake", request, "{}");
+    const second = await handlePaymentWebhook("fake", request, "{}");
 
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
@@ -116,7 +116,7 @@ describe("handlePaymentWebhook", () => {
       makeProvider(async () => paidEvent({ outcome: "failed" }))
     );
 
-    const result = await handlePaymentWebhook("fake", request);
+    const result = await handlePaymentWebhook("fake", request, "{}");
 
     expect(result).toEqual({ status: 200 });
     expect(mocks.recordPaymentEvent).toHaveBeenCalledTimes(1);
@@ -128,7 +128,7 @@ describe("handlePaymentWebhook", () => {
       makeProvider(async () => paidEvent({ gross: 100 }))
     );
 
-    const result = await handlePaymentWebhook("fake", request);
+    const result = await handlePaymentWebhook("fake", request, "{}");
 
     expect(result).toEqual({ status: 200 });
     expect(mocks.markOrderPaid).toHaveBeenCalledTimes(1);
@@ -147,7 +147,7 @@ describe("handlePaymentWebhook", () => {
       makeProvider(async () => paidEvent({ gross: 100 }))
     );
 
-    const result = await handlePaymentWebhook("fake", request);
+    const result = await handlePaymentWebhook("fake", request, "{}");
 
     expect(result).toEqual({ status: 200 });
     expect(mocks.recordPaymentEvent).toHaveBeenCalledWith(
@@ -164,7 +164,7 @@ describe("handlePaymentWebhook", () => {
       makeProvider(async () => paidEvent({ gross: 100 }))
     );
 
-    const result = await handlePaymentWebhook("fake", request);
+    const result = await handlePaymentWebhook("fake", request, "{}");
 
     expect(result).toEqual({ status: 500, error: "order not found" });
     expect(mocks.recordPaymentEvent).not.toHaveBeenCalled();
@@ -175,7 +175,7 @@ describe("handlePaymentWebhook", () => {
       makeProvider(async () => paidEvent({ gross: 100, fee: 2.9 }))
     );
 
-    await handlePaymentWebhook("fake", request);
+    await handlePaymentWebhook("fake", request, "{}");
 
     const input = mocks.markOrderPaid.mock.calls[0][1];
     expect(input.gross).toBe(100);
@@ -187,7 +187,7 @@ describe("handlePaymentWebhook", () => {
       makeProvider(async () => paidEvent({ orderId: null, gross: 100 }))
     );
 
-    const result = await handlePaymentWebhook("fake", request);
+    const result = await handlePaymentWebhook("fake", request, "{}");
 
     expect(result).toEqual({
       status: 500,
@@ -200,7 +200,7 @@ describe("handlePaymentWebhook", () => {
   it("returns 500 and does not record when a paid event is missing a reconcilable gross", async () => {
     registerPaymentProvider(makeProvider(async () => paidEvent()));
 
-    const result = await handlePaymentWebhook("fake", request);
+    const result = await handlePaymentWebhook("fake", request, "{}");
 
     expect(result).toEqual({
       status: 500,

@@ -20,7 +20,8 @@ export type WebhookHandleResult =
 
 export async function handlePaymentWebhook(
   providerId: string,
-  request: Request
+  request: Request,
+  rawBody: string
 ): Promise<WebhookHandleResult> {
   const provider = getPaymentProvider(providerId);
   if (!provider) {
@@ -35,7 +36,10 @@ export async function handlePaymentWebhook(
 
   let event: NormalizedPaymentEvent | null;
   try {
-    event = await provider.verifyAndParseWebhook(request);
+    // A `Request` body can only be read once, so the route reads it and passes
+    // it through (Stripe signs the raw bytes; re-reading `request.text()` here
+    // would throw on an already-consumed body).
+    event = await provider.verifyAndParseWebhook(request, rawBody);
   } catch {
     return { status: 400, error: "invalid webhook signature" };
   }
@@ -96,6 +100,7 @@ async function applyPaidOutcome(
     reference: event.reference,
     gross: event.gross,
     fee: event.fee,
+    currency: event.currency,
   });
 
   if (!result.ok) {

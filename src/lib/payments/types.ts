@@ -110,6 +110,8 @@ export type NormalizedPaymentEvent = {
   gross?: number;
   /** Processing fee, when the provider reports one. */
   fee?: number;
+  /** The provider-reported currency (e.g. "cad"), reconciled against the order. */
+  currency?: string;
   /** The provider's raw event type, kept for the audit trail. */
   rawType?: string;
 };
@@ -132,8 +134,13 @@ export interface PaymentProvider {
    * Automatic rails only: verify the webhook signature and reduce the event to
    * a `NormalizedPaymentEvent`. Returns `null` (or throws) when the request
    * cannot be verified, so the router answers 400.
+   *
+   * `rawBody` is the already-read request body — the webhook route reads it
+   * once (a `Request` body cannot be read twice) and passes it alongside the
+   * `Request`, whose headers carry the provider's signature header(s).
    */
   verifyAndParseWebhook?(
-    request: Request
+    request: Request,
+    rawBody: string
   ): Promise<NormalizedPaymentEvent | null>;
 }

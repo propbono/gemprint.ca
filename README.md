@@ -752,8 +752,20 @@ click cannot create two sessions. The customer is redirected to
 `session.url`, then back to `/checkout/confirmation?order=<orderNumber>` on
 success (or `/checkout/confirmation?order=<orderNumber>&cancelled=1` on
 cancel, which offers a "Pay now" retry). The confirmation page shows the
-payment as **pending** until the `checkout.session.completed` webhook (next
-slice) marks it paid — it never claims paid from the redirect alone.
+payment as **pending** until Stripe's `checkout.session.completed` webhook
+marks it paid — it never claims paid from the redirect alone.
+
+**Stripe webhook.** `POST /api/payments/webhook/stripe` reads the raw request
+body and verifies the `Stripe-Signature` header with
+`stripe.webhooks.constructEvent` against `STRIPE_WEBHOOK_SECRET`. A missing or
+invalid signature (or a missing secret) answers 400 and is never accepted; a
+valid `checkout.session.completed` / `checkout.session.async_payment_succeeded`
+with `payment_status: paid` reduces to the shared `NormalizedPaymentEvent` and
+routes through `markOrderPaid`, which re-reconciles the reported gross
+(`amount_total / 100`) and currency against the order and fails closed on
+mismatch. Replays are deduped by `(provider, eventId)` in the `payment-events`
+collection, so a redelivery is a 200 no-op and never double-marks an order
+paid. Other event types are ignored (200).
 
 **Interac e-Transfer (manual).** The customer sends an Interac e-Transfer from
 their own bank to the receiving email, puts the order number (`GEM-####`)
@@ -778,6 +790,7 @@ old quote-only behaviour and never breaks.
 | `STRIPE_PAYMENTS_ENABLED` | Stripe-only dark-kill switch. With `STRIPE_SECRET_KEY` set the rail is enabled by default; set to `false`/`0` to hide the option without removing the key. |
 | `PAYMENTS_ENABLED` | Global dark-kill switch for every payment rail. Set to `false`/`0` to hide all payment options (Stripe and Interac). |
 | `STRIPE_STATEMENT_SUFFIX` | Card-statement descriptor suffix (default `GEMPRINT`). Stripe prepends the account-level prefix, so the statement reads `<account prefix>* GEMPRINT`. Must be 1–22 Latin letters/digits with at least one letter; an invalid value falls back to `GEMPRINT`. The **prefix itself is set in the Stripe Dashboard** (the Stripe account belongs to Gabeyre Global Inc) and is not configured in code — never pass a full static descriptor per charge. |
+| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (`whsec_...`). Required for `/api/payments/webhook/stripe` to verify deliveries; missing secret or an invalid signature answers 400 and is never accepted. Create it in the Stripe Dashboard (Developers > Webhooks) and point the endpoint at `https://gemprint.ca/api/payments/webhook/stripe` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`. |
 | `INTERAC_ETRANSFER_ENABLED` | Interac-only dark-kill switch (default on — no credentials needed). Set to `false`/`0` to hide the option; also disabled when `PAYMENTS_ENABLED` is `false`/`0`. |
 | `INTERAC_ETRANSFER_EMAIL` | Interac e-Transfer receiving address (default `maimuna.gabeyre@gemprint.ca`; auto-deposit is ON). |
 

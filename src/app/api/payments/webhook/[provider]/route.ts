@@ -9,17 +9,19 @@ function error(message: string, status: number) {
  * Shared payment webhook endpoint.
  *
  * `[provider]` is resolved against the payment provider registry: unknown or
- * disabled providers answer 404. Stripe is registered; until its signature
- * verification ships (next slice) its stubbed `verifyAndParseWebhook` returns
- * null, so the route answers 400 for Stripe.
+ * disabled providers answer 404. The raw request body is read once here and
+ * passed to the provider verifier alongside the `Request` (whose headers carry
+ * the provider's signature header), because a `Request` body cannot be read
+ * twice and Stripe signs the raw bytes.
  */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ provider: string }> }
 ) {
   const { provider } = await params;
+  const rawBody = await request.text();
 
-  const result = await handlePaymentWebhook(provider, request);
+  const result = await handlePaymentWebhook(provider, request, rawBody);
 
   if (result.status === 200) {
     return new NextResponse(null, { status: 200 });
