@@ -214,10 +214,13 @@ async function start(
         cancel_url: `${origin}/checkout/confirmation?order=${encodeURIComponent(
           order.orderNumber
         )}&cancelled=1`,
-        client_reference_id: String(order.id),
+        // Gemprint computes and adds its own HST line item, so Stripe
+        // Automatic Tax must stay off or it applies a second 13% on top.
+        automatic_tax: { enabled: false },
         metadata: {
           orderId: String(order.id),
           orderNumber: order.orderNumber,
+          brand: "gemprint",
         },
         payment_intent_data: {
           statement_descriptor_suffix: statementDescriptorSuffix(),
@@ -299,17 +302,23 @@ async function verifyAndParseWebhook(
  * Reduce a verified Stripe event to the provider-neutral webhook shape.
  *
  * - `checkout.session.completed` / `checkout.session.async_payment_succeeded`
- *   with `payment_status === "paid"` reduce to a `paid` outcome; gross is the
- *   session total in dollars (`amount_total / 100`) and must reconcile against
- *   the order in `markOrderPaid`.
- * - Those event types with any other `payment_status` reduce to an `ignored`
- *   outcome (a valid, signed event we deliberately do not act on).
+ *   with `payment_status === "paid"` AND our `metadata.orderId` AND
+ *   `metadata.brand === "gemprint"` reduce to a `paid` outcome; gross is the
+ *   session total in dollars (`amount_total / 100`) and must reconcile
+ *   against the order in `markOrderPaid`.
+ * - Those event types with any other `payment_status`, or with no
+ *   `metadata.orderId`, or without our `metadata.brand` marker (e.g. another
+ *   site's sessions on the shared Stripe account), reduce to an `ignored`
+ *   outcome (a valid, signed event we deliberately do not act on, answered
+ *   200 by the router).
  * - Every other event type is `ignored` (recorded for the audit trail, never
  *   applied).
  *
- * Order identity comes from the same metadata `start()` sets
- * (`metadata.orderId`), falling back to `client_reference_id`; the provider
- * reference is the payment intent id (falling back to the session id).
+ * Order identity comes ONLY from the metadata `start()` sets
+ * (`metadata.orderId` + `metadata.brand`) — never from `client_reference_id`,
+ * which other integrations on the shared account use for their own ids. The
+ * provider reference is the payment intent id (falling back to the session
+ * id).
  */
 export function normalizeStripeEvent(
   event: Stripe.Event
@@ -330,8 +339,15 @@ export function normalizeStripeEvent(
     };
   }
 
+  const rawOrderId = session.metadata?.orderId;
+  const rawBrand = session.metadata?.brand;
   const orderId =
-    session.metadata?.orderId ?? session.client_reference_id ?? null;
+    typeof rawOrderId === "string" &&
+    rawOrderId.trim() !== "" &&
+    typeof rawBrand === "string" &&
+    rawBrand.trim() === "gemprint"
+      ? rawOrderId.trim()
+      : null;
   const paymentIntentId =
     typeof session.payment_intent === "string"
       ? session.payment_intent
@@ -349,9 +365,9 @@ export function normalizeStripeEvent(
   return {
     provider: STRIPE_PROVIDER_ID,
     eventId: event.id,
-    orderId,
+    ...(orderId ? { orderId } : {}),
     reference,
-    outcome: session.payment_status === "paid" ? "paid" : "ignored",
+    outcome: orderId && session.payment_status === "paid" ? "paid" : "ignored",
     gross,
     currency,
     rawType: event.type,

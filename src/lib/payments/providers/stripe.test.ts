@@ -214,11 +214,13 @@ describe("stripeProvider.start", () => {
     expect(params.cancel_url).toBe(
       "https://gemprint.ca/checkout/confirmation?order=GEM-1530&cancelled=1"
     );
-    expect(params.client_reference_id).toBe("1");
+    expect(params).not.toHaveProperty("client_reference_id");
     expect(params.metadata).toEqual({
       orderId: "1",
       orderNumber: "GEM-1530",
+      brand: "gemprint",
     });
+    expect(params.automatic_tax).toEqual({ enabled: false });
     expect(params.payment_intent_data.statement_descriptor_suffix).toBe(
       "GEMPRINT"
     );
@@ -235,6 +237,47 @@ describe("stripeProvider.start", () => {
         paymentReference: "cs_123",
       },
     });
+  });
+
+  it("disables Stripe Automatic Tax so our explicit HST line is the only tax", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+
+    // Regression for GEM-1531: $31.00 item + $20.00 delivery + $6.63 HST =
+    // $57.63. Stripe Automatic Tax previously added another 13%, charging
+    // $65.12 while the order total said $57.63.
+    const result = await stripeProvider.start(
+      makeOrder({
+        id: 3,
+        orderNumber: "GEM-1531",
+        items: [
+          {
+            name: "Business Cards · 3.5 x 1.75",
+            description: "250 × 1 Side, Gloss AQ",
+            quantity: 250,
+            lineTotal: 31,
+          },
+        ],
+        totals: { subtotal: 31, tax: 6.63, shipping: 20, total: 57.63 },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result.kind).toBe("redirect");
+    const [params] = mocks.sessionsCreate.mock.calls[0];
+    expect(params.automatic_tax).toEqual({ enabled: false });
+    const lineTotal = params.line_items.reduce(
+      (acc: number, item: { price_data: { unit_amount: number } }) =>
+        acc + item.price_data.unit_amount,
+      0
+    );
+    expect(lineTotal).toBe(5763);
+    expect(lineTotal).toBe(toCents(57.63));
+    expect(
+      params.line_items.map(
+        (item: { price_data: { product_data: { name: string } } }) =>
+          item.price_data.product_data.name
+      )
+    ).toEqual(["Business Cards · 3.5 x 1.75", "Delivery", "HST (13%)"]);
   });
 
   it("uses the configured statement descriptor suffix", async () => {

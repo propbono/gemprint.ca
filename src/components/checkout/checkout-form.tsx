@@ -478,8 +478,8 @@ function PaymentMethodStep({
                 key={method.id}
                 className={
                   selected
-                    ? "flex cursor-pointer items-start gap-3 rounded-lg border border-foreground p-4 ring-1 ring-foreground"
-                    : "flex cursor-pointer items-start gap-3 rounded-lg border p-4 hover:bg-muted"
+                    ? `flex items-start gap-3 rounded-lg border border-foreground p-4 ring-1 ring-foreground ${paying ? "pointer-events-none opacity-50" : "cursor-pointer"}`
+                    : `flex items-start gap-3 rounded-lg border p-4 ${paying ? "pointer-events-none opacity-50" : "cursor-pointer hover:bg-muted"}`
                 }
               >
                 <input
@@ -488,6 +488,7 @@ function PaymentMethodStep({
                   value={method.id}
                   checked={selected}
                   onChange={() => onSelect(method.id)}
+                  disabled={paying}
                   className="sr-only"
                 />
                 <RadioDot selected={selected} />
@@ -513,13 +514,13 @@ function PaymentMethodStep({
         type="button"
         onClick={onPay}
         className="mt-6 h-12 w-full rounded-lg text-base font-bold"
+        pending={paying}
+        pendingLabel={
+          manual ? "Starting payment…" : "Redirecting to secure payment…"
+        }
         disabled={paying}
       >
-        {paying
-          ? "Starting payment…"
-          : manual
-            ? "Continue to payment instructions"
-            : "Pay now"}
+        {manual ? "Continue to payment instructions" : "Pay now"}
       </Button>
       <Button
         type="button"

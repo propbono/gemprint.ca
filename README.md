@@ -745,27 +745,34 @@ creates one `mode: "payment"` Checkout Session per order with per-line
 options as the line name, the quantity + options as the description, and the
 server's line total as a quantity-1 line). A non-zero shipping total adds a
 "Delivery" line and a non-zero tax total adds an "HST (13%)" line, so the sum
-of the Checkout line items always equals `order.totals.total`. The session
-carries `metadata.orderId` / `metadata.orderNumber`, a session-level
-`client_reference_id`, and an idempotency key `order-<orderId>` so a double
-click cannot create two sessions. The customer is redirected to
+of the Checkout line items always equals `order.totals.total`. Stripe
+**Automatic Tax is disabled** (`automatic_tax: { enabled: false }`) because the
+server already adds the HST line item — leaving it on would add a second 13%.
+The session carries `metadata.orderId` / `metadata.orderNumber` /
+`metadata.brand: "gemprint"` and an idempotency key `order-<orderId>` so a
+double click cannot create two sessions. The customer is redirected to
 `session.url`, then back to `/checkout/confirmation?order=<orderNumber>` on
 success (or `/checkout/confirmation?order=<orderNumber>&cancelled=1` on
-cancel, which offers a "Pay now" retry). The confirmation page shows the
-payment as **pending** until Stripe's `checkout.session.completed` webhook
-marks it paid — it never claims paid from the redirect alone.
+cancel, which offers a "Pay now" retry). On return the confirmation page
+reconciles the Checkout Session server-side (`reconcileStripeCheckoutSession`)
+and shows the order **paid** immediately when the session is `paid` for this
+exact order id, brand and amount; otherwise it stays **pending** and polls
+briefly while the webhook remains the eventual backstop.
 
 **Stripe webhook.** `POST /api/payments/webhook/stripe` reads the raw request
 body and verifies the `Stripe-Signature` header with
 `stripe.webhooks.constructEvent` against `STRIPE_WEBHOOK_SECRET`. A missing or
 invalid signature (or a missing secret) answers 400 and is never accepted; a
 valid `checkout.session.completed` / `checkout.session.async_payment_succeeded`
-with `payment_status: paid` reduces to the shared `NormalizedPaymentEvent` and
+with `payment_status: paid` **and** our `metadata.orderId` **and**
+`metadata.brand: "gemprint"` reduces to the shared `NormalizedPaymentEvent` and
 routes through `markOrderPaid`, which re-reconciles the reported gross
 (`amount_total / 100`) and currency against the order and fails closed on
-mismatch. Replays are deduped by `(provider, eventId)` in the `payment-events`
-collection, so a redelivery is a 200 no-op and never double-marks an order
-paid. Other event types are ignored (200).
+mismatch. Sessions without the brand marker (e.g. another site on the shared
+Stripe account) are ignored, and the order id never falls back to
+`client_reference_id`. Replays are deduped by `(provider, eventId)` in the
+`payment-events` collection, so a redelivery is a 200 no-op and never
+double-marks an order paid. Other event types are ignored (200).
 
 **Interac e-Transfer (manual).** The customer sends an Interac e-Transfer from
 their own bank to the receiving email, puts the order number (`GEM-####`)

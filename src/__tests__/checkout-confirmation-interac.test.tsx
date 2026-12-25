@@ -6,12 +6,18 @@ const mocks = vi.hoisted(() => ({
   getCurrentCustomer: vi.fn(),
   getMyOrder: vi.fn(),
   getMyOrderByNumber: vi.fn(),
+  reconcileStripeCheckoutSession: vi.fn(),
+  refresh: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
+  useRouter: () => ({ refresh: mocks.refresh }),
+}));
+vi.mock("@/lib/payments/providers/stripe-reconcile", () => ({
+  reconcileStripeCheckoutSession: mocks.reconcileStripeCheckoutSession,
 }));
 vi.mock("next/image", () => ({
   default: () => null,
@@ -47,9 +53,9 @@ function fakeOrder(overrides: Partial<Order> = {}): Order {
   } as Order;
 }
 
-async function renderPage(order: Order) {
+async function renderPage(order: Order, refreshedOrder: Order = order) {
   mocks.getMyOrderByNumber.mockResolvedValue(order);
-  mocks.getMyOrder.mockResolvedValue(order);
+  mocks.getMyOrder.mockResolvedValue(refreshedOrder);
   const element = await ConfirmationPage({
     searchParams: Promise.resolve({
       order: order.orderNumber ?? String(order.id),
@@ -61,6 +67,7 @@ async function renderPage(order: Order) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getCurrentCustomer.mockResolvedValue(CUSTOMER);
+  mocks.reconcileStripeCheckoutSession.mockResolvedValue("pending");
 });
 
 describe("checkout confirmation — Interac e-Transfer instructions", () => {
@@ -138,5 +145,63 @@ describe("checkout confirmation — Interac e-Transfer instructions", () => {
     expect(
       screen.queryByText(/maimuna.gabeyre@gemprint.ca/)
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("checkout confirmation — Stripe return reconciliation", () => {
+  it("reconciles a pending Stripe order on return and shows Payment received", async () => {
+    const pending = fakeOrder({
+      id: 3,
+      orderNumber: "GEM-1531",
+      paymentProvider: "stripe",
+      paymentStatus: "pending",
+      paymentReference: "cs_test_1",
+      totals: { subtotal: 31, tax: 6.63, shipping: 20, total: 57.63 },
+    });
+    const paid = {
+      ...pending,
+      paymentStatus: "paid",
+      jobStatus: "paid",
+      paidAt: "2026-01-02T00:00:00.000Z",
+    } as Order;
+    mocks.reconcileStripeCheckoutSession.mockResolvedValue("paid");
+
+    await renderPage(pending, paid);
+
+    expect(mocks.reconcileStripeCheckoutSession).toHaveBeenCalledWith(
+      pending,
+      "cs_test_1"
+    );
+    expect(document.body).toHaveTextContent(/payment received/i);
+    expect(document.body).not.toHaveTextContent(
+      /confirming your payment with stripe/i
+    );
+  });
+
+  it("shows the Stripe confirming copy while the order remains pending", async () => {
+    const pending = fakeOrder({
+      id: 3,
+      orderNumber: "GEM-1531",
+      paymentProvider: "stripe",
+      paymentStatus: "pending",
+      paymentReference: "cs_test_1",
+    });
+
+    await renderPage(pending);
+
+    expect(mocks.reconcileStripeCheckoutSession).toHaveBeenCalledWith(
+      pending,
+      "cs_test_1"
+    );
+    expect(document.body).toHaveTextContent(
+      /confirming your payment with stripe/i
+    );
+    expect(document.body).not.toHaveTextContent(/payment is pending/i);
+  });
+
+  it("does not reconcile Interac pending orders", async () => {
+    await renderPage(fakeOrder());
+
+    expect(mocks.reconcileStripeCheckoutSession).not.toHaveBeenCalled();
   });
 });

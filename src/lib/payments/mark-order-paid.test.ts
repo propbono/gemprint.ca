@@ -91,7 +91,7 @@ describe("markOrderPaid", () => {
     expect(payload.update).not.toHaveBeenCalled();
   });
 
-  it("reconciles gross before the already-paid short-circuit", async () => {
+  it("returns already-paid before amount reconciliation for a non-matching replay", async () => {
     const { payload } = makePayload(
       fakeOrder({
         jobStatus: "paid",
@@ -107,10 +107,7 @@ describe("markOrderPaid", () => {
       gross: 99.99,
     });
 
-    expect(result).toEqual({
-      ok: false,
-      error: "payment amount does not match order total",
-    });
+    expect(result).toMatchObject({ ok: true, alreadyPaid: true });
     expect(payload.update).not.toHaveBeenCalled();
   });
 

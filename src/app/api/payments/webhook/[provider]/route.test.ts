@@ -26,7 +26,7 @@ function checkoutSession(overrides: Record<string, unknown> = {}) {
     amount_total: 15086,
     currency: "cad",
     payment_intent: "pi_test_1",
-    metadata: { orderId: "42", orderNumber: "GEM-1530" },
+    metadata: { orderId: "42", orderNumber: "GEM-1530", brand: "gemprint" },
     client_reference_id: "42",
     ...overrides,
   };
@@ -166,6 +166,74 @@ describe("POST /api/payments/webhook/stripe", () => {
     expect(markOrderPaid).not.toHaveBeenCalled();
     expect(recordPaymentEvent).toHaveBeenCalledWith(
       expect.objectContaining({ type: "checkout.session.completed" })
+    );
+  });
+
+  it("ignores a foreign ArchDrill-style paid session with 200 and no order changes", async () => {
+    const response = await post(
+      stripeEvent({
+        data: {
+          object: checkoutSession({
+            metadata: { userId: "user_archdrill_1", lifetime: "true" },
+            client_reference_id: "3f1c2a9e-8b7d-4c6a-9e2f-1a2b3c4d5e6f",
+            amount_total: 5700,
+          }),
+        },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "stripe",
+        eventId: "evt_test_1",
+        type: "checkout.session.completed",
+        orderId: null,
+      })
+    );
+  });
+
+  it("ignores a session using our orderId key without our brand marker", async () => {
+    const response = await post(
+      stripeEvent({
+        data: {
+          object: checkoutSession({
+            metadata: { orderId: "42", orderNumber: "GEM-1530" },
+          }),
+        },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "stripe",
+        orderId: null,
+      })
+    );
+  });
+
+  it("answers 200 for a signed paid session missing metadata orderId", async () => {
+    const response = await post(
+      stripeEvent({
+        data: {
+          object: checkoutSession({
+            metadata: {},
+            client_reference_id: "42",
+          }),
+        },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "stripe",
+        orderId: null,
+      })
     );
   });
 
