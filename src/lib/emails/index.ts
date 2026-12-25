@@ -38,9 +38,9 @@ import {
   buildShippedTrackingEmail,
 } from "./templates/shipped-tracking";
 import {
-  EMAIL_TYPE_LABELS,
-  EMAIL_TYPES,
   type BuiltEmail,
+  EMAIL_TYPES,
+  EMAIL_TYPE_LABELS,
   type EmailSendOutcome,
   type EmailType,
   type SendEmailResult,

@@ -1,13 +1,13 @@
+import { EMAIL_TYPES, EMAIL_TYPE_LABELS } from "@/lib/emails/types";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OrderEmailsPanel } from "./order-emails-panel";
-import { EMAIL_TYPE_LABELS, EMAIL_TYPES } from "@/lib/emails/types";
 import {
+  ORDER_EMAIL_TYPES,
   emailsEndpoint,
   formatSentAt,
   isManualConfirmationToSend,
   mergeEmailRows,
-  ORDER_EMAIL_TYPES,
   resendButtonLabel,
   resendEndpoint,
 } from "./order-emails-panel-helpers";

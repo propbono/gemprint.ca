@@ -1,7 +1,7 @@
 import {
-  ORDER_EMAIL_TYPE_DEFS,
   type EmailLogStatus,
   type EmailType,
+  ORDER_EMAIL_TYPE_DEFS,
 } from "@/lib/emails/types";
 
 /**

@@ -1,5 +1,5 @@
-import { EMAIL_TYPE_SELECT_OPTIONS } from "../lib/emails/types";
 import type { CollectionConfig } from "payload";
+import { EMAIL_TYPE_SELECT_OPTIONS } from "../lib/emails/types";
 import { isAdminOrOperator } from "../payload/access";
 
 /**
