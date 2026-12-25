@@ -33,7 +33,7 @@ export const formSchema = z.object({
   firstName: z.string().min(1, { message: "First name is required" }),
   lastName: z.string().optional(),
   email: z
-    .string({ required_error: "Email is required" })
+    .string({ error: "Email is required" })
     .min(1, { message: "Email is required" })
     .email({ message: "Please enter a valid email address" }),
   phone: z
@@ -45,7 +45,7 @@ export const formSchema = z.object({
   inquiryType: z.enum([...INQUIRY_TYPES, ""] as const).optional(),
   referralSource: z.enum([...REFERRAL_SOURCES, ""] as const).optional(),
   message: z
-    .string({ required_error: "Message is required" })
+    .string({ error: "Message is required" })
     .min(1, { message: "Message is required" })
     .max(5000, { message: "Message must be under 5,000 characters" }),
   sendCopy: z.boolean().default(false).optional(),

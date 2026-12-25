@@ -135,6 +135,7 @@ function clearPlacedOrder(): void {
 }
 
 type AddressValues = z.infer<typeof checkoutAddressSchema>;
+type AddressInput = z.input<typeof checkoutAddressSchema>;
 
 const checkoutFormSchema = z
   .object({
@@ -154,7 +155,8 @@ const checkoutFormSchema = z
     }
   });
 
-type CheckoutFormValues = z.infer<typeof checkoutFormSchema>;
+type CheckoutFormInput = z.input<typeof checkoutFormSchema>;
+type CheckoutFormValues = z.output<typeof checkoutFormSchema>;
 
 const ADDRESS_COMPARE_FIELDS = [
   "recipient",
@@ -223,7 +225,7 @@ function AddressFields({
   control,
 }: {
   prefix: "shippingAddress" | "billingAddress";
-  control: Control<CheckoutFormValues>;
+  control: Control<CheckoutFormInput>;
 }) {
   return (
     <div className="grid gap-4">
@@ -555,8 +557,8 @@ export function deliveryLabel(
 
 function shippingQuotePostalCode(
   deliveryMethod: "shipping" | "pickup",
-  remembered: AddressValues | null,
-  shippingAddress: AddressValues
+  remembered: AddressInput | null,
+  shippingAddress: AddressInput
 ): string {
   return deliveryMethod === "pickup" && remembered
     ? remembered.postalCode
@@ -586,9 +588,9 @@ export function CheckoutForm({
     paymentMethods[0]?.id ?? ""
   );
   const [paying, setPaying] = useState(false);
-  const shippingAddressBeforePickup = useRef<AddressValues | null>(null);
+  const shippingAddressBeforePickup = useRef<AddressInput | null>(null);
 
-  const form = useForm<CheckoutFormValues>({
+  const form = useForm<CheckoutFormInput, unknown, CheckoutFormValues>({
     resolver: zodResolver(checkoutFormSchema),
     defaultValues: {
       name: customer.name,

@@ -103,6 +103,9 @@ describe("sendContactEmail", () => {
     const invalid = await sendContactEmail({ email: "not-an-email" });
     expect(invalid.success).toBe(false);
     expect(invalid.error).toContain("firstName");
+    expect(invalid.error).toContain(
+      "email: Please enter a valid email address"
+    );
     expect(mocks.send).toHaveBeenCalledTimes(1);
   });
 });

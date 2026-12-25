@@ -420,4 +420,15 @@ describe("checkoutPayloadSchema", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it("defaults the optional address fields and delivery/billing flags", () => {
+    const result = checkoutPayloadSchema.safeParse(validPayload);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.shippingAddress?.line2).toBe("");
+      expect(result.data.shippingAddress?.country).toBe("Canada");
+      expect(result.data.deliveryMethod).toBe("shipping");
+      expect(result.data.billingSameAsShipping).toBe(true);
+    }
+  });
 });

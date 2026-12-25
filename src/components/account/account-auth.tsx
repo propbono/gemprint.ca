@@ -54,7 +54,8 @@ const signupSchema = z
     path: ["confirmPassword"],
   });
 
-type SignupValues = z.infer<typeof signupSchema>;
+type SignupFormValues = z.input<typeof signupSchema>;
+type SignupValues = z.output<typeof signupSchema>;
 
 export function AccountAuth({ returnTo }: { returnTo: string }) {
   const router = useRouter();
@@ -69,7 +70,7 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
     defaultValues: { email: "", password: "" },
   });
 
-  const signupForm = useForm<SignupValues>({
+  const signupForm = useForm<SignupFormValues, unknown, SignupValues>({
     resolver: zodResolver(signupSchema),
     defaultValues: {
       name: "",

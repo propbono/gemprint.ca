@@ -29,11 +29,12 @@ import {
 } from "./types";
 
 function validationError(
-  issues: { path: (string | number)[]; message: string }[]
+  issues: { path: PropertyKey[]; message: string }[]
 ): string {
   let message = "";
   for (const issue of issues) {
-    message = `${message + issue.path[0]}: ${issue.message}. `;
+    const field = issue.path.map(String).join(".");
+    message = `${message + field}: ${issue.message}. `;
   }
   return message;
 }
