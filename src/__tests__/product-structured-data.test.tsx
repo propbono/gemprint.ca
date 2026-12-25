@@ -1,4 +1,5 @@
 import ProductPage from "@/app/(public)/print-products/[category]/[product]/page";
+import { DEFAULT_SHIPPING_PRICING } from "@/lib/checkout";
 import { getActiveProductBySlug, getPricing } from "@/lib/payload-data";
 import {
   absoluteHttpsUrl,
@@ -83,6 +84,17 @@ describe("ProductPage Product JSON-LD", () => {
     );
   });
 
+  it("emits a generated image when category gallery and product image are both absent", async () => {
+    const ld = await renderProductPage({
+      ...baseProduct,
+      slug: "custom-product",
+      category: { id: 9, slug: "custom", name: "Custom" },
+      image: null,
+    } as unknown as Product);
+    expect(typeof ld.image).toBe("string");
+    expect(String(ld.image)).toMatch(/^https:\/\/gemprint\.ca\/api\/og\?/);
+  });
+
   it("keeps an already-absolute image URL when no kit gallery overrides it", async () => {
     const ld = await renderProductPage({
       ...baseProduct,
@@ -119,7 +131,7 @@ describe("ProductPage Product JSON-LD", () => {
     expect(ld.description).toBe("Premium 14pt business cards.");
   });
 
-  it("emits offer shipping details for Canada at 20 CAD and no return policy", async () => {
+  it("emits per-band offer shipping details for Canada and no return policy", async () => {
     const ld = await renderProductPage(baseProduct);
     const offers = ld.offers as Record<string, unknown>;
     expect(offers["@type"]).toBe("Offer");
@@ -130,18 +142,28 @@ describe("ProductPage Product JSON-LD", () => {
     expect(offers.url).toBe(
       "https://gemprint.ca/print-products/business-cards/business-cards"
     );
-    expect(offers.shippingDetails).toEqual({
-      "@type": "OfferShippingDetails",
-      shippingDestination: {
-        "@type": "DefinedRegion",
-        addressCountry: "CA",
-      },
-      shippingRate: {
-        "@type": "MonetaryAmount",
-        value: "20.00",
-        currency: "CAD",
-      },
-    });
+    const shippingDetails = offers.shippingDetails as Array<
+      Record<string, unknown>
+    >;
+    expect(Array.isArray(shippingDetails)).toBe(true);
+    const rates = shippingDetails.map(
+      (entry) => (entry.shippingRate as { value: string }).value
+    );
+    expect(rates).toContain(
+      DEFAULT_SHIPPING_PRICING.shippingFlatRateGTA.toFixed(2)
+    );
+    expect(rates).toContain(
+      DEFAULT_SHIPPING_PRICING.shippingFlatRateOntario.toFixed(2)
+    );
+    expect(rates).toContain(
+      DEFAULT_SHIPPING_PRICING.shippingFlatRateOutsideOntario.toFixed(2)
+    );
+    for (const entry of shippingDetails) {
+      const destination = entry.shippingDestination as Record<string, unknown>;
+      expect(destination["@type"]).toBe("DefinedRegion");
+      expect(destination.addressCountry).toBe("CA");
+      expect(typeof destination.postalCodePrefix).toBe("string");
+    }
     expect(offers.hasMerchantReturnPolicy).toBeUndefined();
   });
 
@@ -185,19 +207,58 @@ describe("product structured data helpers", () => {
     );
   });
 
-  it("uses the shared shipping details shape", () => {
-    expect(productShippingDetails()).toEqual({
-      "@type": "OfferShippingDetails",
-      shippingDestination: {
-        "@type": "DefinedRegion",
-        addressCountry: "CA",
-      },
-      shippingRate: {
+  it("emits every checkout shipping band from the shared pricing", () => {
+    const details = productShippingDetails();
+    const byPrefix = new Map(
+      details.map((entry) => [
+        (entry.shippingDestination as { postalCodePrefix: string })
+          .postalCodePrefix,
+        entry,
+      ])
+    );
+
+    expect(details).toHaveLength(18);
+    for (const entry of details) {
+      expect(entry["@type"]).toBe("OfferShippingDetails");
+      const destination = entry.shippingDestination as Record<string, unknown>;
+      expect(destination["@type"]).toBe("DefinedRegion");
+      expect(destination.addressCountry).toBe("CA");
+      expect(entry.shippingRate).toEqual({
         "@type": "MonetaryAmount",
-        value: "20.00",
+        value: expect.any(String),
         currency: "CAD",
-      },
-    });
+      });
+    }
+
+    for (const prefix of ["L", "M"]) {
+      expect(byPrefix.get(prefix)?.shippingRate.value).toBe(
+        DEFAULT_SHIPPING_PRICING.shippingFlatRateGTA.toFixed(2)
+      );
+    }
+    for (const prefix of ["K", "N", "P"]) {
+      expect(byPrefix.get(prefix)?.shippingRate.value).toBe(
+        DEFAULT_SHIPPING_PRICING.shippingFlatRateOntario.toFixed(2)
+      );
+    }
+    for (const prefix of [
+      "A",
+      "B",
+      "C",
+      "E",
+      "G",
+      "H",
+      "J",
+      "R",
+      "S",
+      "T",
+      "V",
+      "X",
+      "Y",
+    ]) {
+      expect(byPrefix.get(prefix)?.shippingRate.value).toBe(
+        DEFAULT_SHIPPING_PRICING.shippingFlatRateOutsideOntario.toFixed(2)
+      );
+    }
   });
 
   it("omits offers when there is no from price and never omits image", () => {
@@ -211,5 +272,17 @@ describe("product structured data helpers", () => {
     expect(ld.offers).toBeUndefined();
     expect(ld.image).toBe("https://gemprint.ca/images/products/flyers.webp");
     expect(ld.description.trim().length).toBeGreaterThan(0);
+  });
+
+  it("always emits an absolute https image when the product image is null", () => {
+    const ld = productJsonLd({
+      name: "Custom Print",
+      description: "",
+      image: null,
+      fromPrice: 49,
+      productUrl: "https://gemprint.ca/print-products/custom/custom-print",
+    });
+    expect(typeof ld.image).toBe("string");
+    expect(String(ld.image)).toMatch(/^https:\/\/gemprint\.ca\/api\/og\?/);
   });
 });

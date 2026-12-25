@@ -1,3 +1,6 @@
+import { DEFAULT_SHIPPING_PRICING } from "@/lib/checkout";
+import { ogImageUrl } from "@/utils/ogImageUrl";
+
 /**
  * Product JSON-LD (schema.org) helpers for the product pages.
  *
@@ -54,24 +57,59 @@ export function absoluteHttpsUrl(
   return parsed.toString();
 }
 
-/**
- * Gemprint's real minimum shipping: flat $20 CAD anywhere in Canada (the GTA
- * minimum). The free-over-$250 promotion is cart-level and is not expressed in
- * structured data so the markup never claims a false free-shipping offer.
- */
-export function productShippingDetails() {
+const GTA_POSTAL_CODE_PREFIXES = ["L", "M"];
+const ONTARIO_POSTAL_CODE_PREFIXES = ["K", "N", "P"];
+const OUTSIDE_ONTARIO_POSTAL_CODE_PREFIXES = [
+  "A",
+  "B",
+  "C",
+  "E",
+  "G",
+  "H",
+  "J",
+  "R",
+  "S",
+  "T",
+  "V",
+  "X",
+  "Y",
+];
+
+function shippingRegion(postalCodePrefix: string) {
   return {
-    "@type": "OfferShippingDetails",
-    shippingDestination: {
-      "@type": "DefinedRegion",
-      addressCountry: "CA",
-    },
-    shippingRate: {
-      "@type": "MonetaryAmount",
-      value: "20.00",
-      currency: "CAD",
-    },
+    "@type": "DefinedRegion",
+    addressCountry: "CA",
+    postalCodePrefix,
   };
+}
+
+function shippingRate(amount: number) {
+  return {
+    "@type": "MonetaryAmount",
+    value: amount.toFixed(2),
+    currency: "CAD",
+  };
+}
+
+export function productShippingDetails() {
+  const pricing = DEFAULT_SHIPPING_PRICING;
+  return [
+    ...GTA_POSTAL_CODE_PREFIXES.map((postalCodePrefix) => ({
+      "@type": "OfferShippingDetails",
+      shippingDestination: shippingRegion(postalCodePrefix),
+      shippingRate: shippingRate(pricing.shippingFlatRateGTA),
+    })),
+    ...ONTARIO_POSTAL_CODE_PREFIXES.map((postalCodePrefix) => ({
+      "@type": "OfferShippingDetails",
+      shippingDestination: shippingRegion(postalCodePrefix),
+      shippingRate: shippingRate(pricing.shippingFlatRateOntario),
+    })),
+    ...OUTSIDE_ONTARIO_POSTAL_CODE_PREFIXES.map((postalCodePrefix) => ({
+      "@type": "OfferShippingDetails",
+      shippingDestination: shippingRegion(postalCodePrefix),
+      shippingRate: shippingRate(pricing.shippingFlatRateOutsideOntario),
+    })),
+  ];
 }
 
 export type ProductJsonLdArgs = {
@@ -89,18 +127,20 @@ export type ProductJsonLdArgs = {
  * a captain-confirmed policy) and no fabricated aggregateRating/review.
  */
 export function productJsonLd(args: ProductJsonLdArgs) {
-  const image = absoluteHttpsUrl(args.image);
   const description =
     args.description.trim().length > 0
       ? args.description.trim()
       : fallbackProductDescription(args.name);
+  const image =
+    absoluteHttpsUrl(args.image) ??
+    absoluteHttpsUrl(ogImageUrl({ title: args.name, description }));
 
   return {
     "@context": "https://schema.org",
     "@type": "Product",
     name: args.name,
     description,
-    ...(image ? { image } : {}),
+    image,
     brand: { "@type": "Brand", name: "Gemprint" },
     offers:
       args.fromPrice != null
