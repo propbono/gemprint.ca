@@ -87,14 +87,14 @@ describe("sendEmail", () => {
       subject: INPUT.subject,
       html: INPUT.html,
       text: INPUT.text,
-      reply_to: "reply@gemprint.ca",
+      replyTo: "reply@gemprint.ca",
     });
   });
 
   it("defaults Reply-To to EMAIL_TO", async () => {
     mocks.send.mockResolvedValueOnce({ data: { id: "msg_2" }, error: null });
     await sendEmail(INPUT, { env: BASE_ENV });
-    expect(mocks.send.mock.calls[0][0].reply_to).toBe("orders@gemprint.ca");
+    expect(mocks.send.mock.calls[0][0].replyTo).toBe("orders@gemprint.ca");
   });
 
   it("returns a sanitized failure for provider errors and rejections", async () => {
