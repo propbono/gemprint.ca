@@ -1,3 +1,5 @@
 # .husky/pre-push
-npm run lint:fix-all
+# Non-mutating gates: report problems instead of silently rewriting the tree.
+npm run lint:check
+npm run format:check
 npm run test:coverage

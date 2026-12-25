@@ -9,15 +9,13 @@
  */
 
 import { z } from "zod";
+import { roundMoney } from "@/lib/money";
 
 /** Ontario HST is 13%. */
 export const HST_RATE = 0.13;
 
-/** Round half-up to the nearest cent (avoids 0.1 + 0.2 float drift). */
-export function roundMoney(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return Math.round((value + Number.EPSILON) * 100) / 100;
-}
+/** Re-exported for existing checkout consumers; canonical home is `@/lib/money`. */
+export { roundMoney };
 
 /**
  * Canadian postal code, e.g. "M6G 3Y9". The first letter cannot be D, F, I,

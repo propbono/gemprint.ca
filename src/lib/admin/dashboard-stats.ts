@@ -14,7 +14,7 @@
  * badge and the filtered list behind it from ever drifting apart.
  */
 
-import { roundMoney } from "@/lib/checkout";
+import { roundMoney } from "@/lib/money";
 import type { Order } from "@/payload-types";
 import type { JobStatus } from "@/payload/order-status-transition";
 

@@ -9,6 +9,8 @@
  * The capture side lives in `src/lib/capture.ts`.
  */
 
+import { roundMoney } from "./money";
+
 /** Storefront conversion-funnel event names. */
 export const FUNNEL_EVENTS = {
   priceQuoted: "price_quoted",
@@ -23,11 +25,6 @@ export const FUNNEL_EVENTS = {
 } as const;
 
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[keyof typeof FUNNEL_EVENTS];
-
-function roundMoney(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return Math.round((value + Number.EPSILON) * 100) / 100;
-}
 
 /** Pure: drop null/undefined/blank properties so absent data is omitted. */
 function compact(properties: Record<string, unknown>): Record<string, unknown> {

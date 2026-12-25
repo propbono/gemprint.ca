@@ -38,9 +38,9 @@ import {
   checkoutAddressSchema,
   computeShipping,
   computeTotals,
-  roundMoney,
 } from "@/lib/checkout";
 import { formatDesignFee } from "@/lib/design-service";
+import { roundMoney } from "@/lib/money";
 import type { PaymentMethodOption } from "@/lib/payments/types";
 import type { Address } from "@/payload-types";
 import {
