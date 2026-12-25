@@ -1032,21 +1032,22 @@ to edit files.
 
 ### Dependency security & maintenance cadence
 
-Dependency automation is **security-only**. Dependabot alerts and automated
-security updates are enabled in the repository settings (Settings → Code
-security), so GitHub opens a PR only when a dependency has a published
-vulnerability. There is deliberately no `.github/dependabot.yml` version-update
-schedule: routine version bumps stay off to avoid weekly PR noise, and upgrades
-are planned instead.
+GitHub Dependabot is configured in the repository settings (Settings → Code
+security) as **alerts only**: Dependabot alerts are **on**, so vulnerable
+dependencies surface as advisories, while automated security-update PRs are
+**off** and there is deliberately no `.github/dependabot.yml` version-update
+schedule. No bot opens dependency PRs against this repo, so there is no routine
+version-update noise; dependency work is planned instead.
 
 - **Security advisories - immediate.** When a Dependabot alert (or `npm audit`)
-  reports a vulnerable dependency, ship the patch in its own PR as soon as it is
-  triaged, ahead of any scheduled batch. Never hold a security fix for the
+  reports a vulnerable dependency, fix it on demand in its own PR as soon as it
+  is triaged, ahead of any scheduled batch. Never hold a security fix for the
   monthly window.
 - **Monthly maintenance batch - first Tuesday.** On the first Tuesday of each
-  month, land the accumulated safe patch/minor updates in a single maintenance
-  PR containing dependency manifest/lockfile changes only (no application code),
-  kept separate from feature work.
+  month, work through the open security advisories and the accumulated safe
+  patch/minor updates in a single maintenance PR containing dependency
+  manifest/lockfile changes only (no application code), kept separate from
+  feature work.
 - **Quarterly major upgrades - one major per PR.** Major-version bumps are done
   once a quarter, always one major at a time, so a regression is unambiguous and
   cheap to revert.
