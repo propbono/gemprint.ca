@@ -1,6 +1,5 @@
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
-import { JsonLd } from "@/components/json-ld";
 import { Section } from "@/components/section";
 import { SectionHeader } from "@/components/section-header";
 import { cn } from "@/utils/cn";
@@ -11,22 +10,6 @@ export const CustomerTestimonials = ({
   defaultColumns = 2,
 }: CustomerTestimonialProps) => {
   const reviews: Testimonial[] = testimonials.slice(0, defaultColumns);
-
-  // No ratingValue: these testimonials are not tied to a rating, so emitting a
-  // hardcoded 5-star rating would be an inauthentic review signal.
-  const TESTIMONIAL_LD_SCHEMA = {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    name: "Gemprint",
-    review: reviews.map((testimonial) => ({
-      "@type": "Review",
-      author: {
-        "@type": "Person",
-        name: testimonial.name,
-      },
-      reviewBody: testimonial.text,
-    })),
-  };
 
   return (
     <Section className="bg-muted">
@@ -61,7 +44,6 @@ export const CustomerTestimonials = ({
           ))}
         </div>
       </Container>
-      <JsonLd id="schema-customer-testimonials" data={TESTIMONIAL_LD_SCHEMA} />
     </Section>
   );
 };
