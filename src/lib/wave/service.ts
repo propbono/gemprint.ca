@@ -16,7 +16,7 @@
  *   `wavePaymentId`; a failed payment call never marks the payment recorded.
  */
 
-import { roundMoney } from "@/lib/checkout";
+import { roundMoney } from "@/lib/money";
 import { sendInvoiceReady } from "@/lib/emails";
 import { clientEmailAddress } from "@/lib/emails/recipient";
 import type { Address, Client, Order } from "@/payload-types";

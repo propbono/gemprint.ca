@@ -56,7 +56,7 @@ export const FAQ_ITEMS = [
   },
   {
     title: "What are the methods of payment?",
-    text: "You can pay by Credit Card using PayPal gateway or E-mail transfer. For returning customers we are also accepting cheques.",
+    text: "You can pay by Credit Card via Stripe or by Interac e-Transfer. For returning customers we are also accepting cheques.",
   },
   {
     title: "Can you check my artwork to make sure it’s set up correctly?",

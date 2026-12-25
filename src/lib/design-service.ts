@@ -17,6 +17,8 @@
  * checkout and never trusts a client-supplied amount.
  */
 
+import { roundMoney } from "./money";
+
 /** Fallback fee for any category without a stored fee (CAD). */
 export const DEFAULT_DESIGN_FEE = 49;
 
@@ -35,10 +37,6 @@ export type DesignFeeCategory =
     }
   | null
   | undefined;
-
-function roundMoney(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
-}
 
 /**
  * Resolves the flat design fee (CAD) for a category:

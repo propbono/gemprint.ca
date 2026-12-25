@@ -12,6 +12,7 @@
     "test": "vitest",
     "test:watch": "vitest watch",
     "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit",
     "payload": "payload",
     "generate:types": "payload generate:types",
     "sync:catalog": "node scripts/sync-sinalite-catalog.mjs",
@@ -27,6 +28,7 @@
     "format:fix-all": "npm run format:fix .",
     "lint": "biome lint --",
     "lint:all": "npm run lint .",
+    "lint:check": "biome lint .",
     "lint:fix": "biome lint --write --",
     "lint:fix-all": "npm run lint:fix .",
     "prepare": "husky"

@@ -972,6 +972,25 @@ npm run create-first-user   # bootstrap the first admin operator
 optional `PAYLOAD_ADMIN_NAME`) or prompts interactively, and refuses to run when a
 user already exists.
 
+### Quality gates
+
+CI (`.github/workflows/ci.yml`) runs on every pull request and on pushes to
+`main` with the Node version from `.nvmrc` and **no secrets or database** — every
+check is static or unit-level:
+
+```bash
+npm run typecheck      # tsc --noEmit (green on a clean clone)
+npm run lint:check     # biome lint, non-mutating
+npm run format:check   # biome format check, non-mutating
+npx vitest run         # unit tests (no DB/env required)
+```
+
+`npm run test:coverage` additionally enforces the coverage floors declared in
+`vitest.config.ts`. The pre-push hook runs `lint:check`, `format:check` and
+`test:coverage`, so nothing is rewritten behind your back — use
+`npm run lint:fix-all` / `npm run format:fix-all` explicitly when you want Biome
+to edit files.
+
 ### Migrations
 
 Migrations live in `src/migrations/` and are applied with `npm run migrate` (locally)

@@ -15,8 +15,9 @@ import {
   lineDesignFee,
   lineTotal,
 } from "@/lib/cart";
-import { HST_RATE, roundMoney } from "@/lib/checkout";
+import { HST_RATE } from "@/lib/checkout";
 import { formatDesignFee } from "@/lib/design-service";
+import { roundMoney } from "@/lib/money";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -430,7 +431,7 @@ export function CartView() {
             <LuArrowRight className="size-4" aria-hidden="true" />
           </Link>
           <p className="text-center text-xs text-muted-foreground">
-            Pay by card via PayPal or e-transfer
+            Pay by card via Stripe or Interac e-Transfer
           </p>
         </div>
 

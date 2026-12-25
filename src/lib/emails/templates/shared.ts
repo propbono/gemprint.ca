@@ -1,4 +1,4 @@
-import { roundMoney } from "@/lib/checkout";
+import { roundMoney } from "@/lib/money";
 
 /**
  * Pure formatting/HTML helpers shared by the email templates.

@@ -10,11 +10,11 @@ import {
   computeNextOrderNumber,
   computeShipping,
   computeTotals,
-  roundMoney,
 } from "@/lib/checkout";
 import { getCurrentCustomer } from "@/lib/customer-auth";
 import { DEFAULT_DESIGN_FEE } from "@/lib/design-service";
 import { sendOrderConfirmation } from "@/lib/emails";
+import { roundMoney } from "@/lib/money";
 import { quoteStorefrontLine } from "@/lib/order-pricing";
 import { getPricing } from "@/lib/payload-data";
 import { verifyClaimToken } from "@/lib/upload-token";

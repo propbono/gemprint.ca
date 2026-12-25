@@ -8,7 +8,8 @@ import {
   relationshipId,
 } from "@/lib/order-items";
 import { resolveDesignFee } from "@/lib/design-service";
-import { computeTotals, roundMoney } from "@/lib/checkout";
+import { computeTotals } from "@/lib/checkout";
+import { roundMoney } from "@/lib/money";
 import {
   type StoredPriceRow,
   storedCombinationPrice,

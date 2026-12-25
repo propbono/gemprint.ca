@@ -14,6 +14,8 @@
  * checkout — the cart page says so explicitly.
  */
 
+import { roundMoney } from "./money";
+
 export type CartLine = {
   /** Unique line id (localStorage/React identity, not a server id). */
   id: string;
@@ -99,10 +101,6 @@ export function lineSelectionKey(line: CartLine): string {
     line.quantity,
     line.designService === true
   );
-}
-
-function roundMoney(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
 /** The design-service fee charged for a line (0 unless the add-on is on). */
