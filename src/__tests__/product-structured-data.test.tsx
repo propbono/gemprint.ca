@@ -142,9 +142,7 @@ describe("ProductPage Product JSON-LD", () => {
     expect(offers.url).toBe(
       "https://gemprint.ca/print-products/business-cards/business-cards"
     );
-    const shippingDetails = offers.shippingDetails as Array<
-      Record<string, unknown>
-    >;
+    const shippingDetails = offers.shippingDetails as Record<string, unknown>[];
     expect(Array.isArray(shippingDetails)).toBe(true);
     const rates = shippingDetails.map(
       (entry) => (entry.shippingRate as { value: string }).value

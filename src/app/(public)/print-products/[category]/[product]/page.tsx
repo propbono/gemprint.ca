@@ -7,14 +7,14 @@ import type { CatalogCategory } from "@/lib/catalog";
 import { resolveDesignFee } from "@/lib/design-service";
 import { getActiveProductBySlug, getPricing } from "@/lib/payload-data";
 import {
-  productDescriptionFor,
-  productJsonLd,
-} from "@/lib/product-structured-data";
-import {
   galleryImagesFor,
   imageSizeFor,
   primaryImageFor,
 } from "@/lib/product-images";
+import {
+  productDescriptionFor,
+  productJsonLd,
+} from "@/lib/product-structured-data";
 import {
   DEFAULT_MARKUP,
   type StorefrontProduct,
