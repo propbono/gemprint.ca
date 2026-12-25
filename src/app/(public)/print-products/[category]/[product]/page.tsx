@@ -12,6 +12,10 @@ import {
   primaryImageFor,
 } from "@/lib/product-images";
 import {
+  productDescriptionFor,
+  productJsonLd,
+} from "@/lib/product-structured-data";
+import {
   DEFAULT_MARKUP,
   type StorefrontProduct,
   productFromPrice,
@@ -196,42 +200,13 @@ function breadcrumbLd(args: {
   };
 }
 
-function productLd(args: {
-  name: string;
-  description: string;
-  image: string | null;
-  fromPrice: number | null;
-  productUrl: string;
-}) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: args.name,
-    description: args.description,
-    image: args.image ?? undefined,
-    brand: { "@type": "Brand", name: "Gemprint" },
-    offers:
-      args.fromPrice != null
-        ? {
-            "@type": "Offer",
-            price: args.fromPrice,
-            priceCurrency: "CAD",
-            availability: "https://schema.org/InStock",
-            url: args.productUrl,
-          }
-        : undefined,
-  };
-}
-
 export async function generateMetadata({ params }: { params: Params }) {
   const { category, product: slug } = await params;
   const product = await getActiveProductBySlug(slug);
   if (!product || categoryOf(product)?.slug !== category) notFound();
 
   const title = `${product.name} — Printing in Toronto`;
-  const description =
-    product.description ??
-    `Order ${product.name} online — premium printing for Toronto & the GTA. Configure your options for a live price.`;
+  const description = productDescriptionFor(product);
   const kitImage = primaryImageFor({
     slug: product.slug,
     categorySlug: category,
@@ -313,9 +288,7 @@ export default async function ProductPage({
 
   const categoryName = categoryOf(product)?.name ?? category;
   const productUrl = `${BASE_URL}/print-products/${category}/${slug}`;
-  const description =
-    product.description ??
-    `Order ${product.name} online — premium printing for Toronto & the GTA.`;
+  const description = productDescriptionFor(product);
 
   const finishLabel = finishLabelFor(product, categoryName);
   const designFee = resolveDesignFee(categoryOf(product));
@@ -333,7 +306,7 @@ export default async function ProductPage({
     productName: product.name,
     productUrl,
   });
-  const PRODUCT_LD = productLd({
+  const PRODUCT_LD = productJsonLd({
     name: product.name,
     description,
     image: primaryImage,
