@@ -17,10 +17,10 @@ import { headers } from "next/headers";
 import {
   type RateLimitConfig,
   type RateLimitResult,
+  UNKNOWN_CLIENT_IP,
   createConfiguredLimiter,
   extractClientIp,
   resolveEndpointRateLimitConfig,
-  UNKNOWN_CLIENT_IP,
 } from "./rate-limit";
 
 const MINUTE_MS = 60_000;

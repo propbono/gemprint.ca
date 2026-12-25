@@ -3,9 +3,9 @@ import {
   DEFAULT_INTERAC_ETRANSFER_EMAIL,
   interacReceiverEmail,
 } from "@/lib/payments/interac-config";
-import { isEnabledFlag, paymentsGloballyEnabled } from "../flags";
 import { getPayload } from "payload";
 import config from "../../../../payload.config";
+import { isEnabledFlag, paymentsGloballyEnabled } from "../flags";
 import type {
   PaymentInstructions,
   PaymentOrder,
