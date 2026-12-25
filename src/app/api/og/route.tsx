@@ -1,42 +1,25 @@
 /* eslint-disable @next/next/no-img-element */
 
+import { loadOgFonts } from "@/lib/og/fonts";
+import { resolveOgParams } from "@/lib/og/og-params";
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 
 export const runtime = "edge";
 
-const ubuntuRegular = fetch(
-  "https://github.com/google/fonts/raw/main/ufl/ubuntu/Ubuntu-Regular.ttf"
-).then((res) => res.arrayBuffer());
-const ubuntuBold = fetch(
-  "https://github.com/google/fonts/raw/main/ufl/ubuntu/Ubuntu-Bold.ttf"
-).then((res) => res.arrayBuffer());
-
 export async function GET(req: NextRequest) {
   try {
-    const title =
-      req.nextUrl.searchParams.get("title") ||
-      "Premium Print Solutions for Your Business";
-    const description =
-      req.nextUrl.searchParams.get("description") ||
-      "From business cards to banners, we deliver high-quality print products with fast turnaround times and exceptional customer service.";
+    const origin = req.nextUrl.origin;
+    // All query params are bounded/sanitized here: `img` only ever resolves
+    // to a same-origin local image asset, and oversized/invalid text falls
+    // back to the defaults (see `@/lib/og/og-params`).
+    const { title, description, cta1, cta2, imageUrl } = resolveOgParams(
+      req.nextUrl.searchParams,
+      origin
+    );
 
-    const logoUrl = `${req.nextUrl.origin}/images/gemprint-logo.svg`;
-    const imgUrl = req.nextUrl.searchParams.get("img");
-    const bgUrl = `${req.nextUrl.origin}/images/business-cards/business_cards_laminated_02.jpg`;
-
-    const cta1Text = req.nextUrl.searchParams.get("cta1");
-    const cta2Text = req.nextUrl.searchParams.get("cta2");
-
-    let displayImgUrl = bgUrl;
-    if (
-      imgUrl &&
-      (imgUrl.endsWith(".png") ||
-        imgUrl.endsWith(".jpg") ||
-        imgUrl.endsWith(".jpeg"))
-    ) {
-      displayImgUrl = imgUrl;
-    }
+    const logoUrl = `${origin}/images/gemprint-logo.svg`;
+    const fonts = await loadOgFonts(origin);
 
     return new ImageResponse(
       <div
@@ -65,7 +48,7 @@ export async function GET(req: NextRequest) {
           }}
         />
         <img
-          src={displayImgUrl}
+          src={imageUrl}
           width={700}
           height={400}
           alt="background"
@@ -184,7 +167,7 @@ export async function GET(req: NextRequest) {
               >
                 {description}
               </p>
-              {(cta1Text || cta2Text) && (
+              {(cta1 || cta2) && (
                 <div
                   style={{
                     width: "100%",
@@ -194,7 +177,7 @@ export async function GET(req: NextRequest) {
                     gap: "1rem",
                   }}
                 >
-                  {cta1Text && (
+                  {cta1 && (
                     <div
                       style={{
                         padding: "0.5rem 1.25rem",
@@ -215,10 +198,10 @@ export async function GET(req: NextRequest) {
                         fontFamily: "Ubuntu, sans-serif",
                       }}
                     >
-                      {cta1Text}
+                      {cta1}
                     </div>
                   )}
-                  {cta2Text && (
+                  {cta2 && (
                     <div
                       style={{
                         padding: "0.5rem 1.25rem",
@@ -239,7 +222,7 @@ export async function GET(req: NextRequest) {
                         fontFamily: "Ubuntu, sans-serif",
                       }}
                     >
-                      {cta2Text}
+                      {cta2}
                     </div>
                   )}
                 </div>
@@ -252,13 +235,13 @@ export async function GET(req: NextRequest) {
         fonts: [
           {
             name: "Ubuntu",
-            data: await ubuntuRegular,
+            data: fonts.regular,
             style: "normal",
             weight: 400,
           },
           {
             name: "Ubuntu",
-            data: await ubuntuBold,
+            data: fonts.bold,
             style: "normal",
             weight: 700,
           },

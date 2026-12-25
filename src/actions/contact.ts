@@ -1,6 +1,10 @@
 "use server";
 
 import { formSchema } from "@/components/contact-form/types";
+import {
+  checkContactFormRateLimit,
+  getActionClientIp,
+} from "@/lib/action-rate-limit";
 import { buildContactFormEmailHtml } from "@/lib/emails/templates/contact-form";
 import { Resend } from "resend";
 
@@ -19,9 +23,36 @@ function getResendClient(apiKey: string): Resend {
   return cachedClient;
 }
 
+/** Hard cap on the whole submission payload (the message itself is capped by
+ * `formSchema`), so an anonymous caller cannot send a huge body to the action. */
+const MAX_SUBMISSION_CHARS = 20_000;
+
+const RATE_LIMIT_ERROR =
+  "Too many messages sent from your network. Please try again in a few minutes.";
+
 export const sendContactEmail = async (
   newContactFormData: unknown
 ): Promise<{ error: string | null; success: boolean }> => {
+  // Anonymous server action: throttle per client IP before parsing or sending.
+  const rateLimit = checkContactFormRateLimit(await getActionClientIp());
+  if (!rateLimit.allowed) {
+    return { error: RATE_LIMIT_ERROR, success: false };
+  }
+
+  const submissionSize = (() => {
+    try {
+      return JSON.stringify(newContactFormData)?.length ?? 0;
+    } catch {
+      return Number.POSITIVE_INFINITY;
+    }
+  })();
+  if (submissionSize > MAX_SUBMISSION_CHARS) {
+    return {
+      error: "Your message is too long — please shorten it and try again.",
+      success: false,
+    };
+  }
+
   const result = formSchema.safeParse(newContactFormData);
 
   if (!result.success) {

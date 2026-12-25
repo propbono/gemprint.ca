@@ -1,6 +1,11 @@
 "use server";
 
 import {
+  checkPasswordResetRateLimit,
+  checkSignupRateLimit,
+  getActionClientIp,
+} from "@/lib/action-rate-limit";
+import {
   CUSTOMER_AUTH_COOKIE_NAME,
   customerAuthCookieOptions,
 } from "@/lib/customer-session";
@@ -22,17 +27,30 @@ const signupSchema = z.object({
   password: z.string().min(8).max(200),
 });
 
-export type SignupResult =
-  | { ok: true; customerId: number }
-  | { ok: false; error: string };
+export type SignupResult = { ok: true } | { ok: false; error: string };
+
+const SIGNUP_RATE_LIMIT_ERROR =
+  "Too many sign-up attempts — please try again later.";
 
 /**
  * Customer self-signup. `customers.create` is operator-only by design, so this
  * action uses the local API with `overrideAccess: true` to create the account
  * and link its `client` (the scoping key for reading orders). It never sets a
  * session — the client then signs in through the `loginCustomer` action.
+ *
+ * The response is deliberately neutral about whether the email already has an
+ * account: an existing email returns the same `{ ok: true }` as a new one,
+ * creates no duplicate `clients`/`customers` rows, sends nothing, and never
+ * returns the existing customer id. The client then proceeds to sign in with
+ * the submitted credentials, so a returning customer with the right password
+ * signs in and a wrong password gets the existing neutral login error.
  */
 export async function signupCustomer(input: unknown): Promise<SignupResult> {
+  const rateLimit = checkSignupRateLimit(await getActionClientIp());
+  if (!rateLimit.allowed) {
+    return { ok: false, error: SIGNUP_RATE_LIMIT_ERROR };
+  }
+
   const parsed = signupSchema.safeParse(input);
   if (!parsed.success) {
     const firstIssue = parsed.error.issues[0];
@@ -57,10 +75,8 @@ export async function signupCustomer(input: unknown): Promise<SignupResult> {
       overrideAccess: true,
     });
     if (existing.docs[0]) {
-      return {
-        ok: false,
-        error: "An account with this email already exists. Please sign in.",
-      };
+      // Same shape as a fresh signup: no enumeration signal, no writes.
+      return { ok: true };
     }
 
     const client = await payload.create({
@@ -86,7 +102,14 @@ export async function signupCustomer(input: unknown): Promise<SignupResult> {
       },
     });
 
-    return { ok: true, customerId: customer.id };
+    if (!customer?.id) {
+      return {
+        ok: false,
+        error: "We could not create your account right now — please try again.",
+      };
+    }
+
+    return { ok: true };
   } catch {
     return {
       ok: false,
@@ -185,6 +208,14 @@ export type CustomerPasswordResetRequestResult =
 export async function requestCustomerPasswordReset(
   input: unknown
 ): Promise<CustomerPasswordResetRequestResult> {
+  const rateLimit = checkPasswordResetRateLimit(await getActionClientIp());
+  if (!rateLimit.allowed) {
+    return {
+      ok: false,
+      error: "Too many reset requests — please try again later.",
+    };
+  }
+
   const parsed = forgotPasswordSchema.safeParse(input);
   if (!parsed.success) {
     return {

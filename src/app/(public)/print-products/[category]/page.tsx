@@ -37,7 +37,9 @@ export async function generateMetadata({
     storefrontContent?.description ??
     CATEGORY_LOCAL_DESCRIPTIONS[category] ??
     categoryInfo.description;
-  const img = `${process.env.NEXT_PUBLIC_BASE_URL}${categoryInfo.images[0].href.replace(/\.webp$/, ".jpg")}`;
+  // `/api/og` only accepts same-origin local image paths, so pass the pathname
+  // (not an absolute URL) for the category's background image.
+  const img = categoryInfo.images[0].href.replace(/\.webp$/, ".jpg");
 
   return {
     title,

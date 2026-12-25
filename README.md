@@ -554,6 +554,25 @@ deleted.
   500-entry LRU cap plus the 10-minute TTL, the limiter by a 5000-client cap —
   so a hostile caller cannot grow memory without bound, and concurrent
   identical quotes are single-flighted so a burst costs SinaLite one call.
+- The public server actions use the same bounded in-memory limiter, per client
+  IP: `sendContactEmail` 5 requests / 15 min (plus a payload/message size cap;
+  the honeypot still answers a silent success without sending), `signupCustomer`
+  10 / hour, and `requestCustomerPasswordReset` 5 / 15 min. Override with
+  `CONTACT_FORM_RATE_LIMIT_MAX` / `_WINDOW_MS`, `SIGNUP_RATE_LIMIT_MAX` /
+  `_WINDOW_MS`, and `PASSWORD_RESET_RATE_LIMIT_MAX` / `_WINDOW_MS`. Signup is
+  neutral about whether an email already has an account: an existing email
+  returns the same success shape as a new one (no duplicate rows, no leak of
+  the existing customer id) and the client then signs in normally, while
+  forgot-password already returns the same neutral message for known and
+  unknown emails.
+- `GET /api/og` bounds and sanitizes every query param (`title`,
+  `description`, `cta1`, `cta2` fall back to defaults when blank or oversized)
+  and only accepts a same-origin local `img` path under `/images/` ending in
+  `.png`/`.jpg`/`.jpeg` — external URLs, protocol-relative URLs, backslashes,
+  encoded tricks and traversal are rejected and fall back to the local default
+  background. The Ubuntu fonts are vendored in `public/fonts/` (Ubuntu Font
+  Licence 1.0) and loaded from the request's own origin, so the route has no
+  external network dependency at module load or render time.
 - The cart is client-side (localStorage) and survives reloads. Distinct option
   selections fork a new line; re-adding the same selection increments its
   quantity. `/cart` shows each line's product, thumbnail, variant, options,
@@ -795,7 +814,7 @@ old quote-only behaviour and never breaks.
 | --- | --- |
 | `STRIPE_SECRET_KEY` | Stripe secret key (server-only). When unset, the "Card — Stripe" option does not appear. |
 | `STRIPE_PAYMENTS_ENABLED` | Stripe-only dark-kill switch. With `STRIPE_SECRET_KEY` set the rail is enabled by default; set to `false`/`0` to hide the option without removing the key. |
-| `PAYMENTS_ENABLED` | Global dark-kill switch for every payment rail. Set to `false`/`0` to hide all payment options (Stripe and Interac). |
+| `PAYMENTS_ENABLED` | Global dark-kill switch for every payment rail, checked **first**: `false`/`0` hides all payment options (Stripe and Interac) even when a per-rail flag is `true` and the Stripe key is set. |
 | `STRIPE_STATEMENT_SUFFIX` | Card-statement descriptor suffix (default `GEMPRINT`). Stripe prepends the account-level prefix, so the statement reads `<account prefix>* GEMPRINT`. Must be 1–22 Latin letters/digits with at least one letter; an invalid value falls back to `GEMPRINT`. The **prefix itself is set in the Stripe Dashboard** (the Stripe account belongs to Gabeyre Global Inc) and is not configured in code — never pass a full static descriptor per charge. |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (`whsec_...`). Required for `/api/payments/webhook/stripe` to verify deliveries; missing secret or an invalid signature answers 400 and is never accepted. Create it in the Stripe Dashboard (Developers > Webhooks) and point the endpoint at `https://gemprint.ca/api/payments/webhook/stripe` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`. |
 | `INTERAC_ETRANSFER_ENABLED` | Interac-only dark-kill switch (default on — no credentials needed). Set to `false`/`0` to hide the option; also disabled when `PAYMENTS_ENABLED` is `false`/`0`. |

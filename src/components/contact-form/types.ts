@@ -30,14 +30,22 @@ export const INQUIRY_TYPES = [
 export type InquiryType = (typeof INQUIRY_TYPES)[number];
 
 export const formSchema = z.object({
-  firstName: z.string().min(1, { message: "First name is required" }),
-  lastName: z.string().optional(),
+  firstName: z
+    .string()
+    .min(1, { message: "First name is required" })
+    .max(100, { message: "First name must be under 100 characters" }),
+  lastName: z
+    .string()
+    .max(100, { message: "Last name must be under 100 characters" })
+    .optional(),
   email: z
     .string({ required_error: "Email is required" })
     .min(1, { message: "Email is required" })
-    .email({ message: "Please enter a valid email address" }),
+    .email({ message: "Please enter a valid email address" })
+    .max(200, { message: "Email must be under 200 characters" }),
   phone: z
     .string()
+    .max(40, { message: "Phone number must be under 40 characters" })
     .min(1, { message: "Phone number is required" })
     .regex(/^[\d\s+\-().]{7,20}$/, {
       message: "Please enter a valid phone number",
@@ -49,9 +57,12 @@ export const formSchema = z.object({
     .min(1, { message: "Message is required" })
     .max(5000, { message: "Message must be under 5,000 characters" }),
   sendCopy: z.boolean().default(false).optional(),
+  // Honeypot field: accepting a bounded value here lets the server action
+  // recognise bot submissions and answer a silent success (no email sent)
+  // instead of surfacing a validation error that tells the bot it was caught.
   requiredInformation: z
     .string()
-    .max(0, { message: "Invalid submission" })
+    .max(500, { message: "Invalid submission" })
     .optional(),
 });
 

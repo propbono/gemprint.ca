@@ -69,6 +69,12 @@ describe("interac enabled() switch", () => {
         INTERAC_ETRANSFER_ENABLED: "true",
       })
     ).toBe(false);
+    expect(
+      interacEnabled({
+        PAYMENTS_ENABLED: "0",
+        INTERAC_ETRANSFER_ENABLED: "1",
+      })
+    ).toBe(false);
   });
 
   it("reads the receiving email from env with the captain's address as default", () => {
