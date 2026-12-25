@@ -102,6 +102,32 @@ describe("reconcileStripeCheckoutSession", () => {
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();
   });
 
+  it("does not change the order when the brand marker is missing", async () => {
+    mocks.retrieve.mockResolvedValue(
+      makeSession({
+        metadata: { orderId: "3", orderNumber: "GEM-1531" },
+      })
+    );
+
+    const result = await reconcileStripeCheckoutSession(ORDER, "cs_test_1");
+
+    expect(result).toBe("pending");
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+  });
+
+  it("does not change the order when the brand marker is foreign", async () => {
+    mocks.retrieve.mockResolvedValue(
+      makeSession({
+        metadata: { orderId: "3", orderNumber: "GEM-1531", brand: "archdrill" },
+      })
+    );
+
+    const result = await reconcileStripeCheckoutSession(ORDER, "cs_test_1");
+
+    expect(result).toBe("pending");
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+  });
+
   it("does not change the order when the session is not paid", async () => {
     mocks.retrieve.mockResolvedValue(makeSession({ payment_status: "unpaid" }));
 

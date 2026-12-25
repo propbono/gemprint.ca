@@ -20,7 +20,7 @@ function checkoutSession(overrides: Record<string, unknown> = {}) {
     amount_total: 15086,
     currency: "cad",
     payment_intent: "pi_test_1",
-    metadata: { orderId: "42", orderNumber: "GEM-1530" },
+    metadata: { orderId: "42", orderNumber: "GEM-1530", brand: "gemprint" },
     client_reference_id: "42",
     ...overrides,
   };
@@ -155,12 +155,28 @@ describe("normalizeStripeEvent", () => {
     expect(event?.orderId).toBeUndefined();
   });
 
-  it("accepts our metadata.orderId without requiring the brand marker", () => {
+  it("ignores a session with our orderId but no brand marker", () => {
     const event = normalizeStripeEvent(
-      stripeEvent("checkout.session.completed", checkoutSession())
+      stripeEvent(
+        "checkout.session.completed",
+        checkoutSession({ metadata: { orderId: "42", orderNumber: "GEM-1530" } })
+      )
     );
-    expect(event?.outcome).toBe("paid");
-    expect(event?.orderId).toBe("42");
+    expect(event?.outcome).toBe("ignored");
+    expect(event?.orderId).toBeUndefined();
+  });
+
+  it("ignores a session with our orderId but a foreign brand marker", () => {
+    const event = normalizeStripeEvent(
+      stripeEvent(
+        "checkout.session.completed",
+        checkoutSession({
+          metadata: { orderId: "42", orderNumber: "GEM-1530", brand: "archdrill" },
+        })
+      )
+    );
+    expect(event?.outcome).toBe("ignored");
+    expect(event?.orderId).toBeUndefined();
   });
 
   it("accepts our session metadata carrying brand: gemprint", () => {

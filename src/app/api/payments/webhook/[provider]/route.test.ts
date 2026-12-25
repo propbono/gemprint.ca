@@ -26,7 +26,7 @@ function checkoutSession(overrides: Record<string, unknown> = {}) {
     amount_total: 15086,
     currency: "cad",
     payment_intent: "pi_test_1",
-    metadata: { orderId: "42", orderNumber: "GEM-1530" },
+    metadata: { orderId: "42", orderNumber: "GEM-1530", brand: "gemprint" },
     client_reference_id: "42",
     ...overrides,
   };
@@ -189,6 +189,27 @@ describe("POST /api/payments/webhook/stripe", () => {
         provider: "stripe",
         eventId: "evt_test_1",
         type: "checkout.session.completed",
+        orderId: null,
+      })
+    );
+  });
+
+  it("ignores a session using our orderId key without our brand marker", async () => {
+    const response = await post(
+      stripeEvent({
+        data: {
+          object: checkoutSession({
+            metadata: { orderId: "42", orderNumber: "GEM-1530" },
+          }),
+        },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "stripe",
         orderId: null,
       })
     );

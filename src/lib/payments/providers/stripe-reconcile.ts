@@ -67,7 +67,7 @@ function paymentReference(
 
 /**
  * Return the session gross in dollars when it is a paid CAD session for this
- * exact order id and amount, or `null` on any mismatch.
+ * exact order id, brand marker, and amount, or `null` on any mismatch.
  */
 function matchingPaidGross(
   session: Stripe.Checkout.Session,
@@ -77,6 +77,7 @@ function matchingPaidGross(
   if (session.status === "expired") return null;
   if (session.payment_status !== "paid") return null;
   if (session.metadata?.orderId !== String(orderId)) return null;
+  if (session.metadata?.brand !== "gemprint") return null;
   if ((session.currency ?? "").toLowerCase() !== "cad") return null;
   if (
     typeof session.amount_total !== "number" ||

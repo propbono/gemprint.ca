@@ -302,21 +302,23 @@ async function verifyAndParseWebhook(
  * Reduce a verified Stripe event to the provider-neutral webhook shape.
  *
  * - `checkout.session.completed` / `checkout.session.async_payment_succeeded`
- *   with `payment_status === "paid"` AND our `metadata.orderId` reduce to a
- *   `paid` outcome; gross is the session total in dollars
- *   (`amount_total / 100`) and must reconcile against the order in
- *   `markOrderPaid`.
+ *   with `payment_status === "paid"` AND our `metadata.orderId` AND
+ *   `metadata.brand === "gemprint"` reduce to a `paid` outcome; gross is the
+ *   session total in dollars (`amount_total / 100`) and must reconcile
+ *   against the order in `markOrderPaid`.
  * - Those event types with any other `payment_status`, or with no
- *   `metadata.orderId` (e.g. another site's sessions on the shared Stripe
- *   account), reduce to an `ignored` outcome (a valid, signed event we
- *   deliberately do not act on, answered 200 by the router).
+ *   `metadata.orderId`, or without our `metadata.brand` marker (e.g. another
+ *   site's sessions on the shared Stripe account), reduce to an `ignored`
+ *   outcome (a valid, signed event we deliberately do not act on, answered
+ *   200 by the router).
  * - Every other event type is `ignored` (recorded for the audit trail, never
  *   applied).
  *
  * Order identity comes ONLY from the metadata `start()` sets
- * (`metadata.orderId`) — never from `client_reference_id`, which other
- * integrations on the shared account use for their own ids. The provider
- * reference is the payment intent id (falling back to the session id).
+ * (`metadata.orderId` + `metadata.brand`) — never from `client_reference_id`,
+ * which other integrations on the shared account use for their own ids. The
+ * provider reference is the payment intent id (falling back to the session
+ * id).
  */
 export function normalizeStripeEvent(
   event: Stripe.Event
@@ -338,8 +340,12 @@ export function normalizeStripeEvent(
   }
 
   const rawOrderId = session.metadata?.orderId;
+  const rawBrand = session.metadata?.brand;
   const orderId =
-    typeof rawOrderId === "string" && rawOrderId.trim() !== ""
+    typeof rawOrderId === "string" &&
+    rawOrderId.trim() !== "" &&
+    typeof rawBrand === "string" &&
+    rawBrand.trim() === "gemprint"
       ? rawOrderId.trim()
       : null;
   const paymentIntentId =
