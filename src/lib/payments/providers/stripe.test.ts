@@ -6,6 +6,8 @@ import {
 } from "../registry";
 import type { PaymentOrder } from "../types";
 import {
+  STRIPE_CHECKOUT_AFTER_SUBMIT_MESSAGE,
+  STRIPE_CHECKOUT_SUBMIT_MESSAGE,
   buildCheckoutLineItems,
   statementDescriptorSuffix,
   stripeEnabled,
@@ -292,6 +294,10 @@ describe("stripeProvider.start", () => {
       brand: "gemprint",
     });
     expect(params.automatic_tax).toEqual({ enabled: false });
+    expect(params.custom_text).toEqual({
+      submit: { message: STRIPE_CHECKOUT_SUBMIT_MESSAGE },
+      after_submit: { message: STRIPE_CHECKOUT_AFTER_SUBMIT_MESSAGE },
+    });
     expect(params.payment_intent_data.statement_descriptor_suffix).toBe(
       "GEMPRINT"
     );
@@ -349,6 +355,39 @@ describe("stripeProvider.start", () => {
           item.price_data.product_data.name
       )
     ).toEqual(["Business Cards · 3.5 x 1.75", "Delivery", "HST (13%)"]);
+  });
+
+  it("sets hosted Checkout custom_text that explains the post-payment redirect", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+
+    await stripeProvider.start(makeOrder(), {
+      requestOrigin: "https://gemprint.ca",
+    });
+
+    const [params] = mocks.sessionsCreate.mock.calls[0];
+    const submit = params.custom_text.submit.message;
+    const afterSubmit = params.custom_text.after_submit.message;
+
+    // Hosted Checkout accepts plain text only, max 1200 characters each.
+    expect(typeof submit).toBe("string");
+    expect(typeof afterSubmit).toBe("string");
+    expect(submit.length).toBeGreaterThan(0);
+    expect(afterSubmit.length).toBeGreaterThan(0);
+    expect(submit.length).toBeLessThanOrEqual(1200);
+    expect(afterSubmit.length).toBeLessThanOrEqual(1200);
+
+    expect(submit).toMatch(/redirect/i);
+    expect(submit).toMatch(/gemprint\.ca/i);
+    expect(afterSubmit).toMatch(/confirm your payment/i);
+    expect(afterSubmit).toMatch(/redirect/i);
+    expect(afterSubmit).toMatch(/gemprint\.ca/i);
+    // Must stay truthful if a card attempt fails and Stripe keeps the customer
+    // on the page instead of redirecting.
+    expect(afterSubmit).toMatch(/did not go through/i);
+    expect(afterSubmit).toMatch(/try again/i);
+    // Plain text only — no markup or clickable links.
+    expect(afterSubmit).not.toMatch(/<[a-z][^>]*>/i);
+    expect(afterSubmit).not.toMatch(/https?:\/\//i);
   });
 
   it("uses the configured statement descriptor suffix", async () => {
