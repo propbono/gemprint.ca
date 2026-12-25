@@ -57,6 +57,15 @@ function storefrontCsp() {
  * Payload auth) and is scoped to `/admin` only.
  */
 function adminCsp() {
+  const s3Origin = originOf(process.env.S3_ENDPOINT);
+  const connect = [
+    "'self'",
+    "https://us.i.posthog.com",
+    "https://us-assets.i.posthog.com",
+    "https://us.posthog.com",
+    "https://*.r2.cloudflarestorage.com",
+    ...(s3Origin ? [s3Origin] : []),
+  ];
   return [
     "default-src 'self'",
     "base-uri 'self'",
@@ -67,7 +76,7 @@ function adminCsp() {
     "img-src 'self' data: blob:",
     "media-src 'self' data: blob:",
     "worker-src 'self' blob:",
-    "connect-src 'self' https://us.i.posthog.com https://us-assets.i.posthog.com https://us.posthog.com",
+    `connect-src ${connect.join(" ")}`,
     "frame-src 'self' blob: data:",
     "frame-ancestors 'self'",
     "form-action 'self'",
