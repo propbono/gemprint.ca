@@ -111,6 +111,21 @@ export function lineSelectionKey(line: CartLine): string {
   );
 }
 
+/**
+ * Deterministic artwork identity for a line. Two lines share one cart line
+ * only when they also carry the same artwork, so reordering two identical
+ * selections with different print files never collapses them and silently
+ * drops one artwork.
+ */
+function lineArtworkKey(line: CartLine): string {
+  return JSON.stringify([
+    line.printFileId ?? null,
+    line.printFileName?.trim() || null,
+    line.artworkEmailRequired === true,
+    line.artworkEmailFileName?.trim() || null,
+  ]);
+}
+
 /** The design-service fee charged for a line (0 unless the add-on is on). */
 export function lineDesignFee(line: CartLine): number {
   if (line.designService !== true) return 0;
@@ -193,14 +208,18 @@ function clampQuantity(quantity: number): number {
 
 /**
  * Adds a configured product. A line with the same selection (now including
- * the quantity break) merges by summing quantities only when the sum is still
- * an available price break; otherwise it forks a new line. A merge leaves
- * `quotedQuantity` unchanged so the cart view can re-quote the new quantity.
+ * the quantity break) and the same artwork state merges by summing quantities
+ * only when the sum is still an available price break; otherwise it forks a
+ * new line. A merge leaves `quotedQuantity` unchanged so the cart view can
+ * re-quote the new quantity.
  */
 export function addLine(state: CartState, line: CartLine): CartState {
   const key = lineSelectionKey(line);
+  const artwork = lineArtworkKey(line);
   const existing = state.lines.find(
-    (candidate) => lineSelectionKey(candidate) === key
+    (candidate) =>
+      lineSelectionKey(candidate) === key &&
+      lineArtworkKey(candidate) === artwork
   );
   if (existing) {
     const mergedQuantity = existing.quantity + line.quantity;

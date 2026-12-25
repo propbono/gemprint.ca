@@ -128,6 +128,65 @@ describe("addLine", () => {
     expect(second.lines[0].designService).toBe(true);
   });
 
+  it("forks two identical selections carrying different print files", () => {
+    const first = addLine(
+      EMPTY_CART,
+      line({ id: "a", printFileId: 42, printFileName: "a.pdf" })
+    );
+    const second = addLine(
+      first,
+      line({ id: "b", printFileId: 43, printFileName: "b.pdf" })
+    );
+    expect(second.lines).toHaveLength(2);
+    expect(second.lines.map((l) => l.id)).toEqual(["a", "b"]);
+    expect(second.lines.map((l) => l.printFileId)).toEqual([42, 43]);
+  });
+
+  it("forks when only one line has artwork attached", () => {
+    const first = addLine(
+      EMPTY_CART,
+      line({ id: "a", printFileId: 42, printFileName: "a.pdf" })
+    );
+    const second = addLine(
+      first,
+      line({ id: "b", printFileId: null, printFileName: null })
+    );
+    expect(second.lines).toHaveLength(2);
+    expect(second.lines.map((l) => l.id)).toEqual(["a", "b"]);
+    expect(second.lines[0].printFileId).toBe(42);
+    expect(second.lines[1].printFileId).toBeNull();
+  });
+
+  it("forks when only the oversized-email marker differs", () => {
+    const first = addLine(
+      EMPTY_CART,
+      line({ id: "a", artworkEmailRequired: true })
+    );
+    const second = addLine(
+      first,
+      line({ id: "b", artworkEmailRequired: false })
+    );
+    expect(second.lines).toHaveLength(2);
+    expect(second.lines.map((l) => l.id)).toEqual(["a", "b"]);
+    expect(second.lines[0].artworkEmailRequired).toBe(true);
+    expect(second.lines[1].artworkEmailRequired).toBe(false);
+  });
+
+  it("merges two identical selections carrying the same artwork", () => {
+    const first = addLine(
+      EMPTY_CART,
+      line({ id: "a", printFileId: 42, printFileName: "a.pdf" })
+    );
+    const second = addLine(
+      first,
+      line({ id: "b", printFileId: 42, printFileName: "a.pdf" })
+    );
+    expect(second.lines).toHaveLength(1);
+    expect(second.lines[0].quantity).toBe(500);
+    expect(second.lines[0].printFileId).toBe(42);
+    expect(second.lines[0].printFileName).toBe("a.pdf");
+  });
+
   it("forks when the merged quantity is not a price break", () => {
     const first = addLine(
       EMPTY_CART,
