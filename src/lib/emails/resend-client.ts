@@ -134,7 +134,7 @@ async function dispatchResendSend(args: {
         subject: args.subject,
         html: args.html,
         text: args.text,
-        replyTo: args.replyTo,
+        reply_to: args.replyTo,
       }),
       timeout,
     ]);
