@@ -1,5 +1,5 @@
 import {
-  EMAIL_TYPE_LABELS,
+  ORDER_EMAIL_TYPE_DEFS,
   type EmailLogStatus,
   type EmailType,
 } from "@/lib/emails/types";
@@ -16,34 +16,26 @@ export type OrderEmailTypeConfig = {
   hint: string;
 };
 
-/** All five customer order email types, in the panel's display order. */
-export const ORDER_EMAIL_TYPES: OrderEmailTypeConfig[] = [
-  {
-    type: "order-confirmation",
-    label: EMAIL_TYPE_LABELS["order-confirmation"],
-    hint: "Manual orders never auto-send this.",
-  },
-  {
-    type: "payment-receipt",
-    label: EMAIL_TYPE_LABELS["payment-receipt"],
-    hint: "Sent when the order becomes paid.",
-  },
-  {
-    type: "invoice-ready",
-    label: EMAIL_TYPE_LABELS["invoice-ready"],
-    hint: "Sent when the Wave invoice is created.",
-  },
-  {
-    type: "shipped-tracking",
-    label: EMAIL_TYPE_LABELS["shipped-tracking"],
-    hint: "Sent when the job moves to shipped.",
-  },
-  {
-    type: "order-cancelled",
-    label: EMAIL_TYPE_LABELS["order-cancelled"],
-    hint: "Sent when the job moves to cancelled.",
-  },
-];
+/** Per-type operator hint strings, keyed exhaustively by `EmailType`. */
+const EMAIL_TYPE_HINTS: Record<EmailType, string> = {
+  "order-confirmation": "Manual orders never auto-send this.",
+  "payment-receipt": "Sent when the order becomes paid.",
+  "invoice-ready": "Sent when the Wave invoice is created.",
+  "shipped-tracking": "Sent when the job moves to shipped.",
+  "order-cancelled": "Sent when the job moves to cancelled.",
+};
+
+/**
+ * All customer order email types, in the panel's display order. The type and
+ * label are derived from the single shared source of truth, so adding an email
+ * type there updates this catalogue (and the compiler flags a missing hint).
+ */
+export const ORDER_EMAIL_TYPES: OrderEmailTypeConfig[] =
+  ORDER_EMAIL_TYPE_DEFS.map((def) => ({
+    type: def.type,
+    label: def.label,
+    hint: EMAIL_TYPE_HINTS[def.type],
+  }));
 
 export function emailTypeLabel(type: EmailType): string {
   const found = ORDER_EMAIL_TYPES.find((entry) => entry.type === type);
