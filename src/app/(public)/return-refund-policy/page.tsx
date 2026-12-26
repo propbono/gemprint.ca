@@ -1,6 +1,6 @@
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
-import { EMAIL, PHONE_TEL } from "@/utils/constants";
+import { ADDRESS, EMAIL, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 
 export const RETURN_POLICY_LAST_UPDATED = "December 25, 2026";
@@ -46,7 +46,6 @@ export const RETURN_POLICY_SECTIONS = [
     id: "contact",
     number: 7,
     title: "Contact us",
-    body: "Gemprint, 315-2 Lambertlodge Ave., Toronto, ON M6G 3Y9 · orders@gemprint.ca · 416-666-1676.",
   },
 ] as const;
 
@@ -109,7 +108,7 @@ export default function ReturnRefundPolicy() {
               </Heading>
               {section.id === "contact" ? (
                 <p className="leading-relaxed text-muted-foreground">
-                  Gemprint, 315-2 Lambertlodge Ave., Toronto, ON M6G 3Y9 ·{" "}
+                  Gemprint, {ADDRESS} ·{" "}
                   <a
                     className="underline underline-offset-4 hover:text-foreground"
                     href={`mailto:${EMAIL}`}
@@ -121,7 +120,7 @@ export default function ReturnRefundPolicy() {
                     className="underline underline-offset-4 hover:text-foreground"
                     href={`tel:${PHONE_TEL}`}
                   >
-                    416-666-1676
+                    {PHONE_DISPLAY}
                   </a>
                   .
                 </p>

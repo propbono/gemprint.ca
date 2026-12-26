@@ -3,7 +3,7 @@ import ReturnRefundPolicy, {
   generateMetadata,
 } from "@/app/(public)/return-refund-policy/page";
 import { Footer } from "@/components/footer";
-import { FOOTER_LINKS } from "@/utils/constants";
+import { ADDRESS, FOOTER_LINKS, PHONE_DISPLAY } from "@/utils/constants";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -39,8 +39,8 @@ describe("Return & Refund Policy page", () => {
     expect(text).toContain("the design fee is non-refundable");
     expect(text).toContain("within 5–10 business days");
     expect(text).toContain("orders@gemprint.ca");
-    expect(text).toContain("416-666-1676");
-    expect(text).toContain("315-2 Lambertlodge Ave., Toronto, ON M6G 3Y9");
+    expect(text).toContain(PHONE_DISPLAY);
+    expect(text).toContain(ADDRESS);
     expect(text).toContain(
       "Nothing in this policy limits any rights you have under applicable consumer protection laws."
     );

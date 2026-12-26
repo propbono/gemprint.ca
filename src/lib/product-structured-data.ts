@@ -117,8 +117,10 @@ export const MERCHANT_RETURN_POLICY_URL = `${PRODUCT_SITE_URL}/return-refund-pol
 
 /**
  * schema.org `MerchantReturnPolicy` for the storefront. Gemprint custom-prints
- * every order to the customer's specifications, so returns are not permitted;
- * the published policy page documents cancellation and damaged-order claims.
+ * every order to the customer's specifications, so there is no customer return
+ * window. The linked policy page's defect remedies and pre-production
+ * cancellation refunds are not returns, so MerchantReturnNotPermitted is the
+ * accurate category.
  */
 export function merchantReturnPolicy() {
   return {
