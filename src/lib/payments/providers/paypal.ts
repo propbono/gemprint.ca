@@ -1,4 +1,5 @@
 import { roundMoney } from "@/lib/money";
+import type { Order } from "@/payload-types";
 import { getPayload } from "payload";
 import config from "../../../../payload.config";
 import { paypalEnabled } from "../enabled";
@@ -497,32 +498,8 @@ export async function resolveApprovedPaypalWebhook(
     typeof event.reference === "string" ? event.reference.trim() : "";
   if (paypalOrderId === "") return event;
 
-  const directOrderId =
-    event.orderId != null && String(event.orderId).trim() !== ""
-      ? String(event.orderId).trim()
-      : null;
-  const orderNumber =
-    typeof event.orderNumber === "string" ? event.orderNumber.trim() : "";
-  // Unknown/foreign approved orders carry neither our order id nor an invoice
-  // number: stay ignored (200) without touching the database.
-  if (directOrderId == null && orderNumber === "") return event;
-
-  const payload = await getPayload({ config });
-  const orderId =
-    directOrderId ?? (await lookupOrderIdByNumber(payload, orderNumber));
-  if (orderId == null) return event;
-
-  const order = await payload.findByID({
-    collection: "orders",
-    id: orderId,
-    depth: 0,
-    overrideAccess: true,
-    disableErrors: true,
-  });
+  const order = await loadApprovedOrderForCapture(event, paypalOrderId);
   if (!order) return event;
-  if (order.paymentStatus !== "pending") return event;
-  if (order.paymentProvider !== PAYPAL_PROVIDER_ID) return event;
-  if (order.paymentReference !== paypalOrderId) return event;
 
   const captured = await captureAndVerifyPaypalOrder(
     { id: order.id, orderNumber: order.orderNumber, totals: order.totals },
@@ -540,6 +517,44 @@ export async function resolveApprovedPaypalWebhook(
     gross: captured.gross,
     currency: PAYPAL_ORDER_CURRENCY,
   };
+}
+
+/**
+ * Load the Gemprint order a verified `CHECKOUT.ORDER.APPROVED` event refers
+ * to, or `null` when it has no Gemprint identity or is not a pending PayPal
+ * order waiting on this exact PayPal Order id (so the caller stays `ignored`).
+ */
+async function loadApprovedOrderForCapture(
+  event: NormalizedPaymentEvent,
+  paypalOrderId: string
+): Promise<Order | null> {
+  const directOrderId =
+    event.orderId != null && String(event.orderId).trim() !== ""
+      ? String(event.orderId).trim()
+      : null;
+  const orderNumber =
+    typeof event.orderNumber === "string" ? event.orderNumber.trim() : "";
+  // Unknown/foreign approved orders carry neither our order id nor an invoice
+  // number: stay ignored (200) without touching the database.
+  if (directOrderId == null && orderNumber === "") return null;
+
+  const payload = await getPayload({ config });
+  const orderId =
+    directOrderId ?? (await lookupOrderIdByNumber(payload, orderNumber));
+  if (orderId == null) return null;
+
+  const order = await payload.findByID({
+    collection: "orders",
+    id: orderId,
+    depth: 0,
+    overrideAccess: true,
+    disableErrors: true,
+  });
+  if (!order) return null;
+  if (order.paymentStatus !== "pending") return null;
+  if (order.paymentProvider !== PAYPAL_PROVIDER_ID) return null;
+  if (order.paymentReference !== paypalOrderId) return null;
+  return order;
 }
 
 async function lookupOrderIdByNumber(

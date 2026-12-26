@@ -102,6 +102,8 @@ const ORDER_DOC = {
   id: 42,
   orderNumber: "GEM-1530",
   paymentStatus: "pending",
+  paymentProvider: "paypal",
+  paymentReference: "ORDER-1",
   totals: { subtotal: 133.5, tax: 17.36, shipping: 0, total: 150.86 },
 };
 
