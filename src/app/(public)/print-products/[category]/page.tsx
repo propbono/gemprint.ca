@@ -5,6 +5,7 @@ import {
 import { JsonLd } from "@/components/json-ld";
 import { CATEGORY_BLURBS, categoryPageCardImage } from "@/lib/catalog";
 import { getCategoryContent, resolveConfigSeed } from "@/lib/category-content";
+import { merchantReturnPolicy } from "@/lib/product-structured-data";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import {
   CATEGORIES,
@@ -178,6 +179,7 @@ async function StorefrontCategory({
               price: card.fromPrice,
               priceCurrency: "CAD",
               availability: "https://schema.org/InStock",
+              hasMerchantReturnPolicy: merchantReturnPolicy(),
             }
           : undefined,
     },

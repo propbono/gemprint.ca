@@ -27,6 +27,11 @@ const MAIN_PAGES: {
   { path: "/contact-us", changeFrequency: "monthly", priority: 0.8 },
   { path: "/print-products", changeFrequency: "weekly", priority: 0.9 },
   { path: "/faq", changeFrequency: "monthly", priority: 0.7 },
+  {
+    path: "/return-refund-policy",
+    changeFrequency: "yearly",
+    priority: 0.5,
+  },
 ];
 
 /** The subset of a Payload `product-categories` row the sitemap needs. */
@@ -58,7 +63,7 @@ function lastModifiedFor(
   return fallback;
 }
 
-/** The five public marketing pages, used as the fallback when the DB is down. */
+/** The public marketing/policy pages, used as the fallback when the DB is down. */
 export function mainPageEntries(now: Date = new Date()): MetadataRoute.Sitemap {
   return MAIN_PAGES.map((page) => ({
     url: page.path === "/" ? SITE_URL : `${SITE_URL}${page.path}`,

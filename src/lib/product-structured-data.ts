@@ -7,9 +7,9 @@ import { ogImageUrl } from "@/utils/ogImageUrl";
  * Google's Merchant listings report flagged the product pages for missing/
  * relative images, empty descriptions and missing offer shipping details, so
  * every value emitted here is normalized to what Merchant listings requires:
- * absolute https image URLs, a guaranteed non-empty description and accurate
- * CA shipping details. Ratings, reviews and the merchant return policy are
- * deliberately omitted until real data (or a captain-confirmed policy) exists.
+ * absolute https image URLs, a guaranteed non-empty description, accurate
+ * CA shipping details and the published merchant return policy. Ratings and
+ * reviews are deliberately omitted because there is no real data for them.
  */
 
 /** Production origin used for absolute URLs in structured data. */
@@ -112,6 +112,23 @@ export function productShippingDetails() {
   ];
 }
 
+/** Absolute URL of the published Return & Refund Policy page. */
+export const MERCHANT_RETURN_POLICY_URL = `${PRODUCT_SITE_URL}/return-refund-policy`;
+
+/**
+ * schema.org `MerchantReturnPolicy` for the storefront. Gemprint custom-prints
+ * every order to the customer's specifications, so returns are not permitted;
+ * the published policy page documents cancellation and damaged-order claims.
+ */
+export function merchantReturnPolicy() {
+  return {
+    "@type": "MerchantReturnPolicy",
+    applicableCountry: "CA",
+    returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
+    merchantReturnLink: MERCHANT_RETURN_POLICY_URL,
+  };
+}
+
 export type ProductJsonLdArgs = {
   name: string;
   description: string;
@@ -123,8 +140,8 @@ export type ProductJsonLdArgs = {
 /**
  * schema.org `Product` JSON-LD for a product page. `image` is always an
  * absolute https URL; `description` is always non-empty. The offer carries
- * shippingDetails and deliberately has no `hasMerchantReturnPolicy` (pending
- * a captain-confirmed policy) and no fabricated aggregateRating/review.
+ * shippingDetails and the merchant return policy and has no fabricated
+ * aggregateRating/review.
  */
 export function productJsonLd(args: ProductJsonLdArgs) {
   const description =
@@ -151,6 +168,7 @@ export function productJsonLd(args: ProductJsonLdArgs) {
             availability: "https://schema.org/InStock",
             url: args.productUrl,
             shippingDetails: productShippingDetails(),
+            hasMerchantReturnPolicy: merchantReturnPolicy(),
           }
         : undefined,
   };

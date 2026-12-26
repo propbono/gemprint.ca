@@ -20,6 +20,10 @@ export const OPENING_HOURS_DISPLAY = "Open weekdays 9–5";
 
 export const FOOTER_LINKS = [
   {
+    title: "Return & Refund Policy",
+    href: "/return-refund-policy",
+  },
+  {
     title: "Facebook",
     href: "https://www.facebook.com/GemprintGTA",
   },

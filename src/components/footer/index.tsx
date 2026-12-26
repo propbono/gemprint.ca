@@ -9,6 +9,7 @@ import {
   PHONE_TEL,
 } from "@/utils/constants";
 import Image from "next/image";
+import Link from "next/link";
 import posthog from "posthog-js";
 
 type FooterProps = {
@@ -60,18 +61,22 @@ export const Footer = ({ links, className }: FooterProps) => {
                     key={link.href}
                     className="my-1 hover:text-cyan-300 lg:my-0 lg:ml-4 lg:before:mr-4 lg:before:opacity-40 lg:before:content-['/']"
                   >
-                    <a
-                      href={link.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={() =>
-                        posthog.capture("social link click", {
-                          $current_url: link.href,
-                        })
-                      }
-                    >
-                      {link.title}
-                    </a>
+                    {link.href.startsWith("/") ? (
+                      <Link href={link.href}>{link.title}</Link>
+                    ) : (
+                      <a
+                        href={link.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={() =>
+                          posthog.capture("social link click", {
+                            $current_url: link.href,
+                          })
+                        }
+                      >
+                        {link.title}
+                      </a>
+                    )}
                   </li>
                 ))}
               </ul>
