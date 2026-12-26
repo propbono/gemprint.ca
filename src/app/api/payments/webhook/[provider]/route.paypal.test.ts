@@ -101,6 +101,7 @@ let findMock: ReturnType<typeof vi.fn>;
 const ORDER_DOC = {
   id: 42,
   orderNumber: "GEM-1530",
+  paymentStatus: "pending",
   totals: { subtotal: 133.5, tax: 17.36, shipping: 0, total: 150.86 },
 };
 
