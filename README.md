@@ -1219,7 +1219,7 @@ crawlers; customers can still reach every one of those routes.
 
 `src/app/sitemap.ts` builds `/sitemap.xml` from the live Payload catalogue (revalidated hourly):
 
-- Main pages: `/`, `/about`, `/contact-us`, `/print-products`, `/faq`.
+- Main pages: `/`, `/about`, `/contact-us`, `/print-products`, `/faq`, `/return-refund-policy`.
 - Category pages `/print-products/<category>` for the categories that actually exist in the
   database (intersected with the storefront's routed categories, so legacy slugs like
   `election-signs` / `promotional-products` are only listed if they exist in the catalogue).
@@ -1227,7 +1227,7 @@ crawlers; customers can still reach every one of those routes.
   known category — inactive or uncategorised products are skipped.
 - Private pages (account, cart, checkout, confirmation) are never included. `lastModified` uses the
   record's real `updatedAt`/`createdAt` (falling back to the current time), and if the database is
-  unreachable at build/request time the sitemap degrades to the five main pages instead of failing.
+  unreachable at build/request time the sitemap degrades to the main pages instead of failing.
 
 ### Post-deploy reindex steps (Google Search Console)
 

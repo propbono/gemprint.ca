@@ -5,7 +5,7 @@ import type { MetadataRoute } from "next";
  *
  * Kept side-effect free so it is unit-testable without Payload: the route
  * (`src/app/sitemap.ts`) loads the live catalogue and hands the rows here. Only
- * public, indexable routes are emitted (main marketing pages, existing
+ * public, indexable routes are emitted (main marketing/policy pages, existing
  * categories and active products). Private pages (account, cart, checkout,
  * confirmation) are deliberately excluded; they are also disallowed in
  * `robots.ts` and marked `noindex`.
