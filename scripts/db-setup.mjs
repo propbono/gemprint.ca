@@ -67,37 +67,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * }} DbSetupOptions
  */
 
-/**
- * True when a Postgres connection string targets a loopback host. A loopback
- * database is only ever reachable from the machine the build runs on (local
- * development), so on a Vercel build container — which has no local Postgres —
- * a loopback `DATABASE_URI` is a leftover local/dev placeholder, not a real
- * database. `new URL` accepts `postgres://`/`postgresql://` and normalises the
- * host, so only the hostname matters here.
- * @param {string | undefined} uri
- */
-export function isLoopbackPostgresUri(uri) {
-  if (!uri) return false;
-  try {
-    const hostname = new URL(uri).hostname.replace(/^\[|\]$/g, "");
-    return (
-      hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1"
-    );
-  } catch {
-    return false;
-  }
-}
-
 /** @param {Record<string, string | undefined>} [env] */
 export function hasDatabaseUri(env = process.env) {
-  const uri = env.DATABASE_URI?.trim();
-  if (!uri) return false;
-  // A Vercel build machine can never reach a loopback Postgres, so a localhost
-  // DATABASE_URI there is a dev placeholder: treat it as absent so the public
-  // site still builds (and /admin + /api degrade at runtime, exactly as they
-  // do when DATABASE_URI is unset). Local builds keep using a loopback URI.
-  if (env.VERCEL && isLoopbackPostgresUri(uri)) return false;
-  return true;
+  return Boolean(env.DATABASE_URI?.trim());
 }
 
 /**
