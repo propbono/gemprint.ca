@@ -3,7 +3,9 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import {
+  hasDatabaseUri,
   isConcurrentDeployRace,
+  isLoopbackPostgresUri,
   isTransientDbError,
   runDbSetup,
   withBuildSecret,
@@ -191,6 +193,59 @@ describe("runDbSetup", () => {
       })
     ).rejects.toThrow(/migrations failed/);
     expect(runCommand).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("isLoopbackPostgresUri", () => {
+  it("recognises loopback hosts in postgres connection strings", () => {
+    expect(isLoopbackPostgresUri("postgres://localhost/gemprint")).toBe(true);
+    expect(
+      isLoopbackPostgresUri("postgresql://user:pass@127.0.0.1:5432/gemprint")
+    ).toBe(true);
+    expect(isLoopbackPostgresUri("postgres://[::1]:5432/gemprint")).toBe(true);
+  });
+
+  it("ignores remote hosts and invalid strings", () => {
+    expect(
+      isLoopbackPostgresUri(
+        "postgres://user:pass@ep-abc-123.us-east-2.aws.neon.tech:5432/gemprint"
+      )
+    ).toBe(false);
+    expect(isLoopbackPostgresUri("not a url")).toBe(false);
+    expect(isLoopbackPostgresUri(undefined)).toBe(false);
+  });
+});
+
+describe("hasDatabaseUri", () => {
+  it("treats a loopback DATABASE_URI as absent on Vercel builds", () => {
+    expect(
+      hasDatabaseUri({
+        DATABASE_URI: "postgres://localhost/gemprint",
+        VERCEL: "1",
+      })
+    ).toBe(false);
+    expect(
+      hasDatabaseUri({
+        DATABASE_URI: "postgres://127.0.0.1:5432/gemprint",
+        VERCEL: "1",
+      })
+    ).toBe(false);
+  });
+
+  it("keeps a remote DATABASE_URI on Vercel builds", () => {
+    expect(
+      hasDatabaseUri({
+        DATABASE_URI:
+          "postgres://user:pass@ep-abc-123.us-east-2.aws.neon.tech:5432/gemprint",
+        VERCEL: "1",
+      })
+    ).toBe(true);
+  });
+
+  it("keeps a loopback DATABASE_URI for local builds", () => {
+    expect(
+      hasDatabaseUri({ DATABASE_URI: "postgres://localhost/gemprint" })
+    ).toBe(true);
   });
 });
 

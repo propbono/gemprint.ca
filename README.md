@@ -1123,6 +1123,8 @@ npm run migrate           # applies it against DATABASE_URI
 - `DATABASE_URI` **set** (Vercel preview and production, which both point at their own
   Neon branch/Postgres — the gate is purely by environment variable): it runs
   `payload migrate` (applies any pending migrations) and then `payload bootstrap-seed`,
+  except that a loopback URI (`localhost`/`127.0.0.1`/`::1`) is treated as absent on
+  Vercel build machines, where it can only be an unreachable local-dev placeholder.
   which runs only when the catalogue is empty, then creates the products/categories
   from `src/data/sinalite-catalog.json`. Existing rows are never overwritten, so
   operator edits in admin survive every deploy. Payload records
