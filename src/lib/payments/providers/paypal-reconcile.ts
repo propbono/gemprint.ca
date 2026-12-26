@@ -41,8 +41,10 @@ import {
  * Never trusts a client amount. The return-trip helper never throws: a missing
  * credential, network/timeout error, or any mismatch resolves to `"pending"`
  * so the confirmation page always renders while the webhook remains the
- * backstop. The webhook resolver treats a failed capture/verification as
- * retryable (router 500) so PayPal redelivers.
+ * backstop. The webhook resolver treats a pre-capture amount/currency/identity
+ * or non-approved-order mismatch, or a permanent 4xx capture decline, as
+ * permanent (ignored 200, no capture) and only transient
+ * token/network/5xx/429 failures as retryable (router 500).
  *
  * The whole sequence shares ONE overall deadline (`PAYPAL_RECONCILE_TIMEOUT_MS`,
  * 8s): each REST call receives only the time remaining in that budget, so the
@@ -67,9 +69,11 @@ export type PaypalReconcileOrder = {
 
 export type PaypalReconcileResult = "paid" | "pending";
 
+export type PaypalCaptureFailureReason = "permanent" | "transient";
+
 export type PaypalCaptureResult =
   | { ok: true; reference: string; gross: number }
-  | { ok: false };
+  | { ok: false; reason: PaypalCaptureFailureReason };
 
 type PaypalAmountShape = {
   currency_code?: unknown;
@@ -145,10 +149,15 @@ function isAlreadyCapturedError(status: number, body: unknown): boolean {
   return serialized.includes("ORDER_ALREADY_CAPTURED");
 }
 
-type CaptureAttempt = {
-  order: PaypalOrderResponse | null;
-  alreadyCaptured: boolean;
-};
+function isTransientCaptureStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
+type CaptureAttempt =
+  | { kind: "order"; order: PaypalOrderResponse }
+  | { kind: "already-captured" }
+  | { kind: "permanent" }
+  | { kind: "transient" };
 
 async function captureOrder(
   baseUrl: string,
@@ -158,7 +167,7 @@ async function captureOrder(
   deadline: ReconcileDeadline
 ): Promise<CaptureAttempt> {
   const budget = deadline.remaining();
-  if (budget <= 0) return { order: null, alreadyCaptured: false };
+  if (budget <= 0) return { kind: "transient" };
   try {
     const response = await paypalFetch(
       `${baseUrl}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/capture`,
@@ -180,14 +189,18 @@ async function captureOrder(
       body = null;
     }
     if (response.ok) {
-      return { order: asOrderResponse(body), alreadyCaptured: false };
+      const order = asOrderResponse(body);
+      return order ? { kind: "order", order } : { kind: "transient" };
     }
-    return {
-      order: null,
-      alreadyCaptured: isAlreadyCapturedError(response.status, body),
-    };
+    if (isAlreadyCapturedError(response.status, body)) {
+      return { kind: "already-captured" };
+    }
+    if (isTransientCaptureStatus(response.status)) {
+      return { kind: "transient" };
+    }
+    return { kind: "permanent" };
   } catch {
-    return { order: null, alreadyCaptured: false };
+    return { kind: "transient" };
   }
 }
 
@@ -274,9 +287,17 @@ function verifiedCapture(
 
 /**
  * Capture an approved PayPal order (or re-read an already-captured one) until
- * we have the final order representation to verify. Returns `null` when the
- * order cannot be resolved/confirmed (kept pending).
+ * we have the final order representation to verify. Returns `transient` when
+ * the order cannot be resolved because of a network/5xx/429 failure, and
+ * `permanent` when a pre-capture amount/currency/identity or non-approved-order
+ * condition, or a permanent 4xx capture decline, means it must never be
+ * captured or retried.
  */
+type ResolveOrderForVerificationResult =
+  | { kind: "order"; order: PaypalOrderResponse }
+  | { kind: "permanent" }
+  | { kind: "transient" };
+
 async function resolveOrderForVerification(
   baseUrl: string,
   accessToken: string,
@@ -285,17 +306,21 @@ async function resolveOrderForVerification(
   expectedTotal: number,
   order: PaypalReconcileOrder,
   deadline: ReconcileDeadline
-): Promise<PaypalOrderResponse | null> {
+): Promise<ResolveOrderForVerificationResult> {
   const orderData = await getOrder(
     baseUrl,
     accessToken,
     paypalOrderId,
     deadline
   );
-  if (!orderData) return null;
-  if (orderData.status === "COMPLETED") return orderData;
+  if (!orderData) return { kind: "transient" };
+  if (orderData.status === "COMPLETED") {
+    return { kind: "order", order: orderData };
+  }
 
-  if (!approvedOrderMatches(orderData, order, expectedTotal)) return null;
+  if (!approvedOrderMatches(orderData, order, expectedTotal)) {
+    return { kind: "permanent" };
+  }
 
   const attempt = await captureOrder(
     baseUrl,
@@ -304,18 +329,29 @@ async function resolveOrderForVerification(
     orderId,
     deadline
   );
-  if (attempt.order) return attempt.order;
-  if (!attempt.alreadyCaptured) return null;
-
-  return getOrder(baseUrl, accessToken, paypalOrderId, deadline);
+  if (attempt.kind === "order") return { kind: "order", order: attempt.order };
+  if (attempt.kind === "permanent") return { kind: "permanent" };
+  if (attempt.kind === "already-captured") {
+    const refreshed = await getOrder(
+      baseUrl,
+      accessToken,
+      paypalOrderId,
+      deadline
+    );
+    if (!refreshed) return { kind: "transient" };
+    return { kind: "order", order: refreshed };
+  }
+  return { kind: "transient" };
 }
 
 /**
  * Capture (when needed) and verify a PayPal Order against the server order
  * without marking anything paid. Shared by the return-trip reconciliation and
- * the `CHECKOUT.ORDER.APPROVED` webhook resolver. Never throws; `{ ok: false }`
- * on any missing config, network/timeout error, or amount/currency/order
- * mismatch.
+ * the `CHECKOUT.ORDER.APPROVED` webhook resolver. Never throws; `{ ok: false,
+ * reason: "permanent" }` for a pre-capture amount/currency/identity or
+ * non-approved-order mismatch, or a permanent 4xx capture decline, and
+ * `{ ok: false, reason: "transient" }` for missing config,
+ * network/timeout/5xx/429, or post-capture verification failures.
  */
 export async function captureAndVerifyPaypalOrder(
   order: PaypalReconcileOrder,
@@ -326,23 +362,25 @@ export async function captureAndVerifyPaypalOrder(
   const trimmedOrderId =
     typeof paypalOrderId === "string" ? paypalOrderId.trim() : "";
   const expectedTotal = order.totals?.total;
-  if (!credentials || trimmedOrderId === "") return { ok: false };
+  if (!credentials || trimmedOrderId === "") {
+    return { ok: false, reason: "transient" };
+  }
   if (typeof expectedTotal !== "number" || !Number.isFinite(expectedTotal)) {
-    return { ok: false };
+    return { ok: false, reason: "transient" };
   }
 
   const baseUrl = paypalApiBase();
   const deadline = makeDeadline(timeoutMs);
   try {
     const tokenBudget = deadline.remaining();
-    if (tokenBudget <= 0) return { ok: false };
+    if (tokenBudget <= 0) return { ok: false, reason: "transient" };
     const accessToken = await fetchPaypalAccessToken(credentials, {
       baseUrl,
       timeoutMs: tokenBudget,
     });
-    if (!accessToken) return { ok: false };
+    if (!accessToken) return { ok: false, reason: "transient" };
 
-    const orderData = await resolveOrderForVerification(
+    const resolved = await resolveOrderForVerification(
       baseUrl,
       accessToken,
       trimmedOrderId,
@@ -351,14 +389,19 @@ export async function captureAndVerifyPaypalOrder(
       order,
       deadline
     );
-    if (!orderData) return { ok: false };
+    if (resolved.kind !== "order") {
+      return {
+        ok: false,
+        reason: resolved.kind === "permanent" ? "permanent" : "transient",
+      };
+    }
 
-    const verified = verifiedCapture(orderData, order, expectedTotal);
-    if (!verified) return { ok: false };
+    const verified = verifiedCapture(resolved.order, order, expectedTotal);
+    if (!verified) return { ok: false, reason: "transient" };
 
     return { ok: true, reference: verified.captureId, gross: verified.gross };
   } catch {
-    return { ok: false };
+    return { ok: false, reason: "transient" };
   }
 }
 

@@ -1,7 +1,6 @@
 "use server";
 
 import { getCurrentCustomer, getMyOrder } from "@/lib/customer-auth";
-import { paymentRequestOrigin } from "@/lib/payments/origin";
 import { getPaymentProvider } from "@/lib/payments/registry";
 import type { PaymentOrder } from "@/lib/payments/types";
 import type { Order } from "@/payload-types";
@@ -47,7 +46,7 @@ export async function startPayment(input: {
   }
 
   const result = await provider.start(toPaymentOrder(order), {
-    requestOrigin: paymentRequestOrigin(),
+    requestOrigin: process.env.NEXT_PUBLIC_BASE_URL ?? undefined,
   });
 
   if (result.kind === "redirect") {

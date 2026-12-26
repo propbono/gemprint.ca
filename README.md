@@ -882,11 +882,16 @@ closed). Subscribe the webhook to **`PAYMENT.CAPTURE.COMPLETED` and
   `purchase_units[0].custom_id` (falling back to `invoice_id` / order number
   lookup), loads the server order, and runs the same idempotent capture +
   verification (`capture-<orderId>`) as the return trip before calling
-  `markOrderPaid` with the verified capture id/gross/CAD. A capture or
-  verification failure throws in the provider hook, so the router answers a
-  **retryable 500** and records nothing (PayPal redelivers). An
-  already-captured order (422 / `ORDER_ALREADY_CAPTURED`) is re-read and
-  reconciled instead of failing.
+  `markOrderPaid` with the verified capture id/gross/CAD. A pre-capture
+  amount/currency/identity or non-approved-order mismatch is **ignored**
+  (200, never captured, never retried), as is a permanent 4xx capture
+  decline (e.g. `TRANSACTION_REFUSED`/`INSTRUMENT_DECLINED`/
+  `PAYER_CANNOT_PAY`/`ORDER_NOT_APPROVED`, or any non-408/429 4xx capture
+  error), leaving the order pending with no retry. A transient capture
+  failure (token/network/408/429/5xx) throws in the provider hook, so the
+  router answers a **retryable 500** and records nothing (PayPal
+  redelivers). An already-captured order (422 /
+  `ORDER_ALREADY_CAPTURED`) is re-read and reconciled instead of failing.
 - Approved orders with no Gemprint identity and foreign/unknown orders are
   `ignored` (200, never retried); capture-completed events without our order id
   and every other event type are likewise `ignored` (200).
@@ -896,19 +901,6 @@ redelivery never double-marks an order paid or double-sends a receipt. The
 rail is hidden until `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` and
 `PAYPAL_WEBHOOK_ID` are all set, so a captured payment always has the
 verified-webhook backstop.
-
-**Preview deployments (PayPal sandbox testing).** Vercel Preview deployments
-inherit the Production `NEXT_PUBLIC_BASE_URL=https://gemprint.ca`, so on a
-Preview (`VERCEL_ENV=preview`) payment return/cancel URLs are derived from the
-deployment's own origin — `https://$VERCEL_BRANCH_URL` (falling back to
-`https://$VERCEL_URL`) — while Production stays canonical `https://gemprint.ca`
-and local falls back to `NEXT_PUBLIC_BASE_URL`. That keeps a sandbox PayPal
-payment started on a Preview returning to that Preview (and its Neon preview
-DB branch), not Production. For signed webhooks to reach Preview, point the
-PayPal sandbox webhook at the Preview/branch URL
-(`https://<preview-host>/api/payments/webhook/paypal`) and set
-`PAYPAL_WEBHOOK_ID` in the Preview environment to the webhook id for that
-endpoint.
 
 **Interac e-Transfer (manual).** The customer sends an Interac e-Transfer from
 their own bank to the receiving email, puts the order number (`GEM-####`)

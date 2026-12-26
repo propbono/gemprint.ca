@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reconcilePaypalOrder } from "./paypal-reconcile";
+import {
+  captureAndVerifyPaypalOrder,
+  reconcilePaypalOrder,
+} from "./paypal-reconcile";
 
 const mocks = vi.hoisted(() => ({
   markOrderPaid: vi.fn(),
@@ -519,6 +522,56 @@ describe("reconcilePaypalOrder", () => {
 
     expect(result).toBe("pending");
     expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+  });
+});
+
+describe("captureAndVerifyPaypalOrder failure classification", () => {
+  it("classifies a permanent 4xx capture decline as permanent", async () => {
+    routeFetch((url, init) => {
+      if ((init?.method ?? "GET") === "GET") {
+        return jsonResponse(approvedOrder());
+      }
+      return jsonResponse(
+        {
+          name: "UNPROCESSABLE_ENTITY",
+          details: [{ issue: "TRANSACTION_REFUSED" }],
+        },
+        422
+      );
+    });
+
+    const result = await captureAndVerifyPaypalOrder(ORDER, "PAYPAL-ORDER-1");
+
+    expect(result).toEqual({ ok: false, reason: "permanent" });
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+  });
+
+  it("classifies a 429 capture failure as transient", async () => {
+    routeFetch((url, init) => {
+      if ((init?.method ?? "GET") === "GET") {
+        return jsonResponse(approvedOrder());
+      }
+      return jsonResponse({ name: "RATE_LIMIT_REACHED" }, 429);
+    });
+
+    const result = await captureAndVerifyPaypalOrder(ORDER, "PAYPAL-ORDER-1");
+
+    expect(result).toEqual({ ok: false, reason: "transient" });
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+  });
+
+  it("classifies a 408 capture failure as transient", async () => {
+    routeFetch((url, init) => {
+      if ((init?.method ?? "GET") === "GET") {
+        return jsonResponse(approvedOrder());
+      }
+      return jsonResponse({ name: "REQUEST_TIMEOUT" }, 408);
+    });
+
+    const result = await captureAndVerifyPaypalOrder(ORDER, "PAYPAL-ORDER-1");
+
+    expect(result).toEqual({ ok: false, reason: "transient" });
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();
   });
 });
