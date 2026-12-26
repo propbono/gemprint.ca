@@ -1218,8 +1218,8 @@ a database or secrets.
 ### Branch workflow
 
 - `develop` is the staging branch. Keep it in sync with `main` (merge `main` into
-  `develop`) or merge tested PRs into `develop`; every push to `develop` deploys to
-  staging automatically.
+  `develop`) or merge tested PRs into `develop`; every push to `develop` triggers a
+  staging deploy (branch-scoped env vars must be in place — see below).
 - `main` is production. Open a PR for every change; merge into `develop` first when a
   change needs staging verification before production.
 - The custom domain `staging.gemprint.ca` is assigned to the `develop` git branch on
@@ -1236,6 +1236,14 @@ applies pending Payload migrations and runs the non-destructive bootstrap seed a
 the staging Neon branch automatically (see [Migrations](#migrations)). When the staging
 `DATABASE_URI` is unset the build still succeeds (`db-setup` is a no-op) but `/admin`
 and `/api` fail at request time.
+
+**Fail closed.** The shared Preview `DATABASE_URI` points at the production database, so
+`develop` must always carry its own `DATABASE_URI` override. Until the real Neon
+`staging` branch URI is configured, the `develop`-scoped `DATABASE_URI` is a
+deliberately unreachable sentinel (`postgres://staging-db-not-configured@127.0.0.1:5432/staging`):
+`db-setup` then fails the build after its retries, so a `develop` deployment can never
+silently inherit the production database. Point it at the Neon `staging` branch to make
+staging deploys build and serve again.
 
 ### Branch-scoped Vercel environment
 
