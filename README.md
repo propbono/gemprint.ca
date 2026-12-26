@@ -1287,6 +1287,130 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
 
+## Staging environment
+
+Staging lives at **https://staging.gemprint.ca** and is a Vercel **Preview**
+deployment of the `develop` branch. Production stays on `main`. The two never share
+a database or their staging-specific secrets (`DATABASE_URI`, `PAYLOAD_SECRET`,
+`CRON_SECRET`, Stripe keys); the `S3_*` upload bucket and Resend email configuration
+are inherited from shared config (see below).
+
+### Branch workflow
+
+- `develop` is the staging branch. Keep it in sync with `main` (merge `main` into
+  `develop`) or merge tested PRs into `develop`; every push to `develop` triggers a
+  staging deploy using the branch-scoped env vars below.
+- `main` is production. Open a PR for every change; merge into `develop` first when a
+  change needs staging verification before production.
+- The custom domain `staging.gemprint.ca` is assigned to the `develop` git branch on
+  the Vercel project (`gitBranch: develop` on the project domain record), so only
+  `develop` deployments receive that hostname. Until the DNS record below exists, use
+  the branch URL `https://gemprint-ca-git-develop-gmozers-projects.vercel.app` (or the
+  latest `develop` deployment URL from Vercel).
+
+### Database
+
+Staging uses a dedicated **Neon branch** named `staging` (branched from the production
+primary branch), never the production branch/database. Its connection string lives
+only in Vercel as the `DATABASE_URI` environment variable scoped to Preview → git
+branch `develop` — never in this repository or its docs. Because `npm run build` runs
+`scripts/db-setup.mjs`, each staging deploy applies pending Payload migrations and runs
+the non-destructive bootstrap seed against the staging Neon branch automatically (see
+[Migrations](#migrations)).
+
+**Never reach production.** The shared Preview `DATABASE_URI` is left **unset**, so
+feature-branch/PR previews run `db-setup` as a no-op and build the public site without
+any database. Do not point any Preview `DATABASE_URI` at the production database.
+`db-setup` also treats the deliberate sentinel marker `staging-db-not-configured`
+(e.g. `postgres://staging-db-not-configured@127.0.0.1:5432/staging`) as "not
+configured": it skips migrations/seeding without connecting, so the public pages still
+build and serve while `/admin` and `/api` fail at request time. A real but unreachable
+`DATABASE_URI` (for example the Neon staging branch cold-starting after auto-suspend)
+still fails the build after its retries.
+
+### Branch-scoped Vercel environment
+
+Environment variables are managed with the Vercel CLI/API as **Preview** variables
+scoped to the `develop` branch (`--git-branch develop`). They override the shared
+Preview entries for `develop` deployments only; Production entries are never modified.
+
+| Variable | Staging value |
+| --- | --- |
+| `DATABASE_URI` | Neon `staging` branch pooled connection string — secret, stored only in Vercel |
+| `PAYLOAD_SECRET` | fresh staging-only random secret (never production's) |
+| `CRON_SECRET` | fresh staging-only random secret |
+| `NEXT_PUBLIC_BASE_URL` | `https://staging.gemprint.ca` |
+| `PAYLOAD_SERVER_URL` | `https://staging.gemprint.ca` |
+| `STRIPE_SECRET_KEY` | Stripe **test** key (`sk_test_…`) — never live |
+| `STRIPE_WEBHOOK_SECRET` | signing secret of the test-mode webhook endpoint for `https://staging.gemprint.ca/api/payments/webhook/stripe` (`checkout.session.completed`, `checkout.session.async_payment_succeeded`) |
+| `PAYMENTS_ENABLED` | `true` |
+| `INTERAC_ETRANSFER_ENABLED` | `true` |
+| `STRIPE_PAYMENTS_ENABLED` | `true` |
+| `STRIPE_STATEMENT_SUFFIX` | `GEMPRINT` |
+| `ORDER_EMAILS_ENABLED` | `false` |
+| `WAVE_INVOICING_ENABLED` | `false` |
+
+Safety rules for staging:
+
+- **Test payments only.** Stripe keys must start with `sk_test_`/`pk_test_`, and the
+  webhook secret must belong to a test-mode endpoint. Never copy live (`sk_live_`)
+  keys or the production webhook secret into `develop`-scoped vars.
+- **Outbound side effects off.** `ORDER_EMAILS_ENABLED=false` and
+  `WAVE_INVOICING_ENABLED=false` keep staging from emailing customers or creating Wave
+  invoices. Password-reset/console email and the contact form still use the inherited
+  Resend configuration.
+- **Never reuse production data or secrets.** No production `DATABASE_URI`, no
+  production `PAYLOAD_SECRET`, no production `CRON_SECRET`.
+- **Shared upload bucket caveat.** `S3_*` (print-file storage) is inherited from the
+  shared Preview/Production config, so staging uploads land in the same bucket as
+  production — use throwaway test artwork only.
+- **Staging hiccups don't block the public site.** Build-time `db-setup` retries
+  transient database/race errors against the staging Neon branch. When `DATABASE_URI`
+  is unset or is the not-configured sentinel, `db-setup` is a no-op and the public
+  pages still build and serve without a database (only `/admin` and `/api` fail at
+  request time).
+
+Environment variable changes only apply to **new** deployments. After changing staging
+env vars, redeploy `develop` (push a commit, or trigger a redeploy of the latest
+`develop` deployment in the Vercel dashboard/API). Verify the scoped entries with:
+
+```bash
+npx vercel env ls --git-branch develop
+```
+
+### Domain & DNS
+
+`staging.gemprint.ca` is added to the `gemprint-ca` Vercel project and assigned to the
+`develop` branch. DNS is hosted outside Vercel (Google Cloud DNS nameservers
+`ns-cloud-e*.googledomains.com`); the required record is in place and the certificate
+is issued:
+
+| Type | Name | Value |
+| --- | --- | --- |
+| CNAME | `staging` | `cec0fed3c8bc5fbc.vercel-dns-017.com` (or `cname.vercel-dns.com`) |
+
+Do not change the apex `gemprint.ca` records.
+
+**Webhooks to staging (Deployment Protection).** The project uses Vercel Authentication
+for preview deployments, so external callbacks (Stripe test webhooks, PayPal sandbox
+webhooks) receive `401 Protected by Vercel Authentication` unless they bypass it. The
+project has a **Protection Bypass for Automation** secret (generated in Vercel project
+settings → Deployment Protection; stored outside this repo — never commit it), which
+Vercel also injects into deployments as `VERCEL_AUTOMATION_BYPASS_SECRET`. Append the
+bypass query parameter to the webhook URL:
+
+```text
+https://staging.gemprint.ca/api/payments/webhook/stripe?x-vercel-protection-bypass=<TOKEN>
+```
+
+- The staging Stripe **test-mode** webhook endpoint already includes the bypass param.
+- Point the PayPal sandbox webhook at the staging PayPal webhook path with the same
+  `?x-vercel-protection-bypass=<TOKEN>` query parameter.
+- Requests without the parameter still return 401; with it they reach the app (an empty
+  Stripe POST returns `400 {"error":"invalid webhook signature"}`).
+- To rotate the secret, regenerate it in Vercel project settings and update the
+  Stripe/PayPal webhook URLs.
+
 ## SEO: robots.txt, sitemap & reindexing
 
 `src/app/robots.ts` serves `/robots.txt`: it allows the whole public site, points crawlers at
