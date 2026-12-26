@@ -882,8 +882,10 @@ closed). Subscribe the webhook to **`PAYMENT.CAPTURE.COMPLETED` and
   `purchase_units[0].custom_id` (falling back to `invoice_id` / order number
   lookup), loads the server order, and runs the same idempotent capture +
   verification (`capture-<orderId>`) as the return trip before calling
-  `markOrderPaid` with the verified capture id/gross/CAD. A capture or
-  verification failure throws in the provider hook, so the router answers a
+  `markOrderPaid` with the verified capture id/gross/CAD. A pre-capture
+  amount/currency/identity or non-approved-order mismatch is **ignored**
+  (200, never captured, never retried), while a transient capture failure
+  (token/network/5xx) throws in the provider hook, so the router answers a
   **retryable 500** and records nothing (PayPal redelivers). An
   already-captured order (422 / `ORDER_ALREADY_CAPTURED`) is re-read and
   reconciled instead of failing.
