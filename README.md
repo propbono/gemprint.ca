@@ -873,9 +873,9 @@ currency and returns 500 on mismatch so PayPal retries. Captures without our
 order id (foreign/missing metadata) and every other event type are `ignored`
 (200, never retried). Replays are deduped by `(provider, eventId)` in
 `payment-events`, so a redelivery never double-marks an order paid. The rail is
-hidden when `PAYPAL_CLIENT_ID` or `PAYPAL_CLIENT_SECRET` is unset;
-`PAYPAL_WEBHOOK_ID` is intentionally not part of the enable gate — without it
-the return page can still capture a payment, but webhooks fail closed.
+hidden until `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` and
+`PAYPAL_WEBHOOK_ID` are all set, so a captured payment always has the
+verified-webhook backstop.
 
 **Interac e-Transfer (manual).** The customer sends an Interac e-Transfer from
 their own bank to the receiving email, puts the order number (`GEM-####`)
@@ -904,9 +904,9 @@ keeps its old quote-only behaviour and never breaks.
 | `INTERAC_ETRANSFER_ENABLED` | Interac-only dark-kill switch (default on — no credentials needed). `true`/`1` or blank keeps it on; any other non-empty value (e.g. `false`/`0`/`off`) hides the option; also disabled when `PAYMENTS_ENABLED` is not `true`/`1`/blank. |
 | `INTERAC_ETRANSFER_EMAIL` | Interac e-Transfer receiving address (default `maimuna.gabeyre@gemprint.ca`; auto-deposit is ON). |
 | `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` | PayPal REST app credentials (server-only, from the PayPal Developer Dashboard > Apps & Credentials). When either is unset the "PayPal" option does not appear at checkout and the PayPal webhook route answers 404. |
-| `PAYPAL_PAYMENTS_ENABLED` | PayPal-only dark-kill switch. With both credentials set the rail is enabled by default (`true`/`1` or blank); any other non-empty value (e.g. `false`/`0`/`off`) hides it without removing the credentials; also disabled when `PAYMENTS_ENABLED` is not `true`/`1`/blank. |
+| `PAYPAL_PAYMENTS_ENABLED` | PayPal-only dark-kill switch. With both credentials and the webhook id set the rail is enabled by default (`true`/`1` or blank); any other non-empty value (e.g. `false`/`0`/`off`) hides it without removing the credentials; also disabled when `PAYMENTS_ENABLED` is not `true`/`1`/blank. |
 | `PAYPAL_ENVIRONMENT` | PayPal REST environment: `sandbox` (default, `https://api-m.sandbox.paypal.com`) or `live` (`https://api-m.paypal.com`). Staging uses sandbox test credentials. |
-| `PAYPAL_WEBHOOK_ID` | PayPal webhook id from the Developer Dashboard webhook pointing at `https://gemprint.ca/api/payments/webhook/paypal` for `PAYMENT.CAPTURE.COMPLETED`. Required for `/api/payments/webhook/paypal` to verify deliveries; missing id, credentials, transmission headers or a non-`SUCCESS` verification answers 400 (fail closed). Not part of the rail's visibility gate. |
+| `PAYPAL_WEBHOOK_ID` | PayPal webhook id from the Developer Dashboard webhook pointing at `https://gemprint.ca/api/payments/webhook/paypal` for `PAYMENT.CAPTURE.COMPLETED`. Required for the "PayPal" option to appear and for `/api/payments/webhook/paypal` to verify deliveries; missing id, credentials, transmission headers or a non-`SUCCESS` verification answers 400 (fail closed). |
 
 ### Wave invoicing
 

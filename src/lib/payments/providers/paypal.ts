@@ -50,22 +50,23 @@ export {
 
 /**
  * PayPal is enabled only when BOTH REST app credentials are present AND the
- * shared flags allow it. The global `PAYMENTS_ENABLED` switch is checked FIRST
- * (fail-closed: only `true`/`1` or blank keeps payments on); then
- * `PAYPAL_PAYMENTS_ENABLED` applies the same rule to this rail (unset/blank
- * defaults to enabled when credentials exist).
+ * webhook id is configured AND the shared flags allow it. The global
+ * `PAYMENTS_ENABLED` switch is checked FIRST (fail-closed: only `true`/`1` or
+ * blank keeps payments on); then `PAYPAL_PAYMENTS_ENABLED` applies the same
+ * rule to this rail (unset/blank defaults to enabled when credentials exist).
  *
- * `PAYPAL_WEBHOOK_ID` is intentionally NOT part of `enabled()`: without it the
- * rail can still take a payment and the return page can still capture it, but
- * webhook verification fails closed (every delivery answers 400) until the
- * webhook id is configured.
+ * `PAYPAL_WEBHOOK_ID` gates the rail too: without a verified-webhook backstop
+ * a capture can succeed on the return trip and then fail to converge on
+ * `markOrderPaid` (deadline expiry, transient error, client disconnect),
+ * which would leave a charged order stuck in `pending`.
  */
 export function paypalEnabled(
   env: Record<string, string | undefined> = process.env
 ): boolean {
   if (!paymentsGloballyEnabled(env)) return false;
   if (!isEnabledFlag(env.PAYPAL_PAYMENTS_ENABLED)) return false;
-  return paypalCredentials(env) != null;
+  if (paypalCredentials(env) == null) return false;
+  return (env.PAYPAL_WEBHOOK_ID ?? "").trim() !== "";
 }
 
 /** The origin used to build absolute return/cancel URLs. */

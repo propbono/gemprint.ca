@@ -18,6 +18,7 @@ beforeEach(() => {
   // PayPal credentials in the host environment.
   process.env.PAYPAL_CLIENT_ID = "";
   process.env.PAYPAL_CLIENT_SECRET = "";
+  process.env.PAYPAL_WEBHOOK_ID = "";
   process.env.PAYPAL_PAYMENTS_ENABLED = "";
 });
 
@@ -73,6 +74,7 @@ describe("default payment registry", () => {
   it("hides PayPal when its credentials are absent even if its flag is on", () => {
     process.env.STRIPE_SECRET_KEY = "";
     process.env.PAYPAL_PAYMENTS_ENABLED = "true";
+    process.env.PAYPAL_WEBHOOK_ID = "paypal_webhook_id";
     expect(
       getEnabledPaymentProviders().some((provider) => provider.id === "paypal")
     ).toBe(false);
@@ -81,10 +83,24 @@ describe("default payment registry", () => {
     ).toBe(false);
   });
 
-  it("shows PayPal as an automatic rail when both credentials are present", () => {
+  it("hides PayPal when PAYPAL_WEBHOOK_ID is missing even with credentials", () => {
     process.env.STRIPE_SECRET_KEY = "";
     process.env.PAYPAL_CLIENT_ID = "paypal_client_id";
     process.env.PAYPAL_CLIENT_SECRET = "paypal_client_secret";
+
+    expect(
+      getEnabledPaymentProviders().some((provider) => provider.id === "paypal")
+    ).toBe(false);
+    expect(
+      getPaymentMethodOptions().some((option) => option.id === "paypal")
+    ).toBe(false);
+  });
+
+  it("shows PayPal as an automatic rail when both credentials and a webhook id are present", () => {
+    process.env.STRIPE_SECRET_KEY = "";
+    process.env.PAYPAL_CLIENT_ID = "paypal_client_id";
+    process.env.PAYPAL_CLIENT_SECRET = "paypal_client_secret";
+    process.env.PAYPAL_WEBHOOK_ID = "paypal_webhook_id";
 
     const options = getPaymentMethodOptions();
     expect(options.map((option) => option.id)).toEqual(["paypal", "interac"]);
@@ -100,6 +116,7 @@ describe("default payment registry", () => {
     process.env.STRIPE_SECRET_KEY = "sk_test_123";
     process.env.PAYPAL_CLIENT_ID = "paypal_client_id";
     process.env.PAYPAL_CLIENT_SECRET = "paypal_client_secret";
+    process.env.PAYPAL_WEBHOOK_ID = "paypal_webhook_id";
 
     expect(getPaymentMethodOptions().map((option) => option.id)).toEqual([
       "stripe",
@@ -111,6 +128,7 @@ describe("default payment registry", () => {
   it("hides PayPal when PAYPAL_PAYMENTS_ENABLED is false", () => {
     process.env.PAYPAL_CLIENT_ID = "paypal_client_id";
     process.env.PAYPAL_CLIENT_SECRET = "paypal_client_secret";
+    process.env.PAYPAL_WEBHOOK_ID = "paypal_webhook_id";
     process.env.PAYPAL_PAYMENTS_ENABLED = "false";
     expect(
       getEnabledPaymentProviders().some((provider) => provider.id === "paypal")
@@ -121,6 +139,7 @@ describe("default payment registry", () => {
     process.env.STRIPE_SECRET_KEY = "sk_test_123";
     process.env.PAYPAL_CLIENT_ID = "paypal_client_id";
     process.env.PAYPAL_CLIENT_SECRET = "paypal_client_secret";
+    process.env.PAYPAL_WEBHOOK_ID = "paypal_webhook_id";
     process.env.PAYMENTS_ENABLED = "false";
     expect(getPaymentMethodOptions()).toEqual([]);
   });

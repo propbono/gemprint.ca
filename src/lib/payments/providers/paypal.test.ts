@@ -127,20 +127,41 @@ afterEach(() => {
 });
 
 describe("paypalEnabled", () => {
+  const credentials = {
+    PAYPAL_CLIENT_ID: "id",
+    PAYPAL_CLIENT_SECRET: "secret",
+  };
+  const webhookId = { PAYPAL_WEBHOOK_ID: "WH-WEBHOOK-ID-1" };
+
   it("is false when either credential is missing", () => {
     expect(paypalEnabled({})).toBe(false);
-    expect(paypalEnabled({ PAYPAL_CLIENT_ID: "id" })).toBe(false);
-    expect(paypalEnabled({ PAYPAL_CLIENT_SECRET: "secret" })).toBe(false);
     expect(
-      paypalEnabled({ PAYPAL_CLIENT_ID: "  ", PAYPAL_CLIENT_SECRET: "s" })
+      paypalEnabled({ ...webhookId, PAYPAL_CLIENT_ID: "id" })
+    ).toBe(false);
+    expect(
+      paypalEnabled({ ...webhookId, PAYPAL_CLIENT_SECRET: "secret" })
+    ).toBe(false);
+    expect(
+      paypalEnabled({
+        ...webhookId,
+        PAYPAL_CLIENT_ID: "  ",
+        PAYPAL_CLIENT_SECRET: "s",
+      })
     ).toBe(false);
   });
 
-  it("is true with both credentials and no explicit opt-out", () => {
-    const env = {
-      PAYPAL_CLIENT_ID: "id",
-      PAYPAL_CLIENT_SECRET: "secret",
-    };
+  it("is false when PAYPAL_WEBHOOK_ID is missing or blank", () => {
+    expect(paypalEnabled(credentials)).toBe(false);
+    expect(paypalEnabled({ ...credentials, PAYPAL_WEBHOOK_ID: "" })).toBe(
+      false
+    );
+    expect(paypalEnabled({ ...credentials, PAYPAL_WEBHOOK_ID: "  " })).toBe(
+      false
+    );
+  });
+
+  it("is true with both credentials, a webhook id and no explicit opt-out", () => {
+    const env = { ...credentials, ...webhookId };
     expect(paypalEnabled(env)).toBe(true);
     expect(paypalEnabled({ ...env, PAYPAL_PAYMENTS_ENABLED: "" })).toBe(true);
     expect(paypalEnabled({ ...env, PAYPAL_PAYMENTS_ENABLED: "true" })).toBe(
@@ -153,8 +174,8 @@ describe("paypalEnabled", () => {
     for (const value of ["false", "0", "off", "no", "disabled", "typo"]) {
       expect(
         paypalEnabled({
-          PAYPAL_CLIENT_ID: "id",
-          PAYPAL_CLIENT_SECRET: "secret",
+          ...credentials,
+          ...webhookId,
           PAYPAL_PAYMENTS_ENABLED: value,
         })
       ).toBe(false);
@@ -164,29 +185,19 @@ describe("paypalEnabled", () => {
   it("global PAYMENTS_ENABLED wins over the PayPal rail flag and credentials", () => {
     expect(
       paypalEnabled({
-        PAYPAL_CLIENT_ID: "id",
-        PAYPAL_CLIENT_SECRET: "secret",
+        ...credentials,
+        ...webhookId,
         PAYPAL_PAYMENTS_ENABLED: "true",
         PAYMENTS_ENABLED: "false",
       })
     ).toBe(false);
     expect(
       paypalEnabled({
-        PAYPAL_CLIENT_ID: "id",
-        PAYPAL_CLIENT_SECRET: "secret",
+        ...credentials,
+        ...webhookId,
         PAYMENTS_ENABLED: "0",
       })
     ).toBe(false);
-  });
-
-  it("does not require PAYPAL_WEBHOOK_ID to show the rail", () => {
-    expect(
-      paypalEnabled({
-        PAYPAL_CLIENT_ID: "id",
-        PAYPAL_CLIENT_SECRET: "secret",
-        PAYPAL_WEBHOOK_ID: "",
-      })
-    ).toBe(true);
   });
 });
 
