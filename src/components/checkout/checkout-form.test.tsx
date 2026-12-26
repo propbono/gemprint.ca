@@ -944,7 +944,9 @@ describe("CheckoutForm payment note", () => {
     });
 
     expect(
-      screen.getByText(/processed securely on our payment provider's hosted page/i)
+      screen.getByText(
+        /processed securely on our payment provider's hosted page/i
+      )
     ).toBeInTheDocument();
     expect(screen.queryByText(/online banking/i)).not.toBeInTheDocument();
   });
@@ -966,7 +968,9 @@ describe("CheckoutForm payment note", () => {
     });
 
     expect(
-      screen.getByText(/card via Stripe on our payment provider's secure hosted page/i)
+      screen.getByText(
+        /card via Stripe on our payment provider's secure hosted page/i
+      )
     ).toBeInTheDocument();
     expect(
       screen.getByText(/or by Interac e-Transfer from your online banking/i)

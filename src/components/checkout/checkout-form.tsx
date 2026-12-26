@@ -507,9 +507,7 @@ function PaymentNote({ methods }: { methods: PaymentMethodOption[] }) {
   }
 
   const automaticSummary = joinPaymentMethods(
-    automatic.map((method) =>
-      paymentMethodCopyLabel(method.id, method.label)
-    )
+    automatic.map((method) => paymentMethodCopyLabel(method.id, method.label))
   );
   const manualSummary = joinPaymentMethods(
     manual.map((method) => paymentMethodCopyLabel(method.id, method.label))
