@@ -112,6 +112,7 @@ function approvedOrderBody(overrides: Record<string, unknown> = {}) {
       {
         custom_id: "42",
         invoice_id: "GEM-1530",
+        amount: { currency_code: "CAD", value: "150.86" },
         payments: { captures: [] },
       },
     ],
@@ -460,6 +461,30 @@ describe("POST /api/payments/webhook/paypal — CHECKOUT.ORDER.APPROVED server c
     const response = await post(approvedEvent());
 
     expect(response.status).toBe(500);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).not.toHaveBeenCalled();
+  });
+
+  it("returns a retryable 500 without capturing when the approved amount mismatches", async () => {
+    mockApprovedFetch({
+      initialOrder: approvedOrderBody({
+        purchase_units: [
+          {
+            custom_id: "42",
+            invoice_id: "GEM-1530",
+            amount: { currency_code: "CAD", value: "999.99" },
+            payments: { captures: [] },
+          },
+        ],
+      }),
+    });
+
+    const response = await post(approvedEvent());
+
+    expect(response.status).toBe(500);
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith("/capture"))
+    ).toBe(false);
     expect(markOrderPaid).not.toHaveBeenCalled();
     expect(recordPaymentEvent).not.toHaveBeenCalled();
   });

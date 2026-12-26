@@ -27,8 +27,9 @@ import {
  * by the approved webhook) we:
  *
  * 1. GET the PayPal Order (`/v2/checkout/orders/{id}`).
- * 2. If it is APPROVED (not yet captured), POST the capture
- *    (`/v2/checkout/orders/{id}/capture`) with the idempotency key
+ * 2. If it is APPROVED (not yet captured), first verify the approved unit's
+ *    identity, amount and currency against the server order, then POST the
+ *    capture (`/v2/checkout/orders/{id}/capture`) with the idempotency key
  *    `capture-<orderId>`. An already-captured order (HTTP 422 /
  *    `ORDER_ALREADY_CAPTURED`) is re-read with GET instead, so the return trip
  *    and the webhook can race safely.
@@ -84,6 +85,7 @@ type PaypalCaptureShape = {
 type PaypalPurchaseUnitShape = {
   custom_id?: unknown;
   invoice_id?: unknown;
+  amount?: PaypalAmountShape | null;
   payments?: { captures?: PaypalCaptureShape[] | null } | null;
 };
 
@@ -132,7 +134,7 @@ async function getOrder(
 }
 
 function isAlreadyCapturedError(status: number, body: unknown): boolean {
-  if (status === 422) return true;
+  if (status !== 422) return false;
   if (body == null) return false;
   let serialized = "";
   try {
@@ -187,6 +189,29 @@ async function captureOrder(
   } catch {
     return { order: null, alreadyCaptured: false };
   }
+}
+
+function approvedOrderMatches(
+  orderData: PaypalOrderResponse,
+  order: PaypalReconcileOrder,
+  expectedTotal: number
+): boolean {
+  if (orderData.status !== "APPROVED") return false;
+  const units = Array.isArray(orderData.purchase_units)
+    ? orderData.purchase_units
+    : [];
+  const unit = units[0];
+  if (!unit || typeof unit !== "object") return false;
+  if (!purchaseUnitMatchesOrder(unit, order)) return false;
+
+  const currency =
+    typeof unit.amount?.currency_code === "string"
+      ? unit.amount.currency_code.trim().toLowerCase()
+      : "";
+  if (currency !== PAYPAL_ORDER_CURRENCY) return false;
+  const gross = parsePaypalAmountValue(unit.amount?.value);
+  if (gross == null) return false;
+  return roundMoney(gross) === roundMoney(expectedTotal);
 }
 
 function purchaseUnitMatchesOrder(
@@ -257,6 +282,8 @@ async function resolveOrderForVerification(
   accessToken: string,
   paypalOrderId: string,
   orderId: number | string,
+  expectedTotal: number,
+  order: PaypalReconcileOrder,
   deadline: ReconcileDeadline
 ): Promise<PaypalOrderResponse | null> {
   const orderData = await getOrder(
@@ -267,6 +294,8 @@ async function resolveOrderForVerification(
   );
   if (!orderData) return null;
   if (orderData.status === "COMPLETED") return orderData;
+
+  if (!approvedOrderMatches(orderData, order, expectedTotal)) return null;
 
   const attempt = await captureOrder(
     baseUrl,
@@ -318,6 +347,8 @@ export async function captureAndVerifyPaypalOrder(
       accessToken,
       trimmedOrderId,
       order.id,
+      expectedTotal,
+      order,
       deadline
     );
     if (!orderData) return { ok: false };
