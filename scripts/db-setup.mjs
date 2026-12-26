@@ -54,13 +54,6 @@ const MIGRATE_PROMPT_INPUT = "y\n";
 const BUILD_SECRET_FALLBACK =
   "db-setup-build-only-secret-not-for-auth-0123456789abcdef";
 
-// The deliberate "staging database not configured yet" sentinel. Vercel Preview
-// environments scope this as the `develop`-branch `DATABASE_URI` until the real
-// Neon `staging` branch connection string replaces it. It must never be treated
-// as a real database: connecting to it can only fail, so `db-setup` skips
-// migrations/seeding exactly as it does for an unset `DATABASE_URI`.
-const STAGING_DB_NOT_CONFIGURED_MARKER = "staging-db-not-configured";
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -77,18 +70,6 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** @param {Record<string, string | undefined>} [env] */
 export function hasDatabaseUri(env = process.env) {
   return Boolean(env.DATABASE_URI?.trim());
-}
-
-/**
- * True when the value is the deliberate "staging database not configured"
- * sentinel rather than a real connection string.
- * @param {string | undefined} value
- */
-export function isStagingDbNotConfigured(value) {
-  return (
-    typeof value === "string" &&
-    value.includes(STAGING_DB_NOT_CONFIGURED_MARKER)
-  );
 }
 
 /**
@@ -207,13 +188,6 @@ export async function runDbSetup({
   if (!hasDatabaseUri(env)) {
     log(
       "db:setup: DATABASE_URI is not set — skipping Payload migrations and bootstrap seed."
-    );
-    return { status: "skipped" };
-  }
-
-  if (isStagingDbNotConfigured(env.DATABASE_URI)) {
-    log(
-      "db:setup: DATABASE_URI is the staging not-configured sentinel — skipping Payload migrations and bootstrap seed (the public site still builds; /admin and /api fail at request time until the Neon staging branch is configured)."
     );
     return { status: "skipped" };
   }

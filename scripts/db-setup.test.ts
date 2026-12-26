@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import {
   isConcurrentDeployRace,
-  isStagingDbNotConfigured,
   isTransientDbError,
   runDbSetup,
   withBuildSecret,
@@ -51,23 +50,6 @@ describe("runDbSetup", () => {
 
     expect(result.status).toBe("skipped");
     expect(calls).toEqual([]);
-  });
-
-  it("skips migrations/seed when DATABASE_URI is the staging not-configured sentinel", async () => {
-    const { calls, runCommand } = recordsCalls([]);
-    const lines: string[] = [];
-    const result = await runDbSetup({
-      env: {
-        DATABASE_URI:
-          "postgres://staging-db-not-configured@127.0.0.1:5432/staging",
-      },
-      runCommand,
-      log: (line: string) => lines.push(line),
-    });
-
-    expect(result).toEqual({ status: "skipped" });
-    expect(calls).toEqual([]);
-    expect(lines.join("\n")).toContain("not-configured sentinel");
   });
 
   it("runs migrations then the bootstrap seed when DATABASE_URI is set", async () => {
@@ -209,23 +191,6 @@ describe("runDbSetup", () => {
       })
     ).rejects.toThrow(/migrations failed/);
     expect(runCommand).toHaveBeenCalledTimes(3);
-  });
-});
-
-describe("isStagingDbNotConfigured", () => {
-  it("recognises the staging not-configured sentinel", () => {
-    expect(
-      isStagingDbNotConfigured(
-        "postgres://staging-db-not-configured@127.0.0.1:5432/staging"
-      )
-    ).toBe(true);
-  });
-
-  it("ignores real connection strings and non-strings", () => {
-    expect(isStagingDbNotConfigured("postgres://localhost/gemprint")).toBe(
-      false
-    );
-    expect(isStagingDbNotConfigured(undefined)).toBe(false);
   });
 });
 
