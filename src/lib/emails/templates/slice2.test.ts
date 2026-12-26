@@ -132,6 +132,57 @@ describe("invoice-ready template — unpaid variant", () => {
   });
 });
 
+describe("invoice-ready template — enabled payment rails in How to pay", () => {
+  it("lists PayPal when enabled alongside Interac e-Transfer", () => {
+    const email = buildInvoiceReadyEmail(
+      buildInvoiceReadyData(invoiceOrder({ paymentStatus: "unpaid" }), {
+        siteUrl: SITE_URL,
+        hasCustomerLogin: true,
+        paymentMethods: [
+          { id: "paypal", label: "PayPal" },
+          { id: "interac", label: "Interac e-Transfer" },
+        ],
+      })
+    );
+    for (const body of [email.html, email.text]) {
+      expect(body).toContain("PayPal");
+      expect(body).toContain("Interac e-Transfer");
+      expect(body).not.toContain("Credit card");
+    }
+  });
+
+  it("omits PayPal and other disabled rails when only Interac e-Transfer is enabled", () => {
+    const email = buildInvoiceReadyEmail(
+      buildInvoiceReadyData(invoiceOrder({ paymentStatus: "unpaid" }), {
+        siteUrl: SITE_URL,
+        hasCustomerLogin: true,
+        paymentMethods: [{ id: "interac", label: "Interac e-Transfer" }],
+      })
+    );
+    for (const body of [email.html, email.text]) {
+      expect(body).toContain("Interac e-Transfer");
+      expect(body).not.toContain("PayPal");
+      expect(body).not.toContain("Credit card");
+    }
+  });
+
+  it("falls back to contact instructions when no online rail is enabled", () => {
+    const email = buildInvoiceReadyEmail(
+      buildInvoiceReadyData(invoiceOrder({ paymentStatus: "unpaid" }), {
+        siteUrl: SITE_URL,
+        hasCustomerLogin: true,
+        paymentMethods: [],
+      })
+    );
+    for (const body of [email.html, email.text]) {
+      expect(body).toContain("arrange payment");
+      expect(body).not.toContain("PayPal");
+      expect(body).not.toContain("Interac e-Transfer");
+      expect(body).not.toContain("Credit card");
+    }
+  });
+});
+
 describe("invoice-ready template — paid variant", () => {
   it("renders the PAID badge and paid date/method with no How-to-pay box", () => {
     const order = invoiceOrder({

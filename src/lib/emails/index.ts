@@ -1,5 +1,6 @@
 import { resolvePublicSiteUrl } from "@/lib/site-url";
 import type { Order } from "@/payload-types";
+import { enabledPaymentMethods } from "@/lib/payments/enabled";
 import type { Payload } from "payload";
 import {
   claimEmail,
@@ -265,6 +266,9 @@ async function prepareEmail(
   const siteUrl = resolvePublicSiteUrl();
   const hasCustomerLogin = recipient?.hasCustomerLogin ?? false;
   const recipientName = recipient?.name ?? null;
+  // Enabled payment rails drive the customer-facing payment copy so a rail
+  // (e.g. PayPal) is only advertised when it is actually configured.
+  const paymentMethods = enabledPaymentMethods();
 
   let built: BuiltEmail;
   switch (type) {
@@ -274,6 +278,7 @@ async function prepareEmail(
           siteUrl,
           hasCustomerLogin,
           recipientName,
+          paymentMethods,
         })
       );
       break;
@@ -292,6 +297,7 @@ async function prepareEmail(
           siteUrl,
           hasCustomerLogin,
           recipientName,
+          paymentMethods,
         })
       );
       break;

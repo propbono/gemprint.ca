@@ -1,4 +1,6 @@
 import { CartView } from "@/components/cart";
+import { NO_ENABLED_PAYMENT_METHODS_COPY } from "@/lib/payments/copy";
+import { getEnabledPaymentMethodSummary } from "@/lib/payments/registry";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import type { Metadata } from "next";
 
@@ -29,10 +31,12 @@ export function generateMetadata(): Metadata {
 }
 
 export default function CartPage() {
+  const paymentMethodsSummary =
+    getEnabledPaymentMethodSummary() ?? NO_ENABLED_PAYMENT_METHODS_COPY;
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-8 md:px-6 md:py-12">
       <h1 className="text-4xl font-bold tracking-tight">Your cart</h1>
-      <CartView />
+      <CartView paymentMethodsSummary={paymentMethodsSummary} />
     </div>
   );
 }

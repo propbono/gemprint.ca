@@ -1,4 +1,8 @@
 import { storedOptionLabels } from "@/lib/account-orders";
+import {
+  type PaymentMethodCopyInput,
+  resolvePaymentMethodsSummary,
+} from "@/lib/payments/copy";
 import type { Address, Order, PrintFile, Product } from "@/payload-types";
 import {
   ADDRESS as BUSINESS_ADDRESS,
@@ -54,6 +58,12 @@ export type OrderConfirmationData = {
   websiteUrl: string;
   payUrl: string;
   accountUrl: string | null;
+  /**
+   * Customer-facing summary of the enabled payment rails, e.g. "card via
+   * Stripe, PayPal, or Interac e-Transfer". `null` when the caller supplied an
+   * explicit empty enabled-rail list (no online rail configured).
+   */
+  paymentMethodsSummary: string | null;
 };
 
 function productNameOf(product: unknown): string {
@@ -168,6 +178,7 @@ export function buildOrderConfirmationData(
     siteUrl: string;
     hasCustomerLogin: boolean;
     recipientName?: string | null;
+    paymentMethods?: PaymentMethodCopyInput[];
   }
 ): OrderConfirmationData {
   const siteUrl = ctx.siteUrl.replace(/\/+$/, "");
@@ -193,6 +204,7 @@ export function buildOrderConfirmationData(
     websiteUrl: siteUrl,
     payUrl: `${siteUrl}/checkout/confirmation?order=${encodeURIComponent(orderNumber)}`,
     accountUrl,
+    paymentMethodsSummary: resolvePaymentMethodsSummary(ctx.paymentMethods),
   };
 }
 
@@ -266,7 +278,17 @@ ${row("HST (13%)", data.tax)}
 </table>`;
 }
 
-function nextStepsHtml(paid: boolean): string {
+function unpaidPaymentBody(summary: string | null): string {
+  if (summary === null) {
+    return "We'll follow up with payment instructions — your receipt is emailed the moment it clears.";
+  }
+  return `Pay by ${summary} — your receipt is emailed the moment it clears.`;
+}
+
+function nextStepsHtml(
+  paid: boolean,
+  paymentMethodsSummary: string | null
+): string {
   const steps: Array<{ title: string; body: string }> = [
     paid
       ? {
@@ -275,7 +297,7 @@ function nextStepsHtml(paid: boolean): string {
         }
       : {
           title: "Complete payment.",
-          body: "Card or Interac e-Transfer \u2014 your receipt is emailed the moment it clears.",
+          body: unpaidPaymentBody(paymentMethodsSummary),
         },
     {
       title: "Artwork check.",
@@ -357,7 +379,7 @@ export function buildOrderConfirmationEmail(
     data.accountUrl
       ? `<p style="margin:0 0 26px 0;font-family:${FONT_SANS};font-size:13px;line-height:1.6;color:${COLORS.muted};">Prefer to look later? <a href="${escapeHref(data.accountUrl)}" style="color:${COLORS.link};text-decoration:underline;">View this order in your account</a>.</p>`
       : `<p style="margin:0 0 26px 0;font-family:${FONT_SANS};font-size:13px;line-height:1.6;color:${COLORS.muted};">Keep this email for your records.</p>`,
-    nextStepsHtml(paid),
+    nextStepsHtml(paid, data.paymentMethodsSummary),
     data.delivery
       ? `${headingHtml(data.delivery.label, { size: 16, marginBottom: 8 })}
 <p style="margin:0 0 24px 0;font-family:${FONT_SANS};font-size:14px;line-height:1.6;color:${COLORS.body};">
@@ -429,7 +451,9 @@ function buildTextBody(
   lines.push(
     data.paymentStatus === "paid"
       ? "1. Payment received — thank you, your order is queued for production."
-      : "1. Complete payment — card or Interac e-Transfer; your receipt is emailed the moment it clears.",
+      : data.paymentMethodsSummary === null
+        ? "1. Complete payment — we'll follow up with payment instructions; your receipt is emailed the moment it clears."
+        : `1. Complete payment — pay by ${data.paymentMethodsSummary}; your receipt is emailed the moment it clears.`,
     "2. Artwork check — a real person reviews every file for bleed and resolution.",
     "3. Print & ship — we email your tracking number as soon as it leaves the shop.",
     ""

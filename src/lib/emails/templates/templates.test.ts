@@ -195,6 +195,51 @@ describe("order confirmation template", () => {
     expect(email.html).toContain("Pickup in Toronto");
     expect(email.html).toContain("315-2 Lambertlodge Ave");
   });
+  it("advertises only the enabled payment rails in the payment step", () => {
+    const order = makeOrder();
+    const withPaypal = buildOrderConfirmationEmail(
+      buildOrderConfirmationData(order, {
+        siteUrl: SITE_URL,
+        hasCustomerLogin: true,
+        paymentMethods: [
+          { id: "stripe", label: "Card — Stripe" },
+          { id: "paypal", label: "PayPal" },
+          { id: "interac", label: "Interac e-Transfer" },
+        ],
+      })
+    );
+    for (const body of [withPaypal.html, withPaypal.text]) {
+      expect(body).toContain("PayPal");
+      expect(body).toContain("card via Stripe, PayPal, or Interac e-Transfer");
+    }
+
+    const withoutPaypal = buildOrderConfirmationEmail(
+      buildOrderConfirmationData(order, {
+        siteUrl: SITE_URL,
+        hasCustomerLogin: true,
+        paymentMethods: [
+          { id: "stripe", label: "Card — Stripe" },
+          { id: "interac", label: "Interac e-Transfer" },
+        ],
+      })
+    );
+    for (const body of [withoutPaypal.html, withoutPaypal.text]) {
+      expect(body).not.toContain("PayPal");
+      expect(body).toContain("card via Stripe or Interac e-Transfer");
+    }
+
+    const none = buildOrderConfirmationEmail(
+      buildOrderConfirmationData(order, {
+        siteUrl: SITE_URL,
+        hasCustomerLogin: true,
+        paymentMethods: [],
+      })
+    );
+    for (const body of [none.html, none.text]) {
+      expect(body).not.toContain("PayPal");
+      expect(body).toContain("follow up with payment instructions");
+    }
+  });
 });
 
 describe("payment receipt template", () => {

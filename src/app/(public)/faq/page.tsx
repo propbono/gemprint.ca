@@ -7,7 +7,8 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { FAQ_ITEMS, FAQ_LD_SCHEMA } from "@/utils/constants";
+import { FAQ_ITEMS } from "@/utils/constants";
+import { getEnabledPaymentMethodSummary } from "@/lib/payments/registry";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 
 export async function generateMetadata() {
@@ -43,6 +44,29 @@ export async function generateMetadata() {
 }
 
 export default function Faq() {
+  const paymentSummary = getEnabledPaymentMethodSummary();
+  const items = FAQ_ITEMS.map((item) =>
+    item.title === "What are the methods of payment?"
+      ? {
+          ...item,
+          text: paymentSummary
+            ? `You can pay by ${paymentSummary}. For returning customers we are also accepting cheques.`
+            : "Please contact us to arrange payment by phone or email. For returning customers we are also accepting cheques.",
+        }
+      : item
+  );
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map((faq) => ({
+      "@type": "Question",
+      name: faq.title,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: faq.text,
+      },
+    })),
+  };
   return (
     <Container>
       <div className="mx-auto max-w-3xl">
@@ -51,7 +75,7 @@ export default function Faq() {
         </p>
         <Heading as="h1">Printing FAQs in Toronto</Heading>
         <Accordion type="multiple" className="mt-6 flex flex-col gap-3">
-          {FAQ_ITEMS.map(({ title, text }) => (
+          {items.map(({ title, text }) => (
             <AccordionItem
               key={title}
               value={title}
@@ -63,7 +87,7 @@ export default function Faq() {
           ))}
         </Accordion>
       </div>
-      <JsonLd id="schema-faq" data={FAQ_LD_SCHEMA} />
+      <JsonLd id="schema-faq" data={faqSchema} />
     </Container>
   );
 }

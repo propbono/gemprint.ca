@@ -1,7 +1,7 @@
 import { roundMoney } from "@/lib/money";
 import { getPayload } from "payload";
 import config from "../../../../payload.config";
-import { isEnabledFlag, paymentsGloballyEnabled } from "../flags";
+import { paypalEnabled } from "../enabled";
 import type {
   NormalizedPaymentEvent,
   PaymentOrder,
@@ -48,26 +48,7 @@ export {
  * order id) reduces to `ignored` (200, never retried).
  */
 
-/**
- * PayPal is enabled only when BOTH REST app credentials are present AND the
- * webhook id is configured AND the shared flags allow it. The global
- * `PAYMENTS_ENABLED` switch is checked FIRST (fail-closed: only `true`/`1` or
- * blank keeps payments on); then `PAYPAL_PAYMENTS_ENABLED` applies the same
- * rule to this rail (unset/blank defaults to enabled when credentials exist).
- *
- * `PAYPAL_WEBHOOK_ID` gates the rail too: without a verified-webhook backstop
- * a capture can succeed on the return trip and then fail to converge on
- * `markOrderPaid` (deadline expiry, transient error, client disconnect),
- * which would leave a charged order stuck in `pending`.
- */
-export function paypalEnabled(
-  env: Record<string, string | undefined> = process.env
-): boolean {
-  if (!paymentsGloballyEnabled(env)) return false;
-  if (!isEnabledFlag(env.PAYPAL_PAYMENTS_ENABLED)) return false;
-  if (paypalCredentials(env) == null) return false;
-  return (env.PAYPAL_WEBHOOK_ID ?? "").trim() !== "";
-}
+export { paypalEnabled };
 
 /** The origin used to build absolute return/cancel URLs. */
 function resolveOrigin(

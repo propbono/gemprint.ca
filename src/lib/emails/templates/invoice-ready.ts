@@ -1,4 +1,8 @@
 import { interacReceiverEmail } from "@/lib/payments/interac-config";
+import {
+  type PaymentMethodCopyInput,
+  paymentMethodCopyLabel,
+} from "@/lib/payments/copy";
 import { safeTrackingUrl } from "@/lib/tracking";
 import type { Client, Order } from "@/payload-types";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
@@ -62,7 +66,32 @@ export type InvoiceReadyData = {
   payUrl: string | null;
   interacEmail: string;
   interacAmountLabel: string;
+  /**
+   * Enabled payment rails in registry order, or `null` when the caller did not
+   * supply the list (pure-template fallback: Interac e-Transfer + credit card).
+   * An empty array means no online rail is currently enabled.
+   */
+  paymentMethods: PaymentMethodCopyInput[] | null;
 };
+
+type InvoicePaymentRail = { id: string; label: string };
+
+const LEGACY_INVOICE_RAILS: InvoicePaymentRail[] = [
+  { id: "interac", label: "Interac e-Transfer" },
+  { id: "stripe", label: "Credit card" },
+];
+
+function invoiceRails(data: InvoiceReadyData): InvoicePaymentRail[] {
+  if (data.paymentMethods === null) return LEGACY_INVOICE_RAILS;
+  return data.paymentMethods.map((method) => ({
+    id: method.id.trim().toLowerCase(),
+    label: paymentMethodCopyLabel(method.id, method.label),
+  }));
+}
+
+function stepLetter(index: number): string {
+  return index < 26 ? String.fromCharCode(65 + index) : String(index + 1);
+}
 
 function nonEmpty(value: string | null | undefined): string | null {
   if (typeof value !== "string") return null;
@@ -88,6 +117,7 @@ export function buildInvoiceReadyData(
     hasCustomerLogin: boolean;
     recipientName?: string | null;
     billToName?: string | null;
+    paymentMethods?: PaymentMethodCopyInput[];
   }
 ): InvoiceReadyData {
   const siteUrl = ctx.siteUrl.replace(/\/+$/, "");
@@ -137,6 +167,13 @@ export function buildInvoiceReadyData(
     payUrl,
     interacEmail: interacReceiverEmail(),
     interacAmountLabel: formatCad(total),
+    paymentMethods:
+      ctx.paymentMethods === undefined
+        ? null
+        : ctx.paymentMethods.map((method) => ({
+            id: method.id,
+            label: method.label ?? null,
+          })),
   };
 }
 
@@ -233,27 +270,52 @@ ${row("HST (13%)", data.tax)}
 </table>`;
 }
 
+function phoneLinkHtml(): string {
+  return `<a href="tel:${escapeHref(PHONE_TEL)}" style="color:${COLORS.link};text-decoration:underline;">${escapeHtml(PHONE_DISPLAY)}</a>`;
+}
+
+function payOnlineStepHtml(label: string, data: InvoiceReadyData): string {
+  if (data.payUrl) {
+    return `<strong style="color:${COLORS.ink};">${escapeHtml(label)}</strong> &mdash; <a href="${escapeHref(data.payUrl)}" style="color:${COLORS.link};text-decoration:underline;">pay online</a> from the order confirmation page.`;
+  }
+  return `<strong style="color:${COLORS.ink};">${escapeHtml(label)}</strong> &mdash; reply to this email or call ${phoneLinkHtml()} and we&rsquo;ll send a secure payment link.`;
+}
+
+function invoiceRailStepHtml(
+  rail: InvoicePaymentRail,
+  data: InvoiceReadyData
+): string {
+  if (rail.id === "interac") {
+    return `<strong style="color:${COLORS.ink};">Interac e-Transfer</strong> ${escapeHtml(data.interacAmountLabel)} to <a href="mailto:${escapeHref(data.interacEmail)}" style="color:${COLORS.link};text-decoration:underline;">${escapeHtml(data.interacEmail)}</a>, with <strong style="color:${COLORS.ink};font-family:${FONT_MONO};">${escapeHtml(data.orderNumber)}</strong> in the message field. Auto-deposit is on &mdash; no security question needed.`;
+  }
+  return payOnlineStepHtml(rail.label, data);
+}
+
 function howToPayHtml(data: InvoiceReadyData): string {
-  const cardStep = data.payUrl
-    ? `<strong style="color:${COLORS.ink};">Credit card</strong> &mdash; <a href="${escapeHref(data.payUrl)}" style="color:${COLORS.link};text-decoration:underline;">pay online</a> from the order confirmation page.`
-    : `<strong style="color:${COLORS.ink};">Credit card</strong> &mdash; reply to this email or call <a href="tel:${escapeHref(PHONE_TEL)}" style="color:${COLORS.link};text-decoration:underline;">${escapeHtml(PHONE_DISPLAY)}</a> and we&rsquo;ll send a secure payment link.`;
+  const rails = invoiceRails(data);
+  const rows =
+    rails.length === 0
+      ? `<tr>
+          <td style="padding:0;font-family:${FONT_SANS};font-size:14px;line-height:1.55;color:${COLORS.body};">
+            Reply to this email or call ${phoneLinkHtml()} and we&rsquo;ll arrange payment.
+          </td>
+        </tr>`
+      : rails
+          .map(
+            (rail, index) => `<tr>
+          <td width="26" valign="top" style="padding:0 0 ${index === rails.length - 1 ? 0 : 10}px 0;font-family:${FONT_MONO};font-size:13px;font-weight:700;color:${COLORS.warningText};">${stepLetter(index)}</td>
+          <td valign="top" style="padding:0 0 ${index === rails.length - 1 ? 0 : 10}px 0;font-family:${FONT_SANS};font-size:14px;line-height:1.55;color:${COLORS.body};">
+            ${invoiceRailStepHtml(rail, data)}
+          </td>
+        </tr>`
+          )
+          .join("\n");
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;background-color:${COLORS.warningBg};border:1px solid #f0dfb9;border-radius:10px;">
   <tr>
     <td style="padding:18px 20px;">
       ${headingHtml("How to pay", { size: 16, marginBottom: 10 })}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-        <tr>
-          <td width="26" valign="top" style="padding:0 0 10px 0;font-family:${FONT_MONO};font-size:13px;font-weight:700;color:${COLORS.warningText};">A</td>
-          <td valign="top" style="padding:0 0 10px 0;font-family:${FONT_SANS};font-size:14px;line-height:1.55;color:${COLORS.body};">
-            <strong style="color:${COLORS.ink};">Interac e-Transfer</strong> ${escapeHtml(data.interacAmountLabel)} to <a href="mailto:${escapeHref(data.interacEmail)}" style="color:${COLORS.link};text-decoration:underline;">${escapeHtml(data.interacEmail)}</a>, with <strong style="color:${COLORS.ink};font-family:${FONT_MONO};">${escapeHtml(data.orderNumber)}</strong> in the message field. Auto-deposit is on &mdash; no security question needed.
-          </td>
-        </tr>
-        <tr>
-          <td width="26" valign="top" style="padding:0;font-family:${FONT_MONO};font-size:13px;font-weight:700;color:${COLORS.warningText};">B</td>
-          <td valign="top" style="padding:0;font-family:${FONT_SANS};font-size:14px;line-height:1.55;color:${COLORS.body};">
-            ${cardStep}
-          </td>
-        </tr>
+        ${rows}
       </table>
     </td>
   </tr>
@@ -378,16 +440,36 @@ function textAccountLines(data: InvoiceReadyData): string[] {
   return [];
 }
 
+function invoiceRailStepText(
+  rail: InvoicePaymentRail,
+  data: InvoiceReadyData
+): string {
+  if (rail.id === "interac") {
+    return `Interac e-Transfer ${data.interacAmountLabel} to ${data.interacEmail}, with ${data.orderNumber} in the message field. Auto-deposit is on — no security question needed.`;
+  }
+  if (data.payUrl) {
+    return `${rail.label} — pay online from the order confirmation page: ${data.payUrl}`;
+  }
+  return `${rail.label} — reply to this email or call ${PHONE_DISPLAY} and we'll send a secure payment link.`;
+}
+
 function textHowToPayLines(data: InvoiceReadyData): string[] {
   if (data.paid) return [];
-  const card = data.payUrl
-    ? `B. Credit card — pay online from the order confirmation page: ${data.payUrl}`
-    : `B. Credit card — reply to this email or call ${PHONE_DISPLAY} and we'll send a secure payment link.`;
+  const rails = invoiceRails(data);
+  if (rails.length === 0) {
+    return [
+      "",
+      "How to pay",
+      `Reply to this email or call ${PHONE_DISPLAY} and we'll arrange payment.`,
+    ];
+  }
   return [
     "",
     "How to pay",
-    `A. Interac e-Transfer ${data.interacAmountLabel} to ${data.interacEmail}, with ${data.orderNumber} in the message field. Auto-deposit is on — no security question needed.`,
-    card,
+    ...rails.map(
+      (rail, index) =>
+        `${stepLetter(index)}. ${invoiceRailStepText(rail, data)}`
+    ),
   ];
 }
 

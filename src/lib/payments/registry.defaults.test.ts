@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  getEnabledPaymentMethodSummary,
   getEnabledPaymentProviders,
   getPaymentMethodOptions,
   getPaymentProvider,
@@ -142,5 +143,30 @@ describe("default payment registry", () => {
     process.env.PAYPAL_WEBHOOK_ID = "paypal_webhook_id";
     process.env.PAYMENTS_ENABLED = "false";
     expect(getPaymentMethodOptions()).toEqual([]);
+  });
+
+  it("includes PayPal in the customer-facing payment summary only when enabled", () => {
+    process.env.STRIPE_SECRET_KEY = "sk_test_123";
+    expect(getEnabledPaymentMethodSummary()).toBe(
+      "card via Stripe or Interac e-Transfer"
+    );
+
+    process.env.PAYPAL_CLIENT_ID = "paypal_client_id";
+    process.env.PAYPAL_CLIENT_SECRET = "paypal_client_secret";
+    process.env.PAYPAL_WEBHOOK_ID = "paypal_webhook_id";
+    expect(getEnabledPaymentMethodSummary()).toBe(
+      "card via Stripe, PayPal, or Interac e-Transfer"
+    );
+
+    process.env.PAYPAL_PAYMENTS_ENABLED = "false";
+    expect(getEnabledPaymentMethodSummary()).toBe(
+      "card via Stripe or Interac e-Transfer"
+    );
+  });
+
+  it("returns null for the summary when every rail is hidden", () => {
+    process.env.INTERAC_ETRANSFER_ENABLED = "false";
+    process.env.STRIPE_SECRET_KEY = "";
+    expect(getEnabledPaymentMethodSummary()).toBeNull();
   });
 });
