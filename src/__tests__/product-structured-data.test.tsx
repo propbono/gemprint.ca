@@ -3,6 +3,7 @@ import { DEFAULT_SHIPPING_PRICING } from "@/lib/checkout";
 import { getActiveProductBySlug, getPricing } from "@/lib/payload-data";
 import {
   absoluteHttpsUrl,
+  merchantReturnPolicy,
   productDescriptionFor,
   productJsonLd,
   productShippingDetails,
@@ -131,7 +132,7 @@ describe("ProductPage Product JSON-LD", () => {
     expect(ld.description).toBe("Premium 14pt business cards.");
   });
 
-  it("emits per-band offer shipping details for Canada and no return policy", async () => {
+  it("emits the merchant return policy on the offer alongside shipping details", async () => {
     const ld = await renderProductPage(baseProduct);
     const offers = ld.offers as Record<string, unknown>;
     expect(offers["@type"]).toBe("Offer");
@@ -162,7 +163,12 @@ describe("ProductPage Product JSON-LD", () => {
       expect(destination.addressCountry).toBe("CA");
       expect(typeof destination.postalCodePrefix).toBe("string");
     }
-    expect(offers.hasMerchantReturnPolicy).toBeUndefined();
+    expect(offers.hasMerchantReturnPolicy).toEqual({
+      "@type": "MerchantReturnPolicy",
+      applicableCountry: "CA",
+      returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
+      merchantReturnLink: "https://gemprint.ca/return-refund-policy",
+    });
   });
 
   it("does not fabricate ratings or reviews", async () => {
@@ -172,11 +178,19 @@ describe("ProductPage Product JSON-LD", () => {
     const serialized = JSON.stringify(ld);
     expect(serialized).not.toContain("aggregateRating");
     expect(serialized).not.toContain("ratingValue");
-    expect(serialized).not.toContain("hasMerchantReturnPolicy");
   });
 });
 
 describe("product structured data helpers", () => {
+  it("emits the exact merchant return policy for Canada", () => {
+    expect(merchantReturnPolicy()).toEqual({
+      "@type": "MerchantReturnPolicy",
+      applicableCountry: "CA",
+      returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
+      merchantReturnLink: "https://gemprint.ca/return-refund-policy",
+    });
+  });
+
   it("resolves relative paths to absolute https URLs and keeps absolute ones", () => {
     expect(absoluteHttpsUrl("/images/products/a.webp")).toBe(
       "https://gemprint.ca/images/products/a.webp"

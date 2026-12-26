@@ -58,6 +58,7 @@ describe("mainPageEntries", () => {
       "https://gemprint.ca/contact-us",
       "https://gemprint.ca/print-products",
       "https://gemprint.ca/faq",
+      "https://gemprint.ca/return-refund-policy",
     ]);
     for (const entry of mainPageEntries(NOW)) {
       expect(entry.lastModified).toEqual(NOW);
@@ -90,6 +91,7 @@ describe("buildSitemapEntries", () => {
       "https://gemprint.ca/contact-us",
       "https://gemprint.ca/print-products",
       "https://gemprint.ca/faq",
+      "https://gemprint.ca/return-refund-policy",
       "https://gemprint.ca/print-products/business-cards",
       "https://gemprint.ca/print-products/flyers",
       "https://gemprint.ca/print-products/business-cards/aq-business-cards",

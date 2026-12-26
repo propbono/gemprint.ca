@@ -16,6 +16,7 @@ const MAIN_PAGE_URLS = [
   "https://gemprint.ca/contact-us",
   "https://gemprint.ca/print-products",
   "https://gemprint.ca/faq",
+  "https://gemprint.ca/return-refund-policy",
 ];
 
 describe("sitemap route", () => {

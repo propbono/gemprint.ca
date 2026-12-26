@@ -234,6 +234,31 @@ describe("category page (rebuild kit v2)", () => {
     ).toHaveAttribute("href", "/print-products/flyers/flyers-100lb-gloss-text");
   });
 
+  it("includes the merchant return policy on category product offers", async () => {
+    const element = await Category({
+      params: Promise.resolve({ category: "business-cards" }),
+    });
+    render(element);
+
+    const listScript = document.querySelector(
+      'script#schema-products[type="application/ld+json"]'
+    );
+    expect(listScript).toBeTruthy();
+    const list = JSON.parse(listScript?.innerHTML ?? "{}") as {
+      itemListElement: {
+        item: { offers?: Record<string, unknown> };
+      }[];
+    };
+    const offers = list.itemListElement[0]?.item.offers;
+    expect(offers).toBeTruthy();
+    expect(offers?.hasMerchantReturnPolicy).toEqual({
+      "@type": "MerchantReturnPolicy",
+      applicableCountry: "CA",
+      returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
+      merchantReturnLink: "https://gemprint.ca/return-refund-policy",
+    });
+  });
+
   it("uses the kit copy for metadata", async () => {
     const metadata = await generateMetadata({
       params: Promise.resolve({ category: "business-cards" }),
