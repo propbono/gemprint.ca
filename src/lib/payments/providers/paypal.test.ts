@@ -990,4 +990,98 @@ describe("resolveApprovedPaypalWebhook", () => {
     expect(result).toEqual(event);
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
+
+  it("returns the event unchanged without capturing when the approved amount mismatches", async () => {
+    mocks.getPayload.mockResolvedValue({
+      findByID: vi.fn(async () => ({
+        id: 42,
+        orderNumber: "GEM-1530",
+        totals: { total: 150.86 },
+        paymentStatus: "pending",
+        paymentProvider: "paypal",
+        paymentReference: "PAYPAL-ORDER-1",
+      })),
+    });
+    mocks.fetch.mockImplementation(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url.endsWith("/v1/oauth2/token")) {
+          return jsonResponse({ access_token: ACCESS_TOKEN });
+        }
+        if (
+          url.endsWith("/v2/checkout/orders/PAYPAL-ORDER-1") &&
+          method === "GET"
+        ) {
+          return jsonResponse({
+            id: "PAYPAL-ORDER-1",
+            status: "APPROVED",
+            purchase_units: [
+              {
+                custom_id: "42",
+                invoice_id: "GEM-1530",
+                amount: { currency_code: "CAD", value: "999.99" },
+              },
+            ],
+          });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }
+    );
+
+    const event = approvedEvent();
+    const result = await resolveApprovedPaypalWebhook(event);
+
+    expect(result).toEqual(event);
+    expect(
+      mocks.fetch.mock.calls.some(([url]) => String(url).endsWith("/capture"))
+    ).toBe(false);
+  });
+
+  it("throws when the capture fails transiently", async () => {
+    mocks.getPayload.mockResolvedValue({
+      findByID: vi.fn(async () => ({
+        id: 42,
+        orderNumber: "GEM-1530",
+        totals: { total: 150.86 },
+        paymentStatus: "pending",
+        paymentProvider: "paypal",
+        paymentReference: "PAYPAL-ORDER-1",
+      })),
+    });
+    mocks.fetch.mockImplementation(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url.endsWith("/v1/oauth2/token")) {
+          return jsonResponse({ access_token: ACCESS_TOKEN });
+        }
+        if (
+          url.endsWith("/v2/checkout/orders/PAYPAL-ORDER-1") &&
+          method === "GET"
+        ) {
+          return jsonResponse({
+            id: "PAYPAL-ORDER-1",
+            status: "APPROVED",
+            purchase_units: [
+              {
+                custom_id: "42",
+                invoice_id: "GEM-1530",
+                amount: { currency_code: "CAD", value: "150.86" },
+              },
+            ],
+          });
+        }
+        if (url.endsWith("/capture") && method === "POST") {
+          return jsonResponse({ name: "INTERNAL_SERVER_ERROR" }, 500);
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }
+    );
+
+    const event = approvedEvent();
+    await expect(resolveApprovedPaypalWebhook(event)).rejects.toThrow(
+      "paypal approved order capture failed"
+    );
+  });
 });

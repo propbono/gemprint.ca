@@ -41,8 +41,9 @@ import {
  * Never trusts a client amount. The return-trip helper never throws: a missing
  * credential, network/timeout error, or any mismatch resolves to `"pending"`
  * so the confirmation page always renders while the webhook remains the
- * backstop. The webhook resolver treats a failed capture/verification as
- * retryable (router 500) so PayPal redelivers.
+ * backstop. The webhook resolver treats a pre-capture amount/currency/identity
+ * or non-approved-order mismatch as permanent (ignored 200, no capture) and
+ * only transient token/network/5xx failures as retryable (router 500).
  *
  * The whole sequence shares ONE overall deadline (`PAYPAL_RECONCILE_TIMEOUT_MS`,
  * 8s): each REST call receives only the time remaining in that budget, so the
@@ -67,9 +68,11 @@ export type PaypalReconcileOrder = {
 
 export type PaypalReconcileResult = "paid" | "pending";
 
+export type PaypalCaptureFailureReason = "permanent" | "transient";
+
 export type PaypalCaptureResult =
   | { ok: true; reference: string; gross: number }
-  | { ok: false };
+  | { ok: false; reason: PaypalCaptureFailureReason };
 
 type PaypalAmountShape = {
   currency_code?: unknown;
@@ -274,9 +277,16 @@ function verifiedCapture(
 
 /**
  * Capture an approved PayPal order (or re-read an already-captured one) until
- * we have the final order representation to verify. Returns `null` when the
- * order cannot be resolved/confirmed (kept pending).
+ * we have the final order representation to verify. Returns `transient` when
+ * the order cannot be resolved because of a network/5xx failure, and
+ * `permanent-mismatch` when a pre-capture amount/currency/identity or
+ * non-approved-order condition means it must never be captured.
  */
+type ResolveOrderForVerificationResult =
+  | { kind: "order"; order: PaypalOrderResponse }
+  | { kind: "permanent-mismatch" }
+  | { kind: "transient" };
+
 async function resolveOrderForVerification(
   baseUrl: string,
   accessToken: string,
@@ -285,17 +295,21 @@ async function resolveOrderForVerification(
   expectedTotal: number,
   order: PaypalReconcileOrder,
   deadline: ReconcileDeadline
-): Promise<PaypalOrderResponse | null> {
+): Promise<ResolveOrderForVerificationResult> {
   const orderData = await getOrder(
     baseUrl,
     accessToken,
     paypalOrderId,
     deadline
   );
-  if (!orderData) return null;
-  if (orderData.status === "COMPLETED") return orderData;
+  if (!orderData) return { kind: "transient" };
+  if (orderData.status === "COMPLETED") {
+    return { kind: "order", order: orderData };
+  }
 
-  if (!approvedOrderMatches(orderData, order, expectedTotal)) return null;
+  if (!approvedOrderMatches(orderData, order, expectedTotal)) {
+    return { kind: "permanent-mismatch" };
+  }
 
   const attempt = await captureOrder(
     baseUrl,
@@ -304,18 +318,26 @@ async function resolveOrderForVerification(
     orderId,
     deadline
   );
-  if (attempt.order) return attempt.order;
-  if (!attempt.alreadyCaptured) return null;
+  if (attempt.order) return { kind: "order", order: attempt.order };
+  if (!attempt.alreadyCaptured) return { kind: "transient" };
 
-  return getOrder(baseUrl, accessToken, paypalOrderId, deadline);
+  const refreshed = await getOrder(
+    baseUrl,
+    accessToken,
+    paypalOrderId,
+    deadline
+  );
+  if (!refreshed) return { kind: "transient" };
+  return { kind: "order", order: refreshed };
 }
 
 /**
  * Capture (when needed) and verify a PayPal Order against the server order
  * without marking anything paid. Shared by the return-trip reconciliation and
- * the `CHECKOUT.ORDER.APPROVED` webhook resolver. Never throws; `{ ok: false }`
- * on any missing config, network/timeout error, or amount/currency/order
- * mismatch.
+ * the `CHECKOUT.ORDER.APPROVED` webhook resolver. Never throws; `{ ok: false,
+ * reason: "permanent" }` for a pre-capture amount/currency/identity or
+ * non-approved-order mismatch, `{ ok: false, reason: "transient" }` for
+ * missing config, network/timeout/5xx, or post-capture verification failures.
  */
 export async function captureAndVerifyPaypalOrder(
   order: PaypalReconcileOrder,
@@ -326,23 +348,25 @@ export async function captureAndVerifyPaypalOrder(
   const trimmedOrderId =
     typeof paypalOrderId === "string" ? paypalOrderId.trim() : "";
   const expectedTotal = order.totals?.total;
-  if (!credentials || trimmedOrderId === "") return { ok: false };
+  if (!credentials || trimmedOrderId === "") {
+    return { ok: false, reason: "transient" };
+  }
   if (typeof expectedTotal !== "number" || !Number.isFinite(expectedTotal)) {
-    return { ok: false };
+    return { ok: false, reason: "transient" };
   }
 
   const baseUrl = paypalApiBase();
   const deadline = makeDeadline(timeoutMs);
   try {
     const tokenBudget = deadline.remaining();
-    if (tokenBudget <= 0) return { ok: false };
+    if (tokenBudget <= 0) return { ok: false, reason: "transient" };
     const accessToken = await fetchPaypalAccessToken(credentials, {
       baseUrl,
       timeoutMs: tokenBudget,
     });
-    if (!accessToken) return { ok: false };
+    if (!accessToken) return { ok: false, reason: "transient" };
 
-    const orderData = await resolveOrderForVerification(
+    const resolved = await resolveOrderForVerification(
       baseUrl,
       accessToken,
       trimmedOrderId,
@@ -351,14 +375,20 @@ export async function captureAndVerifyPaypalOrder(
       order,
       deadline
     );
-    if (!orderData) return { ok: false };
+    if (resolved.kind !== "order") {
+      return {
+        ok: false,
+        reason:
+          resolved.kind === "permanent-mismatch" ? "permanent" : "transient",
+      };
+    }
 
-    const verified = verifiedCapture(orderData, order, expectedTotal);
-    if (!verified) return { ok: false };
+    const verified = verifiedCapture(resolved.order, order, expectedTotal);
+    if (!verified) return { ok: false, reason: "transient" };
 
     return { ok: true, reference: verified.captureId, gross: verified.gross };
   } catch {
-    return { ok: false };
+    return { ok: false, reason: "transient" };
   }
 }
 

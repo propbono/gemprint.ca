@@ -485,9 +485,11 @@ async function verifyAndParseWebhook(
  * independent of the browser: a buyer who closes the tab after approving is
  * still captured.
  *
- * Throws on any capture/verification failure so the router answers a retryable
- * 500 and records nothing (PayPal redelivers). Foreign or unknown orders (no
- * matching Gemprint order) stay `ignored` (200).
+ * Throws only on transient capture failures (token/network/5xx) so the router
+ * answers a retryable 500 and records nothing (PayPal redelivers). A
+ * pre-capture amount/currency/identity or non-approved-order mismatch returns
+ * the event unchanged (`ignored`, 200) without capturing. Foreign or unknown
+ * orders (no matching Gemprint order) stay `ignored` (200).
  */
 export async function resolveApprovedPaypalWebhook(
   event: NormalizedPaymentEvent
@@ -506,6 +508,7 @@ export async function resolveApprovedPaypalWebhook(
     paypalOrderId
   );
   if (!captured.ok) {
+    if (captured.reason === "permanent") return event;
     throw new Error("paypal approved order capture failed");
   }
 
