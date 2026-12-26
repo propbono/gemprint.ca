@@ -270,6 +270,7 @@ describe("checkout confirmation — PayPal return capture/reconciliation", () =>
   it("offers the PayPal retry button when a PayPal payment was cancelled", async () => {
     vi.stubEnv("PAYPAL_CLIENT_ID", "paypal_client_id");
     vi.stubEnv("PAYPAL_CLIENT_SECRET", "paypal_client_secret");
+    vi.stubEnv("PAYPAL_WEBHOOK_ID", "paypal_webhook_id");
     vi.stubEnv("PAYMENTS_ENABLED", "");
     vi.stubEnv("PAYPAL_PAYMENTS_ENABLED", "");
     const pending = fakeOrder({
