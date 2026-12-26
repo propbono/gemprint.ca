@@ -1,4 +1,4 @@
-import "@testing-library/jest-dom";
+import "@testing-library/jest-dom/vitest";
 
 // jsdom-only shims; skipped for unit tests that opt into the node environment.
 if (typeof window !== "undefined") {
