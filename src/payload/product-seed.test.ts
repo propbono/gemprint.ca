@@ -9,6 +9,7 @@ import {
   paperFinishFor,
   runProductSeed,
   seedDesignFeeFor,
+  seedMarkupFor,
   sortOptionGroups,
 } from "./product-seed.mjs";
 
@@ -79,6 +80,38 @@ describe("buildSeedPlan", () => {
     expect(seedDesignFeeFor("flyers")).toBe(40);
     expect(seedDesignFeeFor("signs")).toBe(49);
     expect(seedDesignFeeFor("something-else")).toBe(49);
+  });
+
+  it("seeds markup 2.5 for every business-cards product (14pt, 16pt, 18pt)", () => {
+    const businessCards = plan.products.filter(
+      (product) => product.categorySlug === "business-cards"
+    );
+    expect(businessCards).toHaveLength(6);
+    expect(
+      new Set(businessCards.map((product) => product.data.markup))
+    ).toEqual(new Set([2.5]));
+    expect(
+      businessCards.map((product) => product.data.sinaLiteProductId).sort()
+    ).toEqual(["10", "15", "16", "2", "7", "9"]);
+    for (const slug of ["business-cards-16pt-aq", "business-cards-16pt-uv"]) {
+      expect(
+        businessCards.find((product) => product.slug === slug)?.data.markup
+      ).toBe(2.5);
+    }
+    expect(seedMarkupFor("business-cards")).toBe(2.5);
+  });
+
+  it("leaves the markup unset for non-business-card categories", () => {
+    const others = plan.products.filter(
+      (product) => product.categorySlug !== "business-cards"
+    );
+    expect(others.length).toBeGreaterThan(0);
+    for (const product of others) {
+      expect("markup" in product.data).toBe(false);
+      expect(product.data.markup).toBeUndefined();
+    }
+    expect(seedMarkupFor("flyers")).toBeUndefined();
+    expect(seedMarkupFor("postcards")).toBeUndefined();
   });
 
   it("treats an already-seeded catalogue as complete (nothing missing)", () => {
@@ -328,6 +361,11 @@ describe("16pt business cards (live SinaLite snapshot)", () => {
   const aq = bySlug.get("business-cards-16pt-aq");
   const uv = bySlug.get("business-cards-16pt-uv");
 
+  it("seeds markup 2.5 on the 16pt products (SKUs 15 and 16)", () => {
+    expect(aq?.data.markup).toBe(2.5);
+    expect(uv?.data.markup).toBe(2.5);
+  });
+
   function optionGroup(product: typeof aq, group: string) {
     return product?.data.optionGroups.find((entry) => entry.group === group);
   }
@@ -467,6 +505,24 @@ describe("runProductSeed (create-missing)", () => {
         categoryCreates.map((call) => [call.data.slug, call.data.designFee])
       )
     ).toMatchObject({ "business-cards": 25, flyers: 40, postcards: 49 });
+    const productCreates = create.mock.calls
+      .map(
+        (call) =>
+          call[0] as { collection: string; data: Record<string, unknown> }
+      )
+      .filter((call) => call.collection === "products");
+    const businessCardCreates = productCreates.filter((call) =>
+      String(call.data.slug).startsWith("business-cards-")
+    );
+    expect(businessCardCreates).toHaveLength(6);
+    for (const call of businessCardCreates) {
+      expect(call.data.markup).toBe(2.5);
+    }
+    for (const call of productCreates.filter(
+      (entry) => !businessCardCreates.includes(entry)
+    )) {
+      expect("markup" in call.data).toBe(false);
+    }
     expect(payload.db.commitTransaction).toHaveBeenCalledWith("tx-1");
     expect(payload.db.rollbackTransaction).not.toHaveBeenCalled();
   });

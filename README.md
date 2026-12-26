@@ -498,6 +498,16 @@ npm run seed:products    # idempotently upsert products + product-categories int
   Paper & Finish step, inserted right after Size. The SinaLite `Stock` group values
   are normalised to `Front only` / `Front and Back` and bare `YES`/`NO` to `Yes`/`No`
   at seed time.
+- **Seeded per-product markup.** `src/payload/product-seed.mjs` carries a
+  per-category `SEED_MARKUPS` map: **Business Cards** products (all 14pt, 16pt and
+  18pt variants) are seeded with `markup: 2.5`, so their retail price is
+  `round(basePrice × 2.5)`. Every other category gets no seeded markup and keeps the
+  pricing global's `defaultMarkup` (1.6); because the field is absent for them an
+  upsert never overwrites a markup an operator set. On an existing database the
+  migration `src/migrations/20270104_000000_business_cards_markup.ts` sets the same
+  2.5 on existing business-card rows (and `npm run seed:products` writes it too).
+  No `product_prices` cache wipe is needed — the markup is applied at read time — and
+  operator `product_prices.priceOverride` rows remain authoritative.
 - **Wipe & reseed the corrected catalogue.** To replace the catalogue outright (e.g.
   after a seed/ordering fix), delete the `products` and `product-categories` rows
   (from admin, or via SQL `DELETE FROM products; DELETE FROM product_categories;`)

@@ -205,6 +205,30 @@ export function seedDesignFeeFor(categorySlug) {
   return CATEGORY_DESIGN_FEES[categorySlug] ?? DEFAULT_DESIGN_FEE;
 }
 
+/**
+ * Category slug -> seeded per-product retail markup (`products.markup`).
+ * Business Cards launch at 2.5 (`retail = round(basePrice x 2.5)`); categories
+ * not listed here get no seeded markup, so those products stay on the pricing
+ * global's `defaultMarkup` (1.6) and an upsert never overwrites a markup the
+ * operator set on them.
+ */
+const SEED_MARKUPS = {
+  "business-cards": 2.5,
+};
+
+/** Seeded per-product markup for a category slug, or undefined when the
+ * category keeps the global default markup. */
+export function seedMarkupFor(categorySlug) {
+  return SEED_MARKUPS[categorySlug];
+}
+
+/** Spread shape for `products.markup`: `{ markup }` for a seeded category, or
+ * `{}` so the key stays absent and an upsert never overwrites a markup the
+ * operator set on a non-seeded product. */
+function seededMarkupField(markup) {
+  return markup === undefined ? {} : { markup };
+}
+
 /** Category slug -> kit photography (reads `src/lib/product-images.data.json`). */
 const PRODUCT_IMAGES_PATH = new URL(
   "../lib/product-images.data.json",
@@ -348,6 +372,7 @@ export function buildSeedPlan(snapshot) {
       }
       const mapped = mapSku(sku, group.category);
       const slug = slugify(mapped.name);
+      const markup = seedMarkupFor(group.category);
       productPlan.push({
         slug,
         categorySlug: group.category,
@@ -361,6 +386,7 @@ export function buildSeedPlan(snapshot) {
           optionGroups: mapped.optionGroups,
           paperFinish: paperFinishFor(variant, sku, group),
           image: seedImageFor(group.category, slug),
+          ...seededMarkupField(markup),
           active: true,
         },
       });
