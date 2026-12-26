@@ -468,6 +468,41 @@ describe("POST /api/payments/webhook/paypal — CHECKOUT.ORDER.APPROVED server c
     expect(recordPaymentEvent).not.toHaveBeenCalled();
   });
 
+  it("returns a retryable 500 when the capture is rate-limited", async () => {
+    mockApprovedFetch({
+      captureStatus: 429,
+      captureBody: { name: "RATE_LIMIT_REACHED" },
+    });
+
+    const response = await post(approvedEvent());
+
+    expect(response.status).toBe(500);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).not.toHaveBeenCalled();
+  });
+
+  it("answers 200 and ignores without marking paid when the capture is permanently declined", async () => {
+    mockApprovedFetch({
+      captureStatus: 422,
+      captureBody: {
+        name: "UNPROCESSABLE_ENTITY",
+        details: [{ issue: "TRANSACTION_REFUSED" }],
+      },
+    });
+
+    const response = await post(approvedEvent());
+
+    expect(response.status).toBe(200);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "paypal",
+        eventId: "WH-APPROVED-1",
+        type: "CHECKOUT.ORDER.APPROVED",
+      })
+    );
+  });
+
   it("answers 200 and ignores without capturing when the approved amount mismatches", async () => {
     mockApprovedFetch({
       initialOrder: approvedOrderBody({

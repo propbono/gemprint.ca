@@ -42,8 +42,9 @@ import {
  * credential, network/timeout error, or any mismatch resolves to `"pending"`
  * so the confirmation page always renders while the webhook remains the
  * backstop. The webhook resolver treats a pre-capture amount/currency/identity
- * or non-approved-order mismatch as permanent (ignored 200, no capture) and
- * only transient token/network/5xx failures as retryable (router 500).
+ * or non-approved-order mismatch, or a permanent 4xx capture decline, as
+ * permanent (ignored 200, no capture) and only transient
+ * token/network/5xx/429 failures as retryable (router 500).
  *
  * The whole sequence shares ONE overall deadline (`PAYPAL_RECONCILE_TIMEOUT_MS`,
  * 8s): each REST call receives only the time remaining in that budget, so the
@@ -148,10 +149,15 @@ function isAlreadyCapturedError(status: number, body: unknown): boolean {
   return serialized.includes("ORDER_ALREADY_CAPTURED");
 }
 
-type CaptureAttempt = {
-  order: PaypalOrderResponse | null;
-  alreadyCaptured: boolean;
-};
+function isTransientCaptureStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
+type CaptureAttempt =
+  | { kind: "order"; order: PaypalOrderResponse }
+  | { kind: "already-captured" }
+  | { kind: "permanent" }
+  | { kind: "transient" };
 
 async function captureOrder(
   baseUrl: string,
@@ -161,7 +167,7 @@ async function captureOrder(
   deadline: ReconcileDeadline
 ): Promise<CaptureAttempt> {
   const budget = deadline.remaining();
-  if (budget <= 0) return { order: null, alreadyCaptured: false };
+  if (budget <= 0) return { kind: "transient" };
   try {
     const response = await paypalFetch(
       `${baseUrl}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/capture`,
@@ -183,14 +189,18 @@ async function captureOrder(
       body = null;
     }
     if (response.ok) {
-      return { order: asOrderResponse(body), alreadyCaptured: false };
+      const order = asOrderResponse(body);
+      return order ? { kind: "order", order } : { kind: "transient" };
     }
-    return {
-      order: null,
-      alreadyCaptured: isAlreadyCapturedError(response.status, body),
-    };
+    if (isAlreadyCapturedError(response.status, body)) {
+      return { kind: "already-captured" };
+    }
+    if (isTransientCaptureStatus(response.status)) {
+      return { kind: "transient" };
+    }
+    return { kind: "permanent" };
   } catch {
-    return { order: null, alreadyCaptured: false };
+    return { kind: "transient" };
   }
 }
 
@@ -278,13 +288,14 @@ function verifiedCapture(
 /**
  * Capture an approved PayPal order (or re-read an already-captured one) until
  * we have the final order representation to verify. Returns `transient` when
- * the order cannot be resolved because of a network/5xx failure, and
- * `permanent-mismatch` when a pre-capture amount/currency/identity or
- * non-approved-order condition means it must never be captured.
+ * the order cannot be resolved because of a network/5xx/429 failure, and
+ * `permanent` when a pre-capture amount/currency/identity or non-approved-order
+ * condition, or a permanent 4xx capture decline, means it must never be
+ * captured or retried.
  */
 type ResolveOrderForVerificationResult =
   | { kind: "order"; order: PaypalOrderResponse }
-  | { kind: "permanent-mismatch" }
+  | { kind: "permanent" }
   | { kind: "transient" };
 
 async function resolveOrderForVerification(
@@ -308,7 +319,7 @@ async function resolveOrderForVerification(
   }
 
   if (!approvedOrderMatches(orderData, order, expectedTotal)) {
-    return { kind: "permanent-mismatch" };
+    return { kind: "permanent" };
   }
 
   const attempt = await captureOrder(
@@ -318,17 +329,19 @@ async function resolveOrderForVerification(
     orderId,
     deadline
   );
-  if (attempt.order) return { kind: "order", order: attempt.order };
-  if (!attempt.alreadyCaptured) return { kind: "transient" };
-
-  const refreshed = await getOrder(
-    baseUrl,
-    accessToken,
-    paypalOrderId,
-    deadline
-  );
-  if (!refreshed) return { kind: "transient" };
-  return { kind: "order", order: refreshed };
+  if (attempt.kind === "order") return { kind: "order", order: attempt.order };
+  if (attempt.kind === "permanent") return { kind: "permanent" };
+  if (attempt.kind === "already-captured") {
+    const refreshed = await getOrder(
+      baseUrl,
+      accessToken,
+      paypalOrderId,
+      deadline
+    );
+    if (!refreshed) return { kind: "transient" };
+    return { kind: "order", order: refreshed };
+  }
+  return { kind: "transient" };
 }
 
 /**
@@ -336,8 +349,9 @@ async function resolveOrderForVerification(
  * without marking anything paid. Shared by the return-trip reconciliation and
  * the `CHECKOUT.ORDER.APPROVED` webhook resolver. Never throws; `{ ok: false,
  * reason: "permanent" }` for a pre-capture amount/currency/identity or
- * non-approved-order mismatch, `{ ok: false, reason: "transient" }` for
- * missing config, network/timeout/5xx, or post-capture verification failures.
+ * non-approved-order mismatch, or a permanent 4xx capture decline, and
+ * `{ ok: false, reason: "transient" }` for missing config,
+ * network/timeout/5xx/429, or post-capture verification failures.
  */
 export async function captureAndVerifyPaypalOrder(
   order: PaypalReconcileOrder,
@@ -378,8 +392,7 @@ export async function captureAndVerifyPaypalOrder(
     if (resolved.kind !== "order") {
       return {
         ok: false,
-        reason:
-          resolved.kind === "permanent-mismatch" ? "permanent" : "transient",
+        reason: resolved.kind === "permanent" ? "permanent" : "transient",
       };
     }
 
