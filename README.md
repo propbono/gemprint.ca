@@ -1237,18 +1237,20 @@ as a `DATABASE_URI` environment variable scoped to Preview → git branch `devel
 Vercel. Because `npm run build` runs `scripts/db-setup.mjs`, each staging deploy applies
 pending Payload migrations and runs the non-destructive bootstrap seed against the
 staging Neon branch automatically (see [Migrations](#migrations)). When `DATABASE_URI`
-is unset the build still succeeds (`db-setup` is a no-op) but `/admin` and `/api` fail
-at request time.
+is unset — or is the staging not-configured sentinel (see below) — the build still
+succeeds (`db-setup` is a no-op) but `/admin` and `/api` fail at request time.
 
-**Fail closed.** Until the Neon `staging` branch URI is configured, both the shared
-Preview `DATABASE_URI` and the `develop`-scoped `DATABASE_URI` are set to the same
-deliberately unreachable sentinel
-(`postgres://staging-db-not-configured@127.0.0.1:5432/staging`), so every Preview
-deployment (including feature-branch/PR previews) fails closed and can never silently
-reach the production database. `db-setup` then fails the build after its retries, so no
-`develop` deployment builds or serves until the `develop`-scoped `DATABASE_URI` is
-pointed at the real Neon `staging` branch. Do not point any Preview `DATABASE_URI` at
-the production database.
+**Never reach production.** Leave the shared Preview `DATABASE_URI` **unset** so
+feature-branch/PR previews run `db-setup` as a no-op and build the public site without
+any database. Until the Neon `staging` branch URI is configured, the `develop`-scoped
+`DATABASE_URI` is set to a deliberately unreachable sentinel
+(`postgres://staging-db-not-configured@127.0.0.1:5432/staging`). `db-setup` recognises
+that sentinel and skips migrations/seeding (same as an unset value), so `develop` still
+builds and serves the public site while `/admin` and `/api` fail at request time — no
+Preview deployment can silently reach the production database. Once the Neon `staging`
+branch exists, point the `develop`-scoped `DATABASE_URI` at its connection string and
+redeploy `develop` so it self-migrates and self-seeds. Do not point any Preview
+`DATABASE_URI` at the production database.
 
 ### Branch-scoped Vercel environment
 
@@ -1286,13 +1288,14 @@ Safety rules for staging:
 - **Shared upload bucket caveat.** `S3_*` (print-file storage) is inherited from the
   shared Preview/Production config, so staging uploads land in the same bucket as
   production — use throwaway test artwork only.
-- **Staging hiccups don't block the public site — but only when `DATABASE_URI` is
-  unset.** Build-time `db-setup` retries transient database/race errors. When
-  `DATABASE_URI` is unset, `db-setup` is a no-op and the public pages still build and
-  serve without a reachable database, so a preview/provisioning failure on a
-  non-database change can be ignored while the staging database is being sorted out.
-  With the unreachable sentinel set, the build fails closed after its retries instead —
-  see "Fail closed" above.
+- **Staging hiccups don't block the public site.** Build-time `db-setup` retries
+  transient database/race errors against a real database. When `DATABASE_URI` is unset
+  or is the staging not-configured sentinel, `db-setup` is a no-op and the public pages
+  still build and serve without a reachable database (only `/admin` and `/api` fail at
+  request time), so a preview/provisioning failure on a non-database change can be
+  ignored while the staging database is being sorted out. A real but unreachable
+  `DATABASE_URI` (for example the Neon staging branch cold-starting after auto-suspend)
+  still fails the build after its retries.
 
 Environment variable changes only apply to **new** deployments. After changing staging
 env vars, redeploy `develop` (push a commit, or trigger a redeploy of the latest
