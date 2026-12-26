@@ -1,7 +1,7 @@
 import { markOrderPaid } from "./mark-order-paid";
 import { recordPaymentEvent } from "./payment-events";
 import { getPaymentProvider } from "./registry";
-import type { NormalizedPaymentEvent } from "./types";
+import type { NormalizedPaymentEvent, PaymentProvider } from "./types";
 
 /**
  * Shared webhook dispatcher for `POST /api/payments/webhook/[provider]`.
@@ -48,6 +48,15 @@ export async function handlePaymentWebhook(
     return { status: 400, error: "invalid webhook signature" };
   }
 
+  // Provider-specific follow-up after verification (e.g. PayPal's
+  // `CHECKOUT.ORDER.APPROVED` triggers a server-side capture). A throw means a
+  // retryable failure: answer 500 and record nothing so the provider redelivers.
+  const resolved = await resolveVerifiedEvent(provider, event);
+  if (!resolved) {
+    return { status: 500, error: "payment webhook could not be applied" };
+  }
+  event = resolved;
+
   let alreadyPaid = false;
 
   // A paid event must carry both an order id and a reconcilable gross amount;
@@ -76,6 +85,22 @@ export async function handlePaymentWebhook(
   }
 
   return { status: 200 };
+}
+
+/**
+ * Run the provider's optional post-verification resolver; `null` means it
+ * failed in a retryable way (router answers 500 without recording the event).
+ */
+async function resolveVerifiedEvent(
+  provider: PaymentProvider,
+  event: NormalizedPaymentEvent
+): Promise<NormalizedPaymentEvent | null> {
+  if (!provider.resolveWebhookEvent) return event;
+  try {
+    return await provider.resolveWebhookEvent(event);
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -87,6 +87,45 @@ describe("handlePaymentWebhook", () => {
     expect(result).toEqual({ status: 400, error: "invalid webhook signature" });
   });
 
+  it("returns a retryable 500 when the provider's post-verify resolver throws", async () => {
+    registerPaymentProvider({
+      ...makeProvider(async () =>
+        paidEvent({ outcome: "ignored", gross: 100 })
+      ),
+      resolveWebhookEvent: async () => {
+        throw new Error("capture failed");
+      },
+    });
+
+    const result = await handlePaymentWebhook("fake", request, "{}");
+
+    expect(result).toEqual({
+      status: 500,
+      error: "payment webhook could not be applied",
+    });
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+    expect(mocks.recordPaymentEvent).not.toHaveBeenCalled();
+  });
+
+  it("applies the event returned by the provider's post-verify resolver", async () => {
+    registerPaymentProvider({
+      ...makeProvider(async () => paidEvent({ outcome: "ignored" })),
+      resolveWebhookEvent: async (event) => ({
+        ...event,
+        outcome: "paid",
+        gross: 100,
+      }),
+    });
+
+    const result = await handlePaymentWebhook("fake", request, "{}");
+
+    expect(result.status).toBe(200);
+    expect(mocks.markOrderPaid).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ gross: 100 })
+    );
+  });
+
   it("dedupes a replay: 200 on both, and re-runs the idempotent apply", async () => {
     const seen = new Set<string>();
     mocks.recordPaymentEvent.mockImplementation(

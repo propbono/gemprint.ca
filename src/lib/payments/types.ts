@@ -103,6 +103,8 @@ export type NormalizedPaymentEvent = {
   eventId: string;
   /** The Gemprint order id, when the provider carries it in session/event metadata. */
   orderId?: string | number | null;
+  /** The Gemprint order number, when the provider carries it (e.g. PayPal invoice_id). */
+  orderNumber?: string | null;
   /** The provider's payment reference (session / intent / capture id). */
   reference: string;
   outcome: PaymentOutcome;
@@ -143,4 +145,15 @@ export interface PaymentProvider {
     request: Request,
     rawBody: string
   ): Promise<NormalizedPaymentEvent | null>;
+  /**
+   * Automatic rails only: optional follow-up work after a webhook is verified
+   * and normalized. Some verified events require server-side provider work
+   * before they can be applied (e.g. PayPal `CHECKOUT.ORDER.APPROVED` triggers
+   * a server-side capture). Return the final event to apply; throw to signal a
+   * retryable failure (the router answers 500 and records nothing so the
+   * provider redelivers).
+   */
+  resolveWebhookEvent?(
+    event: NormalizedPaymentEvent
+  ): Promise<NormalizedPaymentEvent>;
 }

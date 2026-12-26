@@ -12,41 +12,41 @@ import {
 } from "./paypal-client";
 
 /**
- * Server-side capture + reconciliation for the PayPal Checkout return trip.
+ * Server-side capture + reconciliation for PayPal Checkout.
  *
- * The webhook is the source of truth, but it can lag (or be retried) after the
- * browser lands back on our confirmation page. When the signed-in owner's
- * order is still `pending` with a PayPal Order id in `paymentReference`, we:
+ * The same capture path serves two triggers:
+ * - the confirmation-page return trip (`reconcilePaypalOrder`), when the webhook
+ *   may lag, and
+ * - the verified `CHECKOUT.ORDER.APPROVED` webhook (`resolveWebhookEvent` in
+ *   `paypal.ts` → `captureAndVerifyPaypalOrder`), so a buyer who approves on
+ *   PayPal and never lands back on `/checkout/confirmation` (closed tab,
+ *   dropped network) is still captured server-side without depending on the
+ *   browser.
+ *
+ * For a pending order with a PayPal Order id in `paymentReference` (or carried
+ * by the approved webhook) we:
  *
  * 1. GET the PayPal Order (`/v2/checkout/orders/{id}`).
  * 2. If it is APPROVED (not yet captured), POST the capture
  *    (`/v2/checkout/orders/{id}/capture`) with the idempotency key
  *    `capture-<orderId>`. An already-captured order (HTTP 422 /
- *    `ORDER_ALREADY_CAPTURED`) is re-read with GET instead.
+ *    `ORDER_ALREADY_CAPTURED`) is re-read with GET instead, so the return trip
+ *    and the webhook can race safely.
  * 3. Only when the final order is `COMPLETED` and the capture is `COMPLETED`,
  *    is CAD, has a gross matching `order.totals.total` (via `roundMoney`), and
  *    carries this exact order's `custom_id` (or `invoice_id` matching the
  *    order number) do we call the single `markOrderPaid` convergence point.
  *
- * Never trusts a client amount and never throws: a missing credential,
- * network/timeout error, or any mismatch resolves to `"pending"` so the
- * confirmation page always renders while the webhook remains the backstop.
+ * Never trusts a client amount. The return-trip helper never throws: a missing
+ * credential, network/timeout error, or any mismatch resolves to `"pending"`
+ * so the confirmation page always renders while the webhook remains the
+ * backstop. The webhook resolver treats a failed capture/verification as
+ * retryable (router 500) so PayPal redelivers.
  *
  * The whole sequence shares ONE overall deadline (`PAYPAL_RECONCILE_TIMEOUT_MS`,
  * 8s): each REST call receives only the time remaining in that budget, so the
  * confirmation page render can never block for the sum of four separate
  * timeouts even when PayPal is slow or down.
- *
- * Accepted limitation — capture is triggered by the browser return trip (the
- * confirmation page), not by a webhook. The webhook deliberately acts only on
- * `PAYMENT.CAPTURE.COMPLETED` (other event types are ignored 200, see
- * `paypal.ts`). If a buyer approves on PayPal and never lands back on
- * `/checkout/confirmation` (closed tab, dropped network), no capture runs, no
- * funds are taken, and the PayPal order simply expires (~3h) while the Gemprint
- * order stays pending/unpaid — the buyer can retry payment from the
- * confirmation page and an operator can see the order is unpaid. Nothing is
- * ever collected without a verified capture, and once a capture does happen
- * the webhook remains the source of truth.
  */
 
 export const PAYPAL_RECONCILE_TIMEOUT_MS = 8000;
@@ -65,6 +65,10 @@ export type PaypalReconcileOrder = {
 };
 
 export type PaypalReconcileResult = "paid" | "pending";
+
+export type PaypalCaptureResult =
+  | { ok: true; reference: string; gross: number }
+  | { ok: false };
 
 type PaypalAmountShape = {
   currency_code?: unknown;
@@ -277,30 +281,37 @@ async function resolveOrderForVerification(
   return getOrder(baseUrl, accessToken, paypalOrderId, deadline);
 }
 
-export async function reconcilePaypalOrder(
+/**
+ * Capture (when needed) and verify a PayPal Order against the server order
+ * without marking anything paid. Shared by the return-trip reconciliation and
+ * the `CHECKOUT.ORDER.APPROVED` webhook resolver. Never throws; `{ ok: false }`
+ * on any missing config, network/timeout error, or amount/currency/order
+ * mismatch.
+ */
+export async function captureAndVerifyPaypalOrder(
   order: PaypalReconcileOrder,
   paypalOrderId: string | null | undefined,
   timeoutMs: number = PAYPAL_RECONCILE_TIMEOUT_MS
-): Promise<PaypalReconcileResult> {
+): Promise<PaypalCaptureResult> {
   const credentials: PaypalCredentials | null = paypalCredentials();
   const trimmedOrderId =
     typeof paypalOrderId === "string" ? paypalOrderId.trim() : "";
   const expectedTotal = order.totals?.total;
-  if (!credentials || trimmedOrderId === "") return "pending";
+  if (!credentials || trimmedOrderId === "") return { ok: false };
   if (typeof expectedTotal !== "number" || !Number.isFinite(expectedTotal)) {
-    return "pending";
+    return { ok: false };
   }
 
   const baseUrl = paypalApiBase();
   const deadline = makeDeadline(timeoutMs);
   try {
     const tokenBudget = deadline.remaining();
-    if (tokenBudget <= 0) return "pending";
+    if (tokenBudget <= 0) return { ok: false };
     const accessToken = await fetchPaypalAccessToken(credentials, {
       baseUrl,
       timeoutMs: tokenBudget,
     });
-    if (!accessToken) return "pending";
+    if (!accessToken) return { ok: false };
 
     const orderData = await resolveOrderForVerification(
       baseUrl,
@@ -309,15 +320,33 @@ export async function reconcilePaypalOrder(
       order.id,
       deadline
     );
-    if (!orderData) return "pending";
+    if (!orderData) return { ok: false };
 
     const verified = verifiedCapture(orderData, order, expectedTotal);
-    if (!verified) return "pending";
+    if (!verified) return { ok: false };
 
+    return { ok: true, reference: verified.captureId, gross: verified.gross };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function reconcilePaypalOrder(
+  order: PaypalReconcileOrder,
+  paypalOrderId: string | null | undefined,
+  timeoutMs: number = PAYPAL_RECONCILE_TIMEOUT_MS
+): Promise<PaypalReconcileResult> {
+  const captured = await captureAndVerifyPaypalOrder(
+    order,
+    paypalOrderId,
+    timeoutMs
+  );
+  if (!captured.ok) return "pending";
+  try {
     const result = await markOrderPaid(order.id, {
       provider: PAYPAL_PROVIDER_ID,
-      reference: verified.captureId,
-      gross: verified.gross,
+      reference: captured.reference,
+      gross: captured.gross,
       currency: PAYPAL_ORDER_CURRENCY,
     });
     return result.ok ? "paid" : "pending";

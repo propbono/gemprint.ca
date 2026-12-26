@@ -554,6 +554,66 @@ describe("normalizePaypalEvent", () => {
   it("returns null when the event id is missing", () => {
     expect(normalizePaypalEvent({ ...captureEvent(), id: "" })).toBeNull();
   });
+
+  it("marks a CHECKOUT.ORDER.APPROVED with our custom_id for server capture", () => {
+    const event = normalizePaypalEvent({
+      id: "WH-APPROVED-1",
+      event_type: "CHECKOUT.ORDER.APPROVED",
+      resource: {
+        id: "ORDER-1",
+        status: "APPROVED",
+        purchase_units: [
+          {
+            custom_id: "42",
+            invoice_id: "GEM-1530",
+            amount: { currency_code: "CAD", value: "150.86" },
+          },
+        ],
+      },
+    });
+    expect(event).toEqual({
+      provider: "paypal",
+      eventId: "WH-APPROVED-1",
+      orderId: "42",
+      orderNumber: "GEM-1530",
+      reference: "ORDER-1",
+      outcome: "ignored",
+      rawType: "CHECKOUT.ORDER.APPROVED",
+    });
+  });
+
+  it("falls back to invoice_id for an approved order without our custom_id", () => {
+    const event = normalizePaypalEvent({
+      id: "WH-APPROVED-2",
+      event_type: "CHECKOUT.ORDER.APPROVED",
+      resource: {
+        id: "ORDER-2",
+        purchase_units: [{ custom_id: "foreign", invoice_id: "GEM-1531" }],
+      },
+    });
+    expect(event).toMatchObject({
+      outcome: "ignored",
+      orderNumber: "GEM-1531",
+      reference: "ORDER-2",
+      rawType: "CHECKOUT.ORDER.APPROVED",
+    });
+    expect(event?.orderId).toBeUndefined();
+  });
+
+  it("ignores an approved order with no Gemprint identity", () => {
+    const event = normalizePaypalEvent({
+      id: "WH-APPROVED-3",
+      event_type: "CHECKOUT.ORDER.APPROVED",
+      resource: { id: "ORDER-3", purchase_units: [] },
+    });
+    expect(event).toEqual({
+      provider: "paypal",
+      eventId: "WH-APPROVED-3",
+      reference: "ORDER-3",
+      outcome: "ignored",
+      rawType: "CHECKOUT.ORDER.APPROVED",
+    });
+  });
 });
 
 describe("paypalProvider.verifyAndParseWebhook", () => {

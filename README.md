@@ -854,26 +854,46 @@ unit's `custom_id` (or `invoice_id`) matches this order does it call the shared
 `markOrderPaid` convergence point. Client-supplied amounts are never trusted;
 any mismatch or error leaves the order pending and the webhook remains the
 backstop. The whole capture/reconcile sequence shares one 8s overall deadline,
-so the confirmation page render stays bounded even when PayPal is slow. Note
-that capture is triggered by this return trip: if a buyer approves on PayPal
-and never lands back on `/checkout/confirmation`, no capture runs and no funds
-are taken (the PayPal order expires after ~3h, the Gemprint order stays
-pending/unpaid, and the buyer can retry payment).
+so the confirmation page render stays bounded even when PayPal is slow.
+
+**Abandoned return is still captured.** The same capture helper
+(`captureAndVerifyPaypalOrder`) is also triggered server-side by the verified
+`CHECKOUT.ORDER.APPROVED` webhook, so a buyer who approves on PayPal and closes
+the tab before landing back on `/checkout/confirmation` is still captured —
+capture no longer depends on the browser. Both triggers use the same
+idempotency key (`capture-<orderId>`) and the already-captured race is handled
+by re-reading the order (GET), so the return trip and webhook can run
+concurrently without double-capturing.
 
 **PayPal webhook.** `POST /api/payments/webhook/paypal` requires
 `PAYPAL_WEBHOOK_ID` plus the five `paypal-transmission-*`/`paypal-cert-url`/
 `paypal-auth-algo` headers and verifies every delivery server-side through
 `POST /v1/notifications/verify-webhook-signature`. Missing config/headers, a
 non-`SUCCESS` verification status, or a failing verify call answers 400 (fail
-closed). A verified `PAYMENT.CAPTURE.COMPLETED` carrying our
-`resource.custom_id` as a valid Gemprint order id reduces to a `paid` event
-(capture id as reference, amount parsed from `resource.amount.value`, currency
-lowercased) and routes through `markOrderPaid`, which reconciles amount and
-currency and returns 500 on mismatch so PayPal retries. Captures without our
-order id (foreign/missing metadata) and every other event type are `ignored`
-(200, never retried). Replays are deduped by `(provider, eventId)` in
-`payment-events`, so a redelivery never double-marks an order paid. The rail is
-hidden until `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` and
+closed). Subscribe the webhook to **`PAYMENT.CAPTURE.COMPLETED` and
+`CHECKOUT.ORDER.APPROVED`**:
+
+- `PAYMENT.CAPTURE.COMPLETED` carrying our `resource.custom_id` as a valid
+  Gemprint order id reduces to a `paid` event (capture id as reference, amount
+  parsed from `resource.amount.value`, currency lowercased) and routes through
+  `markOrderPaid`, which reconciles amount and currency and returns 500 on
+  mismatch so PayPal retries.
+- `CHECKOUT.ORDER.APPROVED` identifies the Gemprint order from
+  `purchase_units[0].custom_id` (falling back to `invoice_id` / order number
+  lookup), loads the server order, and runs the same idempotent capture +
+  verification (`capture-<orderId>`) as the return trip before calling
+  `markOrderPaid` with the verified capture id/gross/CAD. A capture or
+  verification failure throws in the provider hook, so the router answers a
+  **retryable 500** and records nothing (PayPal redelivers). An
+  already-captured order (422 / `ORDER_ALREADY_CAPTURED`) is re-read and
+  reconciled instead of failing.
+- Approved orders with no Gemprint identity and foreign/unknown orders are
+  `ignored` (200, never retried); capture-completed events without our order id
+  and every other event type are likewise `ignored` (200).
+
+Replays are deduped by `(provider, eventId)` in `payment-events`, so a
+redelivery never double-marks an order paid or double-sends a receipt. The
+rail is hidden until `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` and
 `PAYPAL_WEBHOOK_ID` are all set, so a captured payment always has the
 verified-webhook backstop.
 
@@ -906,7 +926,7 @@ keeps its old quote-only behaviour and never breaks.
 | `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` | PayPal REST app credentials (server-only, from the PayPal Developer Dashboard > Apps & Credentials). When either is unset the "PayPal" option does not appear at checkout and the PayPal webhook route answers 404. |
 | `PAYPAL_PAYMENTS_ENABLED` | PayPal-only dark-kill switch. With both credentials and the webhook id set the rail is enabled by default (`true`/`1` or blank); any other non-empty value (e.g. `false`/`0`/`off`) hides it without removing the credentials; also disabled when `PAYMENTS_ENABLED` is not `true`/`1`/blank. |
 | `PAYPAL_ENVIRONMENT` | PayPal REST environment: `sandbox` (default, `https://api-m.sandbox.paypal.com`) or `live` (`https://api-m.paypal.com`). Staging uses sandbox test credentials. |
-| `PAYPAL_WEBHOOK_ID` | PayPal webhook id from the Developer Dashboard webhook pointing at `https://gemprint.ca/api/payments/webhook/paypal` for `PAYMENT.CAPTURE.COMPLETED`. Required for the "PayPal" option to appear and for `/api/payments/webhook/paypal` to verify deliveries; missing id, credentials, transmission headers or a non-`SUCCESS` verification answers 400 (fail closed). |
+| `PAYPAL_WEBHOOK_ID` | PayPal webhook id from the Developer Dashboard webhook pointing at `https://gemprint.ca/api/payments/webhook/paypal` subscribed to `PAYMENT.CAPTURE.COMPLETED` and `CHECKOUT.ORDER.APPROVED`. Required for the "PayPal" option to appear and for `/api/payments/webhook/paypal` to verify deliveries; missing id, credentials, transmission headers or a non-`SUCCESS` verification answers 400 (fail closed). |
 
 ### Wave invoicing
 
