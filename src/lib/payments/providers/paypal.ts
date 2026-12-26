@@ -1,4 +1,5 @@
 import { roundMoney } from "@/lib/money";
+import type { Order } from "@/payload-types";
 import { getPayload } from "payload";
 import config from "../../../../payload.config";
 import { paypalEnabled } from "../enabled";
@@ -20,6 +21,7 @@ import {
   paypalCredentials,
   paypalFetch,
 } from "./paypal-client";
+import { captureAndVerifyPaypalOrder } from "./paypal-reconcile";
 
 export {
   PAYPAL_API_TIMEOUT_MS,
@@ -44,8 +46,13 @@ export {
  * so the shared router answers 400 — whenever the webhook id, credentials, a
  * transmission header, or the verification call is missing/failing. A verified
  * `PAYMENT.CAPTURE.COMPLETED` carrying our `resource.custom_id` reduces to a
- * `paid` event; every other event (and any capture without a valid Gemprint
- * order id) reduces to `ignored` (200, never retried).
+ * `paid` event. A verified `CHECKOUT.ORDER.APPROVED` carrying our purchase
+ * unit's `custom_id` (or `invoice_id`) triggers a server-side capture through
+ * the same helper/idempotency key as the confirmation return trip, so a buyer
+ * who never returns to the browser is still captured; transient capture
+ * failures throw so the router answers a retryable 500 without recording the
+ * event. Foreign/unknown orders and every other event type are `ignored`
+ * (200, never retried).
  */
 
 export { paypalEnabled };
@@ -206,27 +213,49 @@ type PaypalAmountShape = {
   value?: unknown;
 };
 
-type PaypalCaptureResource = {
+type PaypalPurchaseUnitShape = {
+  custom_id?: unknown;
+  invoice_id?: unknown;
+  amount?: PaypalAmountShape | null;
+};
+
+type PaypalWebhookResource = {
   id?: unknown;
   custom_id?: unknown;
   invoice_id?: unknown;
   status?: unknown;
   amount?: PaypalAmountShape | null;
+  purchase_units?: PaypalPurchaseUnitShape[] | null;
 };
 
 export type PaypalWebhookEvent = {
   id?: unknown;
   event_type?: unknown;
   type?: unknown;
-  resource?: PaypalCaptureResource | null;
+  resource?: PaypalWebhookResource | null;
 };
 
 /** A positively-typed Gemprint order id (numeric, non-zero). */
 const GEMPRINT_ORDER_ID_PATTERN = /^[1-9]\d*$/;
 
-function captureIdOf(resource: PaypalCaptureResource | null): string {
+function captureIdOf(resource: PaypalWebhookResource | null): string {
   if (!resource) return "";
   return typeof resource.id === "string" ? resource.id.trim() : "";
+}
+
+function firstPurchaseUnit(
+  resource: PaypalWebhookResource | null
+): PaypalPurchaseUnitShape | null {
+  if (!resource) return null;
+  if (!Array.isArray(resource.purchase_units)) return null;
+  const unit = resource.purchase_units[0];
+  return unit && typeof unit === "object" ? unit : null;
+}
+
+function gemprintOrderIdFromValue(value: unknown): string | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const candidate = String(value).trim();
+  return GEMPRINT_ORDER_ID_PATTERN.test(candidate) ? candidate : null;
 }
 
 /**
@@ -235,13 +264,10 @@ function captureIdOf(resource: PaypalCaptureResource | null): string {
  * the shared PayPal account, or malformed metadata).
  */
 function gemprintOrderIdFromResource(
-  resource: PaypalCaptureResource | null
+  resource: PaypalWebhookResource | null
 ): string | null {
   if (!resource) return null;
-  const raw = resource.custom_id;
-  if (typeof raw !== "string" && typeof raw !== "number") return null;
-  const candidate = String(raw).trim();
-  return GEMPRINT_ORDER_ID_PATTERN.test(candidate) ? candidate : null;
+  return gemprintOrderIdFromValue(resource.custom_id);
 }
 
 function rawEventType(event: PaypalWebhookEvent): string {
@@ -260,12 +286,49 @@ function rawEventType(event: PaypalWebhookEvent): string {
  * - `PAYMENT.CAPTURE.COMPLETED` with a valid Gemprint `resource.custom_id`
  *   reduces to `paid`: reference is the capture id, gross is parsed from
  *   `resource.amount.value`, currency is lowercased from the capture amount.
+ * - `CHECKOUT.ORDER.APPROVED` carrying a Gemprint `purchase_units[0].custom_id`
+ *   or `invoice_id` reduces to an `ignored` event marked for the server-side
+ *   capture resolver (`resolveApprovedPaypalWebhook`), which captures the
+ *   approved order idempotently and turns it into a `paid` event. Foreign
+ *   approved orders (no Gemprint identity) stay `ignored` (200).
  * - Any capture without our order id (foreign/missing metadata) or any other
  *   event type reduces to `ignored` (a verified event answered 200, never
  *   retried).
  * - A payload without an event id cannot be deduped, so it returns `null`
  *   (400) rather than risk a retry loop.
  */
+function normalizeApprovedEvent(
+  eventId: string,
+  rawType: string,
+  resource: PaypalWebhookResource | null
+): NormalizedPaymentEvent {
+  const paypalOrderId = captureIdOf(resource);
+  const unit = firstPurchaseUnit(resource);
+  const customOrderId = gemprintOrderIdFromValue(unit?.custom_id);
+  const invoiceId =
+    typeof unit?.invoice_id === "string" ? unit.invoice_id.trim() : "";
+  const orderNumber = invoiceId === "" ? null : invoiceId;
+  const hasOrderIdentity = Boolean(customOrderId || orderNumber);
+  if (paypalOrderId && hasOrderIdentity) {
+    return {
+      provider: PAYPAL_PROVIDER_ID,
+      eventId,
+      ...(customOrderId ? { orderId: customOrderId } : {}),
+      orderNumber,
+      reference: paypalOrderId,
+      outcome: "ignored",
+      rawType,
+    };
+  }
+  return {
+    provider: PAYPAL_PROVIDER_ID,
+    eventId,
+    reference: paypalOrderId || eventId,
+    outcome: "ignored",
+    rawType,
+  };
+}
+
 export function normalizePaypalEvent(
   event: PaypalWebhookEvent
 ): NormalizedPaymentEvent | null {
@@ -275,6 +338,10 @@ export function normalizePaypalEvent(
   const rawType = rawEventType(event);
   const resource = event.resource ?? null;
   const captureId = captureIdOf(resource) || eventId;
+
+  if (rawType === "CHECKOUT.ORDER.APPROVED") {
+    return normalizeApprovedEvent(eventId, rawType, resource);
+  }
 
   if (rawType !== "PAYMENT.CAPTURE.COMPLETED") {
     return {
@@ -410,6 +477,103 @@ async function verifyAndParseWebhook(
   return normalizePaypalEvent(parsed as PaypalWebhookEvent);
 }
 
+/**
+ * Resolve a verified `CHECKOUT.ORDER.APPROVED` webhook into a `paid` event by
+ * capturing the approved PayPal Order server-side (same capture helper and
+ * idempotency key `capture-<orderId>` as the confirmation return trip) and
+ * verifying the capture against the server order. This makes capture
+ * independent of the browser: a buyer who closes the tab after approving is
+ * still captured.
+ *
+ * Throws on any capture/verification failure so the router answers a retryable
+ * 500 and records nothing (PayPal redelivers). Foreign or unknown orders (no
+ * matching Gemprint order) stay `ignored` (200).
+ */
+export async function resolveApprovedPaypalWebhook(
+  event: NormalizedPaymentEvent
+): Promise<NormalizedPaymentEvent> {
+  if (event.provider !== PAYPAL_PROVIDER_ID) return event;
+  if (event.rawType !== "CHECKOUT.ORDER.APPROVED") return event;
+  const paypalOrderId =
+    typeof event.reference === "string" ? event.reference.trim() : "";
+  if (paypalOrderId === "") return event;
+
+  const order = await loadApprovedOrderForCapture(event, paypalOrderId);
+  if (!order) return event;
+
+  const captured = await captureAndVerifyPaypalOrder(
+    { id: order.id, orderNumber: order.orderNumber, totals: order.totals },
+    paypalOrderId
+  );
+  if (!captured.ok) {
+    throw new Error("paypal approved order capture failed");
+  }
+
+  return {
+    ...event,
+    orderId: String(order.id),
+    reference: captured.reference,
+    outcome: "paid",
+    gross: captured.gross,
+    currency: PAYPAL_ORDER_CURRENCY,
+  };
+}
+
+/**
+ * Load the Gemprint order a verified `CHECKOUT.ORDER.APPROVED` event refers
+ * to, or `null` when it has no Gemprint identity or is not a pending PayPal
+ * order waiting on this exact PayPal Order id (so the caller stays `ignored`).
+ */
+async function loadApprovedOrderForCapture(
+  event: NormalizedPaymentEvent,
+  paypalOrderId: string
+): Promise<Order | null> {
+  const directOrderId =
+    event.orderId != null && String(event.orderId).trim() !== ""
+      ? String(event.orderId).trim()
+      : null;
+  const orderNumber =
+    typeof event.orderNumber === "string" ? event.orderNumber.trim() : "";
+  // Unknown/foreign approved orders carry neither our order id nor an invoice
+  // number: stay ignored (200) without touching the database.
+  if (directOrderId == null && orderNumber === "") return null;
+
+  const payload = await getPayload({ config });
+  const orderId =
+    directOrderId ?? (await lookupOrderIdByNumber(payload, orderNumber));
+  if (orderId == null) return null;
+
+  const order = await payload.findByID({
+    collection: "orders",
+    id: orderId,
+    depth: 0,
+    overrideAccess: true,
+    disableErrors: true,
+  });
+  if (!order) return null;
+  if (order.paymentStatus !== "pending") return null;
+  if (order.paymentProvider !== PAYPAL_PROVIDER_ID) return null;
+  if (order.paymentReference !== paypalOrderId) return null;
+  return order;
+}
+
+async function lookupOrderIdByNumber(
+  payload: Awaited<ReturnType<typeof getPayload>>,
+  orderNumber: string
+): Promise<string | null> {
+  const trimmed = orderNumber.trim();
+  if (trimmed === "") return null;
+  const result = await payload.find({
+    collection: "orders",
+    where: { orderNumber: { equals: trimmed } },
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  });
+  const doc = result?.docs?.[0];
+  return doc?.id != null ? String(doc.id) : null;
+}
+
 export const paypalProvider: PaymentProvider = {
   id: PAYPAL_PROVIDER_ID,
   label: "PayPal",
@@ -418,4 +582,5 @@ export const paypalProvider: PaymentProvider = {
   enabled: () => paypalEnabled(),
   start,
   verifyAndParseWebhook,
+  resolveWebhookEvent: resolveApprovedPaypalWebhook,
 };

@@ -57,6 +57,7 @@ function approvedOrder(overrides: Record<string, unknown> = {}) {
       {
         custom_id: "3",
         invoice_id: "GEM-1531",
+        amount: { currency_code: "CAD", value: "57.63" },
         payments: { captures: [] },
       },
     ],
@@ -187,6 +188,136 @@ describe("reconcilePaypalOrder", () => {
       3,
       expect.objectContaining({ reference: "CAP-1", gross: 57.63 })
     );
+  });
+
+  it("does not re-read the order when capture answers 422 with a different issue", async () => {
+    let gets = 0;
+    routeFetch((url, init) => {
+      if (
+        url.endsWith("/v2/checkout/orders/PAYPAL-ORDER-1") &&
+        (init?.method ?? "GET") === "GET"
+      ) {
+        gets += 1;
+        return jsonResponse(approvedOrder());
+      }
+      if (url.endsWith("/capture")) {
+        return jsonResponse(
+          {
+            name: "UNPROCESSABLE_ENTITY",
+            details: [{ issue: "TRANSACTION_REFUSED" }],
+          },
+          422
+        );
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+
+    const result = await reconcilePaypalOrder(ORDER, "PAYPAL-ORDER-1");
+
+    expect(result).toBe("pending");
+    expect(gets).toBe(1);
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+  });
+
+  it("does not capture when the approved order amount mismatches the order total", async () => {
+    routeFetch((url) => {
+      if (url.endsWith("/v2/checkout/orders/PAYPAL-ORDER-1")) {
+        return jsonResponse(
+          approvedOrder({
+            purchase_units: [
+              {
+                custom_id: "3",
+                invoice_id: "GEM-1531",
+                amount: { currency_code: "CAD", value: "65.12" },
+                payments: { captures: [] },
+              },
+            ],
+          })
+        );
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+
+    const result = await reconcilePaypalOrder(ORDER, "PAYPAL-ORDER-1");
+
+    expect(result).toBe("pending");
+    expect(
+      mocks.fetch.mock.calls.some(([url]) => String(url).endsWith("/capture"))
+    ).toBe(false);
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+  });
+
+  it("does not capture when the approved order currency is not CAD", async () => {
+    routeFetch((url) => {
+      if (url.endsWith("/v2/checkout/orders/PAYPAL-ORDER-1")) {
+        return jsonResponse(
+          approvedOrder({
+            purchase_units: [
+              {
+                custom_id: "3",
+                invoice_id: "GEM-1531",
+                amount: { currency_code: "USD", value: "57.63" },
+                payments: { captures: [] },
+              },
+            ],
+          })
+        );
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+
+    const result = await reconcilePaypalOrder(ORDER, "PAYPAL-ORDER-1");
+
+    expect(result).toBe("pending");
+    expect(
+      mocks.fetch.mock.calls.some(([url]) => String(url).endsWith("/capture"))
+    ).toBe(false);
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+  });
+
+  it("does not capture when the approved order identity belongs to another order", async () => {
+    routeFetch((url) => {
+      if (url.endsWith("/v2/checkout/orders/PAYPAL-ORDER-1")) {
+        return jsonResponse(
+          approvedOrder({
+            purchase_units: [
+              {
+                custom_id: "99",
+                invoice_id: "GEM-9999",
+                amount: { currency_code: "CAD", value: "57.63" },
+                payments: { captures: [] },
+              },
+            ],
+          })
+        );
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+
+    const result = await reconcilePaypalOrder(ORDER, "PAYPAL-ORDER-1");
+
+    expect(result).toBe("pending");
+    expect(
+      mocks.fetch.mock.calls.some(([url]) => String(url).endsWith("/capture"))
+    ).toBe(false);
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+  });
+
+  it("does not capture an order that is not APPROVED", async () => {
+    routeFetch((url) => {
+      if (url.endsWith("/v2/checkout/orders/PAYPAL-ORDER-1")) {
+        return jsonResponse(approvedOrder({ status: "CREATED" }));
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+
+    const result = await reconcilePaypalOrder(ORDER, "PAYPAL-ORDER-1");
+
+    expect(result).toBe("pending");
+    expect(
+      mocks.fetch.mock.calls.some(([url]) => String(url).endsWith("/capture"))
+    ).toBe(false);
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
   });
 
   it("stays pending when the capture amount does not match the order total", async () => {
