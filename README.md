@@ -1286,13 +1286,13 @@ Safety rules for staging:
 - **Shared upload bucket caveat.** `S3_*` (print-file storage) is inherited from the
   shared Preview/Production config, so staging uploads land in the same bucket as
   production — use throwaway test artwork only.
-- **Staging hiccups don't block the public site (only when `DATABASE_URI` is unset).**
-  Build-time `db-setup` retries transient database/race errors. When `DATABASE_URI` is
-  unset, `db-setup` is a no-op and the public pages still build and serve without a
-  reachable database, so a preview/provisioning failure on a non-database change can be
-  ignored while the staging database is being sorted out. While the unreachable sentinel
-  is set, however, `db-setup` fails the build after its retries, so `develop` previews
-  do not build or serve until the Neon `staging` branch URI is configured.
+- **Staging hiccups don't block the public site — but only when `DATABASE_URI` is
+  unset.** Build-time `db-setup` retries transient database/race errors. When
+  `DATABASE_URI` is unset, `db-setup` is a no-op and the public pages still build and
+  serve without a reachable database, so a preview/provisioning failure on a
+  non-database change can be ignored while the staging database is being sorted out.
+  With the unreachable sentinel set, the build fails closed after its retries instead —
+  see "Fail closed" above.
 
 Environment variable changes only apply to **new** deployments. After changing staging
 env vars, redeploy `develop` (push a commit, or trigger a redeploy of the latest
