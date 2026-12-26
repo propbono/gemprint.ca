@@ -10,14 +10,16 @@ export default defineConfig({
     setupFiles: ["./vitest.setup.ts"],
     passWithNoTests: true,
     coverage: {
-      // Floors just below the current baseline (~73.75% statements/lines,
-      // ~79.0% branches, ~84.8% functions) so coverage cannot silently
+      // Floors just below the current baseline (~83.3% statements, ~85.2%
+      // lines, ~72.9% branches, ~86.5% functions) so coverage cannot silently
       // regress. Only enforced when coverage runs (`npm run test:coverage`).
+      // Vitest 5's AST-aware v8 coverage counts branches more strictly than
+      // Vitest 3, so the baseline was re-measured with the new provider.
       thresholds: {
-        statements: 70,
-        branches: 75,
-        functions: 80,
-        lines: 70,
+        statements: 80,
+        branches: 69,
+        functions: 82,
+        lines: 81,
       },
     },
   },

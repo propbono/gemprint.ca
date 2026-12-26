@@ -8,6 +8,14 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("stripe", () => ({ default: mocks.Stripe }));
+
+// Vitest 5 constructs mock implementations with `new`, so this must be a
+// regular function (not an arrow) to satisfy `new Stripe(...)`.
+function mockStripeConstructor() {
+  return {
+    checkout: { sessions: { retrieve: mocks.retrieve } },
+  };
+}
 vi.mock("../mark-order-paid", () => ({
   markOrderPaid: mocks.markOrderPaid,
 }));
@@ -38,9 +46,7 @@ function makeSession(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
-  mocks.Stripe.mockImplementation(() => ({
-    checkout: { sessions: { retrieve: mocks.retrieve } },
-  }));
+  mocks.Stripe.mockImplementation(mockStripeConstructor);
   mocks.retrieve.mockResolvedValue(makeSession());
   mocks.markOrderPaid.mockResolvedValue({
     ok: true,
