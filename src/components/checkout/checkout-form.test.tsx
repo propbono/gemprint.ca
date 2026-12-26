@@ -558,6 +558,15 @@ const PAYMENT_METHODS_WITH_PAYPAL: PaymentMethodOption[] = [
   },
 ];
 
+const INTERAC_ONLY: PaymentMethodOption[] = [
+  {
+    id: "interac",
+    label: "Interac e-Transfer",
+    description: "Send an e-Transfer from your online banking.",
+    mode: "manual",
+  },
+];
+
 const PLACED_TOTALS = { subtotal: 100, tax: 13, shipping: 20, total: 133 };
 
 describe("CheckoutForm payment step", () => {
@@ -917,5 +926,50 @@ describe("CheckoutForm payment step", () => {
     expect(
       window.sessionStorage.getItem("gemprint:checkout:placed-order")
     ).toBeNull();
+  });
+});
+
+describe("CheckoutForm payment note", () => {
+  it("keeps the quote-only note when no rail is enabled", () => {
+    renderForm({ savedShipping: SAVED_SHIPPING, paymentMethods: [] });
+
+    expect(screen.getByText(/no payment is taken now/i)).toBeInTheDocument();
+    expect(screen.queryByText(/hosted page/i)).not.toBeInTheDocument();
+  });
+
+  it("scopes the hosted-page wording to automatic rails", () => {
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      paymentMethods: PAYMENT_METHODS,
+    });
+
+    expect(
+      screen.getByText(/processed securely on our payment provider's hosted page/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/online banking/i)).not.toBeInTheDocument();
+  });
+
+  it("shows Interac manual wording when Interac is the only rail", () => {
+    renderForm({ savedShipping: SAVED_SHIPPING, paymentMethods: INTERAC_ONLY });
+
+    expect(
+      screen.getByText(/Pay by Interac e-Transfer from your online banking/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/hosted page/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/card details/i)).not.toBeInTheDocument();
+  });
+
+  it("covers both hosted-page and Interac wording when both are enabled", () => {
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      paymentMethods: PAYMENT_METHODS_WITH_INTERAC,
+    });
+
+    expect(
+      screen.getByText(/card via Stripe on our payment provider's secure hosted page/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/or by Interac e-Transfer from your online banking/i)
+    ).toBeInTheDocument();
   });
 });

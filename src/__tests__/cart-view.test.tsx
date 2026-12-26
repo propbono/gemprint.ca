@@ -24,7 +24,7 @@ const line = {
   quantitySteps: [250, 500],
 };
 
-function renderCart(paymentMethodsSummary?: string) {
+function renderCart(paymentMethodsSummary?: string | null) {
   return render(
     <CartProvider>
       <CartView paymentMethodsSummary={paymentMethodsSummary} />
@@ -168,6 +168,14 @@ describe("CartView payment-method summary", () => {
     expect(
       await screen.findByText("Pay by card via Stripe or Interac e-Transfer")
     ).toBeInTheDocument();
+  });
+
+  it("shows the no-rails fallback sentence without a Pay by prefix", async () => {
+    renderCart(null);
+    expect(
+      await screen.findByText("Payment options are shown at checkout")
+    ).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Pay by Payment options/i);
   });
 });
 
