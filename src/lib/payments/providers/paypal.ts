@@ -521,6 +521,8 @@ export async function resolveApprovedPaypalWebhook(
   });
   if (!order) return event;
   if (order.paymentStatus !== "pending") return event;
+  if (order.paymentProvider !== PAYPAL_PROVIDER_ID) return event;
+  if (order.paymentReference !== paypalOrderId) return event;
 
   const captured = await captureAndVerifyPaypalOrder(
     { id: order.id, orderNumber: order.orderNumber, totals: order.totals },

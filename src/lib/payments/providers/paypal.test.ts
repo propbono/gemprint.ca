@@ -884,6 +884,8 @@ describe("resolveApprovedPaypalWebhook", () => {
         orderNumber: "GEM-1530",
         totals: { total: 150.86 },
         paymentStatus: "pending",
+        paymentProvider: "paypal",
+        paymentReference: "PAYPAL-ORDER-1",
       })),
     });
     mocks.fetch.mockImplementation(
@@ -949,5 +951,43 @@ describe("resolveApprovedPaypalWebhook", () => {
       gross: 150.86,
       currency: "cad",
     });
+  });
+
+  it("ignores an approved order when the Gemprint order is not on the PayPal rail", async () => {
+    mocks.getPayload.mockResolvedValue({
+      findByID: vi.fn(async () => ({
+        id: 42,
+        orderNumber: "GEM-1530",
+        totals: { total: 150.86 },
+        paymentStatus: "pending",
+        paymentProvider: "stripe",
+        paymentReference: "PAYPAL-ORDER-1",
+      })),
+    });
+
+    const event = approvedEvent();
+    const result = await resolveApprovedPaypalWebhook(event);
+
+    expect(result).toEqual(event);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("ignores a stale approved PayPal order whose id no longer matches the order reference", async () => {
+    mocks.getPayload.mockResolvedValue({
+      findByID: vi.fn(async () => ({
+        id: 42,
+        orderNumber: "GEM-1530",
+        totals: { total: 150.86 },
+        paymentStatus: "pending",
+        paymentProvider: "paypal",
+        paymentReference: "PAYPAL-ORDER-NEWER",
+      })),
+    });
+
+    const event = approvedEvent();
+    const result = await resolveApprovedPaypalWebhook(event);
+
+    expect(result).toEqual(event);
+    expect(mocks.fetch).not.toHaveBeenCalled();
   });
 });
