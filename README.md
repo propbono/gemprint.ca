@@ -897,19 +897,6 @@ rail is hidden until `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` and
 `PAYPAL_WEBHOOK_ID` are all set, so a captured payment always has the
 verified-webhook backstop.
 
-**Preview deployments (PayPal sandbox testing).** Vercel Preview deployments
-inherit the Production `NEXT_PUBLIC_BASE_URL=https://gemprint.ca`, so on a
-Preview (`VERCEL_ENV=preview`) payment return/cancel URLs are derived from the
-deployment's own origin — `https://$VERCEL_BRANCH_URL` (falling back to
-`https://$VERCEL_URL`) — while Production stays canonical `https://gemprint.ca`
-and local falls back to `NEXT_PUBLIC_BASE_URL`. That keeps a sandbox PayPal
-payment started on a Preview returning to that Preview (and its Neon preview
-DB branch), not Production. For signed webhooks to reach Preview, point the
-PayPal sandbox webhook at the Preview/branch URL
-(`https://<preview-host>/api/payments/webhook/paypal`) and set
-`PAYPAL_WEBHOOK_ID` in the Preview environment to the webhook id for that
-endpoint.
-
 **Interac e-Transfer (manual).** The customer sends an Interac e-Transfer from
 their own bank to the receiving email, puts the order number (`GEM-####`)
 in the transfer's message/memo field, and the confirmation page shows the
