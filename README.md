@@ -884,11 +884,14 @@ closed). Subscribe the webhook to **`PAYMENT.CAPTURE.COMPLETED` and
   verification (`capture-<orderId>`) as the return trip before calling
   `markOrderPaid` with the verified capture id/gross/CAD. A pre-capture
   amount/currency/identity or non-approved-order mismatch is **ignored**
-  (200, never captured, never retried), while a transient capture failure
-  (token/network/5xx) throws in the provider hook, so the router answers a
-  **retryable 500** and records nothing (PayPal redelivers). An
-  already-captured order (422 / `ORDER_ALREADY_CAPTURED`) is re-read and
-  reconciled instead of failing.
+  (200, never captured, never retried), as is a permanent 4xx capture
+  decline (e.g. `TRANSACTION_REFUSED`/`INSTRUMENT_DECLINED`/
+  `PAYER_CANNOT_PAY`/`ORDER_NOT_APPROVED`, or any non-408/429 4xx capture
+  error), leaving the order pending with no retry. A transient capture
+  failure (token/network/408/429/5xx) throws in the provider hook, so the
+  router answers a **retryable 500** and records nothing (PayPal
+  redelivers). An already-captured order (422 /
+  `ORDER_ALREADY_CAPTURED`) is re-read and reconciled instead of failing.
 - Approved orders with no Gemprint identity and foreign/unknown orders are
   `ignored` (200, never retried); capture-completed events without our order id
   and every other event type are likewise `ignored` (200).
