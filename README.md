@@ -1221,36 +1221,34 @@ are inherited from shared config (see below).
 
 - `develop` is the staging branch. Keep it in sync with `main` (merge `main` into
   `develop`) or merge tested PRs into `develop`; every push to `develop` triggers a
-  staging deploy (branch-scoped env vars must be in place — see below).
+  staging deploy using the branch-scoped env vars below.
 - `main` is production. Open a PR for every change; merge into `develop` first when a
   change needs staging verification before production.
 - The custom domain `staging.gemprint.ca` is assigned to the `develop` git branch on
   the Vercel project (`gitBranch: develop` on the project domain record), so only
-  `develop` deployments receive that hostname.
+  `develop` deployments receive that hostname. Until the DNS record below exists, use
+  the branch URL `https://gemprint-ca-git-develop-gmozers-projects.vercel.app` (or the
+  latest `develop` deployment URL from Vercel).
 
 ### Database
 
-Staging is intended to use a dedicated **Neon branch** named `staging` (branched from
-the production primary branch), never the production branch/database. That branch is
-not created yet — a pending captain action. Its connection string will be stored only
-as a `DATABASE_URI` environment variable scoped to Preview → git branch `develop` in
-Vercel. Because `npm run build` runs `scripts/db-setup.mjs`, each staging deploy applies
-pending Payload migrations and runs the non-destructive bootstrap seed against the
-staging Neon branch automatically (see [Migrations](#migrations)). When `DATABASE_URI`
-is unset — or is the staging not-configured sentinel (see below) — the build still
-succeeds (`db-setup` is a no-op) but `/admin` and `/api` fail at request time.
+Staging uses a dedicated **Neon branch** named `staging` (branched from the production
+primary branch), never the production branch/database. Its connection string lives
+only in Vercel as the `DATABASE_URI` environment variable scoped to Preview → git
+branch `develop` — never in this repository or its docs. Because `npm run build` runs
+`scripts/db-setup.mjs`, each staging deploy applies pending Payload migrations and runs
+the non-destructive bootstrap seed against the staging Neon branch automatically (see
+[Migrations](#migrations)).
 
-**Never reach production.** Leave the shared Preview `DATABASE_URI` **unset** so
+**Never reach production.** The shared Preview `DATABASE_URI` is left **unset**, so
 feature-branch/PR previews run `db-setup` as a no-op and build the public site without
-any database. Until the Neon `staging` branch URI is configured, the `develop`-scoped
-`DATABASE_URI` is set to a deliberately unreachable sentinel
-(`postgres://staging-db-not-configured@127.0.0.1:5432/staging`). `db-setup` recognises
-that sentinel and skips migrations/seeding (same as an unset value), so `develop` still
-builds and serves the public site while `/admin` and `/api` fail at request time — no
-Preview deployment can silently reach the production database. Once the Neon `staging`
-branch exists, point the `develop`-scoped `DATABASE_URI` at its connection string and
-redeploy `develop` so it self-migrates and self-seeds. Do not point any Preview
-`DATABASE_URI` at the production database.
+any database. Do not point any Preview `DATABASE_URI` at the production database.
+`db-setup` also treats the deliberate sentinel marker `staging-db-not-configured`
+(e.g. `postgres://staging-db-not-configured@127.0.0.1:5432/staging`) as "not
+configured": it skips migrations/seeding without connecting, so the public pages still
+build and serve while `/admin` and `/api` fail at request time. A real but unreachable
+`DATABASE_URI` (for example the Neon staging branch cold-starting after auto-suspend)
+still fails the build after its retries.
 
 ### Branch-scoped Vercel environment
 
@@ -1260,7 +1258,7 @@ Preview entries for `develop` deployments only; Production entries are never mod
 
 | Variable | Staging value |
 | --- | --- |
-| `DATABASE_URI` | Neon `staging` branch connection string (pooled) — secret |
+| `DATABASE_URI` | Neon `staging` branch pooled connection string — secret, stored only in Vercel |
 | `PAYLOAD_SECRET` | fresh staging-only random secret (never production's) |
 | `CRON_SECRET` | fresh staging-only random secret |
 | `NEXT_PUBLIC_BASE_URL` | `https://staging.gemprint.ca` |
@@ -1289,13 +1287,10 @@ Safety rules for staging:
   shared Preview/Production config, so staging uploads land in the same bucket as
   production — use throwaway test artwork only.
 - **Staging hiccups don't block the public site.** Build-time `db-setup` retries
-  transient database/race errors against a real database. When `DATABASE_URI` is unset
-  or is the staging not-configured sentinel, `db-setup` is a no-op and the public pages
-  still build and serve without a reachable database (only `/admin` and `/api` fail at
-  request time), so a preview/provisioning failure on a non-database change can be
-  ignored while the staging database is being sorted out. A real but unreachable
-  `DATABASE_URI` (for example the Neon staging branch cold-starting after auto-suspend)
-  still fails the build after its retries.
+  transient database/race errors against the staging Neon branch. When `DATABASE_URI`
+  is unset or is the not-configured sentinel, `db-setup` is a no-op and the public
+  pages still build and serve without a database (only `/admin` and `/api` fail at
+  request time).
 
 Environment variable changes only apply to **new** deployments. After changing staging
 env vars, redeploy `develop` (push a commit, or trigger a redeploy of the latest
@@ -1309,15 +1304,21 @@ npx vercel env ls --git-branch develop
 
 `staging.gemprint.ca` is added to the `gemprint-ca` Vercel project and assigned to the
 `develop` branch. Its DNS is hosted outside Vercel (Google Cloud DNS nameservers
-`ns-cloud-e*.googledomains.com`); the DNS provider needs:
+`ns-cloud-e*.googledomains.com`); the DNS provider still needs:
 
 | Type | Name | Value |
 | --- | --- | --- |
 | CNAME | `staging` | `cec0fed3c8bc5fbc.vercel-dns-017.com` (or `cname.vercel-dns.com`) |
 
 Until that record exists, `staging.gemprint.ca` does not resolve; use the
-per-deployment `*.vercel.app` preview URL (or the `gemprint-ca-git-develop-…` branch
-alias) in the meantime. Do not change the apex `gemprint.ca` records.
+`gemprint-ca-git-develop-…` branch alias (or the latest `develop` deployment URL) in
+the meantime. Do not change the apex `gemprint.ca` records.
+
+**Webhooks to staging.** Vercel Deployment Protection can block external callbacks
+(such as PayPal sandbox webhooks) from reaching the `develop` deployment; a protection
+bypass or an explicit protection decision is needed before sandbox webhooks can reach
+staging. Once DNS resolves, repoint the sandbox PayPal webhook to
+`https://staging.gemprint.ca/…`.
 
 ## SEO: robots.txt, sitemap & reindexing
 
