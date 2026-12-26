@@ -1209,6 +1209,116 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
 
+## Staging environment
+
+Staging lives at **https://staging.gemprint.ca** and is a Vercel **Preview**
+deployment of the `develop` branch. Production stays on `main`. The two never share
+a database or their staging-specific secrets (`DATABASE_URI`, `PAYLOAD_SECRET`,
+`CRON_SECRET`, Stripe keys); the `S3_*` upload bucket and Resend email configuration
+are inherited from shared config (see below).
+
+### Branch workflow
+
+- `develop` is the staging branch. Keep it in sync with `main` (merge `main` into
+  `develop`) or merge tested PRs into `develop`; every push to `develop` triggers a
+  staging deploy (branch-scoped env vars must be in place — see below).
+- `main` is production. Open a PR for every change; merge into `develop` first when a
+  change needs staging verification before production.
+- The custom domain `staging.gemprint.ca` is assigned to the `develop` git branch on
+  the Vercel project (`gitBranch: develop` on the project domain record), so only
+  `develop` deployments receive that hostname.
+
+### Database
+
+Staging is intended to use a dedicated **Neon branch** named `staging` (branched from
+the production primary branch), never the production branch/database. That branch is
+not created yet — a pending captain action. Its connection string will be stored only
+as a `DATABASE_URI` environment variable scoped to Preview → git branch `develop` in
+Vercel. Because `npm run build` runs `scripts/db-setup.mjs`, each staging deploy applies
+pending Payload migrations and runs the non-destructive bootstrap seed against the
+staging Neon branch automatically (see [Migrations](#migrations)). When `DATABASE_URI`
+is unset — or is the staging not-configured sentinel (see below) — the build still
+succeeds (`db-setup` is a no-op) but `/admin` and `/api` fail at request time.
+
+**Never reach production.** Leave the shared Preview `DATABASE_URI` **unset** so
+feature-branch/PR previews run `db-setup` as a no-op and build the public site without
+any database. Until the Neon `staging` branch URI is configured, the `develop`-scoped
+`DATABASE_URI` is set to a deliberately unreachable sentinel
+(`postgres://staging-db-not-configured@127.0.0.1:5432/staging`). `db-setup` recognises
+that sentinel and skips migrations/seeding (same as an unset value), so `develop` still
+builds and serves the public site while `/admin` and `/api` fail at request time — no
+Preview deployment can silently reach the production database. Once the Neon `staging`
+branch exists, point the `develop`-scoped `DATABASE_URI` at its connection string and
+redeploy `develop` so it self-migrates and self-seeds. Do not point any Preview
+`DATABASE_URI` at the production database.
+
+### Branch-scoped Vercel environment
+
+Environment variables are managed with the Vercel CLI/API as **Preview** variables
+scoped to the `develop` branch (`--git-branch develop`). They override the shared
+Preview entries for `develop` deployments only; Production entries are never modified.
+
+| Variable | Staging value |
+| --- | --- |
+| `DATABASE_URI` | Neon `staging` branch connection string (pooled) — secret |
+| `PAYLOAD_SECRET` | fresh staging-only random secret (never production's) |
+| `CRON_SECRET` | fresh staging-only random secret |
+| `NEXT_PUBLIC_BASE_URL` | `https://staging.gemprint.ca` |
+| `PAYLOAD_SERVER_URL` | `https://staging.gemprint.ca` |
+| `STRIPE_SECRET_KEY` | Stripe **test** key (`sk_test_…`) — never live |
+| `STRIPE_WEBHOOK_SECRET` | signing secret of the test-mode webhook endpoint for `https://staging.gemprint.ca/api/payments/webhook/stripe` (`checkout.session.completed`, `checkout.session.async_payment_succeeded`) |
+| `PAYMENTS_ENABLED` | `true` |
+| `INTERAC_ETRANSFER_ENABLED` | `true` |
+| `STRIPE_PAYMENTS_ENABLED` | `true` |
+| `STRIPE_STATEMENT_SUFFIX` | `GEMPRINT` |
+| `ORDER_EMAILS_ENABLED` | `false` |
+| `WAVE_INVOICING_ENABLED` | `false` |
+
+Safety rules for staging:
+
+- **Test payments only.** Stripe keys must start with `sk_test_`/`pk_test_`, and the
+  webhook secret must belong to a test-mode endpoint. Never copy live (`sk_live_`)
+  keys or the production webhook secret into `develop`-scoped vars.
+- **Outbound side effects off.** `ORDER_EMAILS_ENABLED=false` and
+  `WAVE_INVOICING_ENABLED=false` keep staging from emailing customers or creating Wave
+  invoices. Password-reset/console email and the contact form still use the inherited
+  Resend configuration.
+- **Never reuse production data or secrets.** No production `DATABASE_URI`, no
+  production `PAYLOAD_SECRET`, no production `CRON_SECRET`.
+- **Shared upload bucket caveat.** `S3_*` (print-file storage) is inherited from the
+  shared Preview/Production config, so staging uploads land in the same bucket as
+  production — use throwaway test artwork only.
+- **Staging hiccups don't block the public site.** Build-time `db-setup` retries
+  transient database/race errors against a real database. When `DATABASE_URI` is unset
+  or is the staging not-configured sentinel, `db-setup` is a no-op and the public pages
+  still build and serve without a reachable database (only `/admin` and `/api` fail at
+  request time), so a preview/provisioning failure on a non-database change can be
+  ignored while the staging database is being sorted out. A real but unreachable
+  `DATABASE_URI` (for example the Neon staging branch cold-starting after auto-suspend)
+  still fails the build after its retries.
+
+Environment variable changes only apply to **new** deployments. After changing staging
+env vars, redeploy `develop` (push a commit, or trigger a redeploy of the latest
+`develop` deployment in the Vercel dashboard/API). Verify the scoped entries with:
+
+```bash
+npx vercel env ls --git-branch develop
+```
+
+### Domain & DNS
+
+`staging.gemprint.ca` is added to the `gemprint-ca` Vercel project and assigned to the
+`develop` branch. Its DNS is hosted outside Vercel (Google Cloud DNS nameservers
+`ns-cloud-e*.googledomains.com`); the DNS provider needs:
+
+| Type | Name | Value |
+| --- | --- | --- |
+| CNAME | `staging` | `cec0fed3c8bc5fbc.vercel-dns-017.com` (or `cname.vercel-dns.com`) |
+
+Until that record exists, `staging.gemprint.ca` does not resolve; use the
+per-deployment `*.vercel.app` preview URL (or the `gemprint-ca-git-develop-…` branch
+alias) in the meantime. Do not change the apex `gemprint.ca` records.
+
 ## SEO: robots.txt, sitemap & reindexing
 
 `src/app/robots.ts` serves `/robots.txt`: it allows the whole public site, points crawlers at
