@@ -481,8 +481,8 @@ function PaymentNote({ enabled }: { enabled: boolean }) {
           You&apos;ll choose a payment method on the next step.
         </p>
         <p className="text-sm text-muted-foreground">
-          Cards are processed by Stripe on their secure hosted page — we never
-          see or store your card details.
+          Payments are processed securely on our payment provider&apos;s hosted
+          page — we never see or store your card details.
         </p>
       </div>
     );
@@ -617,7 +617,7 @@ function PaymentMethodStep({
         <LuLock className="size-3.5" aria-hidden="true" />
         {manual
           ? "You'll get instructions for sending your payment on the next screen."
-          : "You'll be redirected to a secure hosted page — we never see or store your card details."}
+          : "You'll be redirected to a secure hosted page to complete your payment — we never see or store your card details."}
       </p>
     </div>
   );

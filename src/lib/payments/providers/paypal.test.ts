@@ -1,0 +1,775 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  getEnabledPaymentProviders,
+  getPaymentMethodOptions,
+  getPaymentProvider,
+} from "../registry";
+import type { PaymentOrder } from "../types";
+import {
+  PAYPAL_API_TIMEOUT_MS,
+  approveUrlFromLinks,
+  formatPaypalAmount,
+  normalizePaypalEvent,
+  paypalApiBase,
+  paypalEnabled,
+  paypalEnvironment,
+  paypalProvider,
+} from "./paypal";
+import { PAYPAL_PROVIDER_ID } from "./paypal-client";
+
+const mocks = vi.hoisted(() => ({
+  getPayload: vi.fn(),
+  fetch: vi.fn(),
+}));
+
+vi.mock("payload", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("payload")>();
+  return { ...actual, getPayload: mocks.getPayload };
+});
+
+const ACCESS_TOKEN = "A21_test_access_token";
+const CLIENT_ID = "paypal_client_id_test";
+const CLIENT_SECRET = "paypal_client_secret_test";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  } as unknown as Response;
+}
+
+function makeOrder(overrides: Partial<PaymentOrder> = {}): PaymentOrder {
+  return {
+    id: 42,
+    orderNumber: "GEM-1530",
+    items: [
+      {
+        name: "Business Cards · 3.5 x 1.75",
+        description: "250 × 1 Side, Gloss AQ",
+        quantity: 250,
+        lineTotal: 150.86,
+      },
+    ],
+    totals: { subtotal: 133.5, tax: 17.36, shipping: 0, total: 150.86 },
+    ...overrides,
+  };
+}
+
+function stubCredentials(): void {
+  vi.stubEnv("PAYPAL_CLIENT_ID", CLIENT_ID);
+  vi.stubEnv("PAYPAL_CLIENT_SECRET", CLIENT_SECRET);
+  vi.stubEnv("PAYPAL_WEBHOOK_ID", "WH-WEBHOOK-ID-1");
+  vi.stubEnv("PAYPAL_ENVIRONMENT", "sandbox");
+  vi.stubEnv("PAYPAL_PAYMENTS_ENABLED", "");
+  vi.stubEnv("PAYMENTS_ENABLED", "");
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+  vi.stubEnv("STRIPE_PAYMENTS_ENABLED", "");
+  vi.stubEnv("INTERAC_ETRANSFER_ENABLED", "");
+}
+
+function startFetchMock(
+  overrides: {
+    tokenStatus?: number;
+    orderStatus?: number;
+    orderBody?: unknown;
+  } = {}
+): void {
+  mocks.fetch.mockImplementation(
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/v1/oauth2/token")) {
+        if (overrides.tokenStatus && overrides.tokenStatus !== 200) {
+          return jsonResponse(
+            { error: "invalid_client" },
+            overrides.tokenStatus
+          );
+        }
+        return jsonResponse({ access_token: ACCESS_TOKEN });
+      }
+      if (url.endsWith("/v2/checkout/orders") && init?.method === "POST") {
+        const status = overrides.orderStatus ?? 200;
+        return jsonResponse(
+          overrides.orderBody ?? {
+            id: "PAYPAL-ORDER-1",
+            status: "CREATED",
+            links: [
+              {
+                rel: "self",
+                href: "https://api-m.sandbox.paypal.com/v2/checkout/orders/PAYPAL-ORDER-1",
+              },
+              {
+                rel: "approve",
+                href: "https://www.sandbox.paypal.com/checkoutnow?token=PAYPAL-ORDER-1",
+              },
+            ],
+          },
+          status
+        );
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal("fetch", mocks.fetch);
+  stubCredentials();
+  mocks.getPayload.mockResolvedValue({
+    update: vi.fn(async () => ({ id: 42 })),
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("paypalEnabled", () => {
+  it("is false when either credential is missing", () => {
+    expect(paypalEnabled({})).toBe(false);
+    expect(paypalEnabled({ PAYPAL_CLIENT_ID: "id" })).toBe(false);
+    expect(paypalEnabled({ PAYPAL_CLIENT_SECRET: "secret" })).toBe(false);
+    expect(
+      paypalEnabled({ PAYPAL_CLIENT_ID: "  ", PAYPAL_CLIENT_SECRET: "s" })
+    ).toBe(false);
+  });
+
+  it("is true with both credentials and no explicit opt-out", () => {
+    const env = {
+      PAYPAL_CLIENT_ID: "id",
+      PAYPAL_CLIENT_SECRET: "secret",
+    };
+    expect(paypalEnabled(env)).toBe(true);
+    expect(paypalEnabled({ ...env, PAYPAL_PAYMENTS_ENABLED: "" })).toBe(true);
+    expect(paypalEnabled({ ...env, PAYPAL_PAYMENTS_ENABLED: "true" })).toBe(
+      true
+    );
+    expect(paypalEnabled({ ...env, PAYPAL_PAYMENTS_ENABLED: "1" })).toBe(true);
+  });
+
+  it("fails closed on any other explicit per-rail flag value", () => {
+    for (const value of ["false", "0", "off", "no", "disabled", "typo"]) {
+      expect(
+        paypalEnabled({
+          PAYPAL_CLIENT_ID: "id",
+          PAYPAL_CLIENT_SECRET: "secret",
+          PAYPAL_PAYMENTS_ENABLED: value,
+        })
+      ).toBe(false);
+    }
+  });
+
+  it("global PAYMENTS_ENABLED wins over the PayPal rail flag and credentials", () => {
+    expect(
+      paypalEnabled({
+        PAYPAL_CLIENT_ID: "id",
+        PAYPAL_CLIENT_SECRET: "secret",
+        PAYPAL_PAYMENTS_ENABLED: "true",
+        PAYMENTS_ENABLED: "false",
+      })
+    ).toBe(false);
+    expect(
+      paypalEnabled({
+        PAYPAL_CLIENT_ID: "id",
+        PAYPAL_CLIENT_SECRET: "secret",
+        PAYMENTS_ENABLED: "0",
+      })
+    ).toBe(false);
+  });
+
+  it("does not require PAYPAL_WEBHOOK_ID to show the rail", () => {
+    expect(
+      paypalEnabled({
+        PAYPAL_CLIENT_ID: "id",
+        PAYPAL_CLIENT_SECRET: "secret",
+        PAYPAL_WEBHOOK_ID: "",
+      })
+    ).toBe(true);
+  });
+});
+
+describe("paypalEnvironment / paypalApiBase", () => {
+  it("defaults to the sandbox API base", () => {
+    expect(paypalEnvironment({})).toBe("sandbox");
+    expect(paypalApiBase({})).toBe("https://api-m.sandbox.paypal.com");
+    expect(paypalApiBase({ PAYPAL_ENVIRONMENT: "sandbox" })).toBe(
+      "https://api-m.sandbox.paypal.com"
+    );
+    expect(paypalApiBase({ PAYPAL_ENVIRONMENT: "bogus" })).toBe(
+      "https://api-m.sandbox.paypal.com"
+    );
+  });
+
+  it("switches to the live API base only for PAYPAL_ENVIRONMENT=live", () => {
+    expect(paypalEnvironment({ PAYPAL_ENVIRONMENT: " LIVE " })).toBe("live");
+    expect(paypalApiBase({ PAYPAL_ENVIRONMENT: "live" })).toBe(
+      "https://api-m.paypal.com"
+    );
+  });
+});
+
+describe("formatPaypalAmount", () => {
+  it("formats the server total as a 2dp decimal string", () => {
+    expect(formatPaypalAmount(150.86)).toBe("150.86");
+    expect(formatPaypalAmount(133)).toBe("133.00");
+    expect(formatPaypalAmount(0.1 + 0.2)).toBe("0.30");
+  });
+});
+
+describe("paypalProvider registry wiring", () => {
+  it("registers the PayPal automatic provider with its label", () => {
+    const provider = getPaymentProvider(PAYPAL_PROVIDER_ID);
+    expect(provider).toBe(paypalProvider);
+    expect(provider?.id).toBe("paypal");
+    expect(provider?.label).toBe("PayPal");
+    expect(provider?.mode).toBe("automatic");
+    expect(provider?.description).toMatch(/paypal/i);
+  });
+
+  it("is hidden when PayPal credentials are absent", () => {
+    vi.stubEnv("PAYPAL_CLIENT_ID", "");
+    vi.stubEnv("PAYPAL_CLIENT_SECRET", "");
+    expect(getEnabledPaymentProviders().some((p) => p.id === "paypal")).toBe(
+      false
+    );
+    expect(
+      getPaymentMethodOptions().some((option) => option.id === "paypal")
+    ).toBe(false);
+  });
+
+  it("appears in checkout payment options when credentials are configured", () => {
+    const options = getPaymentMethodOptions();
+    expect(options.map((option) => option.id)).toEqual([
+      "stripe",
+      "paypal",
+      "interac",
+    ]);
+    const paypalOption = options.find((option) => option.id === "paypal");
+    expect(paypalOption).toEqual({
+      id: "paypal",
+      label: "PayPal",
+      description: expect.any(String),
+      mode: "automatic",
+    });
+  });
+
+  it("hides PayPal when PAYPAL_PAYMENTS_ENABLED is false even with credentials", () => {
+    vi.stubEnv("PAYPAL_PAYMENTS_ENABLED", "false");
+    expect(getEnabledPaymentProviders().some((p) => p.id === "paypal")).toBe(
+      false
+    );
+  });
+});
+
+describe("paypalProvider.start", () => {
+  it("creates a CAPTURE order for the server total and redirects to the approve link", async () => {
+    startFetchMock();
+
+    const result = await paypalProvider.start(makeOrder(), {
+      requestOrigin: "https://gemprint.ca",
+    });
+
+    expect(result).toEqual({
+      kind: "redirect",
+      url: "https://www.sandbox.paypal.com/checkoutnow?token=PAYPAL-ORDER-1",
+      reference: "PAYPAL-ORDER-1",
+    });
+
+    // Token exchange: Basic auth with the app credentials, client_credentials grant.
+    const [tokenUrl, tokenInit] = mocks.fetch.mock.calls[0];
+    expect(tokenUrl).toBe("https://api-m.sandbox.paypal.com/v1/oauth2/token");
+    expect(tokenInit.method).toBe("POST");
+    expect(tokenInit.body).toBe("grant_type=client_credentials");
+    expect(tokenInit.headers.Authorization).toBe(
+      `Basic ${Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString("base64")}`
+    );
+
+    // Order creation: bearer token, idempotency key, server-authoritative amount.
+    const [orderUrl, orderInit] = mocks.fetch.mock.calls[1];
+    expect(orderUrl).toBe(
+      "https://api-m.sandbox.paypal.com/v2/checkout/orders"
+    );
+    expect(orderInit.headers.Authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
+    expect(orderInit.headers["PayPal-Request-Id"]).toBe("order-42");
+    const body = JSON.parse(orderInit.body as string);
+    expect(body.intent).toBe("CAPTURE");
+    expect(body.purchase_units[0]).toMatchObject({
+      amount: { currency_code: "CAD", value: "150.86" },
+      custom_id: "42",
+      invoice_id: "GEM-1530",
+    });
+    expect(body.payment_source.paypal.experience_context).toMatchObject({
+      return_url: "https://gemprint.ca/checkout/confirmation?order=GEM-1530",
+      cancel_url:
+        "https://gemprint.ca/checkout/confirmation?order=GEM-1530&cancelled=1",
+      user_action: "PAY_NOW",
+      shipping_preference: "NO_SHIPPING",
+      brand_name: "Gemprint",
+    });
+
+    // Pending rail persisted with the PayPal order id as the reference.
+    const payload = await mocks.getPayload.mock.results[0].value;
+    expect(payload.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: "orders",
+        id: 42,
+        overrideAccess: true,
+        data: {
+          paymentProvider: "paypal",
+          paymentStatus: "pending",
+          paymentReference: "PAYPAL-ORDER-1",
+        },
+      })
+    );
+  });
+
+  it("uses the payer-action link when no approve link is present", async () => {
+    mocks.fetch.mockImplementation(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith("/v1/oauth2/token")) {
+        return jsonResponse({ access_token: ACCESS_TOKEN });
+      }
+      return jsonResponse({
+        id: "PAYPAL-ORDER-2",
+        links: [
+          {
+            rel: "payer-action",
+            href: "https://www.sandbox.paypal.com/payer-action?token=PAYPAL-ORDER-2",
+          },
+        ],
+      });
+    });
+
+    const result = await paypalProvider.start(makeOrder(), {});
+    expect(result).toEqual({
+      kind: "redirect",
+      url: "https://www.sandbox.paypal.com/payer-action?token=PAYPAL-ORDER-2",
+      reference: "PAYPAL-ORDER-2",
+    });
+  });
+
+  it("targets the live API base when PAYPAL_ENVIRONMENT=live", async () => {
+    vi.stubEnv("PAYPAL_ENVIRONMENT", "live");
+    startFetchMock();
+
+    await paypalProvider.start(makeOrder(), {});
+
+    expect(mocks.fetch.mock.calls[0][0]).toBe(
+      "https://api-m.paypal.com/v1/oauth2/token"
+    );
+    expect(mocks.fetch.mock.calls[1][0]).toBe(
+      "https://api-m.paypal.com/v2/checkout/orders"
+    );
+  });
+
+  it("returns the generic error and never leaks the token when order creation fails", async () => {
+    startFetchMock({ orderStatus: 500, orderBody: { name: "INTERNAL" } });
+
+    const result = await paypalProvider.start(makeOrder(), {});
+
+    expect(result).toEqual({
+      kind: "error",
+      message: "We could not start your PayPal payment — please try again.",
+    });
+    expect(JSON.stringify(result)).not.toContain(ACCESS_TOKEN);
+    expect(JSON.stringify(result)).not.toContain(CLIENT_SECRET);
+  });
+
+  it("returns the generic error when the token exchange fails", async () => {
+    startFetchMock({ tokenStatus: 401 });
+
+    const result = await paypalProvider.start(makeOrder(), {});
+    expect(result).toEqual({
+      kind: "error",
+      message: "We could not start your PayPal payment — please try again.",
+    });
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns the generic error when the response has no approve link", async () => {
+    startFetchMock({
+      orderBody: { id: "PAYPAL-ORDER-3", links: [{ rel: "self", href: "x" }] },
+    });
+
+    const result = await paypalProvider.start(makeOrder(), {});
+    expect(result).toEqual({
+      kind: "error",
+      message: "We could not start your PayPal payment — please try again.",
+    });
+  });
+
+  it("returns the generic error when the order has no usable total", async () => {
+    const result = await paypalProvider.start(
+      makeOrder({
+        totals: { subtotal: 10, tax: 1.3, shipping: 0, total: null },
+      }),
+      {}
+    );
+    expect(result).toEqual({
+      kind: "error",
+      message: "We could not start your PayPal payment — please try again.",
+    });
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("returns the generic error when persisting the pending reference fails", async () => {
+    startFetchMock();
+    mocks.getPayload.mockResolvedValue({
+      update: vi.fn(async () => {
+        throw new Error("db down");
+      }),
+    });
+
+    const result = await paypalProvider.start(makeOrder(), {});
+    expect(result).toEqual({
+      kind: "error",
+      message: "We could not start your PayPal payment — please try again.",
+    });
+  });
+
+  it("returns the generic error on a network failure", async () => {
+    mocks.fetch.mockRejectedValue(new Error("network down"));
+
+    const result = await paypalProvider.start(makeOrder(), {});
+    expect(result).toEqual({
+      kind: "error",
+      message: "We could not start your PayPal payment — please try again.",
+    });
+  });
+
+  it("bounds PayPal calls with the shared timeout signal", async () => {
+    startFetchMock();
+
+    await paypalProvider.start(makeOrder(), {});
+
+    const [, orderInit] = mocks.fetch.mock.calls[1];
+    expect(orderInit.signal).toBeInstanceOf(AbortSignal);
+    expect(PAYPAL_API_TIMEOUT_MS).toBeGreaterThanOrEqual(8000);
+    expect(PAYPAL_API_TIMEOUT_MS).toBeLessThanOrEqual(10000);
+  });
+
+  it("exposes a fallback helper for approve links", () => {
+    expect(
+      approveUrlFromLinks([
+        { rel: "payer-action", href: "https://fallback" },
+        { rel: "approve", href: "https://primary" },
+      ])
+    ).toBe("https://primary");
+  });
+});
+
+describe("normalizePaypalEvent", () => {
+  const captureEvent = (resource: Record<string, unknown> = {}) => ({
+    id: "WH-EVT-1",
+    event_type: "PAYMENT.CAPTURE.COMPLETED",
+    resource: {
+      id: "CAP-1",
+      custom_id: "42",
+      invoice_id: "GEM-1530",
+      status: "COMPLETED",
+      amount: { currency_code: "CAD", value: "150.86" },
+      ...resource,
+    },
+  });
+
+  it("reduces a PAYMENT.CAPTURE.COMPLETED with our order id to a paid event", () => {
+    expect(normalizePaypalEvent(captureEvent())).toEqual({
+      provider: "paypal",
+      eventId: "WH-EVT-1",
+      orderId: "42",
+      reference: "CAP-1",
+      outcome: "paid",
+      gross: 150.86,
+      currency: "cad",
+      rawType: "PAYMENT.CAPTURE.COMPLETED",
+    });
+  });
+
+  it("parses a numeric custom_id as the order id", () => {
+    const event = normalizePaypalEvent(captureEvent({ custom_id: 42 }));
+    expect(event?.orderId).toBe("42");
+    expect(event?.outcome).toBe("paid");
+  });
+
+  it("ignores a capture with missing custom_id (foreign/missing metadata)", () => {
+    const event = normalizePaypalEvent(captureEvent({ custom_id: undefined }));
+    expect(event).toMatchObject({
+      provider: "paypal",
+      eventId: "WH-EVT-1",
+      outcome: "ignored",
+    });
+    expect(event?.orderId).toBeUndefined();
+  });
+
+  it("ignores a capture whose custom_id is not a valid Gemprint order id", () => {
+    for (const customId of ["", "abc", "0", "-3", "uuid-1234"]) {
+      const event = normalizePaypalEvent(captureEvent({ custom_id: customId }));
+      expect(event?.outcome).toBe("ignored");
+      expect(event?.orderId).toBeUndefined();
+    }
+  });
+
+  it("ignores every other event type", () => {
+    const event = normalizePaypalEvent({
+      id: "WH-EVT-2",
+      event_type: "CHECKOUT.ORDER.APPROVED",
+      resource: { id: "ORDER-1" },
+    });
+    expect(event).toEqual({
+      provider: "paypal",
+      eventId: "WH-EVT-2",
+      reference: "ORDER-1",
+      outcome: "ignored",
+      rawType: "CHECKOUT.ORDER.APPROVED",
+    });
+  });
+
+  it("leaves gross undefined when the capture amount is missing", () => {
+    const event = normalizePaypalEvent(
+      captureEvent({ amount: { currency_code: "CAD" } })
+    );
+    expect(event?.outcome).toBe("paid");
+    expect(event?.gross).toBeUndefined();
+  });
+
+  it("carries a non-CAD currency through for reconciliation", () => {
+    const event = normalizePaypalEvent(
+      captureEvent({ amount: { currency_code: "USD", value: "100.00" } })
+    );
+    expect(event?.currency).toBe("usd");
+    expect(event?.gross).toBe(100);
+  });
+
+  it("returns null when the event id is missing", () => {
+    expect(normalizePaypalEvent({ ...captureEvent(), id: "" })).toBeNull();
+  });
+});
+
+describe("paypalProvider.verifyAndParseWebhook", () => {
+  const WEBHOOK_EVENT = {
+    id: "WH-EVT-1",
+    event_type: "PAYMENT.CAPTURE.COMPLETED",
+    resource: {
+      id: "CAP-1",
+      custom_id: "42",
+      invoice_id: "GEM-1530",
+      status: "COMPLETED",
+      amount: { currency_code: "CAD", value: "150.86" },
+    },
+  };
+
+  const TRANSMISSION_HEADERS: Record<string, string> = {
+    "paypal-transmission-id": "tx-1",
+    "paypal-transmission-time": "2026-01-01T00:00:00Z",
+    "paypal-transmission-sig": "sig-1",
+    "paypal-cert-url": "https://api.paypal.com/v1/certs/cert.pem",
+    "paypal-auth-algo": "SHA256withRSA",
+  };
+
+  function signedRequest(
+    body: unknown = WEBHOOK_EVENT,
+    omit: string[] = []
+  ): { request: Request; rawBody: string } {
+    const headers = new Headers();
+    for (const [key, value] of Object.entries(TRANSMISSION_HEADERS)) {
+      if (omit.includes(key)) continue;
+      headers.set(key, value);
+    }
+    const rawBody = JSON.stringify(body);
+    return {
+      request: new Request("http://localhost/api/payments/webhook/paypal", {
+        method: "POST",
+        headers,
+        body: rawBody,
+      }),
+      rawBody,
+    };
+  }
+
+  function verifyFetchMock(
+    verificationStatus: string | null = "SUCCESS"
+  ): void {
+    mocks.fetch.mockImplementation(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith("/v1/oauth2/token")) {
+        return jsonResponse({ access_token: ACCESS_TOKEN });
+      }
+      if (url.endsWith("/v1/notifications/verify-webhook-signature")) {
+        return jsonResponse({
+          verification_status: verificationStatus,
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+  }
+
+  it("verifies the delivery server-side and returns the normalized paid event", async () => {
+    verifyFetchMock("SUCCESS");
+    const { request, rawBody } = signedRequest();
+
+    const event = await paypalProvider.verifyAndParseWebhook?.(
+      request,
+      rawBody
+    );
+
+    expect(event).toEqual({
+      provider: "paypal",
+      eventId: "WH-EVT-1",
+      orderId: "42",
+      reference: "CAP-1",
+      outcome: "paid",
+      gross: 150.86,
+      currency: "cad",
+      rawType: "PAYMENT.CAPTURE.COMPLETED",
+    });
+
+    const [verifyUrl, verifyInit] = mocks.fetch.mock.calls[1];
+    expect(verifyUrl).toBe(
+      "https://api-m.sandbox.paypal.com/v1/notifications/verify-webhook-signature"
+    );
+    expect(verifyInit.headers.Authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
+    const verifyBody = JSON.parse(verifyInit.body as string);
+    expect(verifyBody).toMatchObject({
+      auth_algo: TRANSMISSION_HEADERS["paypal-auth-algo"],
+      cert_url: TRANSMISSION_HEADERS["paypal-cert-url"],
+      transmission_id: TRANSMISSION_HEADERS["paypal-transmission-id"],
+      transmission_sig: TRANSMISSION_HEADERS["paypal-transmission-sig"],
+      transmission_time: TRANSMISSION_HEADERS["paypal-transmission-time"],
+      webhook_id: "WH-WEBHOOK-ID-1",
+      webhook_event: WEBHOOK_EVENT,
+    });
+  });
+
+  it("returns null when any transmission header is missing", async () => {
+    verifyFetchMock("SUCCESS");
+    for (const header of Object.keys(TRANSMISSION_HEADERS)) {
+      const { request, rawBody } = signedRequest(WEBHOOK_EVENT, [header]);
+      const event = await paypalProvider.verifyAndParseWebhook?.(
+        request,
+        rawBody
+      );
+      expect(event).toBeNull();
+    }
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("returns null when PAYPAL_WEBHOOK_ID is missing (fail closed)", async () => {
+    stubCredentials();
+    vi.stubEnv("PAYPAL_WEBHOOK_ID", "");
+    verifyFetchMock("SUCCESS");
+    const { request, rawBody } = signedRequest();
+
+    const event = await paypalProvider.verifyAndParseWebhook?.(
+      request,
+      rawBody
+    );
+    expect(event).toBeNull();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("returns null when the verify API rejects the signature", async () => {
+    verifyFetchMock("FAILURE");
+    const { request, rawBody } = signedRequest();
+
+    const event = await paypalProvider.verifyAndParseWebhook?.(
+      request,
+      rawBody
+    );
+    expect(event).toBeNull();
+  });
+
+  it("returns null when the verify API answers with an error status", async () => {
+    mocks.fetch.mockImplementation(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith("/v1/oauth2/token")) {
+        return jsonResponse({ access_token: ACCESS_TOKEN });
+      }
+      return jsonResponse({ error: "invalid_token" }, 401);
+    });
+    const { request, rawBody } = signedRequest();
+
+    const event = await paypalProvider.verifyAndParseWebhook?.(
+      request,
+      rawBody
+    );
+    expect(event).toBeNull();
+  });
+
+  it("returns null when the token exchange fails", async () => {
+    mocks.fetch.mockResolvedValue(
+      jsonResponse({ error: "invalid_client" }, 401)
+    );
+    const { request, rawBody } = signedRequest();
+
+    const event = await paypalProvider.verifyAndParseWebhook?.(
+      request,
+      rawBody
+    );
+    expect(event).toBeNull();
+  });
+
+  it("returns null on a network failure during verification", async () => {
+    mocks.fetch.mockRejectedValue(new Error("network down"));
+    const { request, rawBody } = signedRequest();
+
+    const event = await paypalProvider.verifyAndParseWebhook?.(
+      request,
+      rawBody
+    );
+    expect(event).toBeNull();
+  });
+
+  it("returns null for a malformed JSON body", async () => {
+    verifyFetchMock("SUCCESS");
+    const { request } = signedRequest();
+
+    const event = await paypalProvider.verifyAndParseWebhook?.(request, "{not");
+    expect(event).toBeNull();
+  });
+
+  it("returns an ignored event for a verified foreign capture", async () => {
+    verifyFetchMock("SUCCESS");
+    const foreign = {
+      id: "WH-EVT-9",
+      event_type: "PAYMENT.CAPTURE.COMPLETED",
+      resource: {
+        id: "CAP-9",
+        custom_id: "someone-elses-id",
+        amount: { currency_code: "CAD", value: "10.00" },
+      },
+    };
+    const { request, rawBody } = signedRequest(foreign);
+
+    const event = await paypalProvider.verifyAndParseWebhook?.(
+      request,
+      rawBody
+    );
+    expect(event).toMatchObject({
+      provider: "paypal",
+      eventId: "WH-EVT-9",
+      outcome: "ignored",
+    });
+    expect(event?.orderId).toBeUndefined();
+  });
+
+  it("returns an ignored event for a verified unhandled event type", async () => {
+    verifyFetchMock("SUCCESS");
+    const { request, rawBody } = signedRequest({
+      id: "WH-EVT-10",
+      event_type: "CHECKOUT.ORDER.APPROVED",
+      resource: { id: "ORDER-1" },
+    });
+
+    const event = await paypalProvider.verifyAndParseWebhook?.(
+      request,
+      rawBody
+    );
+    expect(event).toMatchObject({
+      provider: "paypal",
+      outcome: "ignored",
+      rawType: "CHECKOUT.ORDER.APPROVED",
+    });
+  });
+});

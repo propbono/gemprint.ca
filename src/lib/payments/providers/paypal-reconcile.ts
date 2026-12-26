@@ -1,0 +1,297 @@
+import { roundMoney } from "@/lib/money";
+import { markOrderPaid } from "../mark-order-paid";
+import {
+  PAYPAL_ORDER_CURRENCY,
+  PAYPAL_PROVIDER_ID,
+  type PaypalCredentials,
+  fetchPaypalAccessToken,
+  parsePaypalAmountValue,
+  paypalApiBase,
+  paypalCredentials,
+  paypalFetch,
+} from "./paypal-client";
+
+/**
+ * Server-side capture + reconciliation for the PayPal Checkout return trip.
+ *
+ * The webhook is the source of truth, but it can lag (or be retried) after the
+ * browser lands back on our confirmation page. When the signed-in owner's
+ * order is still `pending` with a PayPal Order id in `paymentReference`, we:
+ *
+ * 1. GET the PayPal Order (`/v2/checkout/orders/{id}`).
+ * 2. If it is APPROVED (not yet captured), POST the capture
+ *    (`/v2/checkout/orders/{id}/capture`) with the idempotency key
+ *    `capture-<orderId>`. An already-captured order (HTTP 422 /
+ *    `ORDER_ALREADY_CAPTURED`) is re-read with GET instead.
+ * 3. Only when the final order is `COMPLETED` and the capture is `COMPLETED`,
+ *    is CAD, has a gross matching `order.totals.total` (via `roundMoney`), and
+ *    carries this exact order's `custom_id` (or `invoice_id` matching the
+ *    order number) do we call the single `markOrderPaid` convergence point.
+ *
+ * Never trusts a client amount and never throws: a missing credential,
+ * network/timeout error, or any mismatch resolves to `"pending"` so the
+ * confirmation page always renders while the webhook remains the backstop.
+ */
+
+export const PAYPAL_RECONCILE_TIMEOUT_MS = 8000;
+
+export type PaypalReconcileOrder = {
+  id: number | string;
+  orderNumber?: string | null;
+  totals?: { total?: number | null } | null;
+};
+
+export type PaypalReconcileResult = "paid" | "pending";
+
+type PaypalAmountShape = {
+  currency_code?: unknown;
+  value?: unknown;
+};
+
+type PaypalCaptureShape = {
+  id?: unknown;
+  status?: unknown;
+  amount?: PaypalAmountShape | null;
+};
+
+type PaypalPurchaseUnitShape = {
+  custom_id?: unknown;
+  invoice_id?: unknown;
+  payments?: { captures?: PaypalCaptureShape[] | null } | null;
+};
+
+type PaypalOrderResponse = {
+  id?: unknown;
+  status?: unknown;
+  purchase_units?: PaypalPurchaseUnitShape[] | null;
+};
+
+function asOrderResponse(value: unknown): PaypalOrderResponse | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as PaypalOrderResponse;
+}
+
+async function getOrder(
+  baseUrl: string,
+  accessToken: string,
+  paypalOrderId: string,
+  timeoutMs: number
+): Promise<PaypalOrderResponse | null> {
+  try {
+    const response = await paypalFetch(
+      `${baseUrl}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json",
+        },
+      },
+      timeoutMs
+    );
+    if (!response.ok) return null;
+    let data: unknown;
+    try {
+      data = await response.json();
+    } catch {
+      return null;
+    }
+    return asOrderResponse(data);
+  } catch {
+    return null;
+  }
+}
+
+function isAlreadyCapturedError(status: number, body: unknown): boolean {
+  if (status === 422) return true;
+  if (body == null) return false;
+  let serialized = "";
+  try {
+    serialized = JSON.stringify(body);
+  } catch {
+    return false;
+  }
+  return serialized.includes("ORDER_ALREADY_CAPTURED");
+}
+
+type CaptureAttempt = {
+  order: PaypalOrderResponse | null;
+  alreadyCaptured: boolean;
+};
+
+async function captureOrder(
+  baseUrl: string,
+  accessToken: string,
+  paypalOrderId: string,
+  orderId: number | string,
+  timeoutMs: number
+): Promise<CaptureAttempt> {
+  try {
+    const response = await paypalFetch(
+      `${baseUrl}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/capture`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "PayPal-Request-Id": `capture-${orderId}`,
+        },
+      },
+      timeoutMs
+    );
+    let body: unknown = null;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+    if (response.ok) {
+      return { order: asOrderResponse(body), alreadyCaptured: false };
+    }
+    return {
+      order: null,
+      alreadyCaptured: isAlreadyCapturedError(response.status, body),
+    };
+  } catch {
+    return { order: null, alreadyCaptured: false };
+  }
+}
+
+function purchaseUnitMatchesOrder(
+  unit: PaypalPurchaseUnitShape,
+  order: PaypalReconcileOrder
+): boolean {
+  const customId =
+    typeof unit.custom_id === "string" ? unit.custom_id.trim() : "";
+  if (customId !== "" && customId === String(order.id)) return true;
+  const invoiceId =
+    typeof unit.invoice_id === "string" ? unit.invoice_id.trim() : "";
+  const orderNumber =
+    typeof order.orderNumber === "string" ? order.orderNumber.trim() : "";
+  return orderNumber !== "" && invoiceId !== "" && invoiceId === orderNumber;
+}
+
+type VerifiedCapture = { captureId: string; gross: number };
+
+function matchingCapture(
+  capture: PaypalCaptureShape | null | undefined,
+  expected: number
+): VerifiedCapture | null {
+  if (!capture || typeof capture !== "object") return null;
+  if (capture.status !== "COMPLETED") return null;
+  const captureId = typeof capture.id === "string" ? capture.id.trim() : "";
+  if (captureId === "") return null;
+  const currency =
+    typeof capture.amount?.currency_code === "string"
+      ? capture.amount.currency_code.trim().toLowerCase()
+      : "";
+  if (currency !== PAYPAL_ORDER_CURRENCY) return null;
+  const gross = parsePaypalAmountValue(capture.amount?.value);
+  if (gross == null) return null;
+  if (roundMoney(gross) !== expected) return null;
+  return { captureId, gross: roundMoney(gross) };
+}
+
+function verifiedCapture(
+  orderData: PaypalOrderResponse,
+  order: PaypalReconcileOrder,
+  expectedTotal: number
+): VerifiedCapture | null {
+  if (orderData.status !== "COMPLETED") return null;
+  const units = Array.isArray(orderData.purchase_units)
+    ? orderData.purchase_units
+    : [];
+  const unit = units[0];
+  if (!unit || typeof unit !== "object") return null;
+  if (!purchaseUnitMatchesOrder(unit, order)) return null;
+
+  const captures = unit.payments?.captures;
+  if (!Array.isArray(captures)) return null;
+  const expected = roundMoney(expectedTotal);
+  for (const capture of captures) {
+    const match = matchingCapture(capture, expected);
+    if (match) return match;
+  }
+  return null;
+}
+
+/**
+ * Capture an approved PayPal order (or re-read an already-captured one) until
+ * we have the final order representation to verify. Returns `null` when the
+ * order cannot be resolved/confirmed (kept pending).
+ */
+async function resolveOrderForVerification(
+  baseUrl: string,
+  accessToken: string,
+  paypalOrderId: string,
+  orderId: number | string,
+  timeoutMs: number
+): Promise<PaypalOrderResponse | null> {
+  const orderData = await getOrder(
+    baseUrl,
+    accessToken,
+    paypalOrderId,
+    timeoutMs
+  );
+  if (!orderData) return null;
+  if (orderData.status === "COMPLETED") return orderData;
+
+  const attempt = await captureOrder(
+    baseUrl,
+    accessToken,
+    paypalOrderId,
+    orderId,
+    timeoutMs
+  );
+  if (attempt.order) return attempt.order;
+  if (!attempt.alreadyCaptured) return null;
+
+  return getOrder(baseUrl, accessToken, paypalOrderId, timeoutMs);
+}
+
+export async function reconcilePaypalOrder(
+  order: PaypalReconcileOrder,
+  paypalOrderId: string | null | undefined,
+  timeoutMs: number = PAYPAL_RECONCILE_TIMEOUT_MS
+): Promise<PaypalReconcileResult> {
+  const credentials: PaypalCredentials | null = paypalCredentials();
+  const trimmedOrderId =
+    typeof paypalOrderId === "string" ? paypalOrderId.trim() : "";
+  const expectedTotal = order.totals?.total;
+  if (!credentials || trimmedOrderId === "") return "pending";
+  if (typeof expectedTotal !== "number" || !Number.isFinite(expectedTotal)) {
+    return "pending";
+  }
+
+  const baseUrl = paypalApiBase();
+  try {
+    const accessToken = await fetchPaypalAccessToken(credentials, {
+      baseUrl,
+      timeoutMs,
+    });
+    if (!accessToken) return "pending";
+
+    const orderData = await resolveOrderForVerification(
+      baseUrl,
+      accessToken,
+      trimmedOrderId,
+      order.id,
+      timeoutMs
+    );
+    if (!orderData) return "pending";
+
+    const verified = verifiedCapture(orderData, order, expectedTotal);
+    if (!verified) return "pending";
+
+    const result = await markOrderPaid(order.id, {
+      provider: PAYPAL_PROVIDER_ID,
+      reference: verified.captureId,
+      gross: verified.gross,
+      currency: PAYPAL_ORDER_CURRENCY,
+    });
+    return result.ok ? "paid" : "pending";
+  } catch {
+    return "pending";
+  }
+}

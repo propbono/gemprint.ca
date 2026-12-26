@@ -214,6 +214,8 @@ export function wavePaymentMethodForProvider(
       return "BANK_TRANSFER";
     case "stripe":
       return "CREDIT_CARD";
+    case "paypal":
+      return "PAYPAL";
     default:
       return "OTHER";
   }

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   getEnabledPaymentProviders,
   getPaymentMethodOptions,
@@ -12,6 +12,14 @@ import {
  */
 
 const originalEnv = { ...process.env };
+
+beforeEach(() => {
+  // Keep the default-registry assertions deterministic regardless of any
+  // PayPal credentials in the host environment.
+  process.env.PAYPAL_CLIENT_ID = "";
+  process.env.PAYPAL_CLIENT_SECRET = "";
+  process.env.PAYPAL_PAYMENTS_ENABLED = "";
+});
 
 afterEach(() => {
   process.env = { ...originalEnv };
@@ -60,5 +68,60 @@ describe("default payment registry", () => {
     expect(
       getEnabledPaymentProviders().some((provider) => provider.id === "interac")
     ).toBe(false);
+  });
+
+  it("hides PayPal when its credentials are absent even if its flag is on", () => {
+    process.env.STRIPE_SECRET_KEY = "";
+    process.env.PAYPAL_PAYMENTS_ENABLED = "true";
+    expect(
+      getEnabledPaymentProviders().some((provider) => provider.id === "paypal")
+    ).toBe(false);
+    expect(
+      getPaymentMethodOptions().some((option) => option.id === "paypal")
+    ).toBe(false);
+  });
+
+  it("shows PayPal as an automatic rail when both credentials are present", () => {
+    process.env.STRIPE_SECRET_KEY = "";
+    process.env.PAYPAL_CLIENT_ID = "paypal_client_id";
+    process.env.PAYPAL_CLIENT_SECRET = "paypal_client_secret";
+
+    const options = getPaymentMethodOptions();
+    expect(options.map((option) => option.id)).toEqual(["paypal", "interac"]);
+    expect(options[0]).toEqual({
+      id: "paypal",
+      label: "PayPal",
+      description: expect.any(String),
+      mode: "automatic",
+    });
+  });
+
+  it("orders all three rails Stripe, PayPal, Interac when everything is configured", () => {
+    process.env.STRIPE_SECRET_KEY = "sk_test_123";
+    process.env.PAYPAL_CLIENT_ID = "paypal_client_id";
+    process.env.PAYPAL_CLIENT_SECRET = "paypal_client_secret";
+
+    expect(getPaymentMethodOptions().map((option) => option.id)).toEqual([
+      "stripe",
+      "paypal",
+      "interac",
+    ]);
+  });
+
+  it("hides PayPal when PAYPAL_PAYMENTS_ENABLED is false", () => {
+    process.env.PAYPAL_CLIENT_ID = "paypal_client_id";
+    process.env.PAYPAL_CLIENT_SECRET = "paypal_client_secret";
+    process.env.PAYPAL_PAYMENTS_ENABLED = "false";
+    expect(
+      getEnabledPaymentProviders().some((provider) => provider.id === "paypal")
+    ).toBe(false);
+  });
+
+  it("hides every rail when the global PAYMENTS_ENABLED kill switch is off", () => {
+    process.env.STRIPE_SECRET_KEY = "sk_test_123";
+    process.env.PAYPAL_CLIENT_ID = "paypal_client_id";
+    process.env.PAYPAL_CLIENT_SECRET = "paypal_client_secret";
+    process.env.PAYMENTS_ENABLED = "false";
+    expect(getPaymentMethodOptions()).toEqual([]);
   });
 });

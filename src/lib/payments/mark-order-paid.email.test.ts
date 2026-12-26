@@ -74,6 +74,25 @@ describe("markOrderPaid payment-receipt trigger", () => {
     );
   });
 
+  it("labels a PayPal payment as PayPal", async () => {
+    const payload = makePayload(fakeOrder());
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await markOrderPaid(1530, {
+      provider: "paypal",
+      reference: "CAP-1",
+      gross: 135.6,
+      currency: "cad",
+    });
+
+    expect(result).toMatchObject({ ok: true, alreadyPaid: false });
+    expect(mocks.sendPaymentReceipt).toHaveBeenCalledWith(
+      payload,
+      expect.objectContaining({ id: 1530, paymentStatus: "paid" }),
+      { methodLabel: "PayPal" }
+    );
+  });
+
   it("labels a Stripe payment as Credit card", async () => {
     const payload = makePayload(fakeOrder());
     mocks.getPayload.mockResolvedValue(payload);

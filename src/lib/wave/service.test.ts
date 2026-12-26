@@ -56,13 +56,14 @@ describe("orderInvoiceStatusForWaveStatus", () => {
 });
 
 describe("wavePaymentMethodForProvider", () => {
-  it("maps interac to BANK_TRANSFER and stripe to CREDIT_CARD", () => {
+  it("maps interac to BANK_TRANSFER, stripe to CREDIT_CARD and paypal to PAYPAL", () => {
     expect(wavePaymentMethodForProvider("interac")).toBe("BANK_TRANSFER");
     expect(wavePaymentMethodForProvider("stripe")).toBe("CREDIT_CARD");
+    expect(wavePaymentMethodForProvider("paypal")).toBe("PAYPAL");
   });
 
   it("falls back to OTHER for unknown or missing providers", () => {
-    expect(wavePaymentMethodForProvider("paypal")).toBe("OTHER");
+    expect(wavePaymentMethodForProvider("unknown")).toBe("OTHER");
     expect(wavePaymentMethodForProvider(null)).toBe("OTHER");
     expect(wavePaymentMethodForProvider(undefined)).toBe("OTHER");
   });

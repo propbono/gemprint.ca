@@ -548,6 +548,16 @@ const PAYMENT_METHODS_WITH_INTERAC: PaymentMethodOption[] = [
   },
 ];
 
+const PAYMENT_METHODS_WITH_PAYPAL: PaymentMethodOption[] = [
+  ...PAYMENT_METHODS,
+  {
+    id: "paypal",
+    label: "PayPal",
+    description: "Pay securely with your PayPal account or a card.",
+    mode: "automatic",
+  },
+];
+
 const PLACED_TOTALS = { subtotal: 100, tax: 13, shipping: 20, total: 133 };
 
 describe("CheckoutForm payment step", () => {
@@ -776,6 +786,45 @@ describe("CheckoutForm payment step", () => {
       });
       expect(locationAssign).toHaveBeenCalledWith(
         "/checkout/confirmation?order=GP-2026-0001"
+      );
+    });
+  });
+
+  it("shows PayPal alongside card and redirects to the PayPal approve link", async () => {
+    vi.mocked(placeOrder).mockResolvedValue({
+      ok: true,
+      orderId: 1,
+      orderNumber: "GEM-1530",
+      totals: PLACED_TOTALS,
+    });
+    vi.mocked(startPayment).mockResolvedValue({
+      ok: true,
+      redirectTo: "https://www.sandbox.paypal.com/checkoutnow?token=PAYPAL-1",
+    });
+
+    renderForm({
+      savedShipping: SAVED_SHIPPING,
+      paymentMethods: PAYMENT_METHODS_WITH_PAYPAL,
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /continue to payment/i })
+    );
+
+    const paypal = await screen.findByRole("radio", { name: /paypal/i });
+    expect(
+      screen.getByRole("radio", { name: /card — stripe/i })
+    ).toBeInTheDocument();
+
+    fireEvent.click(paypal);
+    fireEvent.click(screen.getByRole("button", { name: /pay now/i }));
+
+    await waitFor(() => {
+      expect(startPayment).toHaveBeenCalledWith({
+        orderId: 1,
+        providerId: "paypal",
+      });
+      expect(locationAssign).toHaveBeenCalledWith(
+        "https://www.sandbox.paypal.com/checkoutnow?token=PAYPAL-1"
       );
     });
   });

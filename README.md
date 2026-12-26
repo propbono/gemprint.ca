@@ -115,7 +115,7 @@ plain-text alternative carries the same content and links.
 | Email | Where | Rule |
 | --- | --- | --- |
 | `order-confirmation` | `src/actions/checkout.ts` `placeOrder()`, right after `createOrderWithUniqueNumber()` returns | Site orders only — this action is the only site-order creation path; manual admin orders never auto-send a confirmation. |
-| `payment-receipt` | `src/lib/payments/mark-order-paid.ts` `markOrderPaid()`, after the paid update succeeds | Only on the real unpaid -> paid transition (`alreadyPaid` repeats return early and never send). Passes the method label (`interac` -> "Interac e-Transfer", `stripe` -> "Credit card"). Renders the invoice PDF link only when `wavePdfUrl` already exists; otherwise it links to the account (when the client has a customer login). |
+| `payment-receipt` | `src/lib/payments/mark-order-paid.ts` `markOrderPaid()`, after the paid update succeeds | Only on the real unpaid -> paid transition (`alreadyPaid` repeats return early and never send). Passes the method label (`interac` -> "Interac e-Transfer", `stripe` -> "Credit card", `paypal` -> "PayPal"). Renders the invoice PDF link only when `wavePdfUrl` already exists; otherwise it links to the account (when the client has a customer login). |
 | `invoice-ready` | `src/lib/wave/service.ts` `finalizeInvoice()`, after the Wave invoice fields are stored and after `maybeSendInvoiceEmail()` | Sent for site **and** manual orders. Skipped when Wave itself emailed the invoice (`emailed === true`). Two variants chosen at render time from the order's current `paymentStatus`: **unpaid** (Amount due + How-to-pay box with Interac e-Transfer receiver, amount, order-number memo and auto-deposit note, plus card instructions) or **paid** (PAID badge, paid date (when recorded) + method label, amount, no How-to-pay box). Only the customer-readable `wavePdfUrl` (http/https only) is ever linked; the operator-only `waveInvoiceUrl` is never included. Site-order-first and paid-first ordering both produce the right variant because the template reads current payment state and the `email-log` key is per type. |
 | `shipped-tracking` | `src/payload/order-status-emails.ts` guarded `Orders.hooks.afterChange`, on the transition `previousDoc.jobStatus !== "shipped" && doc.jobStatus === "shipped"` | Carrier + tracking number; the **Track shipment** button and copyable link appear only when `safeTrackingUrl(trackingUrl)` returns a safe http/https URL (otherwise the number is shown as plain text). Includes items/total, delivery address and the account link when the client has a customer login. Still sends (without the tracking card) when tracking fields are all empty. |
 | `order-cancelled` | Same `afterChange` hook, on the transition `previousDoc.jobStatus !== "cancelled" && doc.jobStatus === "cancelled"` | Order number, placed/cancelled dates, payment state and items. **Paid** orders get the refund paragraph (default "full refund within 5–10 business days" + payment-method note); already-**refunded** orders get the "already been refunded" wording; **unpaid** orders get the "nothing was charged" wording with no refund promise. |
@@ -608,9 +608,9 @@ deleted.
 - Signed-in customers check out at `/checkout` and place an order as a
   `channel: site` row with `jobStatus: quote`. When a payment provider is
   enabled, checkout continues to a payment step and the customer pays by card
-  via Stripe Checkout or by Interac e-Transfer before the order is marked paid
-  (see [Payments](#payments)); when no provider is enabled, no payment is taken
-  online and an invoice follows. Checkout (and the cart's checkout button)
+  via Stripe Checkout, by PayPal via PayPal Checkout, or by Interac e-Transfer
+  before the order is marked paid (see [Payments](#payments)); when no provider
+  is enabled, no payment is taken online and an invoice follows. Checkout (and the cart's checkout button)
   refuses to place an order until every line has artwork attached, "Design it
   for me" chosen, or the over-64-MB email marker set. It re-verifies each
   attached artwork's ownership before linking the file — the cart's upload
@@ -829,6 +829,49 @@ Stripe account) are ignored, and the order id never falls back to
 `payment-events` collection, so a redelivery is a 200 no-op and never
 double-marks an order paid. Other event types are ignored (200).
 
+**PayPal Checkout (automatic).** PayPal payments go through **PayPal Checkout**
+(Orders v2, `intent: CAPTURE`), using PayPal's hosted approval page — no card
+or bank credentials touch this server. There is no PayPal SDK dependency: the
+server calls PayPal's REST API with native `fetch`, `POST /v1/oauth2/token`
+(`grant_type=client_credentials`, HTTP Basic with `PAYPAL_CLIENT_ID` /
+`PAYPAL_CLIENT_SECRET`) and then `POST /v2/checkout/orders` with an idempotency
+key `order-<orderId>`. The order amount is built **only** from the
+server-computed `order.totals.total` (formatted 2dp, CAD), with
+`purchase_units[0].custom_id = String(order.id)` and `invoice_id =
+order.orderNumber`; the PayPal Order id is stored in `paymentReference` with
+`paymentProvider: "paypal"` and `paymentStatus: "pending"`. The customer is
+redirected to the approve link and returns to
+`/checkout/confirmation?order=<orderNumber>` (cancel: `&cancelled=1`, which
+offers a retry).
+
+On that return trip the confirmation page runs a server-side **capture +
+reconciliation** (`reconcilePaypalOrder`): it GETs the PayPal Order, and when it
+is APPROVED it POSTs the capture with idempotency key `capture-<orderId>` (an
+already-captured order — HTTP 422 / `ORDER_ALREADY_CAPTURED` — is re-read with
+GET instead). Only when the order is `COMPLETED`, the capture is `COMPLETED` in
+CAD, the gross matches `order.totals.total` (via `roundMoney`), and the purchase
+unit's `custom_id` (or `invoice_id`) matches this order does it call the shared
+`markOrderPaid` convergence point. Client-supplied amounts are never trusted;
+any mismatch or error leaves the order pending and the webhook remains the
+backstop.
+
+**PayPal webhook.** `POST /api/payments/webhook/paypal` requires
+`PAYPAL_WEBHOOK_ID` plus the five `paypal-transmission-*`/`paypal-cert-url`/
+`paypal-auth-algo` headers and verifies every delivery server-side through
+`POST /v1/notifications/verify-webhook-signature`. Missing config/headers, a
+non-`SUCCESS` verification status, or a failing verify call answers 400 (fail
+closed). A verified `PAYMENT.CAPTURE.COMPLETED` carrying our
+`resource.custom_id` as a valid Gemprint order id reduces to a `paid` event
+(capture id as reference, amount parsed from `resource.amount.value`, currency
+lowercased) and routes through `markOrderPaid`, which reconciles amount and
+currency and returns 500 on mismatch so PayPal retries. Captures without our
+order id (foreign/missing metadata) and every other event type are `ignored`
+(200, never retried). Replays are deduped by `(provider, eventId)` in
+`payment-events`, so a redelivery never double-marks an order paid. The rail is
+hidden when `PAYPAL_CLIENT_ID` or `PAYPAL_CLIENT_SECRET` is unset;
+`PAYPAL_WEBHOOK_ID` is intentionally not part of the enable gate — without it
+the return page can still capture a payment, but webhooks fail closed.
+
 **Interac e-Transfer (manual).** The customer sends an Interac e-Transfer from
 their own bank to the receiving email, puts the order number (`GEM-####`)
 in the transfer's message/memo field, and the confirmation page shows the
@@ -840,21 +883,25 @@ credentials — only the receiving email); set `INTERAC_ETRANSFER_ENABLED` to a
 non-truthy value (e.g. `false`/`0`/`off`) to hide it.
 
 Payment providers plug into the registry in `src/lib/payments/`
-(`types.ts`, `registry.ts`, `providers/stripe.ts`, `providers/interac.ts`).
-The checkout page reads `getPaymentMethodOptions()` and renders one radio card
-per enabled provider, so a new rail (PayPal later) just shows up when it is
-registered and its env is set. With no provider enabled the checkout keeps its
-old quote-only behaviour and never breaks.
+(`types.ts`, `registry.ts`, `providers/stripe.ts`, `providers/paypal.ts`,
+`providers/interac.ts`). The checkout page reads `getPaymentMethodOptions()`
+and renders one radio card per enabled provider, so a new rail just shows up
+when it is registered and its env is set. With no provider enabled the checkout
+keeps its old quote-only behaviour and never breaks.
 
 | Variable | Purpose |
 | --- | --- |
 | `STRIPE_SECRET_KEY` | Stripe secret key (server-only). When unset, the "Card — Stripe" option does not appear. |
 | `STRIPE_PAYMENTS_ENABLED` | Stripe-only dark-kill switch. With `STRIPE_SECRET_KEY` set the rail is enabled by default (`true`/`1` or blank); any other non-empty value (e.g. `false`/`0`/`off`) hides the option without removing the key. |
-| `PAYMENTS_ENABLED` | Global dark-kill switch for every payment rail, checked **first**: only `true`/`1` or blank keeps payments on; any other non-empty value (e.g. `false`/`0`/`off`) hides all payment options (Stripe and Interac) even when a per-rail flag is `true` and the Stripe key is set. |
+| `PAYMENTS_ENABLED` | Global dark-kill switch for every payment rail, checked **first**: only `true`/`1` or blank keeps payments on; any other non-empty value (e.g. `false`/`0`/`off`) hides all payment options (Stripe, PayPal and Interac) even when a per-rail flag is `true` and the credentials are set. |
 | `STRIPE_STATEMENT_SUFFIX` | Card-statement descriptor suffix (default `GEMPRINT`). Stripe prepends the account-level prefix, so the statement reads `<account prefix>* GEMPRINT`. Must be 1–22 Latin letters/digits with at least one letter; an invalid value falls back to `GEMPRINT`. The **prefix itself is set in the Stripe Dashboard** (the Stripe account belongs to Gabeyre Global Inc) and is not configured in code — never pass a full static descriptor per charge. |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (`whsec_...`). Required for `/api/payments/webhook/stripe` to verify deliveries; missing secret or an invalid signature answers 400 and is never accepted. Create it in the Stripe Dashboard (Developers > Webhooks) and point the endpoint at `https://gemprint.ca/api/payments/webhook/stripe` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`. |
 | `INTERAC_ETRANSFER_ENABLED` | Interac-only dark-kill switch (default on — no credentials needed). `true`/`1` or blank keeps it on; any other non-empty value (e.g. `false`/`0`/`off`) hides the option; also disabled when `PAYMENTS_ENABLED` is not `true`/`1`/blank. |
 | `INTERAC_ETRANSFER_EMAIL` | Interac e-Transfer receiving address (default `maimuna.gabeyre@gemprint.ca`; auto-deposit is ON). |
+| `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` | PayPal REST app credentials (server-only, from the PayPal Developer Dashboard > Apps & Credentials). When either is unset the "PayPal" option does not appear at checkout and the PayPal webhook route answers 404. |
+| `PAYPAL_PAYMENTS_ENABLED` | PayPal-only dark-kill switch. With both credentials set the rail is enabled by default (`true`/`1` or blank); any other non-empty value (e.g. `false`/`0`/`off`) hides it without removing the credentials; also disabled when `PAYMENTS_ENABLED` is not `true`/`1`/blank. |
+| `PAYPAL_ENVIRONMENT` | PayPal REST environment: `sandbox` (default, `https://api-m.sandbox.paypal.com`) or `live` (`https://api-m.paypal.com`). Staging uses sandbox test credentials. |
+| `PAYPAL_WEBHOOK_ID` | PayPal webhook id from the Developer Dashboard webhook pointing at `https://gemprint.ca/api/payments/webhook/paypal` for `PAYMENT.CAPTURE.COMPLETED`. Required for `/api/payments/webhook/paypal` to verify deliveries; missing id, credentials, transmission headers or a non-`SUCCESS` verification answers 400 (fail closed). Not part of the rail's visibility gate. |
 
 ### Wave invoicing
 

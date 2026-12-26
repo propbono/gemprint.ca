@@ -282,6 +282,7 @@ describe("payment receipt template", () => {
     expect(paymentMethodLabelForProvider("interac")).toBe("Interac e-Transfer");
     expect(paymentMethodLabelForProvider("stripe")).toBe("Credit card");
     expect(paymentMethodLabelForProvider("paypal")).toBe("PayPal");
+    expect(paymentMethodLabelForProvider("PAYPAL")).toBe("PayPal");
     expect(paymentMethodLabelForProvider(null)).toBe("Payment");
   });
 });
