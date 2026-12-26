@@ -1303,22 +1303,35 @@ npx vercel env ls --git-branch develop
 ### Domain & DNS
 
 `staging.gemprint.ca` is added to the `gemprint-ca` Vercel project and assigned to the
-`develop` branch. Its DNS is hosted outside Vercel (Google Cloud DNS nameservers
-`ns-cloud-e*.googledomains.com`); the DNS provider still needs:
+`develop` branch. DNS is hosted outside Vercel (Google Cloud DNS nameservers
+`ns-cloud-e*.googledomains.com`); the required record is in place and the certificate
+is issued:
 
 | Type | Name | Value |
 | --- | --- | --- |
 | CNAME | `staging` | `cec0fed3c8bc5fbc.vercel-dns-017.com` (or `cname.vercel-dns.com`) |
 
-Until that record exists, `staging.gemprint.ca` does not resolve; use the
-`gemprint-ca-git-develop-…` branch alias (or the latest `develop` deployment URL) in
-the meantime. Do not change the apex `gemprint.ca` records.
+Do not change the apex `gemprint.ca` records.
 
-**Webhooks to staging.** Vercel Deployment Protection can block external callbacks
-(such as PayPal sandbox webhooks) from reaching the `develop` deployment; a protection
-bypass or an explicit protection decision is needed before sandbox webhooks can reach
-staging. Once DNS resolves, repoint the sandbox PayPal webhook to
-`https://staging.gemprint.ca/…`.
+**Webhooks to staging (Deployment Protection).** The project uses Vercel Authentication
+for preview deployments, so external callbacks (Stripe test webhooks, PayPal sandbox
+webhooks) receive `401 Protected by Vercel Authentication` unless they bypass it. The
+project has a **Protection Bypass for Automation** secret (generated in Vercel project
+settings → Deployment Protection; stored outside this repo — never commit it), which
+Vercel also injects into deployments as `VERCEL_AUTOMATION_BYPASS_SECRET`. Append the
+bypass query parameter to the webhook URL:
+
+```text
+https://staging.gemprint.ca/api/payments/webhook/stripe?x-vercel-protection-bypass=<TOKEN>
+```
+
+- The staging Stripe **test-mode** webhook endpoint already includes the bypass param.
+- Point the PayPal sandbox webhook at the staging PayPal webhook path with the same
+  `?x-vercel-protection-bypass=<TOKEN>` query parameter.
+- Requests without the parameter still return 401; with it they reach the app (an empty
+  Stripe POST returns `400 {"error":"invalid webhook signature"}`).
+- To rotate the secret, regenerate it in Vercel project settings and update the
+  Stripe/PayPal webhook URLs.
 
 ## SEO: robots.txt, sitemap & reindexing
 
