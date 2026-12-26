@@ -60,7 +60,10 @@ export const FAQ_ITEMS = [
   },
   {
     title: "What are the methods of payment?",
-    text: "You can pay by Credit Card via Stripe or by Interac e-Transfer. For returning customers we are also accepting cheques.",
+    // The /faq page overrides this answer at render time from the enabled
+    // payment rails (see src/lib/payments/enabled.ts), so this text is only a
+    // stale pre-PayPal fallback that is never shown.
+    text: "See checkout for the currently available payment options.",
   },
   {
     title: "Can you check my artwork to make sure it’s set up correctly?",
@@ -635,17 +638,4 @@ export const CONTACT_US_LD_SCHEMA = {
       closes: "17:00",
     },
   ],
-};
-
-export const FAQ_LD_SCHEMA = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: FAQ_ITEMS.map((faq) => ({
-    "@type": "Question",
-    name: faq.title,
-    acceptedAnswer: {
-      "@type": "Answer",
-      text: faq.text,
-    },
-  })),
 };

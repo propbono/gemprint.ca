@@ -34,7 +34,8 @@ import {
  * Two wording variants are selected at render time from the order's CURRENT
  * `paymentStatus`:
  * - unpaid → "Amount due" + the "How to pay" box (Interac e-Transfer details
- *   from the shared provider config, plus card / reply instructions).
+ *   from the shared provider config, plus online-payment instructions for each
+ *   enabled automatic rail).
  * - paid → a PAID badge, paid date + method label, amount, and no How-to-pay.
  *
  * Only the customer-readable `wavePdfUrl` (gated through `safeTrackingUrl` for
