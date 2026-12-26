@@ -13,6 +13,8 @@ import {
   buildInteracDetails,
   interacInstructionsText,
 } from "@/lib/payments/providers/interac";
+import { PAYPAL_PROVIDER_ID } from "@/lib/payments/providers/paypal-client";
+import { reconcilePaypalOrder } from "@/lib/payments/providers/paypal-reconcile";
 import { STRIPE_PROVIDER_ID } from "@/lib/payments/providers/stripe";
 import { reconcileStripeCheckoutSession } from "@/lib/payments/providers/stripe-reconcile";
 import {
@@ -195,26 +197,33 @@ function ArtworkToEmailNote({
 }
 
 /**
- * Stripe Checkout return: if the webhook has not landed yet, reconcile the
- * Checkout Session directly before rendering so the page shows Payment
- * received immediately. The helper never throws and is a no-op when the
- * webhook already marked the order paid.
+ * Automatic-rail return: if the webhook has not landed yet, reconcile the
+ * provider session/capture directly before rendering so the page shows Payment
+ * received immediately. Both helpers never throw and are no-ops when the
+ * webhook already marked the order paid. Manual rails (Interac) are never
+ * reconciled here — an operator confirms those.
  */
-async function reconcileReturnedStripeOrder(
+async function reconcileReturnedAutomaticOrder(
   customer: Customer,
   order: Order
 ): Promise<Order> {
-  if (
-    order.paymentStatus !== "pending" ||
-    order.paymentProvider !== STRIPE_PROVIDER_ID ||
-    !order.paymentReference
-  ) {
+  if (order.paymentStatus !== "pending" || !order.paymentReference) {
     return order;
   }
-  const reconciled = await reconcileStripeCheckoutSession(
-    order,
-    order.paymentReference
-  );
+  const provider = getPaymentProvider(order.paymentProvider);
+  if (provider?.mode !== "automatic") return order;
+
+  let reconciled: "paid" | "pending" = "pending";
+  if (order.paymentProvider === STRIPE_PROVIDER_ID) {
+    reconciled = await reconcileStripeCheckoutSession(
+      order,
+      order.paymentReference
+    );
+  } else if (order.paymentProvider === PAYPAL_PROVIDER_ID) {
+    reconciled = await reconcilePaypalOrder(order, order.paymentReference);
+  } else {
+    return order;
+  }
   if (reconciled !== "paid") return order;
   const refreshed = await getMyOrder(customer, order.id);
   return refreshed ?? order;
@@ -231,7 +240,7 @@ export default async function ConfirmationPage({
   if (!customer) notFound();
 
   // `order` is either the numeric order id (checkout redirect) or the order
-  // number string (Stripe or Interac redirects).
+  // number string (Stripe, PayPal or Interac redirects).
   const numericId = Number(orderParam);
   let order =
     Number.isInteger(numericId) && numericId > 0
@@ -241,7 +250,7 @@ export default async function ConfirmationPage({
         : null;
   if (!order) notFound();
 
-  order = await reconcileReturnedStripeOrder(customer, order);
+  order = await reconcileReturnedAutomaticOrder(customer, order);
 
   const orderNumber = orderNumberLabel(order);
   const retryProviderId = resolveRetryProvider(cancelledParam, order);

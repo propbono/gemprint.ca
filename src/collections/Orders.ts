@@ -448,7 +448,7 @@ export const Orders: CollectionConfig = {
           type: "text",
           admin: {
             description:
-              "Provider id that confirmed this payment (e.g. stripe, interac). Free text so adding a rail never needs a schema change.",
+              "Provider id that confirmed this payment (e.g. stripe, paypal, interac). Free text so adding a rail never needs a schema change.",
           },
         },
         {

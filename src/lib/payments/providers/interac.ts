@@ -5,7 +5,7 @@ import {
 } from "@/lib/payments/interac-config";
 import { getPayload } from "payload";
 import config from "../../../../payload.config";
-import { isEnabledFlag, paymentsGloballyEnabled } from "../flags";
+import { interacEnabled } from "../enabled";
 import type {
   PaymentInstructions,
   PaymentOrder,
@@ -33,21 +33,7 @@ export const INTERAC_PROVIDER_ID = "interac";
 
 export { DEFAULT_INTERAC_ETRANSFER_EMAIL, interacReceiverEmail };
 
-/**
- * Interac e-Transfer is on by default (it needs no third-party credentials —
- * the receiving email is the whole configuration). The global
- * `PAYMENTS_ENABLED` switch is checked FIRST and disables it on any
- * non-canonical value. Only then does `INTERAC_ETRANSFER_ENABLED` apply: a
- * canonical `true`/`1` (or unset/blank, the default) keeps it on; any other
- * explicit non-empty value disables it. Same fail-closed semantics as
- * `stripeEnabled`. `INTERAC_ETRANSFER_EMAIL` overrides the receiver.
- */
-export function interacEnabled(
-  env: Record<string, string | undefined> = process.env
-): boolean {
-  if (!paymentsGloballyEnabled(env)) return false;
-  return isEnabledFlag(env.INTERAC_ETRANSFER_ENABLED);
-}
+export { interacEnabled };
 
 /** Format a dollar amount the way the customer should send it. */
 export function formatCadAmount(dollars: number): string {

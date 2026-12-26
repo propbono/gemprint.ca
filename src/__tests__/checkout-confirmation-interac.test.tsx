@@ -1,12 +1,13 @@
 import type { Order } from "@/payload-types";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getCurrentCustomer: vi.fn(),
   getMyOrder: vi.fn(),
   getMyOrderByNumber: vi.fn(),
   reconcileStripeCheckoutSession: vi.fn(),
+  reconcilePaypalOrder: vi.fn(),
   refresh: vi.fn(),
 }));
 
@@ -18,6 +19,9 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/payments/providers/stripe-reconcile", () => ({
   reconcileStripeCheckoutSession: mocks.reconcileStripeCheckoutSession,
+}));
+vi.mock("@/lib/payments/providers/paypal-reconcile", () => ({
+  reconcilePaypalOrder: mocks.reconcilePaypalOrder,
 }));
 vi.mock("next/image", () => ({
   default: () => null,
@@ -68,6 +72,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getCurrentCustomer.mockResolvedValue(CUSTOMER);
   mocks.reconcileStripeCheckoutSession.mockResolvedValue("pending");
+  mocks.reconcilePaypalOrder.mockResolvedValue("pending");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("checkout confirmation — Interac e-Transfer instructions", () => {
@@ -203,6 +212,91 @@ describe("checkout confirmation — Stripe return reconciliation", () => {
     await renderPage(fakeOrder());
 
     expect(mocks.reconcileStripeCheckoutSession).not.toHaveBeenCalled();
+    expect(mocks.reconcilePaypalOrder).not.toHaveBeenCalled();
+  });
+});
+
+describe("checkout confirmation — PayPal return capture/reconciliation", () => {
+  it("captures/reconciles a pending PayPal order on return and shows Payment received", async () => {
+    const pending = fakeOrder({
+      id: 5,
+      orderNumber: "GEM-1533",
+      paymentProvider: "paypal",
+      paymentStatus: "pending",
+      paymentReference: "PAYPAL-ORDER-1",
+    });
+    const paid = {
+      ...pending,
+      paymentStatus: "paid",
+      jobStatus: "paid",
+      paidAt: "2026-01-02T00:00:00.000Z",
+    } as Order;
+    mocks.reconcilePaypalOrder.mockResolvedValue("paid");
+
+    await renderPage(pending, paid);
+
+    expect(mocks.reconcilePaypalOrder).toHaveBeenCalledWith(
+      pending,
+      "PAYPAL-ORDER-1"
+    );
+    expect(mocks.reconcileStripeCheckoutSession).not.toHaveBeenCalled();
+    expect(document.body).toHaveTextContent(/payment received/i);
+    expect(document.body).not.toHaveTextContent(
+      /confirming your payment with paypal/i
+    );
+  });
+
+  it("shows the PayPal confirming copy while the order remains pending", async () => {
+    const pending = fakeOrder({
+      id: 5,
+      orderNumber: "GEM-1533",
+      paymentProvider: "paypal",
+      paymentStatus: "pending",
+      paymentReference: "PAYPAL-ORDER-1",
+    });
+
+    await renderPage(pending);
+
+    expect(mocks.reconcilePaypalOrder).toHaveBeenCalledWith(
+      pending,
+      "PAYPAL-ORDER-1"
+    );
+    expect(document.body).toHaveTextContent(
+      /confirming your payment with paypal/i
+    );
+    expect(document.body).not.toHaveTextContent(/payment is pending/i);
+  });
+
+  it("offers the PayPal retry button when a PayPal payment was cancelled", async () => {
+    vi.stubEnv("PAYPAL_CLIENT_ID", "paypal_client_id");
+    vi.stubEnv("PAYPAL_CLIENT_SECRET", "paypal_client_secret");
+    vi.stubEnv("PAYPAL_WEBHOOK_ID", "paypal_webhook_id");
+    vi.stubEnv("PAYMENTS_ENABLED", "");
+    vi.stubEnv("PAYPAL_PAYMENTS_ENABLED", "");
+    const pending = fakeOrder({
+      id: 5,
+      orderNumber: "GEM-1533",
+      paymentProvider: "paypal",
+      paymentStatus: "pending",
+      paymentReference: "PAYPAL-ORDER-1",
+    });
+    mocks.getMyOrderByNumber.mockResolvedValue(pending);
+    mocks.getMyOrder.mockResolvedValue(pending);
+    const element = await ConfirmationPage({
+      searchParams: Promise.resolve({
+        order: pending.orderNumber ?? String(pending.id),
+        cancelled: "1",
+      }),
+    });
+    render(element);
+
+    expect(
+      screen.getByRole("button", { name: /stub pay now/i })
+    ).toBeInTheDocument();
+    expect(mocks.reconcilePaypalOrder).toHaveBeenCalledWith(
+      pending,
+      "PAYPAL-ORDER-1"
+    );
   });
 });
 

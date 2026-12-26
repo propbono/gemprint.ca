@@ -43,6 +43,10 @@ import {
 } from "@/lib/checkout";
 import { formatDesignFee } from "@/lib/design-service";
 import { roundMoney } from "@/lib/money";
+import {
+  joinPaymentMethods,
+  paymentMethodCopyLabel,
+} from "@/lib/payments/copy";
 import type { PaymentMethodOption } from "@/lib/payments/types";
 import type { Address } from "@/payload-types";
 import {
@@ -472,42 +476,57 @@ function CheckoutBlockedNotice({ empty }: { empty: boolean }) {
   );
 }
 
-function PaymentNote({ enabled }: { enabled: boolean }) {
-  if (enabled) {
+function PaymentNote({ methods }: { methods: PaymentMethodOption[] }) {
+  const automatic = methods.filter((method) => method.mode === "automatic");
+  const manual = methods.filter((method) => method.mode === "manual");
+
+  if (methods.length === 0) {
     return (
       <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <LuLock className="size-3.5" aria-hidden="true" />
-          You&apos;ll choose a payment method on the next step.
+          No payment is taken now — this order is placed as a quote.
         </p>
         <p className="text-sm text-muted-foreground">
-          Cards are processed by Stripe on their secure hosted page — we never
-          see or store your card details.
+          A real person checks your artwork and follows up with an invoice
+          before anything goes to press.
         </p>
+        <div className="grid grid-cols-[1fr_6rem_5rem] gap-2">
+          <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
+            Card details collected later
+          </span>
+          <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
+            MM / YY
+          </span>
+          <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
+            CVC
+          </span>
+        </div>
       </div>
     );
   }
+
+  const automaticSummary = joinPaymentMethods(
+    automatic.map((method) => paymentMethodCopyLabel(method.id, method.label))
+  );
+  const manualSummary = joinPaymentMethods(
+    manual.map((method) => paymentMethodCopyLabel(method.id, method.label))
+  );
+
+  const note =
+    automatic.length > 0 && manual.length > 0
+      ? `Pay by ${automaticSummary} on our payment provider's secure hosted page — we never see or store your card details — or by ${manualSummary} from your online banking.`
+      : automatic.length > 0
+        ? "Payments are processed securely on our payment provider's hosted page — we never see or store your card details."
+        : `Pay by ${manualSummary} from your online banking — we mark your order paid when your transfer arrives.`;
+
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <LuLock className="size-3.5" aria-hidden="true" />
-        No payment is taken now — this order is placed as a quote.
+        You&apos;ll choose a payment method on the next step.
       </p>
-      <p className="text-sm text-muted-foreground">
-        A real person checks your artwork and follows up with an invoice before
-        anything goes to press.
-      </p>
-      <div className="grid grid-cols-[1fr_6rem_5rem] gap-2">
-        <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
-          Card details collected later
-        </span>
-        <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
-          MM / YY
-        </span>
-        <span className="flex h-11 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm text-muted-foreground">
-          CVC
-        </span>
-      </div>
+      <p className="text-sm text-muted-foreground">{note}</p>
     </div>
   );
 }
@@ -617,7 +636,7 @@ function PaymentMethodStep({
         <LuLock className="size-3.5" aria-hidden="true" />
         {manual
           ? "You'll get instructions for sending your payment on the next screen."
-          : "You'll be redirected to a secure hosted page — we never see or store your card details."}
+          : "You'll be redirected to a secure hosted page to complete your payment — we never see or store your card details."}
       </p>
     </div>
   );
@@ -1074,7 +1093,7 @@ export function CheckoutForm({
 
           <fieldset className="flex flex-col gap-4">
             <SectionHeading number={3} title="Payment" />
-            <PaymentNote enabled={paymentMethods.length > 0} />
+            <PaymentNote methods={paymentMethods} />
 
             {deliveryMethod === "shipping" && (
               <FormField

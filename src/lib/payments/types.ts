@@ -1,6 +1,6 @@
 /**
  * Payment provider contract — the extensible seam every payment rail plugs
- * into (Stripe and Interac e-Transfer now, PayPal later).
+ * into (Stripe, PayPal and Interac e-Transfer).
  *
  * Adding a rail means writing one provider module that implements
  * `PaymentProvider`, registering it in `registry.ts`, and setting its env
@@ -12,7 +12,7 @@
  */
 
 /**
- * A provider's stable id, e.g. "stripe", "interac", later "paypal". It is
+ * A provider's stable id, e.g. "stripe", "paypal", "interac". It is
  * stored verbatim on the order's `paymentProvider` field (free text, NOT an
  * enum) so a new rail never needs a schema change.
  */

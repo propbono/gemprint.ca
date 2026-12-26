@@ -19,6 +19,10 @@ import {
 import { HST_RATE } from "@/lib/checkout";
 import { formatDesignFee } from "@/lib/design-service";
 import { roundMoney } from "@/lib/money";
+import {
+  DEFAULT_PAYMENT_METHODS_SUMMARY,
+  NO_ENABLED_PAYMENT_METHODS_COPY,
+} from "@/lib/payments/copy";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -309,7 +313,12 @@ function CartLineItem({
   );
 }
 
-export function CartView() {
+export function CartView({
+  paymentMethodsSummary = DEFAULT_PAYMENT_METHODS_SUMMARY,
+}: {
+  /** Enabled-rail summary computed server-side, e.g. "card via Stripe, PayPal, or Interac e-Transfer"; `null` when no rail is enabled. */
+  paymentMethodsSummary?: string | null;
+} = {}) {
   const { state, hydrated } = useCart();
   const lines = state.lines;
   const missingArtwork = lines.some((line) => !lineHasArtwork(line));
@@ -483,7 +492,9 @@ export function CartView() {
             </Link>
           )}
           <p className="text-center text-xs text-muted-foreground">
-            Pay by card via Stripe or Interac e-Transfer
+            {paymentMethodsSummary
+              ? `Pay by ${paymentMethodsSummary}`
+              : NO_ENABLED_PAYMENT_METHODS_COPY}
           </p>
         </div>
 

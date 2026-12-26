@@ -11,8 +11,9 @@ export const PAYMENT_STATUS_POLL_MAX_MS = 30_000;
 
 /**
  * Bounded client poller for the confirmation page: while an automatic payment
- * (Stripe) is still pending, refresh the server component every ~2.5s so a
- * lagging confirmation updates the page without a manual reload. Stops after
+ * (Stripe or PayPal) is still pending, refresh the server component every
+ * ~2.5s so a lagging confirmation updates the page without a manual reload.
+ * Stops after
  * ~30s or as soon as the page re-renders it with `active={false}` (paid).
  */
 export function PaymentStatusPoller({

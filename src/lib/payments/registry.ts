@@ -1,4 +1,6 @@
+import { paymentMethodsSummary } from "./copy";
 import { interacProvider } from "./providers/interac";
+import { paypalProvider } from "./providers/paypal";
 import { stripeProvider } from "./providers/stripe";
 import type {
   PaymentMethodOption,
@@ -18,6 +20,7 @@ import type {
 const registry = new Map<PaymentProviderId, PaymentProvider>();
 
 registerPaymentProvider(stripeProvider);
+registerPaymentProvider(paypalProvider);
 registerPaymentProvider(interacProvider);
 
 /** Register a provider. Throws if its id is already taken. */
@@ -57,6 +60,14 @@ export function getPaymentMethodOptions(): PaymentMethodOption[] {
     description: provider.description,
     mode: provider.mode,
   }));
+}
+
+/**
+ * Customer-facing summary of the enabled rails, e.g. "card via Stripe,
+ * PayPal, or Interac e-Transfer" — or `null` when no rail is enabled.
+ */
+export function getEnabledPaymentMethodSummary(): string | null {
+  return paymentMethodsSummary(getPaymentMethodOptions());
 }
 
 /** Test/teardown only: empty the registry. */
