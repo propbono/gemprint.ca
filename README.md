@@ -966,12 +966,13 @@ Wave emailed the invoice; the customer can also download the PDF from
 a `waveInvoiceId` returns the existing link and never creates a second invoice.
 
 **Recording the payment (idempotent).** When an order that already has a Wave
-invoice becomes paid — through the Interac operator confirmation or the Stripe
-webhook, both via `markOrderPaid` — or when the invoice is created on an
+invoice becomes paid — through the Interac operator confirmation, the Stripe
+webhook, or the PayPal webhook/capture, all via `markOrderPaid` — or when the
+invoice is created on an
 already-paid order, the payment is recorded on Wave via
 `invoicePaymentCreateManual` (amount = order total, payment date = paid date,
 method mapped from the provider: interac → `BANK_TRANSFER`, stripe →
-`CREDIT_CARD`, otherwise `OTHER`). The order's own paid status is never rolled
+`CREDIT_CARD`, paypal → `PAYPAL`, otherwise `OTHER`). The order's own paid status is never rolled
 back by a Wave failure; the operator retries with the panel's "Record payment on
 Wave" action.
 

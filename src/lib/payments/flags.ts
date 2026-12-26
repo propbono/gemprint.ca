@@ -8,8 +8,9 @@
  *    other explicit non-empty value (`false`, `0`, `off`, `no`, a typo, …)
  *    disables every rail regardless of the per-rail flag or credentials.
  * 2. Then the per-rail flag (`STRIPE_PAYMENTS_ENABLED`,
- *    `INTERAC_ETRANSFER_ENABLED`) applies the same rule to its own rail
- *    (subject to the rail's own requirements, e.g. Stripe's secret key).
+ *    `PAYPAL_PAYMENTS_ENABLED`, `INTERAC_ETRANSFER_ENABLED`) applies the same
+ *    rule to its own rail (subject to the rail's own requirements, e.g.
+ *    Stripe's secret key).
  */
 
 /** True when an optional flag value means "enabled": unset/blank (the default) or a canonical truthy value. */

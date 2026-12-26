@@ -466,7 +466,7 @@ export interface Order {
    */
   createdBy?: (number | null) | User;
   /**
-   * Provider id that confirmed this payment (e.g. stripe, interac). Free text so adding a rail never needs a schema change.
+   * Provider id that confirmed this payment (e.g. stripe, paypal, interac). Free text so adding a rail never needs a schema change.
    */
   paymentProvider?: string | null;
   paymentStatus: 'unpaid' | 'pending' | 'paid' | 'failed' | 'refunded';
@@ -641,7 +641,7 @@ export interface PaymentEvent {
   createdAt: string;
 }
 /**
- * Customer order emails: one row per order + email type. The unique key is the idempotency boundary (claimed before sending).
+ * Customer order emails: one row per order + email type. The unique key is the idempotency boundary (claimed before sending). Read-only here; resend from the order's Emails panel.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "email-log".

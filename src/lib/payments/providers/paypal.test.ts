@@ -135,9 +135,7 @@ describe("paypalEnabled", () => {
 
   it("is false when either credential is missing", () => {
     expect(paypalEnabled({})).toBe(false);
-    expect(
-      paypalEnabled({ ...webhookId, PAYPAL_CLIENT_ID: "id" })
-    ).toBe(false);
+    expect(paypalEnabled({ ...webhookId, PAYPAL_CLIENT_ID: "id" })).toBe(false);
     expect(
       paypalEnabled({ ...webhookId, PAYPAL_CLIENT_SECRET: "secret" })
     ).toBe(false);
