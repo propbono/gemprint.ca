@@ -853,7 +853,12 @@ CAD, the gross matches `order.totals.total` (via `roundMoney`), and the purchase
 unit's `custom_id` (or `invoice_id`) matches this order does it call the shared
 `markOrderPaid` convergence point. Client-supplied amounts are never trusted;
 any mismatch or error leaves the order pending and the webhook remains the
-backstop.
+backstop. The whole capture/reconcile sequence shares one 8s overall deadline,
+so the confirmation page render stays bounded even when PayPal is slow. Note
+that capture is triggered by this return trip: if a buyer approves on PayPal
+and never lands back on `/checkout/confirmation`, no capture runs and no funds
+are taken (the PayPal order expires after ~3h, the Gemprint order stays
+pending/unpaid, and the buyer can retry payment).
 
 **PayPal webhook.** `POST /api/payments/webhook/paypal` requires
 `PAYPAL_WEBHOOK_ID` plus the five `paypal-transmission-*`/`paypal-cert-url`/

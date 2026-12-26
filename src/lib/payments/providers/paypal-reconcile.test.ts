@@ -358,4 +358,36 @@ describe("reconcilePaypalOrder", () => {
     expect(result).toBe("pending");
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();
   });
+
+  it("shares one overall deadline across all PayPal calls", async () => {
+    routeFetch((url, init) => {
+      if ((init?.method ?? "GET") === "GET") {
+        return jsonResponse(approvedOrder());
+      }
+      return jsonResponse(completedOrder(), 201);
+    });
+    // The first remaining() check leaves budget for the token exchange; by the
+    // next one the overall deadline has already elapsed, so the order GET is
+    // never attempted even though PayPal would have answered.
+    let calls = 0;
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => {
+      calls += 1;
+      return calls <= 2 ? 1000 : 5000;
+    });
+
+    const result = await reconcilePaypalOrder(ORDER, "PAYPAL-ORDER-1", 200);
+    nowSpy.mockRestore();
+
+    expect(result).toBe("pending");
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+  });
+
+  it("returns pending without any call when no time budget is left", async () => {
+    const result = await reconcilePaypalOrder(ORDER, "PAYPAL-ORDER-1", 0);
+
+    expect(result).toBe("pending");
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+  });
 });

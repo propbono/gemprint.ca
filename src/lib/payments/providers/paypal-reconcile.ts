@@ -31,9 +31,32 @@ import {
  * Never trusts a client amount and never throws: a missing credential,
  * network/timeout error, or any mismatch resolves to `"pending"` so the
  * confirmation page always renders while the webhook remains the backstop.
+ *
+ * The whole sequence shares ONE overall deadline (`PAYPAL_RECONCILE_TIMEOUT_MS`,
+ * 8s): each REST call receives only the time remaining in that budget, so the
+ * confirmation page render can never block for the sum of four separate
+ * timeouts even when PayPal is slow or down.
+ *
+ * Accepted limitation — capture is triggered by the browser return trip (the
+ * confirmation page), not by a webhook. The webhook deliberately acts only on
+ * `PAYMENT.CAPTURE.COMPLETED` (other event types are ignored 200, see
+ * `paypal.ts`). If a buyer approves on PayPal and never lands back on
+ * `/checkout/confirmation` (closed tab, dropped network), no capture runs, no
+ * funds are taken, and the PayPal order simply expires (~3h) while the Gemprint
+ * order stays pending/unpaid — the buyer can retry payment from the
+ * confirmation page and an operator can see the order is unpaid. Nothing is
+ * ever collected without a verified capture, and once a capture does happen
+ * the webhook remains the source of truth.
  */
 
 export const PAYPAL_RECONCILE_TIMEOUT_MS = 8000;
+
+type ReconcileDeadline = { remaining(): number };
+
+function makeDeadline(timeoutMs: number): ReconcileDeadline {
+  const end = Date.now() + Math.max(0, timeoutMs);
+  return { remaining: () => Math.max(0, end - Date.now()) };
+}
 
 export type PaypalReconcileOrder = {
   id: number | string;
@@ -75,8 +98,10 @@ async function getOrder(
   baseUrl: string,
   accessToken: string,
   paypalOrderId: string,
-  timeoutMs: number
+  deadline: ReconcileDeadline
 ): Promise<PaypalOrderResponse | null> {
+  const budget = deadline.remaining();
+  if (budget <= 0) return null;
   try {
     const response = await paypalFetch(
       `${baseUrl}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}`,
@@ -87,7 +112,7 @@ async function getOrder(
           Accept: "application/json",
         },
       },
-      timeoutMs
+      budget
     );
     if (!response.ok) return null;
     let data: unknown;
@@ -124,8 +149,10 @@ async function captureOrder(
   accessToken: string,
   paypalOrderId: string,
   orderId: number | string,
-  timeoutMs: number
+  deadline: ReconcileDeadline
 ): Promise<CaptureAttempt> {
+  const budget = deadline.remaining();
+  if (budget <= 0) return { order: null, alreadyCaptured: false };
   try {
     const response = await paypalFetch(
       `${baseUrl}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/capture`,
@@ -138,7 +165,7 @@ async function captureOrder(
           "PayPal-Request-Id": `capture-${orderId}`,
         },
       },
-      timeoutMs
+      budget
     );
     let body: unknown = null;
     try {
@@ -226,13 +253,13 @@ async function resolveOrderForVerification(
   accessToken: string,
   paypalOrderId: string,
   orderId: number | string,
-  timeoutMs: number
+  deadline: ReconcileDeadline
 ): Promise<PaypalOrderResponse | null> {
   const orderData = await getOrder(
     baseUrl,
     accessToken,
     paypalOrderId,
-    timeoutMs
+    deadline
   );
   if (!orderData) return null;
   if (orderData.status === "COMPLETED") return orderData;
@@ -242,12 +269,12 @@ async function resolveOrderForVerification(
     accessToken,
     paypalOrderId,
     orderId,
-    timeoutMs
+    deadline
   );
   if (attempt.order) return attempt.order;
   if (!attempt.alreadyCaptured) return null;
 
-  return getOrder(baseUrl, accessToken, paypalOrderId, timeoutMs);
+  return getOrder(baseUrl, accessToken, paypalOrderId, deadline);
 }
 
 export async function reconcilePaypalOrder(
@@ -265,10 +292,13 @@ export async function reconcilePaypalOrder(
   }
 
   const baseUrl = paypalApiBase();
+  const deadline = makeDeadline(timeoutMs);
   try {
+    const tokenBudget = deadline.remaining();
+    if (tokenBudget <= 0) return "pending";
     const accessToken = await fetchPaypalAccessToken(credentials, {
       baseUrl,
-      timeoutMs,
+      timeoutMs: tokenBudget,
     });
     if (!accessToken) return "pending";
 
@@ -277,7 +307,7 @@ export async function reconcilePaypalOrder(
       accessToken,
       trimmedOrderId,
       order.id,
-      timeoutMs
+      deadline
     );
     if (!orderData) return "pending";
 
