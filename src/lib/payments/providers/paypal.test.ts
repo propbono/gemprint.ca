@@ -4,7 +4,7 @@ import {
   getPaymentMethodOptions,
   getPaymentProvider,
 } from "../registry";
-import type { PaymentOrder } from "../types";
+import type { NormalizedPaymentEvent, PaymentOrder } from "../types";
 import {
   PAYPAL_API_TIMEOUT_MS,
   approveUrlFromLinks,
@@ -14,6 +14,7 @@ import {
   paypalEnabled,
   paypalEnvironment,
   paypalProvider,
+  resolveApprovedPaypalWebhook,
 } from "./paypal";
 import { PAYPAL_PROVIDER_ID } from "./paypal-client";
 
@@ -839,6 +840,114 @@ describe("paypalProvider.verifyAndParseWebhook", () => {
       provider: "paypal",
       outcome: "ignored",
       rawType: "CHECKOUT.ORDER.APPROVED",
+    });
+  });
+});
+
+describe("resolveApprovedPaypalWebhook", () => {
+  function approvedEvent(): NormalizedPaymentEvent {
+    return {
+      provider: "paypal",
+      eventId: "WH-APPROVED-1",
+      orderId: "42",
+      orderNumber: "GEM-1530",
+      reference: "PAYPAL-ORDER-1",
+      outcome: "ignored",
+      rawType: "CHECKOUT.ORDER.APPROVED",
+    };
+  }
+
+  it("does not capture an order that is not pending", async () => {
+    for (const paymentStatus of ["unpaid", "paid", "failed", "refunded"]) {
+      vi.clearAllMocks();
+      mocks.getPayload.mockResolvedValue({
+        findByID: vi.fn(async () => ({
+          id: 42,
+          orderNumber: "GEM-1530",
+          totals: { total: 150.86 },
+          paymentStatus,
+        })),
+      });
+
+      const event = approvedEvent();
+      const result = await resolveApprovedPaypalWebhook(event);
+
+      expect(result).toEqual(event);
+      expect(mocks.fetch).not.toHaveBeenCalled();
+    }
+  });
+
+  it("captures a pending order", async () => {
+    mocks.getPayload.mockResolvedValue({
+      findByID: vi.fn(async () => ({
+        id: 42,
+        orderNumber: "GEM-1530",
+        totals: { total: 150.86 },
+        paymentStatus: "pending",
+      })),
+    });
+    mocks.fetch.mockImplementation(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url.endsWith("/v1/oauth2/token")) {
+          return jsonResponse({ access_token: ACCESS_TOKEN });
+        }
+        if (
+          url.endsWith("/v2/checkout/orders/PAYPAL-ORDER-1") &&
+          method === "GET"
+        ) {
+          return jsonResponse({
+            id: "PAYPAL-ORDER-1",
+            status: "APPROVED",
+            purchase_units: [
+              {
+                custom_id: "42",
+                invoice_id: "GEM-1530",
+                amount: { currency_code: "CAD", value: "150.86" },
+              },
+            ],
+          });
+        }
+        if (
+          url.endsWith("/v2/checkout/orders/PAYPAL-ORDER-1/capture") &&
+          method === "POST"
+        ) {
+          return jsonResponse({
+            id: "PAYPAL-ORDER-1",
+            status: "COMPLETED",
+            purchase_units: [
+              {
+                custom_id: "42",
+                invoice_id: "GEM-1530",
+                amount: { currency_code: "CAD", value: "150.86" },
+                payments: {
+                  captures: [
+                    {
+                      id: "CAP-1",
+                      status: "COMPLETED",
+                      amount: { currency_code: "CAD", value: "150.86" },
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }
+    );
+
+    const event = approvedEvent();
+    const result = await resolveApprovedPaypalWebhook(event);
+
+    expect(result).toMatchObject({
+      provider: "paypal",
+      orderId: "42",
+      reference: "CAP-1",
+      outcome: "paid",
+      gross: 150.86,
+      currency: "cad",
     });
   });
 });
