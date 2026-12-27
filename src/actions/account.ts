@@ -10,7 +10,6 @@ import {
   CUSTOMER_AUTH_COOKIE_NAME,
   customerAuthCookieOptions,
 } from "@/lib/customer-session";
-import { sendEmail } from "@/lib/emails/resend-client";
 import {
   CUSTOMER_EMAIL_VERIFICATION_EXPIRATION_MS,
   CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
@@ -142,7 +141,7 @@ export async function signupCustomer(input: unknown): Promise<SignupResult> {
         token: verificationToken,
         email: normalizedEmail,
       });
-      await sendEmail({
+      await payload.sendEmail({
         to: normalizedEmail,
         subject: "Verify your Gemprint email",
         html: buildCustomerVerificationEmail({
@@ -409,8 +408,10 @@ export type VerifyCustomerEmailResult =
  * bound to the email (the lookup is by email and the stored value is the
  * token's SHA-256 hash), single use (consumed by clearing it) and expiring
  * (the stored `emailVerificationExpiration` must still be in the future).
- * Invalid, expired, reused and unknown tokens all return the same neutral
- * error so the response never reveals whether an account exists.
+ * An already-verified account is idempotent: a replayed link resolves to
+ * success without another write. Invalid, expired and unknown tokens all
+ * return the same neutral error, so a wrong or stale link never reveals
+ * whether the account exists.
  */
 export async function verifyCustomerEmail(
   input: unknown
@@ -446,6 +447,12 @@ export async function verifyCustomerEmail(
       };
     }
 
+    // Idempotent: a second click on the same link after a race already
+    // verified the address still resolves to success.
+    if (customer.emailVerified === true) {
+      return { ok: true, message: CUSTOMER_EMAIL_VERIFICATION_SUCCESS_MESSAGE };
+    }
+
     const storedToken = customer.emailVerificationToken;
     const expiration = customer.emailVerificationExpiration;
     const valid =
@@ -461,12 +468,6 @@ export async function verifyCustomerEmail(
         code: "invalid_token",
         error: CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
       };
-    }
-
-    // Idempotent: a second click on the same link after a race already
-    // verified the address still resolves to success.
-    if (customer.emailVerified === true) {
-      return { ok: true, message: CUSTOMER_EMAIL_VERIFICATION_SUCCESS_MESSAGE };
     }
 
     await payload.update({
@@ -502,8 +503,11 @@ export type ResendCustomerVerificationResult =
  * Resends the verification email. Rate limited per IP and deliberately neutral:
  * unknown emails and already-verified accounts take the exact same success
  * path (no email, no signal) as a genuine resend, so accounts cannot be
- * enumerated. A real resend regenerates the single-use token and sends the
- * branded email through the shared Resend path.
+ * enumerated. A real resend sends the branded email through the always-on
+ * Payload email adapter (the same path as password resets, independent of the
+ * order-email kill switch) and stores the fresh single-use token only after
+ * the send is confirmed, so a failed send never invalidates a previously
+ * delivered link.
  */
 export async function resendCustomerVerification(
   input: unknown
@@ -542,25 +546,14 @@ export async function resendCustomerVerification(
     // Only a real, still-unverified account gets a new token + email.
     if (customer && customer.emailVerified !== true) {
       const token = generateEmailVerificationToken();
-      await payload.update({
-        collection: "customers",
-        id: customer.id,
-        overrideAccess: true,
-        data: {
-          emailVerificationToken: hashEmailVerificationToken(token),
-          emailVerificationExpiration: new Date(
-            Date.now() + CUSTOMER_EMAIL_VERIFICATION_EXPIRATION_MS
-          ).toISOString(),
-        },
+      const verifyUrl = buildCustomerVerificationUrl({
+        siteUrl: resolvePublicSiteUrl(),
+        token,
+        email,
       });
 
       try {
-        const verifyUrl = buildCustomerVerificationUrl({
-          siteUrl: resolvePublicSiteUrl(),
-          token,
-          email,
-        });
-        await sendEmail({
+        await payload.sendEmail({
           to: email,
           subject: "Verify your Gemprint email",
           html: buildCustomerVerificationEmail({
@@ -575,8 +568,27 @@ export async function resendCustomerVerification(
           }),
         });
       } catch {
-        // Advisory only — the neutral response below is unchanged.
+        // A failed send must not rotate the stored token: the previously
+        // delivered link stays valid. The neutral response below is unchanged.
+        return {
+          ok: true,
+          message: CUSTOMER_EMAIL_VERIFICATION_RESEND_NEUTRAL_MESSAGE,
+        };
       }
+
+      // Store the new token hash only after the email is confirmed sent, so a
+      // failed/skipped send never invalidates a previously delivered link.
+      await payload.update({
+        collection: "customers",
+        id: customer.id,
+        overrideAccess: true,
+        data: {
+          emailVerificationToken: hashEmailVerificationToken(token),
+          emailVerificationExpiration: new Date(
+            Date.now() + CUSTOMER_EMAIL_VERIFICATION_EXPIRATION_MS
+          ).toISOString(),
+        },
+      });
     }
   } catch {
     // Delivery failures and DB errors must not reveal whether the account

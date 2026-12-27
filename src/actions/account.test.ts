@@ -22,10 +22,6 @@ vi.mock("next/headers", () => ({
   headers: mocks.headers,
 }));
 
-vi.mock("@/lib/emails/resend-client", () => ({
-  sendEmail: mocks.sendEmail,
-}));
-
 import {
   resetEmailVerificationResendRateLimit,
   resetPasswordResetRateLimit,
@@ -80,8 +76,9 @@ beforeEach(() => {
     find,
     create,
     update,
+    sendEmail: mocks.sendEmail,
   });
-  mocks.sendEmail.mockResolvedValue({ ok: true, providerId: "resend-id" });
+  mocks.sendEmail.mockResolvedValue({ id: "email_123" });
   mocks.headers.mockResolvedValue(
     new Headers({ "x-forwarded-for": "198.51.100.7" })
   );
@@ -598,9 +595,9 @@ describe("verifyCustomerEmail", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it("rejects a replayed (already consumed) token without updating", async () => {
-    // A consumed token is cleared from the row, so the stored value no longer
-    // matches — the same shape as an invalid/expired token.
+  it("returns idempotent success for a replayed link on an already-verified account", async () => {
+    // A consumed token is cleared from the row, so a second click can no
+    // longer be validated against it — it must still resolve to success.
     find.mockResolvedValue({
       docs: [
         {
@@ -619,9 +616,8 @@ describe("verifyCustomerEmail", () => {
     });
 
     expect(result).toEqual({
-      ok: false,
-      code: "invalid_token",
-      error: CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
+      ok: true,
+      message: CUSTOMER_EMAIL_VERIFICATION_SUCCESS_MESSAGE,
     });
     expect(update).not.toHaveBeenCalled();
   });
@@ -758,6 +754,64 @@ describe("resendCustomerVerification", () => {
     });
     expect(update).not.toHaveBeenCalled();
     expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("stores the new token only after the verification email is confirmed sent", async () => {
+    find.mockResolvedValue({
+      docs: [
+        {
+          id: 42,
+          email: "jane@example.com",
+          name: "Jane Doe",
+          emailVerified: false,
+        },
+      ],
+    });
+    update.mockResolvedValue({ id: 42 });
+
+    await resendCustomerVerification({ email: "jane@example.com" });
+
+    expect(mocks.sendEmail.mock.invocationCallOrder[0]).toBeLessThan(
+      update.mock.invocationCallOrder[0]
+    );
+    expect(update).toHaveBeenCalledWith({
+      collection: "customers",
+      id: 42,
+      overrideAccess: true,
+      data: {
+        emailVerificationToken: expect.stringMatching(/^[a-f0-9]{64}$/),
+        emailVerificationExpiration: expect.any(String),
+      },
+    });
+  });
+
+  it("does not rotate the stored token when the verification email fails to send", async () => {
+    find.mockResolvedValue({
+      docs: [
+        {
+          id: 42,
+          email: "jane@example.com",
+          name: "Jane Doe",
+          emailVerified: false,
+          emailVerificationToken: hashEmailVerificationToken("old-token"),
+          emailVerificationExpiration: new Date(
+            Date.now() + 60_000
+          ).toISOString(),
+        },
+      ],
+    });
+    mocks.sendEmail.mockRejectedValue(new Error("provider unavailable"));
+
+    const result = await resendCustomerVerification({
+      email: "jane@example.com",
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      message: CUSTOMER_EMAIL_VERIFICATION_RESEND_NEUTRAL_MESSAGE,
+    });
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("returns the same neutral response when Payload/delivery throws", async () => {
