@@ -298,6 +298,45 @@ describe("createWaveInvoiceForOrder concurrency", () => {
     });
     expect(mocks.invoiceCreate).not.toHaveBeenCalled();
   });
+
+  it("keeps the claim on a lost Wave response and adopts the created invoice on retry", async () => {
+    enableWave();
+    mocks.invoiceCreate.mockResolvedValue({
+      skipped: false,
+      ok: false,
+      error: new Error("network down"),
+    });
+    mocks.listAllInvoiceEntries.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: [{ id: "wave-inv-1", invoiceNumber: "GEM-Invoice-0527" }],
+    });
+
+    const { payload, updates } = makePayload([
+      fakeOrder(),
+      fakeOrder({
+        waveInvoiceId: "__wave_invoice_claim__",
+        waveInvoiceNumber: "GEM-Invoice-0527",
+      }),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const first = await createWaveInvoiceForOrder(7);
+    expect(first.ok).toBe(false);
+
+    const second = await createWaveInvoiceForOrder(7);
+    expect(second).toMatchObject({
+      ok: true,
+      alreadyInvoiced: true,
+      invoiceId: "wave-inv-1",
+    });
+
+    expect(mocks.invoiceCreate).toHaveBeenCalledTimes(1);
+    const releases = updates.filter(
+      (u) => u.where != null && u.data?.waveInvoiceId === ""
+    );
+    expect(releases).toHaveLength(0);
+  });
 });
 
 describe("recordWavePaymentForOrder idempotency", () => {
@@ -359,5 +398,38 @@ describe("recordWavePaymentForOrder idempotency", () => {
     expect(mocks.invoicePaymentCreateManual).toHaveBeenCalledTimes(1);
     // The retry reconciled by reading the now-paid invoice.
     expect(mocks.getInvoice).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the intent on a lost Wave response and reconciles instead of re-recording", async () => {
+    enableWave();
+    mocks.invoicePaymentCreateManual.mockResolvedValue({
+      skipped: false,
+      ok: false,
+      error: new Error("request timed out"),
+    });
+    mocks.getInvoice.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: { invoice: { id: "wave-inv-1", status: "PAID" } },
+    });
+
+    const { payload, updates } = makePayload([
+      PAID_ORDER,
+      fakeOrder({ ...PAID_ORDER, wavePaymentId: "__wave_payment_intent__" }),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const first = await recordWavePaymentForOrder(7);
+    expect(first.ok).toBe(false);
+
+    const second = await recordWavePaymentForOrder(7);
+    expect(second).toMatchObject({ ok: true, alreadyRecorded: true });
+
+    expect(mocks.invoicePaymentCreateManual).toHaveBeenCalledTimes(1);
+    expect(mocks.getInvoice).toHaveBeenCalledTimes(1);
+    const clears = updates.filter(
+      (u) => u.where != null && u.data?.wavePaymentId === ""
+    );
+    expect(clears).toHaveLength(0);
   });
 });

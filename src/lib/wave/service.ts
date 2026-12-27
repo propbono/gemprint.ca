@@ -15,7 +15,7 @@
  *   with a freshly derived number.
  * - `recordWavePaymentForOrder` persists payment intent before the remote call
  *   and reconciles a lost response against the now-paid invoice, so a retry
- *   never double-records; a failed Wave call clears the intent.
+ *   never double-records; only a definitive Wave failure clears the intent.
  */
 
 import { roundMoney } from "@/lib/money";
@@ -866,7 +866,7 @@ async function prepareInvoice(
 }
 
 type CreatedWaveInvoice =
-  | { ok: false; error: string }
+  | { ok: false; error: string; definitive: boolean }
   | {
       ok: true;
       invoiceId: string;
@@ -934,7 +934,7 @@ type CreateWithUniqueNumberArgs = {
 type InvoiceCreateOutcome =
   | { kind: "created"; created: CreatedWaveInvoiceOk }
   | { kind: "duplicate"; lastError: string }
-  | { kind: "error"; error: string };
+  | { kind: "error"; error: string; definitive: boolean };
 
 /**
  * Turn a successful `invoiceCreate` response into a decision: created, a
@@ -974,6 +974,7 @@ function outcomeForSuccessfulCreate(
   return {
     kind: "error",
     error: messages || "Wave failed to create the invoice",
+    definitive: createdResult?.didSucceed === false,
   };
 }
 
@@ -986,7 +987,11 @@ function interpretInvoiceCreate(
   fallbackNumber: string
 ): InvoiceCreateOutcome {
   if (created.skipped) {
-    return { kind: "error", error: "Wave invoicing is not enabled/configured" };
+    return {
+      kind: "error",
+      error: "Wave invoicing is not enabled/configured",
+      definitive: true,
+    };
   }
   if (created.ok) {
     return outcomeForSuccessfulCreate(
@@ -999,7 +1004,7 @@ function interpretInvoiceCreate(
   if (isDuplicateInvoiceNumberError(message)) {
     return { kind: "duplicate", lastError: message };
   }
-  return { kind: "error", error: message };
+  return { kind: "error", error: message, definitive: false };
 }
 
 /**
@@ -1029,20 +1034,23 @@ async function createInvoiceWithUniqueNumber(
       invoiceNumber
     );
     if (outcome.kind === "created") return outcome.created;
-    if (outcome.kind === "error") return { ok: false, error: outcome.error };
+    if (outcome.kind === "error") {
+      return { ok: false, error: outcome.error, definitive: outcome.definitive };
+    }
 
     lastError = outcome.lastError;
     const next = await nextInvoiceNumberForRetry(
       args.businessId,
       persistNumber
     );
-    if (!next.ok) return { ok: false, error: next.error };
+    if (!next.ok) return { ok: false, error: next.error, definitive: true };
     invoiceNumber = next.number;
   }
 
   return {
     ok: false,
     error: `could not assign a unique invoice number after ${MAX_INVOICE_NUMBER_ATTEMPTS} attempts (last error: ${lastError})`,
+    definitive: true,
   };
 }
 
@@ -1340,7 +1348,9 @@ async function claimAndCreateInvoice(
   );
 
   if (!created.ok) {
-    await releaseInvoiceClaim(payload, orderId);
+    if (created.definitive) {
+      await releaseInvoiceClaim(payload, orderId);
+    }
     return { kind: "result", result: { ok: false, error: created.error } };
   }
 
@@ -1461,7 +1471,7 @@ function manualPaymentInputForOrder(
 }
 
 type RecordedWavePayment =
-  | { ok: false; error: string }
+  | { ok: false; error: string; definitive: boolean }
   | { ok: true; paymentId: string | null };
 
 async function performPaymentRecord(
@@ -1471,9 +1481,15 @@ async function performPaymentRecord(
 ): Promise<RecordedWavePayment> {
   const result = await invoicePaymentCreateManual(businessId, input);
   if (result.skipped) {
-    return { ok: false, error: "Wave invoicing is not enabled/configured" };
+    return {
+      ok: false,
+      error: "Wave invoicing is not enabled/configured",
+      definitive: true,
+    };
   }
-  if (!result.ok) return { ok: false, error: result.error.message };
+  if (!result.ok) {
+    return { ok: false, error: result.error.message, definitive: false };
+  }
 
   const paymentResult = result.data.invoicePaymentCreateManual;
   if (!paymentResult?.didSucceed) {
@@ -1484,6 +1500,7 @@ async function performPaymentRecord(
     return {
       ok: false,
       error: messages || "Wave failed to record the payment",
+      definitive: paymentResult?.didSucceed === false,
     };
   }
 
@@ -1612,7 +1629,8 @@ type ManualPaymentInputOk = Extract<ManualPaymentInput, { ok: true }>;
 
 /**
  * Persist intent, record the payment in Wave, then persist the real id +
- * guard. A failed Wave call clears the intent so a later retry can record.
+ * guard. A definitive Wave failure clears the intent so a later retry can
+ * record; an ambiguous lost response keeps the intent for reconciliation.
  */
 async function recordPaymentToWave(
   payload: Payload,
@@ -1653,8 +1671,9 @@ async function recordPaymentToWave(
     }
   );
   if (!recorded.ok) {
-    // Wave did not record anything — clear the intent so a later retry can.
-    await clearPaymentIntent(payload, orderId);
+    if (recorded.definitive) {
+      await clearPaymentIntent(payload, orderId);
+    }
     return { ok: false, error: recorded.error };
   }
 
