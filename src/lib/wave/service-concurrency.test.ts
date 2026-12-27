@@ -314,6 +314,69 @@ describe("createWaveInvoiceForOrder concurrency", () => {
     expect(mocks.invoiceCreate).not.toHaveBeenCalled();
   });
 
+  it("reconciles a stuck claim on a paid order and records its payment once", async () => {
+    enableWave();
+    const healedOrder = fakeOrder({
+      paymentStatus: "paid",
+      paidAt: "2026-01-02T00:00:00.000Z",
+      waveInvoiceId: "wave-inv-1",
+      waveInvoiceNumber: "GEM-Invoice-0527",
+    });
+    const { payload } = makePayload([
+      fakeOrder({
+        paymentStatus: "paid",
+        paidAt: "2026-01-02T00:00:00.000Z",
+        waveInvoiceId: "__wave_invoice_claim__",
+        waveInvoiceNumber: "GEM-Invoice-0527",
+      }),
+      healedOrder,
+      fakeOrder({
+        ...healedOrder,
+        wavePaymentId: "payment-1",
+        wavePaymentRecordedAt: "2026-01-02T00:00:00.000Z",
+      }),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+    mocks.listAllInvoiceEntries.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: [
+        {
+          id: "wave-inv-1",
+          invoiceNumber: "GEM-Invoice-0527",
+          poNumber: "GEM-1530",
+        },
+      ],
+    });
+    mocks.invoicePaymentCreateManual.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: {
+        invoicePaymentCreateManual: {
+          didSucceed: true,
+          inputErrors: [],
+          invoicePayment: { id: "payment-1" },
+        },
+      },
+    });
+    mocks.getInvoice.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: { invoice: { id: "wave-inv-1", status: "PAID" } },
+    });
+
+    const result = await createWaveInvoiceForOrder(7);
+
+    expect(result).toMatchObject({
+      ok: true,
+      alreadyInvoiced: true,
+      invoiceId: "wave-inv-1",
+      paymentRecorded: true,
+    });
+    expect(mocks.invoiceCreate).not.toHaveBeenCalled();
+    expect(mocks.invoicePaymentCreateManual).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the claim on a lost Wave response and adopts the created invoice on retry", async () => {
     enableWave();
     mocks.invoiceCreate.mockResolvedValue({

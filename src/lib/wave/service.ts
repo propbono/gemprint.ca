@@ -1304,6 +1304,12 @@ async function reconcileClaimedInvoice(
       "could not reconcile the pending Wave invoice claim — the order update returned no document"
     );
   }
+
+  if (healed.paymentStatus === "paid" && !hasRecordedWavePayment(healed)) {
+    await recordWavePaymentForOrder(order.id);
+    return (await loadOrder(payload, order.id)) ?? healed;
+  }
+
   return healed;
 }
 
