@@ -101,8 +101,9 @@ New self-signups (`signupCustomer` in `src/actions/account.ts`) start with
 same Resend path (`sendEmail`). The link points at
 `/account/verify-email?token=…&email=…` (never `/admin`); the random 256-bit
 token is emailed and only its SHA-256 hash is stored on the customer row, the
-link's `email` binds the token to the address, and consuming the token (clearing
-it) makes it single use — the link expires after 24 hours. URL/HTML builders
+link's `email` binds the token to the address, and confirming the address flips
+`emailVerified` so a replayed link resolves idempotently (the token hash is
+retained, not cleared) — the link expires after 24 hours. URL/HTML builders
 and constants live in `src/lib/email-verification.ts`, and the verification and
 resend server actions are `verifyCustomerEmail` / `resendCustomerVerification`.
 
@@ -114,9 +115,10 @@ resend notice), but the checkout order-placement action (`placeOrder`) refuses
 the order until the email is confirmed and offers a resend. Manual/admin-created
 orders are unaffected, and the admin `users` session is untouched.
 
-Verification, resend and signup stay neutral: the same response is returned
-whether or not an account exists, so accounts cannot be enumerated. Resend is
-rate limited per IP (5 / 15 min by default, override with
+Signup and resend stay neutral (the same response whether or not an account
+exists), and verification returns the same neutral error for invalid, expired
+and unknown tokens — accounts cannot be enumerated without a valid link. Resend
+is rate limited per IP (5 / 15 min by default, override with
 `EMAIL_VERIFICATION_RESEND_RATE_LIMIT_MAX` / `_WINDOW_MS`).
 
 ### Order emails
@@ -639,7 +641,9 @@ deleted.
   before the order is marked paid (see [Payments](#payments)); when no provider
   is enabled, no payment is taken online and an invoice follows. Checkout (and the cart's checkout button)
   refuses to place an order until every line has artwork attached, "Design it
-  for me" chosen, or the over-64-MB email marker set. It re-verifies each
+  for me" chosen, or the over-64-MB email marker set — and the order-placement
+  action refuses until the customer's email is verified (see
+  [Customer email verification](#customer-email-verification)). It re-verifies each
   attached artwork's ownership before linking the file — the cart's upload
   token against the stored `claimToken` hash, or proof the file is already
   attached to an order for the signed-in customer's `client` (reorder reuse) —

@@ -105,7 +105,8 @@ export async function signupCustomer(input: unknown): Promise<SignupResult> {
 
     // New self-signups start unverified and receive one verification email.
     // Only the hash of the random token is stored; the raw token travels in
-    // the emailed link and is consumed (cleared) on successful verification.
+    // the emailed link. Verification flips emailVerified; the hash is retained
+    // so a replayed link resolves idempotently without another write.
     const verificationToken = generateEmailVerificationToken();
     const customer = await payload.create({
       collection: "customers",

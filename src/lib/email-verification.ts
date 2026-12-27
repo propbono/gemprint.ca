@@ -9,7 +9,8 @@
  * the `customers` row — the same claim-token primitives the artwork upload flow
  * already uses (`src/lib/upload-token.ts`). A leaked database therefore cannot
  * replay a verification link, the link's `email` binds the token to the
- * address, and consuming the token (clearing it) makes it single use.
+ * address, and confirming the address flips `emailVerified` so a replayed link
+ * resolves idempotently (the hash is retained, not cleared).
  */
 
 import { resolvePublicSiteUrl } from "./site-url";
