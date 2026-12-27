@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createFakeOrdersPool,
+  type FakeOrdersPool,
+} from "@/lib/payments/providers/pending-write.testkit";
 
 const mocks = vi.hoisted(() => ({
   getCurrentCustomer: vi.fn(),
@@ -32,10 +36,16 @@ function fakeOrder(overrides: Record<string, unknown> = {}) {
   };
 }
 
+let fakeOrders: FakeOrdersPool;
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getCurrentCustomer.mockResolvedValue(CUSTOMER);
-  mocks.getPayload.mockResolvedValue({ update: mocks.update });
+  fakeOrders = createFakeOrdersPool([{ id: 1, paymentStatus: "unpaid" }]);
+  mocks.getPayload.mockResolvedValue({
+    update: mocks.update,
+    db: { pool: fakeOrders.pool },
+  });
   mocks.update.mockResolvedValue({});
   process.env.STRIPE_SECRET_KEY = "";
   process.env.INTERAC_ETRANSFER_ENABLED = "";
@@ -50,13 +60,11 @@ describe("startPayment with the Interac e-Transfer rail", () => {
       providerId: "interac",
     });
 
-    expect(mocks.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        collection: "orders",
-        id: 1,
-        data: { paymentProvider: "interac", paymentStatus: "pending" },
-      })
-    );
+    expect(fakeOrders.rows.get(1)).toMatchObject({
+      paymentStatus: "pending",
+      paymentProvider: "interac",
+    });
+    expect(mocks.update).not.toHaveBeenCalled();
     expect(result).toEqual({
       ok: true,
       redirectTo: "/checkout/confirmation?order=GP-2026-0001",
@@ -76,6 +84,39 @@ describe("startPayment with the Interac e-Transfer rail", () => {
       error: "This order has already been paid.",
     });
     expect(mocks.update).not.toHaveBeenCalled();
+    expect(fakeOrders.queries).toHaveLength(0);
+  });
+
+  it("fails cleanly when the order turned out to be paid between the read and the pending write", async () => {
+    // The read in `startPayment` saw an unpaid order; the order was paid before
+    // the provider's conditional pending write ran, so that write loses.
+    mocks.getMyOrder.mockResolvedValue(fakeOrder());
+    fakeOrders = createFakeOrdersPool([
+      {
+        id: 1,
+        paymentStatus: "paid",
+        paymentProvider: "interac",
+        paymentReference: "pi_paid",
+      },
+    ]);
+    mocks.getPayload.mockResolvedValue({
+      update: mocks.update,
+      db: { pool: fakeOrders.pool },
+    });
+
+    const result = await startPayment({
+      orderId: 1,
+      providerId: "interac",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: "We could not set up your Interac e-Transfer — please try again.",
+    });
+    expect(fakeOrders.rows.get(1)).toMatchObject({
+      paymentStatus: "paid",
+      paymentReference: "pi_paid",
+    });
   });
 
   it("refuses when the Interac rail is switched off", async () => {

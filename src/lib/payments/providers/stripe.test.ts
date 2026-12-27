@@ -14,10 +14,17 @@ import {
   stripeProvider,
   toCents,
 } from "./stripe";
+import {
+  createFakeOrdersPool,
+  createFailingPool,
+  type FakeOrderRow,
+  type FakeOrdersPool,
+} from "./pending-write.testkit";
 
 const mocks = vi.hoisted(() => ({
   getPayload: vi.fn(),
   sessionsCreate: vi.fn(),
+  sessionsExpire: vi.fn(),
   Stripe: vi.fn(),
 }));
 
@@ -27,7 +34,9 @@ vi.mock("stripe", () => ({ default: mocks.Stripe }));
 // regular function (not an arrow) to satisfy `new Stripe(...)`.
 function mockStripeConstructor() {
   return {
-    checkout: { sessions: { create: mocks.sessionsCreate } },
+    checkout: {
+      sessions: { create: mocks.sessionsCreate, expire: mocks.sessionsExpire },
+    },
   };
 }
 vi.mock("payload", async (importOriginal) => {
@@ -58,6 +67,8 @@ function makeOrder(overrides: Partial<PaymentOrder> = {}): PaymentOrder {
   };
 }
 
+let fakeOrders: FakeOrdersPool;
+
 beforeEach(() => {
   vi.clearAllMocks();
   resetPaymentProviders();
@@ -66,10 +77,21 @@ beforeEach(() => {
     id: "cs_123",
     url: "https://checkout.stripe.com/pay/cs_123",
   });
-  mocks.getPayload.mockResolvedValue({
-    update: vi.fn(async () => ({ id: 1 })),
-  });
+  mocks.sessionsExpire.mockResolvedValue({ id: "cs_123", status: "expired" });
+  fakeOrders = seedOrders(
+    { id: 1, paymentStatus: "unpaid" },
+    { id: 3, paymentStatus: "unpaid" }
+  );
 });
+
+/** Seed the fake `orders` table and hand it to the Payload mock. */
+function seedOrders(
+  ...rows: Array<Partial<FakeOrderRow> & { id: number; paymentStatus: string }>
+): FakeOrdersPool {
+  const fake = createFakeOrdersPool(rows);
+  mocks.getPayload.mockResolvedValue({ db: { pool: fake.pool } });
+  return fake;
+}
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -309,17 +331,21 @@ describe("stripeProvider.start", () => {
     );
     expect(options).toEqual({ idempotencyKey: "order-1" });
 
-    const payload = await mocks.getPayload.mock.results[0].value;
-    expect(payload.update).toHaveBeenCalledWith({
-      collection: "orders",
+    // The pending write is a single conditional UPDATE guarded on the order
+    // still being unpaid/pending, with the session id as the reference.
+    expect(fakeOrders.rows.get(1)).toEqual({
       id: 1,
-      overrideAccess: true,
-      data: {
-        paymentProvider: "stripe",
-        paymentStatus: "pending",
-        paymentReference: "cs_123",
-      },
+      paymentStatus: "pending",
+      paymentProvider: "stripe",
+      paymentReference: "cs_123",
     });
+    expect(fakeOrders.queries).toHaveLength(1);
+    expect(fakeOrders.queries[0].text).toContain(`UPDATE "orders"`);
+    expect(fakeOrders.queries[0].text).toMatch(
+      /"payment_status"\s+IN\s*\(\s*'unpaid'\s*,\s*'pending'\s*\)/
+    );
+    expect(fakeOrders.queries[0].values).toEqual([1, "stripe", "cs_123"]);
+    expect(mocks.sessionsExpire).not.toHaveBeenCalled();
   });
 
   it("disables Stripe Automatic Tax so our explicit HST line is the only tax", async () => {
@@ -448,6 +474,71 @@ describe("stripeProvider.start", () => {
     expect(await stripeProvider.start(makeOrder(), {})).toEqual({
       kind: "error",
       message: "Stripe is not configured.",
+    });
+  });
+
+  it.each(["paid", "refunded", "failed"])(
+    "refuses to regress an order that is already %s, expiring the fresh session",
+    async (paymentStatus) => {
+      vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+      fakeOrders = seedOrders({
+        id: 1,
+        paymentStatus,
+        paymentProvider: "stripe",
+        paymentReference: "pi_existing_paid",
+      });
+
+      const result = await stripeProvider.start(makeOrder(), {
+        requestOrigin: "https://gemprint.ca",
+      });
+
+      expect(result).toEqual({
+        kind: "error",
+        message: "We could not start your payment — please try again.",
+      });
+      // No pending downgrade was written and the paid reference survived.
+      expect(fakeOrders.rows.get(1)).toEqual({
+        id: 1,
+        paymentStatus,
+        paymentProvider: "stripe",
+        paymentReference: "pi_existing_paid",
+      });
+      // The session we minted must not stay payable.
+      expect(mocks.sessionsExpire).toHaveBeenCalledWith("cs_123");
+    }
+  );
+
+  it("returns the generic error and keeps the session for retry when the pending write fails", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+    mocks.getPayload.mockResolvedValue({
+      db: { pool: createFailingPool().pool },
+    });
+
+    const result = await stripeProvider.start(makeOrder(), {
+      requestOrigin: "https://gemprint.ca",
+    });
+
+    expect(result).toEqual({
+      kind: "error",
+      message: "We could not start your payment — please try again.",
+    });
+    // A transient database error is not a lost claim: the idempotent retry
+    // must still get this same, usable session back.
+    expect(mocks.sessionsExpire).not.toHaveBeenCalled();
+  });
+
+  it("still returns the generic error when expiring the rejected session fails", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+    fakeOrders = seedOrders({ id: 1, paymentStatus: "paid" });
+    mocks.sessionsExpire.mockRejectedValue(new Error("stripe down"));
+
+    const result = await stripeProvider.start(makeOrder(), {
+      requestOrigin: "https://gemprint.ca",
+    });
+
+    expect(result).toEqual({
+      kind: "error",
+      message: "We could not start your payment — please try again.",
     });
   });
 });

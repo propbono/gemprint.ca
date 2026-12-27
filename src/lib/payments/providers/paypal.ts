@@ -22,6 +22,7 @@ import {
   paypalFetch,
 } from "./paypal-client";
 import { captureAndVerifyPaypalOrder } from "./paypal-reconcile";
+import { claimPendingOrder, type PendingClaimOutcome } from "./pending-write";
 
 export {
   PAYPAL_API_TIMEOUT_MS,
@@ -38,7 +39,13 @@ export {
  * PayPal Order (`intent: CAPTURE`) for the server-computed `order.totals.total`
  * in CAD with the PayPal Order id as an idempotency key (`order-<orderId>`),
  * stores the PayPal Order id in `paymentReference`, and returns the PayPal
- * approve link as a redirect. No amount ever comes from the client.
+ * approve link as a redirect. No amount ever comes from the client. The pending
+ * write is conditional (`pending-write.ts`): when the order is no longer
+ * `unpaid`/`pending` (already paid or refunded) nothing is written and the
+ * start fails with the generic error. PayPal has no endpoint to cancel an
+ * unapproved Order, so the freshly created one is simply never recorded (the
+ * PayPal Order is never payable without the approve link, which is never
+ * returned on that path) and lapses on PayPal's own expiry.
  *
  * Webhook handling verifies every delivery against PayPal's
  * `/v1/notifications/verify-webhook-signature` endpoint (which needs
@@ -94,23 +101,12 @@ export function approveUrlFromLinks(
 async function persistPending(
   order: PaymentOrder,
   paypalOrderId: string
-): Promise<boolean> {
-  try {
-    const payload = await getPayload({ config });
-    await payload.update({
-      collection: "orders",
-      id: order.id,
-      overrideAccess: true,
-      data: {
-        paymentProvider: PAYPAL_PROVIDER_ID,
-        paymentStatus: "pending",
-        paymentReference: paypalOrderId,
-      },
-    });
-    return true;
-  } catch {
-    return false;
-  }
+): Promise<PendingClaimOutcome> {
+  return claimPendingOrder({
+    orderId: order.id,
+    providerId: PAYPAL_PROVIDER_ID,
+    paymentReference: paypalOrderId,
+  });
 }
 
 const START_ERROR_MESSAGE =
@@ -198,8 +194,13 @@ async function start(
     return { kind: "error", message: START_ERROR_MESSAGE };
   }
 
-  const stored = await persistPending(order, paypalOrderId);
-  if (!stored) {
+  const claim = await persistPending(order, paypalOrderId);
+  if (claim !== "claimed") {
+    // Conditional pending write (see `pending-write.ts`): `rejected` means the
+    // order is already paid/refunded/failed, so no pending downgrade was
+    // recorded and no paid reference was clobbered. PayPal's Orders v2 API has
+    // no call to cancel an unapproved Order, so there is nothing to clean up
+    // remotely — and the approve link is never returned on this path.
     return { kind: "error", message: START_ERROR_MESSAGE };
   }
 
