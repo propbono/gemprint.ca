@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createFakeOrdersPool,
   type FakeOrdersPool,
+  createFakeOrdersPool,
 } from "@/lib/payments/providers/pending-write.testkit";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getCurrentCustomer: vi.fn(),

@@ -6,6 +6,12 @@ import {
 } from "../registry";
 import type { PaymentOrder } from "../types";
 import {
+  type FakeOrderRow,
+  type FakeOrdersPool,
+  createFailingPool,
+  createFakeOrdersPool,
+} from "./pending-write.testkit";
+import {
   STRIPE_CHECKOUT_AFTER_SUBMIT_MESSAGE,
   STRIPE_CHECKOUT_SUBMIT_MESSAGE,
   buildCheckoutLineItems,
@@ -14,12 +20,6 @@ import {
   stripeProvider,
   toCents,
 } from "./stripe";
-import {
-  createFakeOrdersPool,
-  createFailingPool,
-  type FakeOrderRow,
-  type FakeOrdersPool,
-} from "./pending-write.testkit";
 
 const mocks = vi.hoisted(() => ({
   getPayload: vi.fn(),

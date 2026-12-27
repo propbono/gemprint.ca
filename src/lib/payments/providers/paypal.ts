@@ -22,7 +22,7 @@ import {
   paypalFetch,
 } from "./paypal-client";
 import { captureAndVerifyPaypalOrder } from "./paypal-reconcile";
-import { claimPendingOrder, type PendingClaimOutcome } from "./pending-write";
+import { type PendingClaimOutcome, claimPendingOrder } from "./pending-write";
 
 export {
   PAYPAL_API_TIMEOUT_MS,

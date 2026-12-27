@@ -18,10 +18,10 @@ import {
 } from "./paypal";
 import { PAYPAL_PROVIDER_ID } from "./paypal-client";
 import {
-  createFakeOrdersPool,
-  createFailingPool,
   type FakeOrderRow,
   type FakeOrdersPool,
+  createFailingPool,
+  createFakeOrdersPool,
 } from "./pending-write.testkit";
 
 const mocks = vi.hoisted(() => ({

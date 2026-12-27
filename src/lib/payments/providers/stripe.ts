@@ -7,7 +7,7 @@ import type {
   PaymentStartContext,
   PaymentStartResult,
 } from "../types";
-import { claimPendingOrder, type PendingClaimOutcome } from "./pending-write";
+import { type PendingClaimOutcome, claimPendingOrder } from "./pending-write";
 
 /**
  * Stripe Checkout provider — the hosted Checkout Session rail (SAQ A).

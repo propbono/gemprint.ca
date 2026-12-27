@@ -838,8 +838,11 @@ server calls PayPal's REST API with native `fetch`, `POST /v1/oauth2/token`
 key `order-<orderId>`. The order amount is built **only** from the
 server-computed `order.totals.total` (formatted 2dp, CAD), with
 `purchase_units[0].custom_id = String(order.id)` and `invoice_id =
-order.orderNumber`; the PayPal Order id is stored in `paymentReference` with
-`paymentProvider: "paypal"` and `paymentStatus: "pending"`. The customer is
+order.orderNumber`. The PayPal Order id is stored in `paymentReference` with
+`paymentProvider: "paypal"` and `paymentStatus: "pending"` — but only while the
+order is still `unpaid`/`pending` (the conditional pending write in
+`src/lib/payments/providers/pending-write.ts`); an order that is already paid
+or refunded is left untouched and the start fails cleanly. The customer is
 redirected to the approve link and returns to
 `/checkout/confirmation?order=<orderNumber>` (cancel: `&cancelled=1`, which
 offers a retry).

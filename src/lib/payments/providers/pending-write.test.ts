@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CLAIM_PENDING_SQL,
   PENDING_CLAIMABLE_STATUSES,
+  type PendingWritePool,
   claimPendingOrder,
   claimPendingPayment,
   claimPendingPaymentWithPool,
   pendingWritePoolFrom,
-  type PendingWritePool,
 } from "./pending-write";
 import {
   createFailingPool,
