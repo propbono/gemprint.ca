@@ -29,6 +29,7 @@ import {
   buildInvoiceInputFromOrder,
   business,
   computeNextInvoiceNumber,
+  formatInvoiceNumber,
   customerCreate,
   getInvoice,
   invoiceCreate,
@@ -65,6 +66,40 @@ const PAYMENT_INTENT_SENTINEL = "__wave_payment_intent__";
 
 /** Bound on invoice-number retries when Wave rejects a duplicate number. */
 const MAX_INVOICE_NUMBER_ATTEMPTS = 5;
+
+type InvoiceNumberReserveResult =
+  | { kind: "reserved" }
+  | { kind: "number-taken" }
+  | { kind: "lost" };
+
+function isUniqueViolation(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /duplicate key|unique constraint|already exists|must be unique/i.test(
+    message
+  );
+}
+
+function hasDuplicateUpdateError(result: unknown): boolean {
+  if (!result || typeof result !== "object") return false;
+  const errors = (result as { errors?: unknown }).errors;
+  if (!Array.isArray(errors)) return false;
+  return errors.some((entry) => {
+    if (entry && typeof entry === "object") {
+      const message = (entry as { message?: unknown }).message;
+      return isUniqueViolation(
+        typeof message === "string" ? message : String(message ?? "")
+      );
+    }
+    return isUniqueViolation(entry);
+  });
+}
+
+function nextInvoiceNumberAfter(number: string): string {
+  const match = /^GEM-Invoice-(\d+)$/.exec(number);
+  if (!match) return number;
+  const sequence = Number.parseInt(match[1], 10);
+  return formatInvoiceNumber((Number.isInteger(sequence) ? sequence : 0) + 1);
+}
 
 /** The `wave-settings` global fields this service reads. */
 export type WaveSettingsShape = {
@@ -907,21 +942,30 @@ async function computeInvoiceCandidate(
 
 async function nextInvoiceNumberForRetry(
   businessId: string,
-  persistNumber: (number: string) => Promise<void>
+  reserveNumber: (number: string) => Promise<InvoiceNumberReserveResult>
 ): Promise<{ ok: true; number: string } | { ok: false; error: string }> {
   const numbers = await listRecentInvoiceNumbers(businessId);
   if (numbers.skipped) {
     return { ok: false, error: "Wave invoicing is not enabled/configured" };
   }
   if (!numbers.ok) return { ok: false, error: numbers.error.message };
-  const number = computeNextInvoiceNumber(numbers.data);
-  try {
-    await persistNumber(number);
-  } catch {
-    // Persisting the candidate is best-effort for later reconciliation; the
-    // Wave create still proceeds with this number.
+  let number = computeNextInvoiceNumber(numbers.data);
+  for (let attempt = 0; attempt < MAX_INVOICE_NUMBER_ATTEMPTS; attempt += 1) {
+    const outcome = await reserveNumber(number);
+    if (outcome.kind === "reserved") return { ok: true, number };
+    if (outcome.kind === "number-taken") {
+      number = nextInvoiceNumberAfter(number);
+      continue;
+    }
+    return {
+      ok: false,
+      error: "invoice claim lost during invoice-number retry",
+    };
   }
-  return { ok: true, number };
+  return {
+    ok: false,
+    error: `could not reserve a unique invoice number after ${MAX_INVOICE_NUMBER_ATTEMPTS} attempts`,
+  };
 }
 
 type CreateWithUniqueNumberArgs = {
@@ -1015,7 +1059,7 @@ function interpretInvoiceCreate(
 async function createInvoiceWithUniqueNumber(
   args: CreateWithUniqueNumberArgs,
   initialNumber: string,
-  persistNumber: (number: string) => Promise<void>
+  reserveNumber: (number: string) => Promise<InvoiceNumberReserveResult>
 ): Promise<CreatedWaveInvoice> {
   const settings = toWaveInvoiceSettings(args.settings);
   let invoiceNumber = initialNumber;
@@ -1039,10 +1083,7 @@ async function createInvoiceWithUniqueNumber(
     }
 
     lastError = outcome.lastError;
-    const next = await nextInvoiceNumberForRetry(
-      args.businessId,
-      persistNumber
-    );
+    const next = await nextInvoiceNumberForRetry(args.businessId, reserveNumber);
     if (!next.ok) return { ok: false, error: next.error, definitive: true };
     invoiceNumber = next.number;
   }
@@ -1085,6 +1126,7 @@ export async function finalizeInvoice(
     data: {
       waveInvoiceId: created.invoiceId,
       waveInvoiceNumber: created.storedNumber,
+      waveInvoiceNumberClaim: null,
       waveInvoiceUrl: created.viewUrl,
       wavePdfUrl: created.pdfUrl,
       waveInvoicedAt: new Date().toISOString(),
@@ -1137,49 +1179,42 @@ export async function finalizeInvoice(
   };
 }
 
-async function claimInvoiceSlot(
+async function reserveInvoiceNumber(
   payload: Payload,
   orderId: number | string,
-  invoiceNumber: string
-): Promise<boolean> {
-  const result = await payload.update({
-    collection: "orders",
-    where: {
-      and: [
-        { id: { equals: orderId } },
-        {
-          or: [
-            { waveInvoiceId: { exists: false } },
-            { waveInvoiceId: { equals: "" } },
-          ],
-        },
-      ],
-    },
-    data: {
-      waveInvoiceId: INVOICE_CLAIM_SENTINEL,
-      waveInvoiceNumber: invoiceNumber,
-    },
-    overrideAccess: true,
-  });
-  return result.docs.length > 0;
-}
-
-async function updateInvoiceClaimNumber(
-  payload: Payload,
-  orderId: number | string,
-  invoiceNumber: string
-): Promise<void> {
-  await payload.update({
-    collection: "orders",
-    where: {
-      and: [
-        { id: { equals: orderId } },
-        { waveInvoiceId: { equals: INVOICE_CLAIM_SENTINEL } },
-      ],
-    },
-    data: { waveInvoiceNumber: invoiceNumber },
-    overrideAccess: true,
-  });
+  invoiceNumber: string,
+  mode: "unclaimed" | "claimed"
+): Promise<InvoiceNumberReserveResult> {
+  try {
+    const result = await payload.update({
+      collection: "orders",
+      where: {
+        and: [
+          { id: { equals: orderId } },
+          mode === "unclaimed"
+            ? {
+                or: [
+                  { waveInvoiceId: { exists: false } },
+                  { waveInvoiceId: { equals: "" } },
+                ],
+              }
+            : { waveInvoiceId: { equals: INVOICE_CLAIM_SENTINEL } },
+        ],
+      },
+      data: {
+        waveInvoiceId: INVOICE_CLAIM_SENTINEL,
+        waveInvoiceNumber: invoiceNumber,
+        waveInvoiceNumberClaim: invoiceNumber,
+      },
+      overrideAccess: true,
+    });
+    if (result.docs.length > 0) return { kind: "reserved" };
+    if (hasDuplicateUpdateError(result)) return { kind: "number-taken" };
+    return { kind: "lost" };
+  } catch (error) {
+    if (isUniqueViolation(error)) return { kind: "number-taken" };
+    throw error;
+  }
 }
 
 async function releaseInvoiceClaim(
@@ -1196,7 +1231,11 @@ async function releaseInvoiceClaim(
         { waveInvoiceId: { equals: INVOICE_CLAIM_SENTINEL } },
       ],
     },
-    data: { waveInvoiceId: "", waveInvoiceNumber: "" },
+    data: {
+      waveInvoiceId: "",
+      waveInvoiceNumber: "",
+      waveInvoiceNumberClaim: null,
+    },
     overrideAccess: true,
   });
 }
@@ -1233,9 +1272,11 @@ async function reconcileClaimedInvoice(
   const match = entries.data.find(
     (entry) => entry.invoiceNumber === storedNumber
   );
-  if (!match) {
-    // The prior attempt never actually created this number — drop the stale
-    // claim and let the caller retry from scratch.
+  const ownsInvoice =
+    nonEmptyString(order.orderNumber) && match?.poNumber === order.orderNumber;
+  if (!match || !ownsInvoice) {
+    // The prior attempt never created this number (or the number now belongs
+    // to a different order) — drop the stale claim and let the caller retry.
     await releaseInvoiceClaim(payload, order.id);
     return null;
   }
@@ -1244,7 +1285,11 @@ async function reconcileClaimedInvoice(
     collection: "orders",
     id: order.id,
     overrideAccess: true,
-    data: { waveInvoiceId: match.id, waveInvoiceNumber: match.invoiceNumber },
+    data: {
+      waveInvoiceId: match.id,
+      waveInvoiceNumber: match.invoiceNumber,
+      waveInvoiceNumberClaim: null,
+    },
   })) as Order | null;
 
   if (!healed) {
@@ -1314,9 +1359,23 @@ async function claimAndCreateInvoice(
     return { kind: "result", result: { ok: false, error: candidate.error } };
   }
 
-  const claimed = await claimInvoiceSlot(payload, orderId, candidate.number);
-  if (!claimed) {
-    // Another caller won the claim (or the order was invoiced meanwhile).
+  let number = candidate.number;
+  let reserved = false;
+  for (let attempt = 0; attempt < MAX_INVOICE_NUMBER_ATTEMPTS; attempt += 1) {
+    const outcome = await reserveInvoiceNumber(
+      payload,
+      orderId,
+      number,
+      "unclaimed"
+    );
+    if (outcome.kind === "reserved") {
+      reserved = true;
+      break;
+    }
+    if (outcome.kind === "number-taken") {
+      number = nextInvoiceNumberAfter(number);
+      continue;
+    }
     const refreshed = await loadOrder(payload, orderId);
     if (
       refreshed &&
@@ -1325,11 +1384,25 @@ async function claimAndCreateInvoice(
     ) {
       return { kind: "result", result: alreadyInvoicedResult(refreshed) };
     }
+    if (refreshed && refreshed.waveInvoiceId === INVOICE_CLAIM_SENTINEL) {
+      return {
+        kind: "result",
+        result: {
+          ok: false,
+          error:
+            "another invoice creation is already in progress for this order",
+        },
+      };
+    }
+    number = nextInvoiceNumberAfter(number);
+  }
+  if (!reserved) {
     return {
       kind: "result",
       result: {
         ok: false,
-        error: "another invoice creation is already in progress for this order",
+        error:
+          "could not reserve a unique invoice number for this order after retries",
       },
     };
   }
@@ -1341,10 +1414,9 @@ async function claimAndCreateInvoice(
       orderLike: prepared.orderLike,
       settings: prepared.settings,
     },
-    candidate.number,
-    async (number) => {
-      await updateInvoiceClaimNumber(payload, orderId, number);
-    }
+    number,
+    async (nextNumber) =>
+      reserveInvoiceNumber(payload, orderId, nextNumber, "claimed")
   );
 
   if (!created.ok) {

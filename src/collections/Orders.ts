@@ -629,6 +629,17 @@ export const Orders: CollectionConfig = {
           },
         },
         {
+          name: "waveInvoiceNumberClaim",
+          type: "text",
+          unique: true,
+          admin: {
+            readOnly: true,
+            hidden: true,
+            description:
+              "Reservation marker holding the GEM-Invoice-#### number while an invoice creation is in flight; unique across orders so nearby orders never land on the same number.",
+          },
+        },
+        {
           name: "waveInvoiceUrl",
           type: "text",
           access: {

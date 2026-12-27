@@ -535,6 +535,10 @@ export interface Order {
    */
   waveInvoiceNumber?: string | null;
   /**
+   * Reservation marker holding the GEM-Invoice-#### number while an invoice creation is in flight; unique across orders so nearby orders never land on the same number.
+   */
+  waveInvoiceNumberClaim?: string | null;
+  /**
    * Wave viewUrl — a bearer link; operators only, never logged.
    */
   waveInvoiceUrl?: string | null;
@@ -1025,6 +1029,7 @@ export interface OrdersSelect<T extends boolean = true> {
   invoiceStatus?: T;
   waveInvoiceId?: T;
   waveInvoiceNumber?: T;
+  waveInvoiceNumberClaim?: T;
   waveInvoiceUrl?: T;
   wavePdfUrl?: T;
   waveInvoicedAt?: T;

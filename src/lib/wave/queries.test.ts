@@ -398,7 +398,7 @@ describe("listAllInvoiceEntries pagination", () => {
     WAVE_ACCESS_TOKEN: "t",
   };
 
-  it("returns id + invoice number for each entry", async () => {
+  it("returns id, invoice number, and poNumber for each entry", async () => {
     const fetchFn = async () =>
       ({
         ok: true,
@@ -409,7 +409,13 @@ describe("listAllInvoiceEntries pagination", () => {
               invoices: {
                 pageInfo: { currentPage: 1, totalPages: 1, totalCount: 1 },
                 edges: [
-                  { node: { id: "i1", invoiceNumber: "GEM-Invoice-0525" } },
+                  {
+                    node: {
+                      id: "i1",
+                      invoiceNumber: "GEM-Invoice-0525",
+                      poNumber: "GEM-1530",
+                    },
+                  },
                 ],
               },
             },
@@ -425,7 +431,13 @@ describe("listAllInvoiceEntries pagination", () => {
     expect(result).toEqual({
       skipped: false,
       ok: true,
-      data: [{ id: "i1", invoiceNumber: "GEM-Invoice-0525" }],
+      data: [
+        {
+          id: "i1",
+          invoiceNumber: "GEM-Invoice-0525",
+          poNumber: "GEM-1530",
+        },
+      ],
     });
   });
 

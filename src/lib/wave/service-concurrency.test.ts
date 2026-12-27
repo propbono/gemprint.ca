@@ -98,6 +98,11 @@ function makePayload(
   options: {
     claimWins?: boolean;
     onUpdateById?: (args: UpdateArgs) => Order | Promise<Order>;
+    onWhereUpdate?: (
+      args: UpdateArgs
+    ) =>
+      | { docs: unknown[]; errors: unknown[] }
+      | Promise<{ docs: unknown[]; errors: unknown[] }>;
   } = {}
 ) {
   const updates: UpdateArgs[] = [];
@@ -120,6 +125,9 @@ function makePayload(
     update: vi.fn(async (args: UpdateArgs) => {
       updates.push(args);
       if (args.where) {
+        if (options.onWhereUpdate) {
+          return options.onWhereUpdate(args);
+        }
         const docs =
           options.claimWins === false ? [] : [orderQueue[0] ?? fakeOrder()];
         return { docs, errors: [] };
@@ -195,6 +203,7 @@ describe("createWaveInvoiceForOrder concurrency", () => {
     expect(claim?.data).toEqual({
       waveInvoiceId: "__wave_invoice_claim__",
       waveInvoiceNumber: "GEM-Invoice-0527",
+      waveInvoiceNumberClaim: "GEM-Invoice-0527",
     });
   });
 
@@ -286,7 +295,13 @@ describe("createWaveInvoiceForOrder concurrency", () => {
     mocks.listAllInvoiceEntries.mockResolvedValue({
       skipped: false,
       ok: true,
-      data: [{ id: "wave-inv-1", invoiceNumber: "GEM-Invoice-0527" }],
+      data: [
+        {
+          id: "wave-inv-1",
+          invoiceNumber: "GEM-Invoice-0527",
+          poNumber: "GEM-1530",
+        },
+      ],
     });
 
     const result = await createWaveInvoiceForOrder(7);
@@ -309,7 +324,13 @@ describe("createWaveInvoiceForOrder concurrency", () => {
     mocks.listAllInvoiceEntries.mockResolvedValue({
       skipped: false,
       ok: true,
-      data: [{ id: "wave-inv-1", invoiceNumber: "GEM-Invoice-0527" }],
+      data: [
+        {
+          id: "wave-inv-1",
+          invoiceNumber: "GEM-Invoice-0527",
+          poNumber: "GEM-1530",
+        },
+      ],
     });
 
     const { payload, updates } = makePayload([
@@ -336,6 +357,68 @@ describe("createWaveInvoiceForOrder concurrency", () => {
       (u) => u.where != null && u.data?.waveInvoiceId === ""
     );
     expect(releases).toHaveLength(0);
+  });
+
+  it("reserves the next number when another order already holds the candidate", async () => {
+    enableWave();
+    let whereCalls = 0;
+    const { payload, updates } = makePayload([fakeOrder()], {
+      onWhereUpdate: async () => {
+        whereCalls += 1;
+        if (whereCalls === 1) {
+          throw new Error(
+            'duplicate key value violates unique constraint "orders_wave_invoice_number_claim_idx"'
+          );
+        }
+        return { docs: [fakeOrder()], errors: [] };
+      },
+    });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await createWaveInvoiceForOrder(7);
+
+    expect(result).toMatchObject({ ok: true });
+    expect(mocks.invoiceCreate).toHaveBeenCalledTimes(1);
+    expect(mocks.invoiceCreate.mock.calls[0][0].invoiceNumber).toBe(
+      "GEM-Invoice-0528"
+    );
+    const claimNumbers = updates
+      .filter((u) => u.where != null)
+      .map((u) => u.data?.waveInvoiceNumber);
+    expect(claimNumbers).toEqual(["GEM-Invoice-0527", "GEM-Invoice-0528"]);
+  });
+
+  it("releases a stale claim when the invoice number belongs to another order", async () => {
+    enableWave();
+    const { payload, updates } = makePayload([
+      fakeOrder({
+        waveInvoiceId: "__wave_invoice_claim__",
+        waveInvoiceNumber: "GEM-Invoice-0527",
+      }),
+      fakeOrder(),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+    mocks.listAllInvoiceEntries.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: [
+        {
+          id: "wave-inv-other",
+          invoiceNumber: "GEM-Invoice-0527",
+          poNumber: "GEM-9999",
+        },
+      ],
+    });
+
+    const result = await createWaveInvoiceForOrder(7);
+
+    expect(result).toMatchObject({ ok: true, alreadyInvoiced: false });
+    expect(mocks.invoiceCreate).toHaveBeenCalledTimes(1);
+    const releases = updates.filter(
+      (u) => u.where != null && u.data?.waveInvoiceId === ""
+    );
+    expect(releases).toHaveLength(1);
+    expect(releases[0].data).toMatchObject({ waveInvoiceNumberClaim: null });
   });
 });
 

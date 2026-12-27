@@ -206,6 +206,7 @@ const DOCUMENTS = {
             node {
               id
               invoiceNumber
+              poNumber
             }
           }
         }
@@ -375,6 +376,7 @@ const MAX_INVOICE_LIST_PAGES = 10_000;
 export type WaveInvoiceListEntry = {
   id: string;
   invoiceNumber: string;
+  poNumber: string | null;
 };
 
 function isLastInvoicePage(
@@ -414,7 +416,12 @@ async function collectInvoicePage(
   for (const edge of edges) {
     const number = edge.node.invoiceNumber;
     if (typeof number === "string" && number.trim().length > 0) {
-      entries.push({ id: edge.node.id, invoiceNumber: number });
+      const poNumber =
+        typeof edge.node.poNumber === "string" &&
+        edge.node.poNumber.trim().length > 0
+          ? edge.node.poNumber
+          : null;
+      entries.push({ id: edge.node.id, invoiceNumber: number, poNumber });
     }
   }
 
