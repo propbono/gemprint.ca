@@ -95,5 +95,50 @@ export const Customers: CollectionConfig = {
           "The company this login belongs to. A customer sees only this client's orders.",
       },
     },
+    {
+      name: "emailVerified",
+      type: "checkbox",
+      defaultValue: true,
+      index: true,
+      // Only the self-signup action creates unverified accounts (it writes
+      // `emailVerified: false` explicitly). Operator-created and pre-existing
+      // customers default to verified so they are never locked out.
+      access: {
+        create: isAdminOrOperator,
+        update: isAdminOrOperator,
+        read: () => true,
+      },
+      admin: {
+        description:
+          "Whether the customer confirmed their email via the verification link. Self-signups start unchecked; operator-created and pre-existing customers are verified.",
+      },
+    },
+    {
+      name: "emailVerificationToken",
+      type: "text",
+      // Stores the SHA-256 hash of the emailed token (never the raw token).
+      // Cleared when the address is verified.
+      access: {
+        create: isAdminOrOperator,
+        update: isAdminOrOperator,
+        read: isAdminOrOperator,
+      },
+      admin: {
+        hidden: true,
+      },
+    },
+    {
+      name: "emailVerificationExpiration",
+      type: "date",
+      // The verification link's expiry; cleared when the address is verified.
+      access: {
+        create: isAdminOrOperator,
+        update: isAdminOrOperator,
+        read: isAdminOrOperator,
+      },
+      admin: {
+        hidden: true,
+      },
+    },
   ],
 };

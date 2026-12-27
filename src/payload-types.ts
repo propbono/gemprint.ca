@@ -206,6 +206,9 @@ export interface Customer {
   updatedAt: string;
   createdAt: string;
   email: string;
+  emailVerified?: boolean | null;
+  emailVerificationToken?: string | null;
+  emailVerificationExpiration?: string | null;
   resetPasswordToken?: string | null;
   resetPasswordExpiration?: string | null;
   salt?: string | null;
@@ -834,6 +837,9 @@ export interface CustomersSelect<T extends boolean = true> {
   updatedAt?: T;
   createdAt?: T;
   email?: T;
+  emailVerified?: T;
+  emailVerificationToken?: T;
+  emailVerificationExpiration?: T;
   resetPasswordToken?: T;
   resetPasswordExpiration?: T;
   salt?: T;

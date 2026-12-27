@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getPayload: vi.fn(),
   headers: vi.fn(),
+  sendEmail: vi.fn(),
   cookieStore: {
     get: vi.fn(),
     set: vi.fn(),
@@ -21,7 +22,12 @@ vi.mock("next/headers", () => ({
   headers: mocks.headers,
 }));
 
+vi.mock("@/lib/emails/resend-client", () => ({
+  sendEmail: mocks.sendEmail,
+}));
+
 import {
+  resetEmailVerificationResendRateLimit,
   resetPasswordResetRateLimit,
   resetSignupRateLimit,
 } from "@/lib/action-rate-limit";
@@ -29,6 +35,12 @@ import {
   CUSTOMER_AUTH_COOKIE_NAME,
   CUSTOMER_AUTH_TOKEN_EXPIRATION_SECONDS,
 } from "@/lib/customer-session";
+import {
+  CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
+  CUSTOMER_EMAIL_VERIFICATION_RESEND_NEUTRAL_MESSAGE,
+  CUSTOMER_EMAIL_VERIFICATION_SUCCESS_MESSAGE,
+  hashEmailVerificationToken,
+} from "@/lib/email-verification";
 import {
   CUSTOMER_PASSWORD_RESET_INVALID_TOKEN_MESSAGE,
   CUSTOMER_PASSWORD_RESET_NEUTRAL_MESSAGE,
@@ -38,8 +50,10 @@ import {
   loginCustomer,
   logoutCustomer,
   requestCustomerPasswordReset,
+  resendCustomerVerification,
   resetCustomerPassword,
   signupCustomer,
+  verifyCustomerEmail,
 } from "./account";
 
 const forgotPassword = vi.fn();
@@ -47,6 +61,7 @@ const resetPassword = vi.fn();
 const login = vi.fn();
 const find = vi.fn();
 const create = vi.fn();
+const update = vi.fn();
 
 const VALID_SIGNUP = {
   name: "Jane Doe",
@@ -64,12 +79,15 @@ beforeEach(() => {
     login,
     find,
     create,
+    update,
   });
+  mocks.sendEmail.mockResolvedValue({ ok: true, providerId: "resend-id" });
   mocks.headers.mockResolvedValue(
     new Headers({ "x-forwarded-for": "198.51.100.7" })
   );
   resetSignupRateLimit();
   resetPasswordResetRateLimit();
+  resetEmailVerificationResendRateLimit();
 });
 
 afterEach(() => {
@@ -77,8 +95,11 @@ afterEach(() => {
   process.env.SIGNUP_RATE_LIMIT_WINDOW_MS = undefined;
   process.env.PASSWORD_RESET_RATE_LIMIT_MAX = undefined;
   process.env.PASSWORD_RESET_RATE_LIMIT_WINDOW_MS = undefined;
+  process.env.EMAIL_VERIFICATION_RESEND_RATE_LIMIT_MAX = undefined;
+  process.env.EMAIL_VERIFICATION_RESEND_RATE_LIMIT_WINDOW_MS = undefined;
   resetSignupRateLimit();
   resetPasswordResetRateLimit();
+  resetEmailVerificationResendRateLimit();
 });
 
 describe("signupCustomer", () => {
@@ -117,8 +138,20 @@ describe("signupCustomer", () => {
         email: "jane@example.com",
         password: "password123",
         client: 21,
+        emailVerified: false,
+        emailVerificationToken: expect.stringMatching(/^[a-f0-9]{64}$/),
+        emailVerificationExpiration: expect.any(String),
       },
     });
+
+    // One branded verification email goes out for the new address.
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+    const emailCall = mocks.sendEmail.mock.calls[0][0];
+    expect(emailCall.to).toBe("jane@example.com");
+    expect(emailCall.subject).toMatch(/verify/i);
+    expect(emailCall.html).toContain("/account/verify-email?token=");
+    expect(emailCall.html).not.toContain("/admin");
+    expect(emailCall.text).toContain("/account/verify-email?token=");
   });
 
   it("returns the same neutral success for an existing email without writes or leaks", async () => {
@@ -133,6 +166,7 @@ describe("signupCustomer", () => {
 
     expect(existing).toEqual({ ok: true });
     expect(create).not.toHaveBeenCalled();
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
     const serialized = JSON.stringify(existing);
     expect(serialized).not.toContain("99");
     expect(serialized).not.toMatch(/exists|sign in|already/i);
@@ -485,5 +519,294 @@ describe("resetCustomerPassword", () => {
       error: "This password reset link is missing its token.",
     });
     expect(resetPassword).not.toHaveBeenCalled();
+  });
+});
+
+describe("verifyCustomerEmail", () => {
+  it("marks the customer verified, clears the token, and returns success", async () => {
+    const token = "raw-token-abc";
+    find.mockResolvedValue({
+      docs: [
+        {
+          id: 42,
+          email: "jane@example.com",
+          name: "Jane Doe",
+          emailVerified: false,
+          emailVerificationToken: hashEmailVerificationToken(token),
+          emailVerificationExpiration: new Date(
+            Date.now() + 60_000
+          ).toISOString(),
+        },
+      ],
+    });
+    update.mockResolvedValue({ id: 42 });
+
+    const result = await verifyCustomerEmail({
+      token,
+      email: "Jane@Example.com",
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      message: CUSTOMER_EMAIL_VERIFICATION_SUCCESS_MESSAGE,
+    });
+    expect(find).toHaveBeenCalledWith({
+      collection: "customers",
+      where: { email: { equals: "jane@example.com" } },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    });
+    expect(update).toHaveBeenCalledWith({
+      collection: "customers",
+      id: 42,
+      overrideAccess: true,
+      data: {
+        emailVerified: true,
+        emailVerificationToken: null,
+        emailVerificationExpiration: null,
+      },
+    });
+  });
+
+  it("rejects an expired token without updating the customer", async () => {
+    const token = "raw-token-expired";
+    find.mockResolvedValue({
+      docs: [
+        {
+          id: 42,
+          email: "jane@example.com",
+          emailVerified: false,
+          emailVerificationToken: hashEmailVerificationToken(token),
+          emailVerificationExpiration: new Date(
+            Date.now() - 60_000
+          ).toISOString(),
+        },
+      ],
+    });
+
+    const result = await verifyCustomerEmail({
+      token,
+      email: "jane@example.com",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      code: "invalid_token",
+      error: CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
+    });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a replayed (already consumed) token without updating", async () => {
+    // A consumed token is cleared from the row, so the stored value no longer
+    // matches — the same shape as an invalid/expired token.
+    find.mockResolvedValue({
+      docs: [
+        {
+          id: 42,
+          email: "jane@example.com",
+          emailVerified: true,
+          emailVerificationToken: null,
+          emailVerificationExpiration: null,
+        },
+      ],
+    });
+
+    const result = await verifyCustomerEmail({
+      token: "raw-token",
+      email: "jane@example.com",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      code: "invalid_token",
+      error: CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
+    });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a wrong token bound to the email", async () => {
+    find.mockResolvedValue({
+      docs: [
+        {
+          id: 42,
+          email: "jane@example.com",
+          emailVerified: false,
+          emailVerificationToken: hashEmailVerificationToken("right-token"),
+          emailVerificationExpiration: new Date(
+            Date.now() + 60_000
+          ).toISOString(),
+        },
+      ],
+    });
+
+    const result = await verifyCustomerEmail({
+      token: "wrong-token",
+      email: "jane@example.com",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      code: "invalid_token",
+      error: CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
+    });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("returns the same neutral error for an unknown email", async () => {
+    find.mockResolvedValue({ docs: [] });
+
+    const result = await verifyCustomerEmail({
+      token: "raw-token",
+      email: "nobody@example.com",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      code: "invalid_token",
+      error: CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
+    });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a missing token before calling Payload", async () => {
+    const result = await verifyCustomerEmail({
+      token: "",
+      email: "jane@example.com",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      code: "validation",
+      error: "This verification link is missing its token.",
+    });
+    expect(mocks.getPayload).not.toHaveBeenCalled();
+  });
+});
+
+describe("resendCustomerVerification", () => {
+  it("regenerates the token and sends a fresh email for an unverified account", async () => {
+    find.mockResolvedValue({
+      docs: [
+        {
+          id: 42,
+          email: "jane@example.com",
+          name: "Jane Doe",
+          emailVerified: false,
+        },
+      ],
+    });
+    update.mockResolvedValue({ id: 42 });
+
+    const result = await resendCustomerVerification({
+      email: " Jane@Example.COM ",
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      message: CUSTOMER_EMAIL_VERIFICATION_RESEND_NEUTRAL_MESSAGE,
+    });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith({
+      collection: "customers",
+      id: 42,
+      overrideAccess: true,
+      data: {
+        emailVerificationToken: expect.stringMatching(/^[a-f0-9]{64}$/),
+        emailVerificationExpiration: expect.any(String),
+      },
+    });
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+    expect(mocks.sendEmail.mock.calls[0][0].to).toBe("jane@example.com");
+  });
+
+  it("is neutral for an unknown email: no update and no send", async () => {
+    find.mockResolvedValue({ docs: [] });
+
+    const result = await resendCustomerVerification({
+      email: "nobody@example.com",
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      message: CUSTOMER_EMAIL_VERIFICATION_RESEND_NEUTRAL_MESSAGE,
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("is neutral for an already-verified account: no update and no send", async () => {
+    find.mockResolvedValue({
+      docs: [
+        {
+          id: 42,
+          email: "jane@example.com",
+          name: "Jane Doe",
+          emailVerified: true,
+        },
+      ],
+    });
+
+    const result = await resendCustomerVerification({
+      email: "jane@example.com",
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      message: CUSTOMER_EMAIL_VERIFICATION_RESEND_NEUTRAL_MESSAGE,
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("returns the same neutral response when Payload/delivery throws", async () => {
+    find.mockRejectedValue(new Error("database unavailable"));
+
+    await expect(
+      resendCustomerVerification({ email: "jane@example.com" })
+    ).resolves.toEqual({
+      ok: true,
+      message: CUSTOMER_EMAIL_VERIFICATION_RESEND_NEUTRAL_MESSAGE,
+    });
+  });
+
+  it("rate limits repeated resends per IP without calling Payload", async () => {
+    process.env.EMAIL_VERIFICATION_RESEND_RATE_LIMIT_MAX = "1";
+    find.mockResolvedValue({
+      docs: [
+        {
+          id: 42,
+          email: "jane@example.com",
+          name: "Jane Doe",
+          emailVerified: false,
+        },
+      ],
+    });
+    update.mockResolvedValue({ id: 42 });
+
+    await expect(
+      resendCustomerVerification({ email: "jane@example.com" })
+    ).resolves.toEqual({
+      ok: true,
+      message: CUSTOMER_EMAIL_VERIFICATION_RESEND_NEUTRAL_MESSAGE,
+    });
+
+    const limited = await resendCustomerVerification({
+      email: "jane@example.com",
+    });
+    expect(limited.ok).toBe(false);
+    if (!limited.ok) expect(limited.error).toMatch(/too many/i);
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a malformed email without calling Payload", async () => {
+    const result = await resendCustomerVerification({
+      email: "not-an-email",
+    });
+
+    expect(result).toEqual({ ok: false, error: "Enter a valid email." });
+    expect(mocks.getPayload).not.toHaveBeenCalled();
   });
 });

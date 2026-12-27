@@ -41,6 +41,7 @@ const SIGNED_IN_CUSTOMER = {
   email: "jane@example.com",
   phone: "416-555-1234",
   client: 42,
+  emailVerified: true,
 };
 
 const VALID_PAYLOAD = {
@@ -741,5 +742,60 @@ describe("placeOrder (artwork gate and oversized-email exception)", () => {
     const items = orderCreate?.data.items as Record<string, unknown>[];
     expect(items[0].options).toMatchObject({ artworkEmailRequired: true });
     expect(items[0].printFile).toBeNull();
+  });
+});
+
+describe("placeOrder (email verification gate)", () => {
+  it("refuses an unverified customer before touching the orders collection", async () => {
+    const { payload, calls } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+    mocks.getCurrentCustomer.mockResolvedValue({
+      ...SIGNED_IN_CUSTOMER,
+      emailVerified: false,
+    });
+
+    const result = await placeOrder(VALID_PAYLOAD);
+
+    expect(result).toMatchObject({
+      ok: false,
+      code: "email_unverified",
+    });
+    if (!result.ok) {
+      expect(result.error).toMatch(/verify your email/i);
+      expect(result.error).toMatch(/resend/i);
+    }
+    expect(calls.create.find((c) => c.collection === "orders")).toBeUndefined();
+    expect(calls.update).toEqual([]);
+  });
+
+  it("lets a verified customer place the order", async () => {
+    const { payload, calls } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+    mocks.getCurrentCustomer.mockResolvedValue({
+      ...SIGNED_IN_CUSTOMER,
+      emailVerified: true,
+    });
+
+    const result = await placeOrder(VALID_PAYLOAD);
+
+    expect(result).toMatchObject({ ok: true, orderNumber: "GEM-1530" });
+    expect(calls.create.find((c) => c.collection === "orders")).toBeDefined();
+  });
+
+  it("treats a missing emailVerified flag (pre-backfill legacy row) as unverified", async () => {
+    const { payload, calls } = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+    // A legacy row would normally be backfilled to `emailVerified: true` by the
+    // migration; if it were ever missing, the gate must still block rather than
+    // silently allow, but backfilled rows (`true`) pass above.
+    mocks.getCurrentCustomer.mockResolvedValue({
+      ...SIGNED_IN_CUSTOMER,
+      emailVerified: undefined,
+    });
+
+    const result = await placeOrder(VALID_PAYLOAD);
+
+    expect(result).toMatchObject({ ok: false, code: "email_unverified" });
+    expect(calls.create.find((c) => c.collection === "orders")).toBeUndefined();
   });
 });

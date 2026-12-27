@@ -1,5 +1,6 @@
 import { AccountAuth } from "@/components/account/account-auth";
 import { LogoutButton } from "@/components/account/logout-button";
+import { VerifyEmailNotice } from "@/components/account/verify-email-notice";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
 import {
@@ -64,6 +65,10 @@ export default async function AccountPage({
           </div>
           <LogoutButton />
         </div>
+
+        {customer.emailVerified !== true && (
+          <VerifyEmailNotice email={customer.email} />
+        )}
 
         <Heading as="h2">My orders</Heading>
         {orders.length === 0 ? (
