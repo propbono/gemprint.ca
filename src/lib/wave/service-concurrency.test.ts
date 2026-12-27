@@ -515,4 +515,30 @@ describe("recordWavePaymentForOrder idempotency", () => {
     );
     expect(clears).toHaveLength(0);
   });
+
+  it("treats a stuck invoice claim as no invoice and never records a payment", async () => {
+    enableWave();
+    const { payload, updates } = makePayload([
+      fakeOrder({
+        ...PAID_ORDER,
+        waveInvoiceId: "__wave_invoice_claim__",
+        waveInvoiceNumber: "GEM-Invoice-0527",
+      }),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await recordWavePaymentForOrder(7);
+
+    expect(result).toEqual({
+      ok: false,
+      error: "the order has no Wave invoice to record a payment on",
+    });
+    expect(mocks.invoicePaymentCreateManual).not.toHaveBeenCalled();
+    expect(mocks.getInvoice).not.toHaveBeenCalled();
+    const claims = updates.filter(
+      (u) =>
+        u.where != null && u.data?.wavePaymentId === "__wave_payment_intent__"
+    );
+    expect(claims).toHaveLength(0);
+  });
 });

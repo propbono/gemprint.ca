@@ -8,6 +8,7 @@ import {
   useForm,
 } from "@payloadcms/ui";
 import { useCallback, useState } from "react";
+import { INVOICE_CLAIM_SENTINEL } from "@/lib/wave/sentinels";
 
 /**
  * Operator-facing Wave invoicing actions, rendered as a `ui` field in the
@@ -79,8 +80,14 @@ function hasRecordedPayment(data: WavePanelData): boolean {
   return Boolean(data.wavePaymentRecordedAt || data.wavePaymentId);
 }
 
+function hasWaveInvoice(data: WavePanelData): boolean {
+  return (
+    Boolean(data.waveInvoiceId) && data.waveInvoiceId !== INVOICE_CLAIM_SENTINEL
+  );
+}
+
 function WaveStatusText({ data }: { data: WavePanelData }) {
-  if (!data.waveInvoiceId) {
+  if (!hasWaveInvoice(data)) {
     return <>No Wave invoice yet.</>;
   }
   return (
@@ -134,7 +141,7 @@ function WaveActions({
   canRun: boolean;
   onAction: (action: WaveAction) => void;
 }) {
-  if (!data.waveInvoiceId) {
+  if (!hasWaveInvoice(data)) {
     return (
       <Button
         type="button"

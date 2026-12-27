@@ -25,6 +25,7 @@ import type { Address, Client, Order } from "@/payload-types";
 import { getPayload } from "payload";
 import config from "../../../payload.config";
 import { isWaveEnabled, waveBusinessId, waveConfigured } from "./client";
+import { INVOICE_CLAIM_SENTINEL, PAYMENT_INTENT_SENTINEL } from "./sentinels";
 import {
   buildInvoiceInputFromOrder,
   business,
@@ -52,17 +53,6 @@ import type {
 } from "./types";
 
 type Payload = Awaited<ReturnType<typeof getPayload>>;
-
-/**
- * Claim sentinels written to `waveInvoiceId` / `wavePaymentId` to serialize
- * one order's remote create/record across concurrent callers. They are
- * distinct strings that can never collide with a real Wave id (which is
- * base64), and a *released* slot is written back as the empty string (never
- * null, because the `preserveReadOnlyOrderFields` hook restores null → the
- * original value) — the guards read the empty string as unclaimed.
- */
-const INVOICE_CLAIM_SENTINEL = "__wave_invoice_claim__";
-const PAYMENT_INTENT_SENTINEL = "__wave_payment_intent__";
 
 /** Bound on invoice-number retries when Wave rejects a duplicate number. */
 const MAX_INVOICE_NUMBER_ATTEMPTS = 5;
@@ -285,11 +275,27 @@ export function hasRecordedWavePayment(
   );
 }
 
+function realWaveInvoiceId(
+  order: Pick<Order, "waveInvoiceId"> | null | undefined
+): string | null {
+  const invoiceId = order?.waveInvoiceId;
+  return nonEmptyString(invoiceId) && invoiceId !== INVOICE_CLAIM_SENTINEL
+    ? invoiceId
+    : null;
+}
+
+/** True when the order carries a real (non-sentinel) Wave invoice id. */
+export function hasRealWaveInvoice(
+  order: Pick<Order, "waveInvoiceId"> | null | undefined
+): boolean {
+  return realWaveInvoiceId(order) !== null;
+}
+
 /** True when creating a Wave invoice for this order is allowed (no id yet). */
 export function shouldCreateWaveInvoice(
   order: Pick<Order, "waveInvoiceId"> | null | undefined
 ): boolean {
-  return !nonEmptyString(order?.waveInvoiceId);
+  return !hasRealWaveInvoice(order);
 }
 
 /** True when a payment should be recorded on the existing Wave invoice. */
@@ -297,7 +303,7 @@ export function shouldRecordWavePayment(
   order: WavePaymentGuardShape | null | undefined
 ): boolean {
   if (!order) return false;
-  if (!nonEmptyString(order.waveInvoiceId)) return false;
+  if (!hasRealWaveInvoice(order)) return false;
   if (order.paymentStatus !== "paid") return false;
   return !hasRecordedWavePayment(order);
 }
@@ -608,8 +614,8 @@ async function syncInvoiceStatusFromWave(
   order: Order,
   businessId: string
 ): Promise<SyncWaveInvoiceStatusResult> {
-  const invoiceId = order.waveInvoiceId;
-  if (!nonEmptyString(invoiceId)) {
+  const invoiceId = realWaveInvoiceId(order);
+  if (!invoiceId) {
     return {
       ok: true,
       invoiceStatus: order.invoiceStatus ?? null,
@@ -672,7 +678,7 @@ export async function syncWaveInvoiceStatusForOrder(
     if (!order) return { ok: false, error: "order not found" };
 
     const currentStatus = order.invoiceStatus ?? null;
-    if (!nonEmptyString(order.waveInvoiceId)) {
+    if (!hasRealWaveInvoice(order)) {
       return {
         ok: true,
         invoiceStatus: currentStatus,
@@ -740,6 +746,7 @@ export async function sweepWaveInvoiceStatuses(
     where: {
       and: [
         { waveInvoiceId: { exists: true } },
+        { waveInvoiceId: { not_equals: INVOICE_CLAIM_SENTINEL } },
         { invoiceStatus: { in: [...SWEEPABLE_INVOICE_STATUSES] } },
       ],
     },
@@ -755,7 +762,7 @@ export async function sweepWaveInvoiceStatuses(
   let updated = 0;
   let errors = 0;
   for (const order of found.docs) {
-    if (!nonEmptyString(order.waveInvoiceId)) continue;
+    if (!hasRealWaveInvoice(order)) continue;
     try {
       const result = await syncInvoiceStatusFromWave(
         payload,
@@ -1635,8 +1642,8 @@ async function reconcilePendingPayment(
   payload: Payload,
   order: Order
 ): Promise<PendingPaymentReconciliation> {
-  const invoiceId = order.waveInvoiceId;
-  if (!nonEmptyString(invoiceId)) return { state: "not-recorded" };
+  const invoiceId = realWaveInvoiceId(order);
+  if (!invoiceId) return { state: "not-recorded" };
 
   const settings = await loadWaveSettings(payload);
   const businessId = nonEmptyString(settings?.businessId)
@@ -1789,13 +1796,13 @@ export async function recordWavePaymentForOrder(
     const order = await loadOrder(payload, orderId);
     if (!order) return { ok: false, error: "order not found" };
 
-    if (!nonEmptyString(order.waveInvoiceId)) {
+    const invoiceId = realWaveInvoiceId(order);
+    if (!invoiceId) {
       return {
         ok: false,
         error: "the order has no Wave invoice to record a payment on",
       };
     }
-    const invoiceId = order.waveInvoiceId;
 
     if (hasRecordedWavePayment(order)) {
       return {
