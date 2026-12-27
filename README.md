@@ -115,7 +115,7 @@ plain-text alternative carries the same content and links.
 | Email | Where | Rule |
 | --- | --- | --- |
 | `order-confirmation` | `src/actions/checkout.ts` `placeOrder()`, right after `createOrderWithUniqueNumber()` returns | Site orders only — this action is the only site-order creation path; manual admin orders never auto-send a confirmation. |
-| `payment-receipt` | `src/lib/payments/mark-order-paid.ts` `markOrderPaid()`, after the paid update succeeds | Only on the real unpaid -> paid transition (`alreadyPaid` repeats return early and never send). Passes the method label (`interac` -> "Interac e-Transfer", `stripe` -> "Credit card", `paypal` -> "PayPal"). Renders the invoice PDF link only when `wavePdfUrl` already exists; otherwise it links to the account (when the client has a customer login). |
+| `payment-receipt` | `src/lib/payments/mark-order-paid.ts` `markOrderPaid()`, after the paid update succeeds | Only on the real unpaid -> paid transition (`alreadyPaid` repeats return early and never send). Passes the method label (`interac` -> "Interac e-Transfer", `stripe` -> "Credit card", `paypal` -> "PayPal"). Requires a real positive payment amount (`paymentGross`, else `totals.total`); when missing/zero/negative the send is skipped with a warning (no email and no `email-log` row) instead of printing `$0.00`. The paid date is rendered only from a valid `paidAt`; when absent it is omitted (never substitutes `updatedAt` or the email-build time). Order number and subject/preheader are CR/LF-stripped to prevent header injection. Renders the invoice PDF link only when `wavePdfUrl` already exists; otherwise it links to the account (when the client has a customer login). |
 | `invoice-ready` | `src/lib/wave/service.ts` `finalizeInvoice()`, after the Wave invoice fields are stored and after `maybeSendInvoiceEmail()` | Sent for site **and** manual orders. Skipped when Wave itself emailed the invoice (`emailed === true`). Two variants chosen at render time from the order's current `paymentStatus`: **unpaid** (Amount due + How-to-pay box with Interac e-Transfer receiver, amount, order-number memo and auto-deposit note, plus online-payment instructions for each enabled automatic rail) or **paid** (PAID badge, paid date (when recorded) + method label, amount, no How-to-pay box). Only the customer-readable `wavePdfUrl` (http/https only) is ever linked; the operator-only `waveInvoiceUrl` is never included. Site-order-first and paid-first ordering both produce the right variant because the template reads current payment state and the `email-log` key is per type. |
 | `shipped-tracking` | `src/payload/order-status-emails.ts` guarded `Orders.hooks.afterChange`, on the transition `previousDoc.jobStatus !== "shipped" && doc.jobStatus === "shipped"` | Carrier + tracking number; the **Track shipment** button and copyable link appear only when `safeTrackingUrl(trackingUrl)` returns a safe http/https URL (otherwise the number is shown as plain text). Includes items/total, delivery address and the account link when the client has a customer login. Still sends (without the tracking card) when tracking fields are all empty. |
 | `order-cancelled` | Same `afterChange` hook, on the transition `previousDoc.jobStatus !== "cancelled" && doc.jobStatus === "cancelled"` | Order number, placed/cancelled dates, payment state and items. **Paid** orders get the refund paragraph (default "full refund within 5–10 business days" + payment-method note); already-**refunded** orders get the "already been refunded" wording; **unpaid** orders get the "nothing was charged" wording with no refund promise. |
@@ -135,8 +135,12 @@ and ordinary edits to already-shipped/cancelled orders are ignored.
 double confirm or repeated status edit. After the send the row is updated to
 `sent` (with the Resend message id in `providerId` and `sentAt`), `failed`
 (sanitized `error`) or `skipped` (no valid recipient on file,
-`ORDER_EMAILS_ENABLED` off, or `RESEND_API_KEY` unset). `error` never contains
-API keys, bearer tokens or Wave URLs. Sends go through the Resend SDK with a
+`ORDER_EMAILS_ENABLED` off, or `RESEND_API_KEY` unset). A payment receipt with
+no real positive payment amount is also skipped pre-claim (before the
+`email-log` row is claimed), so no row is written — the warn-only reason is
+"order has no positive payment amount; payment receipt not sent". `error` never
+contains API keys, bearer tokens or Wave URLs. Sends go
+through the Resend SDK with a
 ~5s timeout; every notifier wraps everything in `try/catch` and never throws,
 and the status hook always returns `doc`, so an email problem can never fail
 checkout, payment confirmation, invoice creation, a webhook response or an
