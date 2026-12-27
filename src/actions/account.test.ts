@@ -520,7 +520,7 @@ describe("resetCustomerPassword", () => {
 });
 
 describe("verifyCustomerEmail", () => {
-  it("marks the customer verified, clears the token, and returns success", async () => {
+  it("marks the customer verified and retains the token for idempotent replay", async () => {
     const token = "raw-token-abc";
     find.mockResolvedValue({
       docs: [
@@ -560,8 +560,6 @@ describe("verifyCustomerEmail", () => {
       overrideAccess: true,
       data: {
         emailVerified: true,
-        emailVerificationToken: null,
-        emailVerificationExpiration: null,
       },
     });
   });
@@ -595,9 +593,35 @@ describe("verifyCustomerEmail", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it("returns idempotent success for a replayed link on an already-verified account", async () => {
-    // A consumed token is cleared from the row, so a second click can no
-    // longer be validated against it — it must still resolve to success.
+  it("returns idempotent success for a replayed link held by an already-verified account", async () => {
+    const token = "raw-token";
+    find.mockResolvedValue({
+      docs: [
+        {
+          id: 42,
+          email: "jane@example.com",
+          emailVerified: true,
+          emailVerificationToken: hashEmailVerificationToken(token),
+          emailVerificationExpiration: new Date(
+            Date.now() + 60_000
+          ).toISOString(),
+        },
+      ],
+    });
+
+    const result = await verifyCustomerEmail({
+      token,
+      email: "jane@example.com",
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      message: CUSTOMER_EMAIL_VERIFICATION_SUCCESS_MESSAGE,
+    });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("returns the same neutral error for a cleared token on a verified account", async () => {
     find.mockResolvedValue({
       docs: [
         {
@@ -616,8 +640,9 @@ describe("verifyCustomerEmail", () => {
     });
 
     expect(result).toEqual({
-      ok: true,
-      message: CUSTOMER_EMAIL_VERIFICATION_SUCCESS_MESSAGE,
+      ok: false,
+      code: "invalid_token",
+      error: CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
     });
     expect(update).not.toHaveBeenCalled();
   });
@@ -663,6 +688,61 @@ describe("verifyCustomerEmail", () => {
       code: "invalid_token",
       error: CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
     });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("does not reveal account state for a non-matching token", async () => {
+    const neutral = {
+      ok: false,
+      code: "invalid_token",
+      error: CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
+    };
+
+    find.mockResolvedValueOnce({
+      docs: [
+        {
+          id: 1,
+          email: "verified@example.com",
+          emailVerified: true,
+          emailVerificationToken: hashEmailVerificationToken("real-token"),
+          emailVerificationExpiration: new Date(
+            Date.now() + 60_000
+          ).toISOString(),
+        },
+      ],
+    });
+    const verified = await verifyCustomerEmail({
+      token: "junk-token",
+      email: "verified@example.com",
+    });
+
+    find.mockResolvedValueOnce({
+      docs: [
+        {
+          id: 2,
+          email: "unverified@example.com",
+          emailVerified: false,
+          emailVerificationToken: hashEmailVerificationToken("real-token"),
+          emailVerificationExpiration: new Date(
+            Date.now() + 60_000
+          ).toISOString(),
+        },
+      ],
+    });
+    const unverified = await verifyCustomerEmail({
+      token: "junk-token",
+      email: "unverified@example.com",
+    });
+
+    find.mockResolvedValueOnce({ docs: [] });
+    const unknown = await verifyCustomerEmail({
+      token: "junk-token",
+      email: "unknown@example.com",
+    });
+
+    expect(verified).toEqual(neutral);
+    expect(unverified).toEqual(neutral);
+    expect(unknown).toEqual(neutral);
     expect(update).not.toHaveBeenCalled();
   });
 

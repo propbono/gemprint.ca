@@ -117,7 +117,8 @@ export const Customers: CollectionConfig = {
       name: "emailVerificationToken",
       type: "text",
       // Stores the SHA-256 hash of the emailed token (never the raw token).
-      // Cleared when the address is verified.
+      // Retained after verification so a replayed link resolves idempotently
+      // without another write; rotated on each resend.
       access: {
         create: isAdminOrOperator,
         update: isAdminOrOperator,
@@ -130,7 +131,8 @@ export const Customers: CollectionConfig = {
     {
       name: "emailVerificationExpiration",
       type: "date",
-      // The verification link's expiry; cleared when the address is verified.
+      // The verification link's expiry; retained after verification so a
+      // replayed link keeps resolving idempotently until it expires.
       access: {
         create: isAdminOrOperator,
         update: isAdminOrOperator,

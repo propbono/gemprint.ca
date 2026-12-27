@@ -406,12 +406,14 @@ export type VerifyCustomerEmailResult =
 /**
  * Confirms a customer's email address from a verification link. The token is
  * bound to the email (the lookup is by email and the stored value is the
- * token's SHA-256 hash), single use (consumed by clearing it) and expiring
- * (the stored `emailVerificationExpiration` must still be in the future).
- * An already-verified account is idempotent: a replayed link resolves to
- * success without another write. Invalid, expired and unknown tokens all
- * return the same neutral error, so a wrong or stale link never reveals
- * whether the account exists.
+ * token's SHA-256 hash), single use (confirming the address flips
+ * `emailVerified`) and expiring (the stored `emailVerificationExpiration`
+ * must still be in the future). The token is always validated first and its
+ * hash is retained, so an already-verified account is idempotent only for the
+ * link's holder: a replayed link resolves to success without another write.
+ * Invalid, expired and unknown tokens all return the same neutral error, so a
+ * wrong or stale link never reveals whether the account exists or whether it
+ * is verified.
  */
 export async function verifyCustomerEmail(
   input: unknown
@@ -447,12 +449,6 @@ export async function verifyCustomerEmail(
       };
     }
 
-    // Idempotent: a second click on the same link after a race already
-    // verified the address still resolves to success.
-    if (customer.emailVerified === true) {
-      return { ok: true, message: CUSTOMER_EMAIL_VERIFICATION_SUCCESS_MESSAGE };
-    }
-
     const storedToken = customer.emailVerificationToken;
     const expiration = customer.emailVerificationExpiration;
     const valid =
@@ -470,14 +466,19 @@ export async function verifyCustomerEmail(
       };
     }
 
+    // Idempotent: the token is valid and bound to this email, but the address
+    // is already verified (a replayed link) — resolve to success without
+    // another write.
+    if (customer.emailVerified === true) {
+      return { ok: true, message: CUSTOMER_EMAIL_VERIFICATION_SUCCESS_MESSAGE };
+    }
+
     await payload.update({
       collection: "customers",
       id: customer.id,
       overrideAccess: true,
       data: {
         emailVerified: true,
-        emailVerificationToken: null,
-        emailVerificationExpiration: null,
       },
     });
 
