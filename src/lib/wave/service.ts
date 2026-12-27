@@ -8,12 +8,14 @@
  *   `{ skipped: true }` when invoicing is off/unconfigured), so with the flag
  *   off nothing reaches the network and the storefront/admin behaviour is
  *   unchanged.
- * - `createWaveInvoiceForOrder` stores nothing partial: the invoice fields are
- *   written only after `invoiceCreate` succeeds. The `waveInvoiceId` guard is
- *   the retry protection — a retry after a lost response cannot create a
- *   second invoice because the order already carries an id.
- * - `recordWavePaymentForOrder` is idempotent via `wavePaymentRecordedAt` /
- *   `wavePaymentId`; a failed payment call never marks the payment recorded.
+ * - `createWaveInvoiceForOrder` is concurrency-safe: an atomic claim sentinel
+ *   (a conditional update on `waveInvoiceId`) lets exactly one caller create
+ *   an invoice for an order, a stuck claim is reconciled by the invoice number
+ *   it stored (never re-created), and a duplicate invoice number is retried
+ *   with a freshly derived number.
+ * - `recordWavePaymentForOrder` persists payment intent before the remote call
+ *   and reconciles a lost response against the now-paid invoice, so a retry
+ *   never double-records; a failed Wave call clears the intent.
  */
 
 import { roundMoney } from "@/lib/money";
@@ -32,15 +34,16 @@ import {
   invoiceCreate,
   invoicePaymentCreateManual,
   invoiceSend,
+  listAllInvoiceEntries,
   listCustomersByEmail,
   listRecentInvoiceNumbers,
   moneyToDecimalString,
   toIsoDate,
 } from "./queries";
 import type {
+  InvoiceCreateData,
   WaveAddressInput,
   WaveInvoice,
-  WaveInvoiceCreateInput,
   WaveInvoicePaymentCreateManualInput,
   WaveInvoiceSettings,
   WaveInvoiceStatus,
@@ -48,6 +51,20 @@ import type {
 } from "./types";
 
 type Payload = Awaited<ReturnType<typeof getPayload>>;
+
+/**
+ * Claim sentinels written to `waveInvoiceId` / `wavePaymentId` to serialize
+ * one order's remote create/record across concurrent callers. They are
+ * distinct strings that can never collide with a real Wave id (which is
+ * base64), and a *released* slot is written back as the empty string (never
+ * null, because the `preserveReadOnlyOrderFields` hook restores null → the
+ * original value) — the guards read the empty string as unclaimed.
+ */
+const INVOICE_CLAIM_SENTINEL = "__wave_invoice_claim__";
+const PAYMENT_INTENT_SENTINEL = "__wave_payment_intent__";
+
+/** Bound on invoice-number retries when Wave rejects a duplicate number. */
+const MAX_INVOICE_NUMBER_ATTEMPTS = 5;
 
 /** The `wave-settings` global fields this service reads. */
 export type WaveSettingsShape = {
@@ -227,7 +244,9 @@ export function hasRecordedWavePayment(
 ): boolean {
   if (!order) return false;
   return Boolean(
-    nonEmptyString(order.wavePaymentId) || order.wavePaymentRecordedAt
+    order.wavePaymentRecordedAt ||
+      (nonEmptyString(order.wavePaymentId) &&
+        order.wavePaymentId !== PAYMENT_INTENT_SENTINEL)
   );
 }
 
@@ -797,8 +816,7 @@ type PreparedInvoice =
       businessId: string;
       email: string;
       customerId: string;
-      invoiceNumber: string;
-      input: WaveInvoiceCreateInput;
+      orderLike: Awaited<ReturnType<typeof toWaveOrderLike>>;
     };
 
 async function prepareInvoice(
@@ -835,20 +853,7 @@ async function prepareInvoice(
   );
   if (!customer.ok) return { ok: false, error: customer.error };
 
-  const numbers = await listRecentInvoiceNumbers(businessId);
-  if (numbers.skipped) {
-    return { ok: false, error: "Wave invoicing is not enabled/configured" };
-  }
-  if (!numbers.ok) return { ok: false, error: numbers.error.message };
-
-  const invoiceNumber = computeNextInvoiceNumber(numbers.data);
-  const waveOrder = await toWaveOrderLike(payload, order);
-  const input = buildInvoiceInputFromOrder({
-    order: waveOrder,
-    customerId: customer.customerId,
-    settings: toWaveInvoiceSettings(settings),
-    invoiceNumber,
-  });
+  const orderLike = await toWaveOrderLike(payload, order);
 
   return {
     ok: true,
@@ -856,8 +861,7 @@ async function prepareInvoice(
     businessId,
     email,
     customerId: customer.customerId,
-    invoiceNumber,
-    input,
+    orderLike,
   };
 }
 
@@ -872,39 +876,173 @@ type CreatedWaveInvoice =
       status: WaveInvoiceStatus | null;
     };
 
-async function performInvoiceCreate(
-  input: WaveInvoiceCreateInput,
-  fallbackNumber: string
-): Promise<CreatedWaveInvoice> {
-  const created = await invoiceCreate(input);
-  if (created.skipped) {
+type CreatedWaveInvoiceOk = Extract<CreatedWaveInvoice, { ok: true }>;
+
+/**
+ * Wave rejects an explicit `invoiceNumber` that is already in use. The exact
+ * wording varies (GraphQL error vs `inputErrors`), so detect the shared shape:
+ * a message that mentions the invoice number being already taken/duplicated.
+ */
+function isDuplicateInvoiceNumberError(
+  message: string | null | undefined
+): boolean {
+  if (!nonEmptyString(message)) return false;
+  const text = message.toLowerCase();
+  return (
+    /invoice\s*number/.test(text) &&
+    /(already|duplicate|exists|taken|unique|in use|used)/.test(text)
+  );
+}
+
+async function computeInvoiceCandidate(
+  businessId: string
+): Promise<{ ok: true; number: string } | { ok: false; error: string }> {
+  const numbers = await listRecentInvoiceNumbers(businessId);
+  if (numbers.skipped) {
     return { ok: false, error: "Wave invoicing is not enabled/configured" };
   }
-  if (!created.ok) return { ok: false, error: created.error.message };
+  if (!numbers.ok) return { ok: false, error: numbers.error.message };
+  return { ok: true, number: computeNextInvoiceNumber(numbers.data) };
+}
 
-  const createdResult = created.data.invoiceCreate;
-  if (!(createdResult?.didSucceed && createdResult.invoice)) {
-    const messages = createdResult?.inputErrors
-      ?.map((error) => error.message)
-      .filter(nonEmptyString)
-      .join("; ");
+async function nextInvoiceNumberForRetry(
+  businessId: string,
+  persistNumber: (number: string) => Promise<void>
+): Promise<{ ok: true; number: string } | { ok: false; error: string }> {
+  const numbers = await listRecentInvoiceNumbers(businessId);
+  if (numbers.skipped) {
+    return { ok: false, error: "Wave invoicing is not enabled/configured" };
+  }
+  if (!numbers.ok) return { ok: false, error: numbers.error.message };
+  const number = computeNextInvoiceNumber(numbers.data);
+  try {
+    await persistNumber(number);
+  } catch {
+    // Persisting the candidate is best-effort for later reconciliation; the
+    // Wave create still proceeds with this number.
+  }
+  return { ok: true, number };
+}
+
+type CreateWithUniqueNumberArgs = {
+  businessId: string;
+  customerId: string;
+  orderLike: Awaited<ReturnType<typeof toWaveOrderLike>>;
+  settings: WaveSettingsShape;
+};
+
+type InvoiceCreateOutcome =
+  | { kind: "created"; created: CreatedWaveInvoiceOk }
+  | { kind: "duplicate"; lastError: string }
+  | { kind: "error"; error: string };
+
+/**
+ * Turn a successful `invoiceCreate` response into a decision: created, a
+ * duplicate invoice number to retry, or a terminal error.
+ */
+function outcomeForSuccessfulCreate(
+  createdResult: InvoiceCreateData["invoiceCreate"],
+  fallbackNumber: string
+): InvoiceCreateOutcome {
+  if (createdResult?.didSucceed && createdResult.invoice) {
+    const invoice = createdResult.invoice;
     return {
-      ok: false,
-      error: messages || "Wave failed to create the invoice",
+      kind: "created",
+      created: {
+        ok: true,
+        invoiceId: invoice.id,
+        storedNumber: nonEmptyString(invoice.invoiceNumber)
+          ? invoice.invoiceNumber
+          : fallbackNumber,
+        viewUrl: invoice.viewUrl ?? null,
+        pdfUrl: invoice.pdfUrl ?? null,
+        status: invoice.status ?? null,
+      },
     };
   }
 
-  const invoice = createdResult.invoice;
-  const storedNumber = nonEmptyString(invoice.invoiceNumber)
-    ? invoice.invoiceNumber
-    : fallbackNumber;
+  const messages = createdResult?.inputErrors
+    ?.map((error) => error.message)
+    .filter(nonEmptyString)
+    .join("; ");
+  if (isDuplicateInvoiceNumberError(messages)) {
+    return {
+      kind: "duplicate",
+      lastError: messages || "Wave rejected a duplicate invoice number",
+    };
+  }
   return {
-    ok: true,
-    invoiceId: invoice.id,
-    storedNumber,
-    viewUrl: invoice.viewUrl ?? null,
-    pdfUrl: invoice.pdfUrl ?? null,
-    status: invoice.status ?? null,
+    kind: "error",
+    error: messages || "Wave failed to create the invoice",
+  };
+}
+
+/**
+ * Turn one `invoiceCreate` response into a decision: created, a duplicate
+ * invoice number to retry, or a terminal error.
+ */
+function interpretInvoiceCreate(
+  created: Awaited<ReturnType<typeof invoiceCreate>>,
+  fallbackNumber: string
+): InvoiceCreateOutcome {
+  if (created.skipped) {
+    return { kind: "error", error: "Wave invoicing is not enabled/configured" };
+  }
+  if (created.ok) {
+    return outcomeForSuccessfulCreate(
+      created.data.invoiceCreate,
+      fallbackNumber
+    );
+  }
+
+  const message = created.error.message;
+  if (isDuplicateInvoiceNumberError(message)) {
+    return { kind: "duplicate", lastError: message };
+  }
+  return { kind: "error", error: message };
+}
+
+/**
+ * Create the invoice, retrying with a freshly derived number when Wave
+ * rejects a duplicate. Each retry re-lists the business's invoice numbers so
+ * the next candidate is always the true current max + 1.
+ */
+async function createInvoiceWithUniqueNumber(
+  args: CreateWithUniqueNumberArgs,
+  initialNumber: string,
+  persistNumber: (number: string) => Promise<void>
+): Promise<CreatedWaveInvoice> {
+  const settings = toWaveInvoiceSettings(args.settings);
+  let invoiceNumber = initialNumber;
+  let lastError = "Wave failed to create the invoice";
+
+  for (let attempt = 0; attempt < MAX_INVOICE_NUMBER_ATTEMPTS; attempt += 1) {
+    const input = buildInvoiceInputFromOrder({
+      order: args.orderLike,
+      customerId: args.customerId,
+      settings,
+      invoiceNumber,
+    });
+
+    const outcome = interpretInvoiceCreate(
+      await invoiceCreate(input),
+      invoiceNumber
+    );
+    if (outcome.kind === "created") return outcome.created;
+    if (outcome.kind === "error") return { ok: false, error: outcome.error };
+
+    lastError = outcome.lastError;
+    const next = await nextInvoiceNumberForRetry(
+      args.businessId,
+      persistNumber
+    );
+    if (!next.ok) return { ok: false, error: next.error };
+    invoiceNumber = next.number;
+  }
+
+  return {
+    ok: false,
+    error: `could not assign a unique invoice number after ${MAX_INVOICE_NUMBER_ATTEMPTS} attempts (last error: ${lastError})`,
   };
 }
 
@@ -991,50 +1129,263 @@ export async function finalizeInvoice(
   };
 }
 
+async function claimInvoiceSlot(
+  payload: Payload,
+  orderId: number | string,
+  invoiceNumber: string
+): Promise<boolean> {
+  const result = await payload.update({
+    collection: "orders",
+    where: {
+      and: [
+        { id: { equals: orderId } },
+        {
+          or: [
+            { waveInvoiceId: { exists: false } },
+            { waveInvoiceId: { equals: "" } },
+          ],
+        },
+      ],
+    },
+    data: {
+      waveInvoiceId: INVOICE_CLAIM_SENTINEL,
+      waveInvoiceNumber: invoiceNumber,
+    },
+    overrideAccess: true,
+  });
+  return result.docs.length > 0;
+}
+
+async function updateInvoiceClaimNumber(
+  payload: Payload,
+  orderId: number | string,
+  invoiceNumber: string
+): Promise<void> {
+  await payload.update({
+    collection: "orders",
+    where: {
+      and: [
+        { id: { equals: orderId } },
+        { waveInvoiceId: { equals: INVOICE_CLAIM_SENTINEL } },
+      ],
+    },
+    data: { waveInvoiceNumber: invoiceNumber },
+    overrideAccess: true,
+  });
+}
+
+async function releaseInvoiceClaim(
+  payload: Payload,
+  orderId: number | string
+): Promise<void> {
+  // The read-only-field hook restores null → original, so "release" writes an
+  // empty string (which every guard reads as unclaimed) instead of null.
+  await payload.update({
+    collection: "orders",
+    where: {
+      and: [
+        { id: { equals: orderId } },
+        { waveInvoiceId: { equals: INVOICE_CLAIM_SENTINEL } },
+      ],
+    },
+    data: { waveInvoiceId: "", waveInvoiceNumber: "" },
+    overrideAccess: true,
+  });
+}
+
 /**
- * Create the Wave invoice for an order and store its link. Idempotent: an
- * order that already has a `waveInvoiceId` returns the existing link and never
- * creates a second invoice.
+ * Heal an order stuck on the invoice claim sentinel: if a Wave invoice with
+ * the stored number exists, it was created by the lost attempt, so adopt its
+ * id. Otherwise the claim is stale and is released so the caller can retry.
+ */
+async function reconcileClaimedInvoice(
+  payload: Payload,
+  order: Order
+): Promise<Order | null> {
+  const storedNumber = order.waveInvoiceNumber;
+  if (!nonEmptyString(storedNumber)) {
+    await releaseInvoiceClaim(payload, order.id);
+    return null;
+  }
+
+  const settings = await loadWaveSettings(payload);
+  const businessId = nonEmptyString(settings?.businessId)
+    ? settings.businessId
+    : waveBusinessId();
+
+  const entries = await listAllInvoiceEntries(businessId);
+  if (entries.skipped || !entries.ok) {
+    throw new Error(
+      entries.skipped
+        ? "Wave invoicing is not enabled/configured"
+        : entries.error.message
+    );
+  }
+
+  const match = entries.data.find(
+    (entry) => entry.invoiceNumber === storedNumber
+  );
+  if (!match) {
+    // The prior attempt never actually created this number — drop the stale
+    // claim and let the caller retry from scratch.
+    await releaseInvoiceClaim(payload, order.id);
+    return null;
+  }
+
+  const healed = (await payload.update({
+    collection: "orders",
+    id: order.id,
+    overrideAccess: true,
+    data: { waveInvoiceId: match.id, waveInvoiceNumber: match.invoiceNumber },
+  })) as Order | null;
+
+  if (!healed) {
+    throw new Error(
+      "could not reconcile the pending Wave invoice claim — the order update returned no document"
+    );
+  }
+  return healed;
+}
+
+type ResolvedOrderForCreate =
+  | { kind: "result"; result: CreateWaveInvoiceResult }
+  | { kind: "order"; order: Order };
+
+/**
+ * Load the order and resolve the already-invoiced / stuck-claim short
+ * circuits, returning either a terminal result or the order to proceed with.
+ */
+async function resolveOrderForCreate(
+  payload: Payload,
+  orderId: number | string
+): Promise<ResolvedOrderForCreate> {
+  const order = await loadOrder(payload, orderId);
+  if (!order) {
+    return { kind: "result", result: { ok: false, error: "order not found" } };
+  }
+
+  // Already invoiced (a real Wave id) → short-circuit.
+  if (
+    nonEmptyString(order.waveInvoiceId) &&
+    order.waveInvoiceId !== INVOICE_CLAIM_SENTINEL
+  ) {
+    return { kind: "result", result: alreadyInvoicedResult(order) };
+  }
+
+  if (order.waveInvoiceId !== INVOICE_CLAIM_SENTINEL) {
+    return { kind: "order", order };
+  }
+
+  // A previous attempt claimed the slot but did not finish. Reconcile it
+  // (by the invoice number it stored) before creating anything new.
+  const reconciled = await reconcileClaimedInvoice(payload, order);
+  if (reconciled) {
+    return { kind: "result", result: alreadyInvoicedResult(reconciled) };
+  }
+  return { kind: "order", order: (await loadOrder(payload, orderId)) ?? order };
+}
+
+type PreparedInvoiceOk = Extract<PreparedInvoice, { ok: true }>;
+
+type ClaimedInvoice =
+  | { kind: "result"; result: CreateWaveInvoiceResult }
+  | { kind: "created"; created: CreatedWaveInvoiceOk };
+
+/**
+ * Atomically claim the order's invoice slot and create the Wave invoice with
+ * a collision-safe number, returning either a terminal result or the created
+ * invoice for finalization.
+ */
+async function claimAndCreateInvoice(
+  payload: Payload,
+  orderId: number | string,
+  prepared: PreparedInvoiceOk
+): Promise<ClaimedInvoice> {
+  const candidate = await computeInvoiceCandidate(prepared.businessId);
+  if (!candidate.ok) {
+    return { kind: "result", result: { ok: false, error: candidate.error } };
+  }
+
+  const claimed = await claimInvoiceSlot(payload, orderId, candidate.number);
+  if (!claimed) {
+    // Another caller won the claim (or the order was invoiced meanwhile).
+    const refreshed = await loadOrder(payload, orderId);
+    if (
+      refreshed &&
+      nonEmptyString(refreshed.waveInvoiceId) &&
+      refreshed.waveInvoiceId !== INVOICE_CLAIM_SENTINEL
+    ) {
+      return { kind: "result", result: alreadyInvoicedResult(refreshed) };
+    }
+    return {
+      kind: "result",
+      result: {
+        ok: false,
+        error: "another invoice creation is already in progress for this order",
+      },
+    };
+  }
+
+  const created = await createInvoiceWithUniqueNumber(
+    {
+      businessId: prepared.businessId,
+      customerId: prepared.customerId,
+      orderLike: prepared.orderLike,
+      settings: prepared.settings,
+    },
+    candidate.number,
+    async (number) => {
+      await updateInvoiceClaimNumber(payload, orderId, number);
+    }
+  );
+
+  if (!created.ok) {
+    await releaseInvoiceClaim(payload, orderId);
+    return { kind: "result", result: { ok: false, error: created.error } };
+  }
+
+  return { kind: "created", created };
+}
+
+/**
+ * Create the Wave invoice for an order and store its link. Idempotent and
+ * concurrency-safe: an order with a real `waveInvoiceId` never creates a
+ * second invoice, a claim sentinel serializes concurrent callers for the same
+ * order, and a duplicate invoice number is retried with a fresh number.
  */
 export async function createWaveInvoiceForOrder(
   orderId: number | string
 ): Promise<CreateWaveInvoiceResult> {
   try {
     const payload = await getPayload({ config });
-    const order = await loadOrder(payload, orderId);
-    if (!order) return { ok: false, error: "order not found" };
 
-    if (!shouldCreateWaveInvoice(order)) {
-      return alreadyInvoicedResult(order);
-    }
+    const resolved = await resolveOrderForCreate(payload, orderId);
+    if (resolved.kind === "result") return resolved.result;
 
-    const prepared = await prepareInvoice(payload, order);
+    const prepared = await prepareInvoice(payload, resolved.order);
     if (!prepared.ok) return { ok: false, error: prepared.error };
 
-    const created = await performInvoiceCreate(
-      prepared.input,
-      prepared.invoiceNumber
-    );
-    if (!created.ok) return { ok: false, error: created.error };
+    const claimed = await claimAndCreateInvoice(payload, orderId, prepared);
+    if (claimed.kind === "result") return claimed.result;
 
     const finalization = await finalizeInvoice(
       payload,
       orderId,
-      order,
+      resolved.order,
       prepared.settings,
       prepared.businessId,
       prepared.email,
-      created
+      claimed.created
     );
 
     return {
       ok: true,
       alreadyInvoiced: false,
-      invoiceId: created.invoiceId,
-      invoiceNumber: created.storedNumber,
-      viewUrl: created.viewUrl,
-      pdfUrl: created.pdfUrl,
-      invoiceStatus: created.status,
+      invoiceId: claimed.created.invoiceId,
+      invoiceNumber: claimed.created.storedNumber,
+      viewUrl: claimed.created.viewUrl,
+      pdfUrl: claimed.created.pdfUrl,
+      invoiceStatus: claimed.created.status,
       emailed: finalization.emailed,
       emailSkippedReason: finalization.emailSkippedReason,
       paymentRecorded: finalization.paymentRecorded,
@@ -1139,16 +1490,205 @@ async function performPaymentRecord(
   return { ok: true, paymentId: paymentResult.invoicePayment?.id ?? null };
 }
 
+async function claimPaymentIntent(
+  payload: Payload,
+  orderId: number | string
+): Promise<boolean> {
+  const result = await payload.update({
+    collection: "orders",
+    where: {
+      and: [
+        { id: { equals: orderId } },
+        {
+          or: [
+            { wavePaymentId: { exists: false } },
+            { wavePaymentId: { equals: "" } },
+          ],
+        },
+      ],
+    },
+    data: { wavePaymentId: PAYMENT_INTENT_SENTINEL },
+    overrideAccess: true,
+  });
+  return result.docs.length > 0;
+}
+
+async function clearPaymentIntent(
+  payload: Payload,
+  orderId: number | string
+): Promise<void> {
+  // The read-only-field hook restores null → original, so "clear" writes an
+  // empty string (which the guard reads as unrecorded) instead of null.
+  await payload.update({
+    collection: "orders",
+    where: {
+      and: [
+        { id: { equals: orderId } },
+        { wavePaymentId: { equals: PAYMENT_INTENT_SENTINEL } },
+      ],
+    },
+    data: { wavePaymentId: "" },
+    overrideAccess: true,
+  });
+}
+
+type PendingPaymentReconciliation =
+  | { state: "recorded" }
+  | { state: "not-recorded" }
+  | { state: "unknown"; error: string };
+
 /**
- * Record the order's payment on its Wave invoice. Idempotent: an order that
- * already has a recorded Wave payment is a no-op. The order's own
- * `paymentStatus` is never changed here — this only mirrors money onto Wave.
- *
- * `invoicePaymentCreateManual` has no idempotency key: if Wave records the
- * payment but the response is lost (or the follow-up order update fails), the
- * `wavePaymentRecordedAt` / `wavePaymentId` guard is never written, so a
- * retry could double-record the same payment — check Wave before retrying a
- * lost response.
+ * Decide whether a lost payment-record attempt actually landed in Wave.
+ * `recordWavePaymentForOrder` always records the order's full total, so a
+ * successful (but lost) record leaves the invoice terminal PAID/OVERPAID.
+ */
+async function reconcilePendingPayment(
+  payload: Payload,
+  order: Order
+): Promise<PendingPaymentReconciliation> {
+  const invoiceId = order.waveInvoiceId;
+  if (!nonEmptyString(invoiceId)) return { state: "not-recorded" };
+
+  const settings = await loadWaveSettings(payload);
+  const businessId = nonEmptyString(settings?.businessId)
+    ? settings.businessId
+    : waveBusinessId();
+
+  const result = await getInvoice(businessId, invoiceId);
+  if (result.skipped) {
+    return {
+      state: "unknown",
+      error: "Wave invoicing is not enabled/configured",
+    };
+  }
+  if (!result.ok) return { state: "unknown", error: result.error.message };
+
+  const status = result.data.invoice?.status;
+  return status === "PAID" || status === "OVERPAID"
+    ? { state: "recorded" }
+    : { state: "not-recorded" };
+}
+
+/**
+ * Reconcile a pending payment intent (a lost attempt may have already
+ * recorded the payment). Returns a terminal result when the intent resolved
+ * (recorded or unknown), or `null` when it was stale and cleared so the
+ * caller can proceed.
+ */
+async function reconcilePaymentIntent(
+  payload: Payload,
+  orderId: number | string,
+  order: Order
+): Promise<RecordWavePaymentResult | null> {
+  if (order.wavePaymentId !== PAYMENT_INTENT_SENTINEL) return null;
+
+  const reconciled = await reconcilePendingPayment(payload, order);
+  if (reconciled.state === "unknown") {
+    return { ok: false, error: reconciled.error };
+  }
+  if (reconciled.state === "recorded") {
+    await payload.update({
+      collection: "orders",
+      id: orderId,
+      overrideAccess: true,
+      data: {
+        wavePaymentId: "",
+        wavePaymentRecordedAt: new Date().toISOString(),
+      },
+    });
+    return {
+      ok: true,
+      alreadyRecorded: true,
+      paymentId: null,
+      invoiceStatus: order.invoiceStatus ?? null,
+    };
+  }
+  // Stale intent — the lost attempt never recorded it. Clear and continue.
+  await clearPaymentIntent(payload, orderId);
+  return null;
+}
+
+type ManualPaymentInputOk = Extract<ManualPaymentInput, { ok: true }>;
+
+/**
+ * Persist intent, record the payment in Wave, then persist the real id +
+ * guard. A failed Wave call clears the intent so a later retry can record.
+ */
+async function recordPaymentToWave(
+  payload: Payload,
+  orderId: number | string,
+  invoiceId: string,
+  paymentInput: ManualPaymentInputOk
+): Promise<RecordWavePaymentResult> {
+  // Persist intent BEFORE the remote call so a retry after a lost response
+  // reconciles instead of double-recording.
+  const claimed = await claimPaymentIntent(payload, orderId);
+  if (!claimed) {
+    const refreshed = await loadOrder(payload, orderId);
+    if (refreshed && hasRecordedWavePayment(refreshed)) {
+      return {
+        ok: true,
+        alreadyRecorded: true,
+        paymentId: refreshed.wavePaymentId ?? null,
+        invoiceStatus: refreshed.invoiceStatus ?? null,
+      };
+    }
+    return {
+      ok: false,
+      error: "a Wave payment record is already in progress for this order",
+    };
+  }
+
+  const recorded = await performPaymentRecord(
+    paymentInput.businessId,
+    invoiceId,
+    {
+      invoiceId,
+      paymentAccountId: paymentInput.paymentAccountId,
+      amount: paymentInput.amount,
+      paymentDate: paymentInput.paymentDate,
+      paymentMethod: paymentInput.paymentMethod,
+      exchangeRate: "1",
+      memo: paymentInput.memo,
+    }
+  );
+  if (!recorded.ok) {
+    // Wave did not record anything — clear the intent so a later retry can.
+    await clearPaymentIntent(payload, orderId);
+    return { ok: false, error: recorded.error };
+  }
+
+  await payload.update({
+    collection: "orders",
+    id: orderId,
+    overrideAccess: true,
+    data: {
+      wavePaymentId: recorded.paymentId,
+      wavePaymentRecordedAt: new Date().toISOString(),
+    },
+  });
+
+  const invoiceStatus = await mirrorInvoiceStatus(
+    payload,
+    orderId,
+    paymentInput.businessId,
+    invoiceId
+  );
+
+  return {
+    ok: true,
+    alreadyRecorded: false,
+    paymentId: recorded.paymentId,
+    invoiceStatus,
+  };
+}
+
+/**
+ * Record the order's payment on its Wave invoice. Idempotent and retry-safe:
+ * intent is persisted BEFORE the remote call, so a retry after a lost
+ * response reconciles (by reading the now-paid invoice) instead of recording
+ * the payment a second time. The order's own `paymentStatus` is never changed
+ * here — this only mirrors money onto Wave.
  */
 export async function recordWavePaymentForOrder(
   orderId: number | string
@@ -1164,6 +1704,8 @@ export async function recordWavePaymentForOrder(
         error: "the order has no Wave invoice to record a payment on",
       };
     }
+    const invoiceId = order.waveInvoiceId;
+
     if (hasRecordedWavePayment(order)) {
       return {
         ok: true,
@@ -1172,6 +1714,10 @@ export async function recordWavePaymentForOrder(
         invoiceStatus: order.invoiceStatus ?? null,
       };
     }
+
+    const reconciled = await reconcilePaymentIntent(payload, orderId, order);
+    if (reconciled) return reconciled;
+
     if (order.paymentStatus !== "paid") {
       return { ok: false, error: "the order is not paid" };
     }
@@ -1180,44 +1726,7 @@ export async function recordWavePaymentForOrder(
     const paymentInput = manualPaymentInputForOrder(order, settings);
     if (!paymentInput.ok) return { ok: false, error: paymentInput.error };
 
-    const recorded = await performPaymentRecord(
-      paymentInput.businessId,
-      order.waveInvoiceId,
-      {
-        invoiceId: order.waveInvoiceId,
-        paymentAccountId: paymentInput.paymentAccountId,
-        amount: paymentInput.amount,
-        paymentDate: paymentInput.paymentDate,
-        paymentMethod: paymentInput.paymentMethod,
-        exchangeRate: "1",
-        memo: paymentInput.memo,
-      }
-    );
-    if (!recorded.ok) return { ok: false, error: recorded.error };
-
-    await payload.update({
-      collection: "orders",
-      id: orderId,
-      overrideAccess: true,
-      data: {
-        wavePaymentId: recorded.paymentId,
-        wavePaymentRecordedAt: new Date().toISOString(),
-      },
-    });
-
-    const invoiceStatus = await mirrorInvoiceStatus(
-      payload,
-      orderId,
-      paymentInput.businessId,
-      order.waveInvoiceId
-    );
-
-    return {
-      ok: true,
-      alreadyRecorded: false,
-      paymentId: recorded.paymentId,
-      invoiceStatus,
-    };
+    return await recordPaymentToWave(payload, orderId, invoiceId, paymentInput);
   } catch (error) {
     return {
       ok: false,

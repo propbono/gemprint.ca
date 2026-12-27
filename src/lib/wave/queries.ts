@@ -13,6 +13,7 @@ import { roundMoney } from "@/lib/money";
 import {
   type WaveOperationOptions,
   type WaveOperationResult,
+  WaveError,
   runWaveOperation,
 } from "./client";
 import type {
@@ -363,42 +364,133 @@ export function business(
 const INVOICE_LIST_PAGE_SIZE = 100;
 
 /**
- * Collect every invoice number the business has, paginating page by page.
- * Returns the raw strings so the pure `computeNextInvoiceNumber` stays the
- * only place the `GEM-Invoice-####` sequence is decided.
+ * Safety cap on invoice listing pages. At 100 invoices per page this is
+ * 1,000,000 invoices — far above any real business, but kept so a runaway
+ * `totalPages` can never loop forever. Hitting it is an explicit failure, not
+ * a silent partial list.
+ */
+const MAX_INVOICE_LIST_PAGES = 10_000;
+
+/** One invoice's identity from the listing — id + the raw invoice number. */
+export type WaveInvoiceListEntry = {
+  id: string;
+  invoiceNumber: string;
+};
+
+function isLastInvoicePage(
+  page: number,
+  edgesLength: number,
+  totalPages: number | null | undefined
+): boolean {
+  if (typeof totalPages === "number" && Number.isFinite(totalPages)) {
+    return page >= totalPages;
+  }
+  // No reliable `totalPages`: a short page means the end.
+  return edgesLength < INVOICE_LIST_PAGE_SIZE;
+}
+
+type InvoicePageProgress = {
+  entries: WaveInvoiceListEntry[];
+  done: boolean;
+};
+
+async function collectInvoicePage(
+  businessId: string,
+  page: number,
+  options: WaveOperationOptions
+): Promise<WaveOperationResult<InvoicePageProgress>> {
+  const result = await listInvoices(
+    businessId,
+    page,
+    INVOICE_LIST_PAGE_SIZE,
+    options
+  );
+  if (result.skipped) return { skipped: true };
+  if (!result.ok) return { skipped: false, ok: false, error: result.error };
+
+  const invoices = result.data.business?.invoices;
+  const edges = invoices?.edges ?? [];
+  const entries: WaveInvoiceListEntry[] = [];
+  for (const edge of edges) {
+    const number = edge.node.invoiceNumber;
+    if (typeof number === "string" && number.trim().length > 0) {
+      entries.push({ id: edge.node.id, invoiceNumber: number });
+    }
+  }
+
+  return {
+    skipped: false,
+    ok: true,
+    data: {
+      entries,
+      done: isLastInvoicePage(
+        page,
+        edges.length,
+        invoices?.pageInfo?.totalPages
+      ),
+    },
+  };
+}
+
+/**
+ * Collect every invoice the business has, paginating page by page, and return
+ * the id + raw invoice number for each. Keeps paging until Wave reports no
+ * more pages (or returns a short final page when `totalPages` is missing).
+ * If the safety cap is hit first, it returns an explicit error so callers
+ * never see a silently truncated number list.
+ */
+export async function listAllInvoiceEntries(
+  businessId: string,
+  options: WaveOperationOptions = {}
+): Promise<WaveOperationResult<WaveInvoiceListEntry[]>> {
+  const entries: WaveInvoiceListEntry[] = [];
+  let page = 1;
+  let done = false;
+
+  for (let i = 0; i < MAX_INVOICE_LIST_PAGES; i += 1) {
+    const result = await collectInvoicePage(businessId, page, options);
+    if (result.skipped) return { skipped: true };
+    if (!result.ok) return { skipped: false, ok: false, error: result.error };
+
+    entries.push(...result.data.entries);
+    if (result.data.done) {
+      done = true;
+      break;
+    }
+    page += 1;
+  }
+
+  if (!done) {
+    return {
+      skipped: false,
+      ok: false,
+      error: new WaveError(
+        "pagination",
+        `Wave invoice listing exceeded ${MAX_INVOICE_LIST_PAGES * INVOICE_LIST_PAGE_SIZE} invoices — refusing to return a partial invoice number list`
+      ),
+    };
+  }
+
+  return { skipped: false, ok: true, data: entries };
+}
+
+/**
+ * Collect every invoice number the business has. Returns the raw strings so
+ * the pure `computeNextInvoiceNumber` stays the only place the
+ * `GEM-Invoice-####` sequence is decided.
  */
 export async function listRecentInvoiceNumbers(
   businessId: string,
   options: WaveOperationOptions = {}
 ): Promise<WaveOperationResult<string[]>> {
-  const numbers: string[] = [];
-  let page = 1;
-  let totalPages = 1;
-
-  for (let i = 0; i < 100; i += 1) {
-    const result = await listInvoices(
-      businessId,
-      page,
-      INVOICE_LIST_PAGE_SIZE,
-      options
-    );
-    if (result.skipped) return { skipped: true };
-    if (!result.ok) return result;
-
-    const invoices = result.data.business?.invoices;
-    for (const edge of invoices?.edges ?? []) {
-      const number = edge.node.invoiceNumber;
-      if (typeof number === "string" && number.trim().length > 0) {
-        numbers.push(number);
-      }
-    }
-
-    totalPages = invoices?.pageInfo?.totalPages ?? 1;
-    if (page >= totalPages) break;
-    page += 1;
-  }
-
-  return { skipped: false, ok: true, data: numbers };
+  const result = await listAllInvoiceEntries(businessId, options);
+  if (result.skipped) return { skipped: true };
+  if (!result.ok) return result;
+  return {
+    skipped: false,
+    ok: true,
+    data: result.data.map((entry) => entry.invoiceNumber),
+  };
 }
 
 // ── Order -> invoice input builders (pure, unit-tested) ─────────────────────

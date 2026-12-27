@@ -1,0 +1,363 @@
+// @vitest-environment node
+import type { Order } from "@/payload-types";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getPayload: vi.fn(),
+  customerCreate: vi.fn(),
+  getInvoice: vi.fn(),
+  invoiceCreate: vi.fn(),
+  invoicePaymentCreateManual: vi.fn(),
+  listAllInvoiceEntries: vi.fn(),
+  listCustomersByEmail: vi.fn(),
+  listRecentInvoiceNumbers: vi.fn(),
+  sendInvoiceReady: vi.fn(),
+}));
+
+vi.mock("payload", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("payload")>();
+  return { ...actual, getPayload: mocks.getPayload };
+});
+
+vi.mock("./queries", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./queries")>();
+  return {
+    ...actual,
+    customerCreate: mocks.customerCreate,
+    getInvoice: mocks.getInvoice,
+    invoiceCreate: mocks.invoiceCreate,
+    invoicePaymentCreateManual: mocks.invoicePaymentCreateManual,
+    listAllInvoiceEntries: mocks.listAllInvoiceEntries,
+    listCustomersByEmail: mocks.listCustomersByEmail,
+    listRecentInvoiceNumbers: mocks.listRecentInvoiceNumbers,
+  };
+});
+
+vi.mock("@/lib/emails", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/emails")>();
+  return { ...actual, sendInvoiceReady: mocks.sendInvoiceReady };
+});
+
+import {
+  createWaveInvoiceForOrder,
+  recordWavePaymentForOrder,
+} from "./service";
+
+const SETTINGS = {
+  businessId: "biz-1",
+  hstSalesTaxId: "hst-1",
+  productId: "product-1",
+  paymentAccountId: "acct-1",
+  sendEmail: false,
+  dueDays: 0,
+};
+
+function fakeOrder(overrides: Partial<Order> = {}): Order {
+  return {
+    id: 7,
+    orderNumber: "GEM-1530",
+    client: 42,
+    channel: "site",
+    jobStatus: "paid",
+    invoiceStatus: "none",
+    paymentStatus: "unpaid",
+    items: [
+      {
+        id: "item-1",
+        product: 1,
+        quantity: 1,
+        lineTotal: 100,
+        designFee: 0,
+        unitPrice: 100,
+        priceSource: "catalog",
+        options: null,
+      },
+    ],
+    totals: { subtotal: 100, tax: 13, shipping: 0, total: 113 },
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    ...overrides,
+  } as Order;
+}
+
+type UpdateArgs = {
+  collection?: string;
+  id?: unknown;
+  where?: unknown;
+  data?: Record<string, unknown>;
+  overrideAccess?: boolean;
+};
+
+/**
+ * A fake Payload whose `update` mirrors the real contract: `where`-based calls
+ * (the atomic claim) return `{ docs, errors }`, and `id`-based calls return the
+ * merged document (or throw). Tests drive the claim outcome via `claimWins`.
+ */
+function makePayload(
+  orderQueue: Order[],
+  options: {
+    claimWins?: boolean;
+    onUpdateById?: (args: UpdateArgs) => Order | Promise<Order>;
+  } = {}
+) {
+  const updates: UpdateArgs[] = [];
+  const byIdCalls: UpdateArgs[] = [];
+
+  const payload = {
+    findByID: vi.fn(async ({ collection }: { collection: string }) => {
+      if (collection === "orders") {
+        const next = orderQueue.shift();
+        if (!next) throw new Error("no order left in the queue");
+        return next;
+      }
+      if (collection === "clients") {
+        return { id: 42, name: "Amina", email: "amina@example.com" };
+      }
+      return null;
+    }),
+    findGlobal: vi.fn(async () => SETTINGS),
+    find: vi.fn(async () => ({ docs: [{ id: 1, name: "Print order" }] })),
+    update: vi.fn(async (args: UpdateArgs) => {
+      updates.push(args);
+      if (args.where) {
+        const docs =
+          options.claimWins === false ? [] : [orderQueue[0] ?? fakeOrder()];
+        return { docs, errors: [] };
+      }
+      byIdCalls.push(args);
+      if (options.onUpdateById) {
+        return options.onUpdateById(args);
+      }
+      return { ...(orderQueue[0] ?? fakeOrder()), ...args.data } as Order;
+    }),
+  };
+
+  return { payload, updates, byIdCalls };
+}
+
+function enableWave() {
+  vi.stubEnv("WAVE_INVOICING_ENABLED", "true");
+  vi.stubEnv("WAVE_ACCESS_TOKEN", "test-token");
+}
+
+const INVOICE_CREATED = {
+  skipped: false,
+  ok: true,
+  data: {
+    invoiceCreate: {
+      didSucceed: true,
+      inputErrors: [],
+      invoice: {
+        id: "wave-inv-1",
+        invoiceNumber: "GEM-Invoice-0527",
+        status: "UNSENT",
+        viewUrl: "https://wave.example/view",
+        pdfUrl: "https://wave.example/pdf",
+      },
+    },
+  },
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.sendInvoiceReady.mockResolvedValue({ status: "sent" });
+  mocks.listCustomersByEmail.mockResolvedValue({
+    skipped: false,
+    ok: true,
+    data: { business: { customers: { edges: [{ node: { id: "cust-1" } }] } } },
+  });
+  mocks.listRecentInvoiceNumbers.mockResolvedValue({
+    skipped: false,
+    ok: true,
+    data: ["GEM-Invoice-0526"],
+  });
+  mocks.invoiceCreate.mockResolvedValue(INVOICE_CREATED);
+});
+
+describe("createWaveInvoiceForOrder concurrency", () => {
+  it("wins the atomic claim and creates exactly one invoice", async () => {
+    enableWave();
+    const { payload, updates } = makePayload([fakeOrder()]);
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await createWaveInvoiceForOrder(7);
+
+    expect(result).toMatchObject({
+      ok: true,
+      alreadyInvoiced: false,
+      invoiceId: "wave-inv-1",
+      invoiceNumber: "GEM-Invoice-0527",
+    });
+    expect(mocks.invoiceCreate).toHaveBeenCalledTimes(1);
+
+    const claim = updates.find((u) => u.where != null);
+    expect(claim).toBeDefined();
+    expect(claim?.data).toEqual({
+      waveInvoiceId: "__wave_invoice_claim__",
+      waveInvoiceNumber: "GEM-Invoice-0527",
+    });
+  });
+
+  it("loses the atomic claim and short-circuits without creating", async () => {
+    enableWave();
+    // First load: no invoice yet (proceeds to claim). Second load: the winner
+    // already wrote the real id.
+    const { payload } = makePayload(
+      [fakeOrder(), fakeOrder({ waveInvoiceId: "wave-inv-1" })],
+      { claimWins: false }
+    );
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await createWaveInvoiceForOrder(7);
+
+    expect(result).toMatchObject({ ok: true, alreadyInvoiced: true });
+    expect(mocks.invoiceCreate).not.toHaveBeenCalled();
+  });
+
+  it("retries a fresh number when Wave rejects a duplicate invoice number", async () => {
+    enableWave();
+    const { payload, updates } = makePayload([fakeOrder()]);
+    mocks.getPayload.mockResolvedValue(payload);
+
+    mocks.listRecentInvoiceNumbers
+      .mockResolvedValueOnce({
+        skipped: false,
+        ok: true,
+        data: ["GEM-Invoice-0526"],
+      })
+      .mockResolvedValueOnce({
+        skipped: false,
+        ok: true,
+        data: ["GEM-Invoice-0526", "GEM-Invoice-0527"],
+      });
+    mocks.invoiceCreate
+      .mockResolvedValueOnce({
+        skipped: false,
+        ok: false,
+        error: new Error("Invoice number already exists"),
+      })
+      .mockResolvedValueOnce({
+        skipped: false,
+        ok: true,
+        data: {
+          invoiceCreate: {
+            didSucceed: true,
+            inputErrors: [],
+            invoice: {
+              id: "wave-inv-2",
+              invoiceNumber: "GEM-Invoice-0528",
+              status: "UNSENT",
+              viewUrl: "https://wave.example/view",
+              pdfUrl: "https://wave.example/pdf",
+            },
+          },
+        },
+      });
+
+    const result = await createWaveInvoiceForOrder(7);
+
+    expect(result).toMatchObject({
+      ok: true,
+      invoiceId: "wave-inv-2",
+      invoiceNumber: "GEM-Invoice-0528",
+    });
+    expect(mocks.invoiceCreate).toHaveBeenCalledTimes(2);
+    expect(mocks.listRecentInvoiceNumbers).toHaveBeenCalledTimes(2);
+    // The claim's stored number was advanced on retry.
+    const claimNumberUpdates = updates
+      .filter((u) => u.where != null)
+      .map((u) => u.data?.waveInvoiceNumber);
+    expect(claimNumberUpdates).toEqual([
+      "GEM-Invoice-0527",
+      "GEM-Invoice-0528",
+    ]);
+  });
+
+  it("reconciles a stuck claim by adopting the Wave invoice it created", async () => {
+    enableWave();
+    // First load returns a stuck sentinel + the number it stored.
+    const { payload } = makePayload([
+      fakeOrder({
+        waveInvoiceId: "__wave_invoice_claim__",
+        waveInvoiceNumber: "GEM-Invoice-0527",
+      }),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+    mocks.listAllInvoiceEntries.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: [{ id: "wave-inv-1", invoiceNumber: "GEM-Invoice-0527" }],
+    });
+
+    const result = await createWaveInvoiceForOrder(7);
+
+    expect(result).toMatchObject({
+      ok: true,
+      alreadyInvoiced: true,
+      invoiceId: "wave-inv-1",
+    });
+    expect(mocks.invoiceCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("recordWavePaymentForOrder idempotency", () => {
+  const PAID_ORDER = fakeOrder({
+    paymentStatus: "paid",
+    waveInvoiceId: "wave-inv-1",
+    paidAt: "2026-01-02T00:00:00.000Z",
+  });
+
+  it("does not double-record when the local persist fails after Wave accepted", async () => {
+    enableWave();
+    mocks.invoicePaymentCreateManual.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: {
+        invoicePaymentCreateManual: {
+          didSucceed: true,
+          inputErrors: [],
+          invoicePayment: { id: "payment-1" },
+        },
+      },
+    });
+    // The lost attempt actually recorded it: the invoice is now PAID.
+    mocks.getInvoice.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: { invoice: { id: "wave-inv-1", status: "PAID" } },
+    });
+
+    let byIdPersistCount = 0;
+    const { payload } = makePayload(
+      [
+        PAID_ORDER,
+        fakeOrder({ ...PAID_ORDER, wavePaymentId: "__wave_payment_intent__" }),
+      ],
+      {
+        onUpdateById: (args) => {
+          byIdPersistCount += 1;
+          // First attempt: the persist of wavePaymentId/recordedAt fails.
+          if (
+            byIdPersistCount === 1 &&
+            args.data?.wavePaymentRecordedAt != null
+          ) {
+            throw new Error("db down");
+          }
+          return { ...PAID_ORDER, ...args.data } as Order;
+        },
+      }
+    );
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const first = await recordWavePaymentForOrder(7);
+    expect(first.ok).toBe(false);
+
+    const second = await recordWavePaymentForOrder(7);
+    expect(second).toMatchObject({ ok: true, alreadyRecorded: true });
+
+    // The Wave payment was recorded exactly once across both attempts.
+    expect(mocks.invoicePaymentCreateManual).toHaveBeenCalledTimes(1);
+    // The retry reconciled by reading the now-paid invoice.
+    expect(mocks.getInvoice).toHaveBeenCalledTimes(1);
+  });
+});

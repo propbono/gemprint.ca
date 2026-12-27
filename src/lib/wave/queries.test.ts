@@ -11,6 +11,7 @@ import {
   invoiceCreate,
   invoicePaymentCreateManual,
   invoiceSend,
+  listAllInvoiceEntries,
   listRecentInvoiceNumbers,
   moneyToDecimalString,
   quantityToDecimalString,
@@ -388,6 +389,121 @@ describe("listRecentInvoiceNumbers", () => {
   it("is a skipped no-op when invoicing is off", async () => {
     const result = await listRecentInvoiceNumbers("business-1", { env: {} });
     expect(result).toEqual({ skipped: true });
+  });
+});
+
+describe("listAllInvoiceEntries pagination", () => {
+  const ENABLED_LIST = {
+    WAVE_INVOICING_ENABLED: "true",
+    WAVE_ACCESS_TOKEN: "t",
+  };
+
+  it("returns id + invoice number for each entry", async () => {
+    const fetchFn = async () =>
+      ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            business: {
+              invoices: {
+                pageInfo: { currentPage: 1, totalPages: 1, totalCount: 1 },
+                edges: [
+                  { node: { id: "i1", invoiceNumber: "GEM-Invoice-0525" } },
+                ],
+              },
+            },
+          },
+        }),
+      }) as unknown as Response;
+
+    const result = await listAllInvoiceEntries("business-1", {
+      env: ENABLED_LIST,
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+
+    expect(result).toEqual({
+      skipped: false,
+      ok: true,
+      data: [{ id: "i1", invoiceNumber: "GEM-Invoice-0525" }],
+    });
+  });
+
+  it("stops on a short final page when totalPages is missing", async () => {
+    const calls: { page: number }[] = [];
+    const fetchFn = async (_url: string, init: FetchInit) => {
+      const variables = JSON.parse(init.body ?? "{}").variables as {
+        page?: number;
+      };
+      calls.push({ page: variables.page ?? 1 });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            business: {
+              invoices: {
+                pageInfo: {
+                  currentPage: variables.page ?? 1,
+                  totalPages: null,
+                  totalCount: null,
+                },
+                edges: [
+                  { node: { id: "i1", invoiceNumber: "GEM-Invoice-0525" } },
+                ],
+              },
+            },
+          },
+        }),
+      } as unknown as Response;
+    };
+
+    const result = await listRecentInvoiceNumbers("business-1", {
+      env: ENABLED_LIST,
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+
+    expect(result).toMatchObject({ skipped: false, ok: true });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("returns an explicit error instead of a silent partial list at the safety cap", async () => {
+    // `totalPages` is huge but finite, so the loop never hits the end and must
+    // trip the safety cap rather than silently truncating.
+    const fetchFn = async (_url: string, init: FetchInit) => {
+      const variables = JSON.parse(init.body ?? "{}").variables as {
+        page?: number;
+      };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            business: {
+              invoices: {
+                pageInfo: {
+                  currentPage: variables.page ?? 1,
+                  totalPages: 999999999,
+                  totalCount: 999999999,
+                },
+                edges: [],
+              },
+            },
+          },
+        }),
+      } as unknown as Response;
+    };
+
+    const result = await listRecentInvoiceNumbers("business-1", {
+      env: ENABLED_LIST,
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+
+    expect(result).toMatchObject({ skipped: false, ok: false });
+    if (result.skipped) throw new Error("expected a failure");
+    if (result.ok) throw new Error("expected a failure");
+    expect(result.error.code).toBe("pagination");
+    expect(result.error.message).toContain("partial");
   });
 });
 
