@@ -40,6 +40,7 @@ const GROUP_LABELS = {
   Parts: "Parts",
   "Variable Numbering": "Variable Numbering",
   "Includes Metal Stand": "Includes Metal Stand",
+  Bindery: "Bindery",
 };
 
 /** Category slug -> storefront name for the `product-categories` rows. */
@@ -51,6 +52,7 @@ const CATEGORY_NAMES = {
   "real-estate-signs": "Real Estate Signs",
   "banners-signage": "Banners & Signage",
   "ncr-forms": "NCR Forms",
+  "door-hangers": "Door Hangers",
 };
 
 /**
@@ -95,6 +97,15 @@ const CATEGORY_GROUP_ORDER = {
     "Coating",
     "Parts",
     "Variable Numbering",
+    "Turnaround",
+    "qty",
+  ],
+  "door-hangers": [
+    "size",
+    "Stock",
+    "Coating",
+    "Bindery",
+    "Bundling",
     "Turnaround",
     "qty",
   ],
@@ -197,12 +208,30 @@ const CATEGORY_DESIGN_FEES = {
   flyers: 40,
   "real-estate-signs": 40,
   "banners-signage": 40,
+  "door-hangers": 49,
 };
 const DEFAULT_DESIGN_FEE = 49;
 
 /** Seeded design fee (CAD) for a category slug; anything not in the table is $49. */
 export function seedDesignFeeFor(categorySlug) {
   return CATEGORY_DESIGN_FEES[categorySlug] ?? DEFAULT_DESIGN_FEE;
+}
+
+/**
+ * Per-category seeded markup (price multiplier) applied when products are
+ * seeded. Door hangers launch at 1.9 (captain's launch decision); every other
+ * category keeps the `pricing` global's `defaultMarkup` (no per-product
+ * override). The create path always applies it; the upsert path only applies
+ * it when the existing product has no explicit markup yet, so an operator's
+ * per-product markup edit is never clobbered.
+ */
+const SEED_MARKUPS = {
+  "door-hangers": 1.9,
+};
+
+/** Seeded per-product markup for a category slug, or null (use the global default). */
+export function seedMarkupFor(categorySlug) {
+  return SEED_MARKUPS[categorySlug] ?? null;
 }
 
 /** Category slug -> kit photography (reads `src/lib/product-images.data.json`). */
@@ -351,6 +380,7 @@ export function buildSeedPlan(snapshot) {
       productPlan.push({
         slug,
         categorySlug: group.category,
+        seedMarkup: seedMarkupFor(group.category),
         data: {
           name: mapped.name,
           slug,
@@ -383,7 +413,7 @@ async function findExistingIds(payload, collection, slugs, req) {
       overrideAccess: true,
       req,
     });
-    for (const doc of docs ?? []) ids.set(doc.slug, doc.id);
+    for (const doc of docs ?? []) ids.set(doc.slug, doc);
   }
   return ids;
 }
@@ -397,7 +427,9 @@ async function ensureCategories(
   stats,
   req
 ) {
-  const ids = new Map(existingIds);
+  const ids = new Map(
+    [...existingIds.entries()].map(([slug, doc]) => [slug, doc.id])
+  );
   for (const category of plan.categories) {
     if (ids.has(category.slug)) {
       // Manual full sync (`upsert`) refreshes the seeded design fee on existing
@@ -445,9 +477,10 @@ async function writeProducts(
   stats,
   req
 ) {
-  const ids = new Map(existingIds);
+  const ids = new Map();
   for (const entry of plan.products) {
-    const existingId = ids.get(entry.slug);
+    const existing = existingIds.get(entry.slug);
+    const existingId = existing?.id;
     const data = {
       ...entry.data,
       category: categoryIds.get(entry.categorySlug),
@@ -458,11 +491,17 @@ async function writeProducts(
         stats.productsSkipped += 1;
         continue;
       }
+      // Upsert: only apply the seeded markup when the product has no explicit
+      // markup yet, so an operator's per-product markup edit is never clobbered.
+      const updateData =
+        entry.seedMarkup != null && existing?.markup == null
+          ? { ...data, markup: entry.seedMarkup }
+          : data;
       await payload.update({
         collection: "products",
         id: existingId,
         overrideAccess: true,
-        data,
+        data: updateData,
         req,
       });
       stats.productsUpdated += 1;
@@ -474,10 +513,12 @@ async function writeProducts(
       continue;
     }
 
+    const createData =
+      entry.seedMarkup != null ? { ...data, markup: entry.seedMarkup } : data;
     const created = await payload.create({
       collection: "products",
       overrideAccess: true,
-      data,
+      data: createData,
       req,
     });
     ids.set(entry.slug, created.id);

@@ -28,6 +28,7 @@ export const DESIGN_FEE_BY_SLUG: Record<string, number> = {
   flyers: 40,
   "real-estate-signs": 40,
   "banners-signage": 40,
+  "door-hangers": 49,
 };
 
 export type DesignFeeCategory =

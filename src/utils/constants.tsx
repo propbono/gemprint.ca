@@ -498,6 +498,48 @@ export const CATEGORIES: ProductsCategory[] = [
     },
   },
   {
+    name: "Door Hangers",
+    description:
+      "Grab attention at every doorstep with our durable, full-colour door hangers. Perfect for local campaigns, service calls and neighbourhood outreach.",
+    category: "door-hangers",
+    images: [
+      {
+        href: "/images/categories/category-door-hangers.webp",
+        alt: "Door Hangers",
+      },
+      {
+        href: "/images/products/door-hangers-14pt-aq.webp",
+        alt: "Gloss Door Hangers",
+      },
+      {
+        href: "/images/products/door-hangers-14pt-matte-finish.webp",
+        alt: "Matte Door Hangers",
+      },
+    ],
+    features: {
+      heading: "Features",
+      subheading:
+        "Our door hangers are printed on sturdy card stock with a die-cut doorknob hole and slit, available in gloss, matte and eco-friendly finishes.",
+      items: [
+        {
+          title: "Doorknob Cut-Out",
+          content:
+            "Every hanger is die-cut with a doorknob hole and slit so it hangs securely and stays put.",
+        },
+        {
+          title: "Multiple Finishes",
+          content:
+            "Choose glossy aqueous, high-gloss UV, soft matte or eco-friendly uncoated stock.",
+        },
+        {
+          title: "Full Colour Printing",
+          content:
+            "Vivid, high-resolution printing on both sides to make your message impossible to miss.",
+        },
+      ],
+    },
+  },
+  {
     name: "Promotional Products",
     description:
       "Extend your brand reach with our customizable promotional products. From branded merchandise to corporate gifts, we offer items that keep your business top-of-mind.",
@@ -551,6 +593,7 @@ export const CATEGORY_LOCAL_PHRASES: Record<CategorySlug, string> = {
   "election-signs": "Election Signs",
   "banners-signage": "Banner & Sign Printing",
   "ncr-forms": "NCR Forms",
+  "door-hangers": "Door Hanger Printing",
   "promotional-products": "Promotional Products",
 };
 
@@ -572,6 +615,8 @@ export const CATEGORY_LOCAL_DESCRIPTIONS: Record<CategorySlug, string> = {
     "Banner and sign printing in Toronto & the GTA. Custom banners and signage for events, storefronts and trade shows.",
   "ncr-forms":
     "NCR forms and invoices in Toronto & the GTA. Carbonless multi-part forms for receipts, work orders and invoices.",
+  "door-hangers":
+    "Door hanger printing in Toronto & the GTA. Custom door hangers with a doorknob cut-out for local campaigns, service calls and neighbourhood outreach.",
   "promotional-products":
     "Promotional products in Toronto & the GTA. Branded merchandise and corporate gifts that keep your business top of mind.",
 };

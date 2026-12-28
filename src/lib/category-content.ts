@@ -12,10 +12,12 @@ import type { StorefrontOptionGroup } from "./storefront";
  * to one of that product's option values (`resolveConfigSeed`), otherwise the
  * card links to the product page without a seed.
  *
- * Copy is taken verbatim from the kit (category eyebrows, descriptions,
- * feature bands and product card descriptions) — no new claims or prices.
- * Categories the kit does not cover (ncr-forms, promotional-products,
- * election-signs) fall back to the existing repo constants on the page.
+ * Copy for the kit categories is taken verbatim from the kit (category
+ * eyebrows, descriptions, feature bands and product card descriptions) — no
+ * new claims or prices. The door-hangers entry was authored in-repo in the
+ * same voice (also no new claims or prices). Categories the kit does not cover
+ * (ncr-forms, promotional-products, election-signs) fall back to the existing
+ * repo constants on the page.
  */
 export type CategorySeed = {
   size?: string;
@@ -200,6 +202,41 @@ export const CATEGORY_CONTENT: Record<string, CategoryContent> = {
         description:
           "Crisp, weather-ready panels for listings and property promotions.",
         image: "/images/category-real-estate-signs.webp",
+      },
+    },
+  },
+  "door-hangers": {
+    title: "Door Hangers",
+    eyebrow: "Reach every door on the block",
+    description:
+      "Full-colour door hangers with a doorknob cut-out, printed in Toronto on sturdy card stock for local campaigns, service calls and neighbourhood outreach.",
+    heroImage: "/images/category-door-hangers.webp",
+    featureTitle: "Hangs on, gets noticed",
+    featureDescription:
+      "Choose your size, finish and sides. Every hanger is die-cut with a doorknob hole and slit so it stays put, and every order gets a free file check before we print.",
+    cardCopy: {
+      "door-hangers-14pt-aq": {
+        description: "Crisp, high-shine door hangers for local campaigns.",
+        image: "/images/products/door-hangers-14pt-aq.webp",
+        seed: { size: "8.5 × 3.5 in", sides: "Front & back" },
+      },
+      "door-hangers-14pt-uv-high-gloss": {
+        description:
+          "Bold, ultra-glossy door hangers with vivid, protected colour.",
+        image: "/images/products/door-hangers-14pt-uv-high-gloss.webp",
+        seed: { size: "8.5 × 3.5 in", sides: "Front & back" },
+      },
+      "door-hangers-14pt-matte-finish": {
+        description:
+          "A soft, non-glare matte finish for a clean, understated look.",
+        image: "/images/products/door-hangers-14pt-matte-finish.webp",
+        seed: { size: "8.5 × 3.5 in", sides: "Front & back" },
+      },
+      "door-hangers-13pt-enviro-uncoated": {
+        description:
+          "An eco-friendly uncoated stock with a natural, tactile feel.",
+        image: "/images/products/door-hangers-13pt-enviro-uncoated.webp",
+        seed: { size: "8.5 × 3.5 in", sides: "Front & back" },
       },
     },
   },

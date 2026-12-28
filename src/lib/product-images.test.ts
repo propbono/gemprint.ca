@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildSeedPlan, loadSnapshot } from "@/payload/product-seed.mjs";
 import { describe, expect, it } from "vitest";
@@ -324,6 +324,61 @@ describe("kit photography coverage", () => {
           height: 1024,
         });
       }
+    }
+  });
+
+  it("ships a distinct 1024x1024 WebP photo for every door-hanger product", () => {
+    const slugs = [
+      "door-hangers-14pt-aq",
+      "door-hangers-14pt-uv-high-gloss",
+      "door-hangers-14pt-matte-finish",
+      "door-hangers-13pt-enviro-uncoated",
+    ];
+    const seen = new Set<string>();
+    for (const slug of slugs) {
+      const gallery = galleryImagesFor({ slug, categorySlug: "door-hangers" });
+      expect(gallery).toEqual([`/images/products/${slug}.webp`]);
+      for (const image of gallery) {
+        expect(seen.has(image)).toBe(false);
+        seen.add(image);
+        const file = resolve(process.cwd(), "public", image.slice(1));
+        expect(existsSync(file), `${image} missing`).toBe(true);
+        expect(webpSize(file), `${image} dimensions`).toEqual({
+          width: 1024,
+          height: 1024,
+        });
+        expect(
+          statSync(file).size,
+          `${image} looks like a placeholder`
+        ).toBeGreaterThan(20_000);
+      }
+    }
+  });
+
+  it("maps the door-hangers category card to the new category photography", () => {
+    expect(categoryCardImageFor("door-hangers")).toBe(
+      "/images/categories/category-door-hangers.webp"
+    );
+    expect(primaryImageFor({ categorySlug: "door-hangers" })).toBe(
+      "/images/categories/category-door-hangers.webp"
+    );
+  });
+
+  it("ships the door-hangers category hero and card as 1152x864 WebP photos", () => {
+    for (const image of [
+      "/images/categories/category-door-hangers.webp",
+      "/images/category-door-hangers.webp",
+    ]) {
+      const file = resolve(process.cwd(), "public", image.slice(1));
+      expect(existsSync(file), `${image} missing`).toBe(true);
+      expect(webpSize(file), `${image} dimensions`).toEqual({
+        width: 1152,
+        height: 864,
+      });
+      expect(
+        statSync(file).size,
+        `${image} looks like a placeholder`
+      ).toBeGreaterThan(20_000);
     }
   });
 
