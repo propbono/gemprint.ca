@@ -142,6 +142,11 @@ describe("idempotency guards", () => {
     expect(shouldCreateWaveInvoice({ waveInvoiceId: "wave-1" } as Order)).toBe(
       false
     );
+    expect(
+      shouldCreateWaveInvoice({
+        waveInvoiceId: "__wave_invoice_claim__",
+      } as Order)
+    ).toBe(true);
     expect(shouldCreateWaveInvoice(null)).toBe(true);
   });
 
@@ -164,6 +169,12 @@ describe("idempotency guards", () => {
     expect(shouldRecordWavePayment({ ...paidOrder, waveInvoiceId: null })).toBe(
       false
     );
+    expect(
+      shouldRecordWavePayment({
+        ...paidOrder,
+        waveInvoiceId: "__wave_invoice_claim__",
+      })
+    ).toBe(false);
     expect(
       shouldRecordWavePayment({ ...paidOrder, paymentStatus: "unpaid" })
     ).toBe(false);

@@ -239,7 +239,15 @@ export type ListInvoicesData = {
         totalPages?: number | null;
         totalCount?: number | null;
       } | null;
-      edges?: { node: { id: WaveId; invoiceNumber?: string | null } }[] | null;
+      edges?:
+        | {
+            node: {
+              id: WaveId;
+              invoiceNumber?: string | null;
+              poNumber?: string | null;
+            };
+          }[]
+        | null;
     } | null;
   } | null;
 };

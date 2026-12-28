@@ -535,6 +535,14 @@ export interface Order {
    */
   waveInvoiceNumber?: string | null;
   /**
+   * Reservation marker holding the GEM-Invoice-#### number while an invoice creation is in flight; unique across orders so nearby orders never land on the same number.
+   */
+  waveInvoiceNumberClaim?: string | null;
+  /**
+   * When the in-flight Wave invoice-number claim was stored (used to spot and release a stale claim).
+   */
+  waveInvoiceClaimedAt?: string | null;
+  /**
    * Wave viewUrl — a bearer link; operators only, never logged.
    */
   waveInvoiceUrl?: string | null;
@@ -550,6 +558,14 @@ export interface Order {
    * The Wave invoicePayment id, set when the order's payment was recorded on Wave.
    */
   wavePaymentId?: string | null;
+  /**
+   * The payment amount captured when the Wave payment intent was claimed, so a lost-response retry reconciles against the attempted amount.
+   */
+  wavePaymentAttemptedAmount?: number | null;
+  /**
+   * When the in-flight Wave payment intent was stored; bounds how long a not-yet-visible payment keeps blocking concurrent callers.
+   */
+  wavePaymentClaimedAt?: string | null;
   /**
    * When the order's payment was recorded on Wave (the idempotency guard).
    */
@@ -1025,10 +1041,14 @@ export interface OrdersSelect<T extends boolean = true> {
   invoiceStatus?: T;
   waveInvoiceId?: T;
   waveInvoiceNumber?: T;
+  waveInvoiceNumberClaim?: T;
+  waveInvoiceClaimedAt?: T;
   waveInvoiceUrl?: T;
   wavePdfUrl?: T;
   waveInvoicedAt?: T;
   wavePaymentId?: T;
+  wavePaymentAttemptedAmount?: T;
+  wavePaymentClaimedAt?: T;
   wavePaymentRecordedAt?: T;
   waveStatusSyncedAt?: T;
   updatedAt?: T;

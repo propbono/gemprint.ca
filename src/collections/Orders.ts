@@ -629,6 +629,26 @@ export const Orders: CollectionConfig = {
           },
         },
         {
+          name: "waveInvoiceNumberClaim",
+          type: "text",
+          unique: true,
+          admin: {
+            readOnly: true,
+            hidden: true,
+            description:
+              "Reservation marker holding the GEM-Invoice-#### number while an invoice creation is in flight; unique across orders so nearby orders never land on the same number.",
+          },
+        },
+        {
+          name: "waveInvoiceClaimedAt",
+          type: "date",
+          admin: {
+            readOnly: true,
+            description:
+              "When the in-flight Wave invoice-number claim was stored (used to spot and release a stale claim).",
+          },
+        },
+        {
           name: "waveInvoiceUrl",
           type: "text",
           access: {
@@ -673,6 +693,26 @@ export const Orders: CollectionConfig = {
             readOnly: true,
             description:
               "The Wave invoicePayment id, set when the order's payment was recorded on Wave.",
+          },
+        },
+        {
+          name: "wavePaymentAttemptedAmount",
+          type: "number",
+          admin: {
+            readOnly: true,
+            hidden: true,
+            description:
+              "The payment amount captured when the Wave payment intent was claimed, so a lost-response retry reconciles against the attempted amount.",
+          },
+        },
+        {
+          name: "wavePaymentClaimedAt",
+          type: "date",
+          admin: {
+            readOnly: true,
+            hidden: true,
+            description:
+              "When the in-flight Wave payment intent was stored; bounds how long a not-yet-visible payment keeps blocking concurrent callers.",
           },
         },
         {
