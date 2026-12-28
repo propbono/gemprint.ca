@@ -9,7 +9,10 @@ import {
 } from "@payloadcms/ui";
 import { useCallback, useState } from "react";
 import { OrderSidebarPanel } from "./sidebar-section";
-import { INVOICE_CLAIM_SENTINEL } from "@/lib/wave/sentinels";
+import {
+  INVOICE_CLAIM_SENTINEL,
+  PAYMENT_INTENT_SENTINEL,
+} from "@/lib/wave/sentinels";
 
 /**
  * Operator-facing Wave invoicing actions, rendered as a `ui` field in the
@@ -85,7 +88,10 @@ async function runWaveAction(
 }
 
 function hasRecordedPayment(data: WavePanelData): boolean {
-  return Boolean(data.wavePaymentRecordedAt || data.wavePaymentId);
+  return Boolean(
+    data.wavePaymentRecordedAt ||
+      (data.wavePaymentId && data.wavePaymentId !== PAYMENT_INTENT_SENTINEL)
+  );
 }
 
 function hasWaveInvoice(data: WavePanelData): boolean {
