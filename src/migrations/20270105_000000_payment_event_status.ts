@@ -7,6 +7,8 @@ import { MigrateDownArgs, MigrateUpArgs, sql } from "@payloadcms/db-postgres";
  * re-attempts instead of being answered 200 as already seen.
  *
  * Additive and idempotent — guarded (IF NOT EXISTS) so re-running is safe.
+ * Existing rows were written by the old apply-then-record router, so they
+ * backfill as `applied`; only new inserts default to `claimed`.
  */
 export async function up({ db }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
@@ -16,7 +18,9 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
      END IF;
    END $$;
 
-  ALTER TABLE "payment_events" ADD COLUMN IF NOT EXISTS "status" "enum_payment_events_status" DEFAULT 'claimed' NOT NULL;`);
+  ALTER TABLE "payment_events" ADD COLUMN IF NOT EXISTS "status" "enum_payment_events_status" DEFAULT 'applied' NOT NULL;
+
+  ALTER TABLE "payment_events" ALTER COLUMN "status" SET DEFAULT 'claimed';`);
 }
 
 export async function down({ db }: MigrateDownArgs): Promise<void> {

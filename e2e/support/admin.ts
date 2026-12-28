@@ -1,5 +1,6 @@
-import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { applyStagingBypass, expect } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { stagingBypassToken } from "./env";
+import { expect } from "./fixtures";
 
 /**
  * Operator/admin-flow helpers. The operator signs in through the Payload admin
@@ -14,14 +15,6 @@ export type EmailLogRow = {
   recipient: string | null;
   attempts: number | null;
 };
-
-export async function newAdminContext(
-  browser: Browser
-): Promise<BrowserContext> {
-  const context = await browser.newContext();
-  await applyStagingBypass(context);
-  return context;
-}
 
 /** Sign the operator into the Payload admin panel. */
 export async function adminLogin(
@@ -39,15 +32,20 @@ export async function adminLogin(
   });
 }
 
-/** Fetch a same-origin endpoint with the current page's admin cookies. */
+/**
+ * Fetch a same-origin endpoint with the page context's admin cookies. Uses the
+ * browser context's API request context instead of in-page `fetch` so the read
+ * cannot race a client-side reload (which destroys the page execution context).
+ */
 async function apiGet<T>(page: Page, path: string): Promise<T> {
-  return (await page.evaluate(async (url) => {
-    const response = await fetch(url, { credentials: "same-origin" });
-    if (!response.ok) {
-      throw new Error(`API ${response.status} for ${url}`);
-    }
-    return response.json();
-  }, path)) as T;
+  const bypass = stagingBypassToken();
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (bypass) headers["x-vercel-protection-bypass"] = bypass;
+  const response = await page.request.get(path, { headers });
+  if (!response.ok()) {
+    throw new Error(`API ${response.status()} for ${path}`);
+  }
+  return (await response.json()) as T;
 }
 
 /** Resolve a `GEM-####` order number to its numeric id (operator read). */

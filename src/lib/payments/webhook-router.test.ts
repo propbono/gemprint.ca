@@ -200,6 +200,37 @@ describe("handlePaymentWebhook", () => {
       expect.objectContaining({ type: "failed" })
     );
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+    expect(mocks.markPaymentEventApplied).toHaveBeenCalledWith(1);
+  });
+
+  it("does not re-mark an already applied non-paid event", async () => {
+    mocks.recordPaymentEvent.mockResolvedValue({
+      isNew: false,
+      id: 1,
+      status: "applied",
+    });
+    registerPaymentProvider(
+      makeProvider(async () => paidEvent({ outcome: "ignored" }))
+    );
+
+    const result = await handlePaymentWebhook("fake", request, "{}");
+
+    expect(result).toEqual({ status: 200 });
+    expect(mocks.markPaymentEventApplied).not.toHaveBeenCalled();
+  });
+
+  it("returns 500 when marking a non-paid event applied fails", async () => {
+    mocks.markPaymentEventApplied.mockRejectedValue(new Error("db down"));
+    registerPaymentProvider(
+      makeProvider(async () => paidEvent({ outcome: "failed" }))
+    );
+
+    const result = await handlePaymentWebhook("fake", request, "{}");
+
+    expect(result).toEqual({
+      status: 500,
+      error: "payment webhook could not be applied",
+    });
   });
 
   it("marks the order paid for a paid outcome", async () => {
@@ -262,6 +293,21 @@ describe("handlePaymentWebhook", () => {
     expect(result).toEqual({ status: 500, error: "order not found" });
     expect(mocks.recordPaymentEvent).toHaveBeenCalledTimes(1);
     expect(mocks.markPaymentEventApplied).not.toHaveBeenCalled();
+  });
+
+  it("returns 500 when marking a paid event applied fails", async () => {
+    mocks.markPaymentEventApplied.mockRejectedValue(new Error("db down"));
+    registerPaymentProvider(
+      makeProvider(async () => paidEvent({ gross: 100 }))
+    );
+
+    const result = await handlePaymentWebhook("fake", request, "{}");
+
+    expect(result).toEqual({
+      status: 500,
+      error: "payment webhook could not be applied",
+    });
+    expect(mocks.markOrderPaid).toHaveBeenCalledTimes(1);
   });
 
   it("re-attempts a claimed duplicate on the retry after a failed apply", async () => {

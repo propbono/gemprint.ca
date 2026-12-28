@@ -44,6 +44,13 @@ export async function startPayment(input: {
   if (order.paymentStatus === "refunded") {
     return { ok: false, error: "This order has been refunded." };
   }
+  if (order.paymentStatus === "failed") {
+    return {
+      ok: false,
+      error:
+        "This order's payment failed — please contact us at orders@gemprint.ca to arrange payment.",
+    };
+  }
 
   const result = await provider.start(toPaymentOrder(order), {
     requestOrigin: process.env.NEXT_PUBLIC_BASE_URL ?? undefined,

@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
@@ -11,9 +11,8 @@ export default defineConfig({
     passWithNoTests: true,
     // The Playwright E2E suite lives in `e2e/` and uses its own runner
     // (`@playwright/test`); vitest must never discover those `*.spec.ts` files.
-    // `**/node_modules/**` and `**/.git/**` are Vitest's defaults, restated so
-    // the addition of `e2e/**` does not silently drop them.
-    exclude: ["**/node_modules/**", "**/.git/**", "e2e/**"],
+    // Keep Vitest's full default exclude list and only add `e2e/**`.
+    exclude: [...configDefaults.exclude, "e2e/**"],
     coverage: {
       // Floors just below the current baseline (~83.3% statements, ~85.2%
       // lines, ~72.9% branches, ~86.5% functions) so coverage cannot silently

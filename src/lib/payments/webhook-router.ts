@@ -145,7 +145,12 @@ async function handlePaidOutcome(
     return { status: 500, error: applied.error };
   }
 
-  await markPaymentEventApplied(claimed.id).catch(() => {});
+  try {
+    await markPaymentEventApplied(claimed.id);
+  } catch {
+    return { status: 500, error: "payment webhook could not be applied" };
+  }
+
   return { status: 200 };
 }
 
@@ -154,8 +159,9 @@ async function recordNonPaidEvent(
   event: NormalizedPaymentEvent,
   type: string
 ): Promise<WebhookHandleResult> {
+  let recorded: RecordPaymentEventResult;
   try {
-    await recordPaymentEvent({
+    recorded = await recordPaymentEvent({
       provider: event.provider,
       eventId: event.eventId,
       type,
@@ -163,6 +169,14 @@ async function recordNonPaidEvent(
     });
   } catch {
     return { status: 500, error: "payment webhook could not be applied" };
+  }
+
+  if (recorded.isNew || recorded.status === "claimed") {
+    try {
+      await markPaymentEventApplied(recorded.id);
+    } catch {
+      return { status: 500, error: "payment webhook could not be applied" };
+    }
   }
 
   return { status: 200 };

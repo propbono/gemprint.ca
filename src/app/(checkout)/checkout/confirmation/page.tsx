@@ -114,7 +114,11 @@ function PaymentStatus({
   if (paymentStatus === "failed") {
     return (
       <p className="rounded-lg bg-muted p-3 text-sm">
-        Your payment could not be completed — you can try again below.
+        Your payment could not be completed. Please{" "}
+        <a className="font-medium underline" href="mailto:orders@gemprint.ca">
+          contact us at orders@gemprint.ca
+        </a>{" "}
+        and we&apos;ll help you arrange payment.
       </p>
     );
   }
@@ -135,7 +139,6 @@ function resolveRetryProvider(
 ): string | null {
   const payable =
     order.paymentStatus === "unpaid" ||
-    order.paymentStatus === "failed" ||
     (order.paymentStatus === "pending" && cancelled === "1");
   if (!payable) return null;
 
@@ -156,6 +159,17 @@ function resolveRetryProvider(
 
 function orderNumberLabel(order: Order): string {
   return order.orderNumber ?? String(order.id);
+}
+
+/** Interac e-Transfer details appear only once the order is pending or paid. */
+function resolveInteracDetails(
+  order: Order,
+  orderNumber: string
+): ReturnType<typeof buildInteracDetails> | null {
+  const payable =
+    order.paymentStatus === "pending" || order.paymentStatus === "paid";
+  if (order.paymentProvider !== INTERAC_PROVIDER_ID || !payable) return null;
+  return buildInteracDetails({ orderNumber, totals: order.totals });
 }
 
 /** True when any item was flagged to email artwork over the 64 MB limit. */
@@ -259,9 +273,7 @@ export default async function ConfirmationPage({
     order.paymentStatus === "pending" &&
     cancelledParam !== "1" &&
     getPaymentProvider(order.paymentProvider)?.mode === "automatic";
-  const interacDetails = isInterac
-    ? buildInteracDetails({ orderNumber, totals: order.totals })
-    : null;
+  const interacDetails = resolveInteracDetails(order, orderNumber);
 
   return (
     <>

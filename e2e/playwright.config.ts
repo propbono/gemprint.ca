@@ -1,5 +1,6 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig } from "@playwright/test";
 import { assertStagingOnly, resolveBaseUrl } from "./support/env";
+import { stagingDevice, stagingUse } from "./support/playwright-options";
 
 const BASE_URL = resolveBaseUrl();
 
@@ -25,16 +26,11 @@ export default defineConfig({
     ["html", { open: "never", outputFolder: "./playwright-report" }],
   ],
   outputDir: "./test-results",
-  use: {
-    baseURL: BASE_URL,
-    trace: "retain-on-failure",
-    screenshot: "only-on-failure",
-    video: "retain-on-failure",
-  },
+  use: { ...stagingUse },
   projects: [
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+      use: { ...stagingDevice },
     },
   ],
 });
