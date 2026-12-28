@@ -1,11 +1,15 @@
 name: E2E (staging)
 
-# Staging-only end-to-end suite. Runs on pushes to `develop` (which deploys
-# staging) and manual dispatch — never on `main` or pull requests, so it can
-# never touch production or block PR review.
+# Staging-only end-to-end suite. Runs on the develop -> main promotion pull
+# request and manual dispatch — never on pushes to `develop` (those only deploy
+# staging) and never on ordinary PRs, so it can never touch production or block
+# unrelated PR review. The job guard below skips any PR whose head is not
+# `develop`, so only promotion PRs execute the suite; merging `develop` into
+# `main` therefore requires this suite to pass first.
 on:
-  push:
-    branches: [develop]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 concurrency:
@@ -18,11 +22,38 @@ permissions:
 jobs:
   e2e:
     name: Staging E2E
+    # Promotion-only guard: manual dispatch, or a PR whose head branch is
+    # `develop` (the develop -> main promotion PR). Ordinary PRs to `main`
+    # skip the job entirely.
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      # Resolve the commit that is actually deployed to staging. On a
+      # pull_request event `github.sha` is the synthetic merge commit, not the
+      # `develop` head that Vercel builds, so prefer the PR head SHA. On manual
+      # dispatch (which defaults to the default branch) resolve the current
+      # `develop` head instead of trusting `github.sha`.
+      - name: Resolve commit under test
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            sha="${{ github.event.pull_request.head.sha }}"
+          else
+            sha="$(gh api "repos/${{ github.repository }}/commits/develop" --jq .sha)"
+          fi
+          if [ -z "$sha" ] || [ "$sha" = "null" ]; then
+            echo "Could not resolve the develop head commit" >&2
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -36,15 +67,17 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      # Wait until the deployment serving staging reports the commit that
-      # triggered this run (bounded retries). Freshness comes from the public
-      # `/api/e2e/commit` probe, which returns the Vercel-injected commit SHA.
+      # Wait until the deployment serving staging reports the commit under
+      # test (bounded retries, ~10 minutes, so a staging deploy that never
+      # serves the `develop` head fails the promotion PR loudly). Freshness
+      # comes from the public `/api/e2e/commit` probe, which returns the
+      # Vercel-injected commit SHA.
       - name: Wait for the staging deployment of this commit
         run: node scripts/wait-for-staging-deploy.mjs
         env:
           E2E_BASE_URL: ${{ secrets.E2E_BASE_URL || 'https://staging.gemprint.ca' }}
           E2E_STAGING_BYPASS: ${{ secrets.E2E_STAGING_BYPASS }}
-          EXPECTED_COMMIT_SHA: ${{ github.sha }}
+          EXPECTED_COMMIT_SHA: ${{ steps.target.outputs.sha }}
 
       - name: Run staging E2E suite
         run: npm run e2e:staging
