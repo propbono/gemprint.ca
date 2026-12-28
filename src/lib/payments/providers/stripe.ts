@@ -190,8 +190,9 @@ async function persistPending(
 /**
  * Best-effort expiry of a Checkout Session we must not leave payable (the
  * pending claim was rejected because the order is already
- * paid/refunded/failed). A failure here changes nothing: no pending state was
- * written and the caller still returns its generic start error.
+ * paid/refunded/failed, or a total-scoped session replaced a stale pending
+ * one). A failure here changes nothing: no pending state was written and the
+ * caller still returns its generic start error.
  */
 async function expireSessionBestEffort(
   stripe: Stripe,
@@ -218,13 +219,14 @@ async function start(
 
   // The sum of the Checkout line items net of any discount coupon MUST equal
   // the server order total.
+  const lineItemSum = lineItems.reduce(
+    (acc, item) => acc + item.price_data.unit_amount,
+    0
+  );
+  const sessionTotalCents = lineItemSum - discountCents;
   const total = order.totals?.total;
   if (typeof total === "number" && Number.isFinite(total)) {
-    const sum = lineItems.reduce(
-      (acc, item) => acc + item.price_data.unit_amount,
-      0
-    );
-    if (sum - discountCents !== toCents(total)) {
+    if (sessionTotalCents !== toCents(total)) {
       return {
         kind: "error",
         message: "The order total does not match its line items.",
@@ -288,7 +290,7 @@ async function start(
         },
       },
       {
-        idempotencyKey: `order-${order.id}`,
+        idempotencyKey: `order-${order.id}-${sessionTotalCents}`,
       }
     );
   } catch {
@@ -312,8 +314,8 @@ async function start(
     // written and no paid reference was clobbered. The session we just created
     // is never handed to the browser on this path, and we expire it anyway so
     // it cannot stay payable. `failed` (a database error) keeps the session:
-    // the `order-<id>` idempotency key makes a retry return this same session,
-    // which must still be usable.
+    // the total-scoped `order-<id>-<total>` idempotency key makes a retry
+    // return this same session, which must still be usable.
     if (claim === "rejected") {
       await expireSessionBestEffort(stripe, session.id);
     }
@@ -321,6 +323,18 @@ async function start(
       kind: "error",
       message: "We could not start your payment — please try again.",
     };
+  }
+
+  const previousReference = order.paymentReference?.trim();
+  const previousIsStripe =
+    order.paymentProvider == null ||
+    order.paymentProvider === STRIPE_PROVIDER_ID;
+  if (
+    previousReference &&
+    previousReference !== session.id &&
+    previousIsStripe
+  ) {
+    await expireSessionBestEffort(stripe, previousReference);
   }
 
   return { kind: "redirect", url: session.url, reference: session.id };

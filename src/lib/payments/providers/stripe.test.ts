@@ -337,7 +337,7 @@ describe("stripeProvider.start", () => {
       orderNumber: "GEM-1530",
       brand: "gemprint",
     });
-    expect(options).toEqual({ idempotencyKey: "order-1" });
+    expect(options).toEqual({ idempotencyKey: "order-1-15086" });
 
     // The pending write is a single conditional UPDATE guarded on the order
     // still being unpaid/pending, with the session id as the reference.
@@ -560,6 +560,99 @@ describe("stripeProvider.start", () => {
     expect(mocks.couponsCreate.mock.calls[1][1]).toEqual({
       idempotencyKey: "order-1-discount-2500",
     });
+  });
+
+  it("scopes the Checkout Session idempotency key to the total and expires the stale pending session when the order total changes", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+    mocks.sessionsCreate
+      .mockResolvedValueOnce({
+        id: "cs_old",
+        url: "https://checkout.stripe.com/pay/cs_old",
+      })
+      .mockResolvedValueOnce({
+        id: "cs_new",
+        url: "https://checkout.stripe.com/pay/cs_new",
+      });
+
+    const orderBase = {
+      items: [
+        {
+          name: "Business Cards · 3.5 x 1.75",
+          description: "250 × 1 Side, Gloss AQ",
+          quantity: 250,
+          lineTotal: 100,
+        },
+      ],
+    };
+
+    await stripeProvider.start(
+      makeOrder({
+        ...orderBase,
+        totals: {
+          subtotal: 100,
+          discount: 20,
+          tax: 10.4,
+          shipping: 0,
+          total: 90.4,
+        },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+    const result = await stripeProvider.start(
+      makeOrder({
+        ...orderBase,
+        paymentProvider: "stripe",
+        paymentReference: "cs_old",
+        totals: {
+          subtotal: 100,
+          discount: 25,
+          tax: 9.75,
+          shipping: 0,
+          total: 84.75,
+        },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result).toEqual({
+      kind: "redirect",
+      url: "https://checkout.stripe.com/pay/cs_new",
+      reference: "cs_new",
+    });
+    expect(mocks.sessionsCreate.mock.calls[0][1]).toEqual({
+      idempotencyKey: "order-1-9040",
+    });
+    expect(mocks.sessionsCreate.mock.calls[1][1]).toEqual({
+      idempotencyKey: "order-1-8475",
+    });
+    expect(mocks.sessionsExpire).toHaveBeenCalledTimes(1);
+    expect(mocks.sessionsExpire).toHaveBeenCalledWith("cs_old");
+    expect(fakeOrders.rows.get(1)).toMatchObject({
+      paymentStatus: "pending",
+      paymentProvider: "stripe",
+      paymentReference: "cs_new",
+    });
+  });
+
+  it("reuses the still-current pending session without expiring it when the total is unchanged", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+    fakeOrders = seedOrders({
+      id: 1,
+      paymentStatus: "pending",
+      paymentProvider: "stripe",
+      paymentReference: "cs_123",
+    });
+
+    const result = await stripeProvider.start(
+      makeOrder({ paymentProvider: "stripe", paymentReference: "cs_123" }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result.kind).toBe("redirect");
+    expect(mocks.sessionsCreate.mock.calls[0][1]).toEqual({
+      idempotencyKey: "order-1-15086",
+    });
+    expect(mocks.sessionsExpire).not.toHaveBeenCalled();
   });
 
   it("refuses to mint a session when line items do not reconcile to the total", async () => {

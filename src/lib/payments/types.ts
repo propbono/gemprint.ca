@@ -40,6 +40,10 @@ export type PaymentOrderItem = {
 export type PaymentOrder = {
   id: number | string;
   orderNumber: string;
+  /** The rail currently recorded on the order, when any. */
+  paymentProvider?: string | null;
+  /** The session/order reference currently recorded on the order, when any. */
+  paymentReference?: string | null;
   totals?: {
     subtotal?: number | null;
     discount?: number | null;
