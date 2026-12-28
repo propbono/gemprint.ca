@@ -65,9 +65,7 @@ export function paypalFailureTypeLabel(
 ): string {
   if (type === "PAYMENT.CAPTURE.PENDING") return "Capture pending";
   if (type === "PAYMENT.CAPTURE.DENIED") return "Capture denied";
-  if (type === "CHECKOUT.ORDER.APPROVED" && outcome === "failed") {
-    return "Capture failed";
-  }
+  if (outcome === "failed") return "Capture failed";
   return type ?? "Unknown event";
 }
 

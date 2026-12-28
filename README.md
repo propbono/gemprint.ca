@@ -894,8 +894,12 @@ CAD, the gross matches `order.totals.total` (via `roundMoney`), and the purchase
 unit's `custom_id` (or `invoice_id`) matches this order does it call the shared
 `markOrderPaid` convergence point. Client-supplied amounts are never trusted;
 any mismatch or error leaves the order pending and the webhook remains the
-backstop. The whole capture/reconcile sequence shares one 8s overall deadline,
-so the confirmation page render stays bounded even when PayPal is slow.
+backstop. A permanent 4xx capture decline on this return trip records a
+terminal `failed` payment-event (deterministic synthetic event id, order id,
+PayPal order reference, attempted amount/currency) so it is auditable on the
+Payment panel without marking the order paid. The whole capture/reconcile
+sequence shares one 8s overall deadline, so the confirmation page render stays
+bounded even when PayPal is slow.
 
 **Abandoned return is still captured.** The same capture helper
 (`captureAndVerifyPaypalOrder`) is also triggered server-side by the verified

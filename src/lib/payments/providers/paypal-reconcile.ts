@@ -1,5 +1,6 @@
 import { roundMoney } from "@/lib/money";
 import { markOrderPaid } from "../mark-order-paid";
+import { recordPaymentEvent } from "../payment-events";
 import {
   PAYPAL_ORDER_CURRENCY,
   PAYPAL_PROVIDER_ID,
@@ -41,10 +42,13 @@ import {
  * Never trusts a client amount. The return-trip helper never throws: a missing
  * credential, network/timeout error, or any mismatch resolves to `"pending"`
  * so the confirmation page always renders while the webhook remains the
- * backstop. The webhook resolver treats a pre-capture amount/currency/identity
- * or non-approved-order mismatch, or a permanent 4xx capture decline, as
- * permanent (ignored 200, no capture) and only transient
- * token/network/5xx/429 failures as retryable (router 500).
+ * backstop. A permanent 4xx capture decline on the return trip records a
+ * terminal `failed` payment-event under a deterministic synthetic event id
+ * without marking the order paid. The webhook resolver treats a pre-capture
+ * amount/currency/identity or non-approved-order mismatch as permanent
+ * (ignored 200, no capture), records a permanent 4xx capture decline as a
+ * `failed` event, and only treats transient token/network/5xx/429 failures as
+ * retryable (router 500).
  *
  * The whole sequence shares ONE overall deadline (`PAYPAL_RECONCILE_TIMEOUT_MS`,
  * 8s): each REST call receives only the time remaining in that budget, so the
@@ -409,6 +413,32 @@ export async function captureAndVerifyPaypalOrder(
   }
 }
 
+async function recordReturnTripDecline(
+  order: PaypalReconcileOrder,
+  paypalOrderId: string | null | undefined
+): Promise<void> {
+  const trimmedOrderId =
+    typeof paypalOrderId === "string" ? paypalOrderId.trim() : "";
+  if (trimmedOrderId === "") return;
+  const total = order.totals?.total;
+  try {
+    await recordPaymentEvent({
+      provider: PAYPAL_PROVIDER_ID,
+      eventId: `paypal-return-capture-declined:${order.id}:${trimmedOrderId}`,
+      type: "failed",
+      orderId: order.id,
+      reference: trimmedOrderId,
+      gross:
+        typeof total === "number" && Number.isFinite(total) ? total : null,
+      currency: PAYPAL_ORDER_CURRENCY,
+      outcome: "failed",
+      status: "recorded",
+    });
+  } catch {
+    return;
+  }
+}
+
 export async function reconcilePaypalOrder(
   order: PaypalReconcileOrder,
   paypalOrderId: string | null | undefined,
@@ -419,7 +449,12 @@ export async function reconcilePaypalOrder(
     paypalOrderId,
     timeoutMs
   );
-  if (!captured.ok) return "pending";
+  if (!captured.ok) {
+    if (captured.reason === "permanent" && captured.cause === "declined") {
+      await recordReturnTripDecline(order, paypalOrderId);
+    }
+    return "pending";
+  }
   try {
     const result = await markOrderPaid(order.id, {
       provider: PAYPAL_PROVIDER_ID,

@@ -6,11 +6,15 @@ import {
 
 const mocks = vi.hoisted(() => ({
   markOrderPaid: vi.fn(),
+  recordPaymentEvent: vi.fn(),
   fetch: vi.fn(),
 }));
 
 vi.mock("../mark-order-paid", () => ({
   markOrderPaid: mocks.markOrderPaid,
+}));
+vi.mock("../payment-events", () => ({
+  recordPaymentEvent: mocks.recordPaymentEvent,
 }));
 
 const ACCESS_TOKEN = "A21_test_access_token";
@@ -96,6 +100,7 @@ beforeEach(() => {
     order: { id: 3 },
     alreadyPaid: false,
   });
+  mocks.recordPaymentEvent.mockResolvedValue({ isNew: true, id: 1 });
 });
 
 afterEach(() => {
@@ -220,6 +225,96 @@ describe("reconcilePaypalOrder", () => {
     expect(result).toBe("pending");
     expect(gets).toBe(1);
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+    expect(mocks.recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "paypal",
+        eventId: "paypal-return-capture-declined:3:PAYPAL-ORDER-1",
+        type: "failed",
+        orderId: 3,
+        reference: "PAYPAL-ORDER-1",
+        gross: 57.63,
+        currency: "cad",
+        outcome: "failed",
+        status: "recorded",
+      })
+    );
+  });
+
+  it("records a permanent capture decline as a failed payment event without marking paid", async () => {
+    routeFetch((url, init) => {
+      if ((init?.method ?? "GET") === "GET") {
+        return jsonResponse(approvedOrder());
+      }
+      return jsonResponse(
+        {
+          name: "UNPROCESSABLE_ENTITY",
+          details: [{ issue: "TRANSACTION_REFUSED" }],
+        },
+        422
+      );
+    });
+
+    const result = await reconcilePaypalOrder(ORDER, " PAYPAL-ORDER-1 ");
+
+    expect(result).toBe("pending");
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+    expect(mocks.recordPaymentEvent).toHaveBeenCalledWith({
+      provider: "paypal",
+      eventId: "paypal-return-capture-declined:3:PAYPAL-ORDER-1",
+      type: "failed",
+      orderId: 3,
+      reference: "PAYPAL-ORDER-1",
+      gross: 57.63,
+      currency: "cad",
+      outcome: "failed",
+      status: "recorded",
+    });
+  });
+
+  it("stays pending when recording a permanent decline fails", async () => {
+    routeFetch((url, init) => {
+      if ((init?.method ?? "GET") === "GET") {
+        return jsonResponse(approvedOrder());
+      }
+      return jsonResponse(
+        {
+          name: "UNPROCESSABLE_ENTITY",
+          details: [{ issue: "TRANSACTION_REFUSED" }],
+        },
+        422
+      );
+    });
+    mocks.recordPaymentEvent.mockRejectedValue(new Error("db down"));
+
+    const result = await reconcilePaypalOrder(ORDER, "PAYPAL-ORDER-1");
+
+    expect(result).toBe("pending");
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+  });
+
+  it("does not record a payment event for a pre-capture mismatch", async () => {
+    routeFetch((url) => {
+      if (url.endsWith("/v2/checkout/orders/PAYPAL-ORDER-1")) {
+        return jsonResponse(
+          approvedOrder({
+            purchase_units: [
+              {
+                custom_id: "3",
+                invoice_id: "GEM-1531",
+                amount: { currency_code: "CAD", value: "65.12" },
+                payments: { captures: [] },
+              },
+            ],
+          })
+        );
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+
+    const result = await reconcilePaypalOrder(ORDER, "PAYPAL-ORDER-1");
+
+    expect(result).toBe("pending");
+    expect(mocks.recordPaymentEvent).not.toHaveBeenCalled();
   });
 
   it("does not capture when the approved order amount mismatches the order total", async () => {

@@ -55,6 +55,9 @@ describe("isPaypalFailureEvent", () => {
         row({ type: "CHECKOUT.ORDER.APPROVED", outcome: "ignored" })
       )
     ).toBe(false);
+    expect(
+      isPaypalFailureEvent(row({ type: "failed", outcome: "failed" }))
+    ).toBe(true);
   });
 });
 
@@ -116,6 +119,7 @@ describe("paypalFailureTypeLabel", () => {
     expect(
       paypalFailureTypeLabel("CHECKOUT.ORDER.APPROVED", "failed")
     ).toBe("Capture failed");
+    expect(paypalFailureTypeLabel("failed", "failed")).toBe("Capture failed");
     expect(paypalFailureTypeLabel(null)).toBe("Unknown event");
   });
 });
