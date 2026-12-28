@@ -25,7 +25,7 @@ jobs:
     # Promotion-only guard: manual dispatch, or a PR whose head branch is
     # `develop` (the develop -> main promotion PR). Ordinary PRs to `main`
     # skip the job entirely.
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'develop'
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

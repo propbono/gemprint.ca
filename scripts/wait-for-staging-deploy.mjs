@@ -14,7 +14,8 @@
 //   E2E_DEPLOY_WAIT_ATTEMPTS  max poll attempts (default 60)
 //   E2E_DEPLOY_WAIT_DELAY_MS  delay between attempts (default 10000)
 
-const BASE_URL = (process.env.E2E_BASE_URL ?? "https://staging.gemprint.ca")
+const STAGING_HOST = "staging.gemprint.ca";
+const BASE_URL = (process.env.E2E_BASE_URL ?? `https://${STAGING_HOST}`)
   .trim()
   .replace(/\/+$/, "");
 const BYPASS = (process.env.E2E_STAGING_BYPASS ?? "").trim();
@@ -27,6 +28,22 @@ const writeErr = (text) => process.stderr.write(`${text}\n`);
 
 if (!EXPECTED) {
   writeErr("EXPECTED_COMMIT_SHA is not set");
+  process.exit(1);
+}
+
+let baseHost;
+try {
+  baseHost = new URL(BASE_URL).hostname.toLowerCase();
+} catch {
+  writeErr(
+    `E2E_BASE_URL is not a valid URL (${BASE_URL}). This probe is staging-only.`
+  );
+  process.exit(1);
+}
+if (baseHost !== STAGING_HOST) {
+  writeErr(
+    `Refusing to probe host "${baseHost}". This probe is staging-only and must only target ${STAGING_HOST} (never production gemprint.ca).`
+  );
   process.exit(1);
 }
 

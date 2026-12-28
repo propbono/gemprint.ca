@@ -57,8 +57,9 @@ export async function login(
 export async function logout(page: Page): Promise<void> {
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out" }).click();
-  // Logout navigates back to the home page; re-open the account page to
-  // confirm the signed-out state.
+  // Wait for the client-side redirect home to finish (and the session-clearing
+  // request to settle) before re-opening the account page.
+  await page.waitForURL((url) => url.pathname === "/", { timeout: 30_000 });
   await page.goto("/account");
   await expect(page.getByRole("tab", { name: "Sign in" })).toBeVisible();
 }
