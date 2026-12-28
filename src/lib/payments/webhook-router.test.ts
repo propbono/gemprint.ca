@@ -295,6 +295,21 @@ describe("handlePaymentWebhook", () => {
     expect(mocks.markPaymentEventApplied).not.toHaveBeenCalled();
   });
 
+  it("returns 500 when marking a paid event applied fails", async () => {
+    mocks.markPaymentEventApplied.mockRejectedValue(new Error("db down"));
+    registerPaymentProvider(
+      makeProvider(async () => paidEvent({ gross: 100 }))
+    );
+
+    const result = await handlePaymentWebhook("fake", request, "{}");
+
+    expect(result).toEqual({
+      status: 500,
+      error: "payment webhook could not be applied",
+    });
+    expect(mocks.markOrderPaid).toHaveBeenCalledTimes(1);
+  });
+
   it("re-attempts a claimed duplicate on the retry after a failed apply", async () => {
     mocks.recordPaymentEvent
       .mockResolvedValueOnce({ isNew: true, id: 1 })

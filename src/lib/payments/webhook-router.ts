@@ -145,7 +145,12 @@ async function handlePaidOutcome(
     return { status: 500, error: applied.error };
   }
 
-  await markPaymentEventApplied(claimed.id).catch(() => {});
+  try {
+    await markPaymentEventApplied(claimed.id);
+  } catch {
+    return { status: 500, error: "payment webhook could not be applied" };
+  }
+
   return { status: 200 };
 }
 
