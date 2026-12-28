@@ -3,7 +3,7 @@
  * Fetch + snapshot SinaLite's public pricing catalogue for gemprint.ca.
  *
  * Reads the anonymous pricing API (https://liveapi.sinalite.com, store 6 =
- * Canada) for the 7 launch categories (16 SKUs) and writes a curated snapshot to
+ * Canada) for the 8 launch categories (20 SKUs) and writes a curated snapshot to
  * `src/data/sinalite-catalog.json`. The snapshot seeds the Payload `products`
  * collection (option groups + the SKU's `basePrice` "from" price); runtime
  * storefront prices come from the stored `product-prices` matrix, so the
@@ -21,7 +21,7 @@
  *                                    (the cheapest reachable combination, found
  *                                    by pricing options against the live engine)
  *
- * The snapshot is curated: only the 7 launch categories (16 SKUs) (not all 192 SKUs) and
+ * The snapshot is curated: only the 8 launch categories (20 SKUs) (not all 192 SKUs) and
  * only the sizes / fold types / finishes the site actually shows (not, say,
  * all 16 flyer sizes or all 74 banner sizes). See CURATION below.
  */
@@ -37,7 +37,7 @@ const OUT_PATH = resolve(
 );
 
 /**
- * Storefront product definitions (the 7 launch categories). Each product maps to
+ * Storefront product definitions (the 8 launch categories). Each product maps to
  * one or more SinaLite SKUs ("variants"). `category` is the gemprint.ca
  * category slug (src/utils/constants.tsx).
  */
@@ -101,6 +101,17 @@ const PRODUCTS = [
     category: "ncr-forms",
     variants: [{ sinaLiteProductId: 5547, name: "20lb Uncoated" }],
   },
+  {
+    slug: "door-hangers",
+    name: "Door Hangers",
+    category: "door-hangers",
+    variants: [
+      { sinaLiteProductId: 69, name: "14pt + AQ" },
+      { sinaLiteProductId: 70, name: "14pt + UV (High Gloss)" },
+      { sinaLiteProductId: 71, name: "14pt + Matte Finish" },
+      { sinaLiteProductId: 72, name: "13pt Enviro Uncoated" },
+    ],
+  },
 ];
 
 /**
@@ -146,6 +157,13 @@ const CURATION = {
   // Pull-up banner and NCR forms: keep every option.
   103: {},
   5547: {},
+  // Door hangers: both sizes (8.5 x 3.5 and 4.25 x 11) and both bindery
+  // hole/slit options are shown; bundling is limited to "No bundling" like
+  // the other launch categories (packaging is not a product choice).
+  69: { Bundling: [80] },
+  70: { Bundling: [80] },
+  71: { Bundling: [80] },
+  72: { Bundling: [80] },
 };
 
 const productIds = new Set(

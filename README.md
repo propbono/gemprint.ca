@@ -535,7 +535,7 @@ to the default Payload dashboard.
 
 ### SinaLite catalogue snapshot & product seed
 
-The storefront catalogue (7 launch categories) is sourced from SinaLite's public pricing
+The storefront catalogue (8 launch categories) is sourced from SinaLite's public pricing
 API and cached in `src/data/sinalite-catalog.json`. The snapshot only **seeds** the
 `products` collection (each SKU's option groups plus its `basePrice`, the
 minimum-configuration "from" price) — runtime prices come from the sparse
@@ -551,7 +551,7 @@ npm run seed:products    # idempotently upsert products + product-categories int
   deps). It fetches `GET /product`, `GET /product/{id}/6` (option lists) and
   `POST /price/{id}/6` (the minimum-configuration "from" price per SKU), then
   writes the snapshot. The snapshot is
-  **curated**: only the 7 launch categories (16 SKUs) and only the sizes / finishes the site shows
+  **curated**: only the 8 launch categories (20 SKUs) and only the sizes / finishes the site shows
   (not all 192 SKUs, not all 16 flyer sizes). Re-run it and commit the result whenever
   the catalogue changes.
 - `seed:products` runs `src/payload/seed-products.mjs` through Payload's local API
@@ -596,6 +596,15 @@ npm run seed:products    # idempotently upsert products + product-categories int
   start with no cached prices; the nightly price refresh and the on-demand
   write-through price cache populates their `product_prices` rows from SinaLite
   (cached prices are keyed per product, never reused from the 14pt products).
+- **Door Hangers category (8th launch category).** Door Hangers (SKUs 69–72:
+  `14pt + AQ`, `14pt + UV (High Gloss)`, `14pt + Matte Finish`, `13pt Enviro
+  Uncoated`) are seeded like the other categories — two sizes (8.5 x 3.5 and
+  4.25 x 11), printed sides, coating, bindery (doorknob hole/slit), bundling
+  (no-bundling only) and turnaround. The category seeds a per-product `markup`
+  of **1.9** (`SEED_MARKUPS` in `src/payload/product-seed.mjs`), applied when a
+  door-hanger product is created and on upsert only when the product has no
+  explicit markup yet, so an operator's per-product markup edit is never
+  clobbered. Every other category keeps the `pricing` global's `defaultMarkup`.
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
   existing snapshot untouched — this only affects re-seeding products/`basePrice`;
   runtime prices keep coming from the sparse `product-prices` cache (see

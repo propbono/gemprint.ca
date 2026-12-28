@@ -17,7 +17,8 @@
     "ncr-forms": [
       "/images/products/ncr-forms.webp",
       "/images/products/ncr-forms-detail.webp"
-    ]
+    ],
+    "door-hangers": ["/images/categories/category-door-hangers.webp"]
   },
   "products": {
     "business-cards-16pt-aq": [
@@ -32,6 +33,16 @@
     "4mm-coroplast-yard-signs": [
       "/images/products/lawn-signs.webp",
       "/images/categories/category-real-estate-signs.webp"
+    ],
+    "door-hangers-14pt-aq": ["/images/products/door-hangers-14pt-aq.webp"],
+    "door-hangers-14pt-uv-high-gloss": [
+      "/images/products/door-hangers-14pt-uv-high-gloss.webp"
+    ],
+    "door-hangers-14pt-matte-finish": [
+      "/images/products/door-hangers-14pt-matte-finish.webp"
+    ],
+    "door-hangers-13pt-enviro-uncoated": [
+      "/images/products/door-hangers-13pt-enviro-uncoated.webp"
     ]
   },
   "categoryCards": {
@@ -41,6 +52,7 @@
     "brochures": "/images/categories/category-brochures.webp",
     "banners-signage": "/images/categories/category-banners.webp",
     "real-estate-signs": "/images/categories/category-real-estate-signs.webp",
-    "ncr-forms": "/images/products/ncr-forms.webp"
+    "ncr-forms": "/images/products/ncr-forms.webp",
+    "door-hangers": "/images/categories/category-door-hangers.webp"
   }
 }

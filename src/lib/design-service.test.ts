@@ -34,6 +34,7 @@ describe("resolveDesignFee", () => {
     expect(resolveDesignFee({ slug: "postcards" })).toBe(49);
     expect(resolveDesignFee({ slug: "brochures" })).toBe(49);
     expect(resolveDesignFee({ slug: "ncr-forms" })).toBe(49);
+    expect(resolveDesignFee({ slug: "door-hangers" })).toBe(49);
     expect(resolveDesignFee({ slug: "promotional-products" })).toBe(49);
     expect(resolveDesignFee({ slug: "brand-new" })).toBe(49);
     expect(resolveDesignFee(null)).toBe(49);
@@ -53,6 +54,7 @@ describe("resolveDesignFee", () => {
     expect(DESIGN_FEE_BY_SLUG.flyers).toBe(40);
     expect(DESIGN_FEE_BY_SLUG["real-estate-signs"]).toBe(40);
     expect(DESIGN_FEE_BY_SLUG["banners-signage"]).toBe(40);
+    expect(DESIGN_FEE_BY_SLUG["door-hangers"]).toBe(49);
   });
 });
 

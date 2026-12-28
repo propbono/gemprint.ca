@@ -9,6 +9,7 @@ import {
   paperFinishFor,
   runProductSeed,
   seedDesignFeeFor,
+  seedMarkupFor,
   sortOptionGroups,
 } from "./product-seed.mjs";
 
@@ -43,9 +44,10 @@ describe("buildSeedPlan", () => {
       "real-estate-signs",
       "banners-signage",
       "ncr-forms",
+      "door-hangers",
     ]);
-    expect(plan.products).toHaveLength(16);
-    expect(new Set(plan.products.map((product) => product.slug)).size).toBe(16);
+    expect(plan.products).toHaveLength(20);
+    expect(new Set(plan.products.map((product) => product.slug)).size).toBe(20);
     const businessCardSlugs = plan.products
       .filter((product) => product.categorySlug === "business-cards")
       .map((product) => product.slug);
@@ -56,6 +58,15 @@ describe("buildSeedPlan", () => {
       "business-cards-16pt-uv",
       "business-cards-18pt-matte-silk-lamination",
       "business-cards-18pt-gloss-lamination",
+    ]);
+    const doorHangerSlugs = plan.products
+      .filter((product) => product.categorySlug === "door-hangers")
+      .map((product) => product.slug);
+    expect(doorHangerSlugs).toEqual([
+      "door-hangers-14pt-aq",
+      "door-hangers-14pt-uv-high-gloss",
+      "door-hangers-14pt-matte-finish",
+      "door-hangers-13pt-enviro-uncoated",
     ]);
   });
 
@@ -71,7 +82,21 @@ describe("buildSeedPlan", () => {
       "real-estate-signs": 40,
       "banners-signage": 40,
       "ncr-forms": 49,
+      "door-hangers": 49,
     });
+  });
+
+  it("seeds door-hanger markup 1.9 and leaves other categories null", () => {
+    expect(seedMarkupFor("door-hangers")).toBe(1.9);
+    expect(seedMarkupFor("business-cards")).toBeNull();
+    expect(seedMarkupFor("ncr-forms")).toBeNull();
+    for (const product of plan.products) {
+      if (product.categorySlug === "door-hangers") {
+        expect(product.seedMarkup).toBe(1.9);
+      } else {
+        expect(product.seedMarkup).toBeNull();
+      }
+    }
   });
 
   it("defaults unknown category slugs to $49", () => {
@@ -199,6 +224,27 @@ describe("option group ordering & labels", () => {
       "Coating",
       "Parts",
       "Variable Numbering",
+      "Turnaround",
+      "Quantity",
+    ]);
+  });
+
+  it("orders door hangers size → sides → coating → bindery → bundling", () => {
+    expect(groupLabels("door-hangers-14pt-aq")).toEqual([
+      "Size",
+      "Printed Sides",
+      "Coating",
+      "Bindery",
+      "Bundling",
+      "Turnaround",
+      "Quantity",
+    ]);
+    expect(groupLabels("door-hangers-13pt-enviro-uncoated")).toEqual([
+      "Size",
+      "Printed Sides",
+      "Coating",
+      "Bindery",
+      "Bundling",
       "Turnaround",
       "Quantity",
     ]);
@@ -453,9 +499,9 @@ describe("runProductSeed (create-missing)", () => {
     const stats = await runProductSeed(payload, { mode: "create-missing" });
 
     expect(stats.skipped).toBe(false);
-    expect(stats.productsCreated).toBe(16);
-    expect(stats.categoriesCreated).toBe(7);
-    expect(create).toHaveBeenCalledTimes(23);
+    expect(stats.productsCreated).toBe(20);
+    expect(stats.categoriesCreated).toBe(8);
+    expect(create).toHaveBeenCalledTimes(28);
     const categoryCreates = create.mock.calls
       .map(
         (call) =>
@@ -469,6 +515,25 @@ describe("runProductSeed (create-missing)", () => {
     ).toMatchObject({ "business-cards": 25, flyers: 40, postcards: 49 });
     expect(payload.db.commitTransaction).toHaveBeenCalledWith("tx-1");
     expect(payload.db.rollbackTransaction).not.toHaveBeenCalled();
+
+    // The seeded markup is applied on the create path: door hangers get 1.9,
+    // every other category keeps the global default (no `markup` key).
+    const doorHangerIds = new Set(["69", "70", "71", "72"]);
+    const productCreates = create.mock.calls
+      .map((call) => call[0])
+      .filter((call) => call.collection === "products");
+    const doorHangerCreates = productCreates.filter((call) =>
+      doorHangerIds.has(call.data.sinaLiteProductId)
+    );
+    expect(doorHangerCreates).toHaveLength(4);
+    for (const call of doorHangerCreates) {
+      expect(call.data.markup).toBe(1.9);
+    }
+    for (const call of productCreates.filter(
+      (c) => !doorHangerIds.has(c.data.sinaLiteProductId)
+    )) {
+      expect(call.data.markup).toBeUndefined();
+    }
   });
 
   it("refreshes the design fee on existing categories in upsert mode only", async () => {
@@ -506,6 +571,54 @@ describe("runProductSeed (create-missing)", () => {
       })
     );
     expect(stats.categoriesUpdated).toBe(1);
+  });
+
+  it("applies seeded door-hanger markup on upsert only when the product has none", async () => {
+    const run = async (existingMarkup: number | null) => {
+      const update = vi.fn(
+        async ({ data }: { data: Record<string, unknown> }) => ({
+          ...data,
+        })
+      );
+      const payload = {
+        find: async ({ collection }: { collection: string }) => ({
+          docs:
+            collection === "product-categories"
+              ? [{ id: 11, slug: "door-hangers" }]
+              : [
+                  {
+                    id: 21,
+                    slug: "door-hangers-14pt-aq",
+                    markup: existingMarkup,
+                  },
+                ],
+        }),
+        create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+          id: 99,
+          ...data,
+        })),
+        update,
+        db: {
+          beginTransaction: vi.fn(async () => "tx-1"),
+          commitTransaction: vi.fn(async () => {}),
+          rollbackTransaction: vi.fn(async () => {}),
+        },
+      };
+      await runProductSeed(payload, { mode: "upsert" });
+      return update.mock.calls
+        .map(
+          (call) =>
+            call[0] as { collection: string; data: Record<string, unknown> }
+        )
+        .filter((call) => call.collection === "products")[0];
+    };
+
+    // No explicit markup yet → the seed fills in 1.9.
+    expect(await run(null)).toMatchObject({ data: { markup: 1.9 } });
+
+    // An operator already set a markup → the seed leaves it untouched.
+    const withOperatorMarkup = await run(2);
+    expect(withOperatorMarkup.data.markup).toBeUndefined();
   });
 
   it("rolls back the transaction when a create fails partway", async () => {
