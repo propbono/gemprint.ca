@@ -23,8 +23,8 @@ export async function adminLogin(
   password: string
 ): Promise<void> {
   await page.goto("/admin/login");
-  await page.locator('input[type="email"]').first().fill(email);
-  await page.locator('input[type="password"]').first().fill(password);
+  await page.locator('input[name="email"]').first().fill(email);
+  await page.locator('input[name="password"]').first().fill(password);
   await page.getByRole("button", { name: /^(log ?in|login)$/i }).click();
   await expect(page).toHaveURL(/\/admin(?!\/login)/, { timeout: 30_000 });
   await expect(page.getByText(/dashboard|collections/i).first()).toBeVisible({

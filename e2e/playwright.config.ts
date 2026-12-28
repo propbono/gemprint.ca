@@ -26,7 +26,16 @@ export default defineConfig({
     ["html", { open: "never", outputFolder: "./playwright-report" }],
   ],
   outputDir: "./test-results",
-  use: { ...stagingUse },
+  use: {
+    ...stagingUse,
+    // Fail fast on a missing/broken selector instead of eating the whole
+    // per-test timeout: actions and navigations get bounded budgets, and
+    // individual assertions carry their own explicit timeouts where a real
+    // async step (price quote, artwork upload, payment redirect) legitimately
+    // needs longer.
+    actionTimeout: 15_000,
+    navigationTimeout: 30_000,
+  },
   projects: [
     {
       name: "chromium",
