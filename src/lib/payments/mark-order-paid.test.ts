@@ -109,6 +109,26 @@ describe("markOrderPaid", () => {
     expect(mocks.claimOrderPaid).not.toHaveBeenCalled();
   });
 
+  it.each(["refunded", "failed"] as const)(
+    "is a no-op for a terminal %s order (non-payable)",
+    async (paymentStatus) => {
+      const { payload } = makePayload(fakeOrder({ paymentStatus }));
+      mocks.getPayload.mockResolvedValue(payload);
+
+      const result = await markOrderPaid(1, {
+        provider: "stripe",
+        reference: "pi_123",
+      });
+
+      expect(result).toMatchObject({
+        ok: true,
+        alreadyPaid: true,
+        order: { paymentStatus },
+      });
+      expect(mocks.claimOrderPaid).not.toHaveBeenCalled();
+    }
+  );
+
   it("returns already-paid before amount reconciliation for a non-matching replay", async () => {
     const { payload } = makePayload(
       fakeOrder({

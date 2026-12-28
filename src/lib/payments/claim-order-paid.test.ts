@@ -35,9 +35,10 @@ describe("claimOrderPaid", () => {
     expect(result).toEqual({ claimed: true });
 
     const [sql, params] = client.query.mock.calls[0];
-    // The atomic guard is the WHERE clause: a row already paid never matches.
+    // The atomic guard is the WHERE clause: only legal pre-paid states
+    // (`unpaid`, `pending`) match; `paid`, `refunded`, and `failed` never do.
     expect(sql).toContain('UPDATE "orders"');
-    expect(sql).toContain("\"payment_status\" <> 'paid'");
+    expect(sql).toContain("\"payment_status\" IN ('unpaid', 'pending')");
     expect(sql).toContain('RETURNING "id"');
     // The claim never touches Wave-owned invoice state.
     expect(sql).not.toContain("invoice_status");
