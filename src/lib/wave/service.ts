@@ -18,10 +18,15 @@
  *   never double-records; only a definitive Wave failure clears the intent.
  */
 
-import { roundMoney } from "@/lib/money";
+import { parseMoneyValue, roundMoney } from "@/lib/money";
 import { sendInvoiceReady } from "@/lib/emails";
 import { clientEmailAddress } from "@/lib/emails/recipient";
 import type { Address, Client, Order } from "@/payload-types";
+import {
+  affectedRowCount,
+  poolFromPayload,
+  withPoolClient,
+} from "@/lib/db/postgres-pool";
 import { getPayload } from "payload";
 import config from "../../../payload.config";
 import { isWaveEnabled, waveBusinessId, waveConfigured } from "./client";
@@ -81,26 +86,6 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
-type SlotQueryResult = {
-  rows?: unknown[];
-  rowCount?: number | null;
-};
-
-type SlotPoolClient = {
-  query(text: string, values?: unknown[]): Promise<SlotQueryResult>;
-  release(): void;
-};
-
-type SlotPool = {
-  connect(): Promise<SlotPoolClient>;
-};
-
-function slotPoolFrom(payload: Payload): SlotPool | null {
-  const db = payload.db as unknown as { pool?: SlotPool } | null | undefined;
-  const pool = db?.pool;
-  return pool && typeof pool.connect === "function" ? pool : null;
-}
-
 type SlotStatementResult =
   | { outcome: "changed" }
   | { outcome: "unchanged" }
@@ -117,26 +102,23 @@ async function runSlotStatement(
   sql: string,
   values: unknown[]
 ): Promise<SlotStatementResult> {
-  const pool = slotPoolFrom(payload);
+  const pool = poolFromPayload(payload);
   if (!pool) {
     throw new Error("Wave slot claims require a Postgres connection pool");
   }
-  const client = await pool.connect();
-  try {
-    const result = await client.query(sql, values);
-    const rowCount =
-      typeof result.rowCount === "number"
-        ? result.rowCount
-        : Array.isArray(result.rows)
-          ? result.rows.length
-          : 0;
-    return rowCount > 0 ? { outcome: "changed" } : { outcome: "unchanged" };
-  } catch (error) {
-    if (isUniqueViolation(error)) return { outcome: "unique-violation" };
-    throw error;
-  } finally {
-    client.release();
-  }
+  return withPoolClient(pool, async (client) => {
+    try {
+      const result = await client.query(sql, values);
+      return affectedRowCount(result) > 0
+        ? { outcome: "changed" as const }
+        : { outcome: "unchanged" as const };
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        return { outcome: "unique-violation" as const };
+      }
+      throw error;
+    }
+  });
 }
 
 function nextInvoiceNumberAfter(number: string): string {
@@ -260,17 +242,6 @@ export function orderInvoiceStatusForWaveStatus(
 
 function nonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
-}
-
-function waveMoneyToNumber(value: unknown): number | null {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : null;
-  }
-  if (typeof value === "string" && value.trim().length > 0) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
 }
 
 /** Every Wave id the service needs must be filled in for invoicing to run. */
@@ -1841,7 +1812,7 @@ async function reconcilePendingPayment(
   if (!result.ok) return { state: "unknown", error: result.error.message };
 
   const invoice = result.data.invoice;
-  const amountPaid = waveMoneyToNumber(invoice?.amountPaid?.value);
+  const amountPaid = parseMoneyValue(invoice?.amountPaid?.value);
   const storedAttempt = order.wavePaymentAttemptedAmount;
   const attemptTotal =
     typeof storedAttempt === "number" &&

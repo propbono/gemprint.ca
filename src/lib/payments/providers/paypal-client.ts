@@ -11,6 +11,8 @@
  * `PAYPAL_ENVIRONMENT=live` to target `https://api-m.paypal.com`.
  */
 
+import { parseMoneyValue } from "@/lib/money";
+
 export const PAYPAL_PROVIDER_ID = "paypal";
 
 /** The single currency this store quotes and charges in. */
@@ -109,14 +111,7 @@ export async function fetchPaypalAccessToken(
 
 /** Parse a PayPal decimal money string (e.g. "150.86") to a number, or null. */
 export function parsePaypalAmountValue(value: unknown): number | null {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : null;
-  }
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (trimmed === "") return null;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : null;
+  return parseMoneyValue(value);
 }
 
 /** A PayPal money shape (`amount`), shared by the provider and reconciler. */
