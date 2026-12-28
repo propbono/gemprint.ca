@@ -61,12 +61,7 @@ test.describe("operator order-status flow and email log", () => {
     await waitForJobStatus(adminPage, orderId, "paid");
     await adminPage.waitForLoadState("load");
 
-    await changeJobStatus(
-      adminPage,
-      orderId,
-      "In production",
-      "in_production"
-    );
+    await changeJobStatus(adminPage, orderId, "In production", "in_production");
     await changeJobStatus(adminPage, orderId, "Shipped", "shipped");
     await waitForEmailStatus(
       adminPage,
@@ -108,8 +103,7 @@ test.describe("operator order-status flow and email log", () => {
           async () => {
             const rows = await orderEmails(adminPage, orderId);
             return (
-              rows.find((row) => row.type === "shipped-tracking")?.attempts ??
-              0
+              rows.find((row) => row.type === "shipped-tracking")?.attempts ?? 0
             );
           },
           { timeout: 60_000 }
