@@ -11,9 +11,9 @@
 
 import { roundMoney } from "@/lib/money";
 import {
+  WaveError,
   type WaveOperationOptions,
   type WaveOperationResult,
-  WaveError,
   runWaveOperation,
 } from "./client";
 import type {

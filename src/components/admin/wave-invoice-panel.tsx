@@ -1,5 +1,6 @@
 "use client";
 
+import { INVOICE_CLAIM_SENTINEL } from "@/lib/wave/sentinels";
 import {
   Button,
   toast,
@@ -8,7 +9,6 @@ import {
   useForm,
 } from "@payloadcms/ui";
 import { useCallback, useState } from "react";
-import { INVOICE_CLAIM_SENTINEL } from "@/lib/wave/sentinels";
 
 /**
  * Operator-facing Wave invoicing actions, rendered as a `ui` field in the

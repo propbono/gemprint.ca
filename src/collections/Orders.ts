@@ -8,9 +8,8 @@ import {
 import { orderArtworkEndpoints } from "../payload/order-artwork-endpoints";
 import { orderCatalogueEndpoints } from "../payload/order-catalogue-endpoints";
 import { applyOrderCreateDefaults } from "../payload/order-defaults";
-import { orderEmailEndpoints } from "../payload/order-email-endpoints";
-import { orderPaymentEventsEndpoints } from "../payload/order-payment-events-endpoints";
 import { preventDeletingPaidOrInvoicedOrder } from "../payload/order-delete-guard";
+import { orderEmailEndpoints } from "../payload/order-email-endpoints";
 import {
   preserveReadOnlyOrderFields,
   recalculateOrderItems,
@@ -20,6 +19,7 @@ import {
   assignOrderNumberBeforeValidate,
   validateOrderNumber,
 } from "../payload/order-number";
+import { orderPaymentEventsEndpoints } from "../payload/order-payment-events-endpoints";
 import { orderQuoteEndpoints } from "../payload/order-quote-endpoints";
 import { sendOrderStatusEmails } from "../payload/order-status-emails";
 import { orderStatusEndpoints } from "../payload/order-status-endpoints";

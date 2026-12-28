@@ -1,3 +1,6 @@
+import { computeTotals } from "@/lib/checkout";
+import { resolveDesignFee } from "@/lib/design-service";
+import { roundMoney } from "@/lib/money";
 import {
   type CatalogItemFields,
   catalogItemFields,
@@ -7,17 +10,14 @@ import {
   optionLabelsForIds,
   relationshipId,
 } from "@/lib/order-items";
-import { resolveDesignFee } from "@/lib/design-service";
-import { computeTotals } from "@/lib/checkout";
-import { roundMoney } from "@/lib/money";
 import {
   type StoredPriceRow,
   storedCombinationPrice,
 } from "@/lib/prices/storefront-prices";
 import {
   DEFAULT_MARKUP,
-  resolveMarkup,
   type StorefrontOptionGroup,
+  resolveMarkup,
 } from "@/lib/storefront";
 import type { CollectionBeforeChangeHook, Payload } from "payload";
 import { ValidationError } from "payload";

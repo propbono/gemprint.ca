@@ -18,25 +18,24 @@
  *   never double-records; only a definitive Wave failure clears the intent.
  */
 
-import { parseMoneyValue, roundMoney } from "@/lib/money";
-import { sendInvoiceReady } from "@/lib/emails";
-import { clientEmailAddress } from "@/lib/emails/recipient";
-import type { Address, Client, Order } from "@/payload-types";
 import {
   affectedRowCount,
   poolFromPayload,
   withPoolClient,
 } from "@/lib/db/postgres-pool";
+import { sendInvoiceReady } from "@/lib/emails";
+import { clientEmailAddress } from "@/lib/emails/recipient";
+import { parseMoneyValue, roundMoney } from "@/lib/money";
+import type { Address, Client, Order } from "@/payload-types";
 import { getPayload } from "payload";
 import config from "../../../payload.config";
 import { isWaveEnabled, waveBusinessId, waveConfigured } from "./client";
-import { INVOICE_CLAIM_SENTINEL, PAYMENT_INTENT_SENTINEL } from "./sentinels";
 import {
   buildInvoiceInputFromOrder,
   business,
   computeNextInvoiceNumber,
-  formatInvoiceNumber,
   customerCreate,
+  formatInvoiceNumber,
   getInvoice,
   invoiceCreate,
   invoicePaymentCreateManual,
@@ -47,6 +46,7 @@ import {
   moneyToDecimalString,
   toIsoDate,
 } from "./queries";
+import { INVOICE_CLAIM_SENTINEL, PAYMENT_INTENT_SENTINEL } from "./sentinels";
 import type {
   InvoiceCreateData,
   WaveAddressInput,

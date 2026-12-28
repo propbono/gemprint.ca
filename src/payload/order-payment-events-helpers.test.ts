@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type PaymentEventRow,
   failureTypeLabel,
   formatAttemptAmount,
   formatReceivedAt,
@@ -11,7 +12,6 @@ import {
   providerLabel,
   selectFailureAttempts,
   toPaymentEventRow,
-  type PaymentEventRow,
 } from "./order-payment-events-helpers";
 
 function row(overrides: Partial<PaymentEventRow> = {}): PaymentEventRow {

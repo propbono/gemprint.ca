@@ -43,7 +43,6 @@
  * matters — none of them own these fields.
  */
 
-import { type Payload, getPayload } from "payload";
 import {
   type DbPool,
   type DbPoolClient,
@@ -51,6 +50,7 @@ import {
   poolFromPayload,
   withPoolClient,
 } from "@/lib/db/postgres-pool";
+import { type Payload, getPayload } from "payload";
 import config from "../../../../payload.config";
 
 /**

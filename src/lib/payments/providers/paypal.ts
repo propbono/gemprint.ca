@@ -10,6 +10,7 @@ import type {
   PaymentStartContext,
   PaymentStartResult,
 } from "../types";
+import { checkoutConfirmationUrls, checkoutOrigin } from "./checkout-urls";
 import {
   PAYPAL_API_TIMEOUT_MS,
   PAYPAL_ORDER_CURRENCY,
@@ -24,7 +25,6 @@ import {
 } from "./paypal-client";
 import { captureAndVerifyPaypalOrder } from "./paypal-reconcile";
 import { type PendingClaimOutcome, claimPendingOrder } from "./pending-write";
-import { checkoutConfirmationUrls, checkoutOrigin } from "./checkout-urls";
 
 export {
   PAYPAL_API_TIMEOUT_MS,

@@ -12,11 +12,12 @@ import type { StorefrontOptionGroup } from "./storefront";
  * to one of that product's option values (`resolveConfigSeed`), otherwise the
  * card links to the product page without a seed.
  *
- * Copy is taken verbatim from the kit (category eyebrows, descriptions,
- * feature bands and product card descriptions) — no new claims or prices.
- * Categories the kit does not cover (ncr-forms, promotional-products,
- * election-signs, door-hangers) fall back to the existing repo constants on
- * the page; door-hangers copy was authored in-repo (no new claims or prices).
+ * Copy for the kit categories is taken verbatim from the kit (category
+ * eyebrows, descriptions, feature bands and product card descriptions) — no
+ * new claims or prices. The door-hangers entry was authored in-repo in the
+ * same voice (also no new claims or prices). Categories the kit does not cover
+ * (ncr-forms, promotional-products, election-signs) fall back to the existing
+ * repo constants on the page.
  */
 export type CategorySeed = {
   size?: string;
