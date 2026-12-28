@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   getPayload: vi.fn(),
   sessionsCreate: vi.fn(),
   sessionsExpire: vi.fn(),
+  couponsCreate: vi.fn(),
   Stripe: vi.fn(),
 }));
 
@@ -37,6 +38,7 @@ function mockStripeConstructor() {
     checkout: {
       sessions: { create: mocks.sessionsCreate, expire: mocks.sessionsExpire },
     },
+    coupons: { create: mocks.couponsCreate },
   };
 }
 vi.mock("payload", async (importOriginal) => {
@@ -78,6 +80,7 @@ beforeEach(() => {
     url: "https://checkout.stripe.com/pay/cs_123",
   });
   mocks.sessionsExpire.mockResolvedValue({ id: "cs_123", status: "expired" });
+  mocks.couponsCreate.mockResolvedValue({ id: "coupon_123" });
   fakeOrders = seedOrders(
     { id: 1, paymentStatus: "unpaid" },
     { id: 3, paymentStatus: "unpaid" }
@@ -427,6 +430,18 @@ describe("stripeProvider.start", () => {
     expect(afterSubmit).not.toMatch(/https?:\/\//i);
   });
 
+  it("omits discounts when the order has no discount", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+
+    await stripeProvider.start(makeOrder(), {
+      requestOrigin: "https://gemprint.ca",
+    });
+
+    const [params] = mocks.sessionsCreate.mock.calls[0];
+    expect(params).not.toHaveProperty("discounts");
+    expect(mocks.couponsCreate).not.toHaveBeenCalled();
+  });
+
   it("uses the configured statement descriptor suffix", async () => {
     vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
     vi.stubEnv("STRIPE_STATEMENT_SUFFIX", "gemprint");
@@ -453,6 +468,49 @@ describe("stripeProvider.start", () => {
       kind: "error",
       message: "We could not start your payment — please try again.",
     });
+  });
+
+  it("applies an order discount as a one-time amount_off coupon so the session charges the discounted total", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+
+    const result = await stripeProvider.start(
+      makeOrder({
+        items: [
+          {
+            name: "Business Cards · 3.5 x 1.75",
+            description: "250 × 1 Side, Gloss AQ",
+            quantity: 250,
+            lineTotal: 100,
+          },
+        ],
+        totals: {
+          subtotal: 100,
+          discount: 20,
+          tax: 11.7,
+          shipping: 10,
+          total: 101.7,
+        },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result.kind).toBe("redirect");
+    expect(mocks.couponsCreate).toHaveBeenCalledWith(
+      {
+        amount_off: 2000,
+        currency: "cad",
+        duration: "once",
+      },
+      { idempotencyKey: "order-1-discount" }
+    );
+    const [params] = mocks.sessionsCreate.mock.calls[0];
+    expect(params.discounts).toEqual([{ coupon: "coupon_123" }]);
+    const lineSum = params.line_items.reduce(
+      (acc: number, item: { price_data: { unit_amount: number } }) =>
+        acc + item.price_data.unit_amount,
+      0
+    );
+    expect(lineSum - 2000).toBe(toCents(101.7));
   });
 
   it("refuses to mint a session when line items do not reconcile to the total", async () => {

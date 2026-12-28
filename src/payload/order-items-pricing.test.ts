@@ -884,6 +884,112 @@ describe("recalculateOrderItems — price recompute", () => {
     });
   });
 
+  it("recomputes totals when a partial update changes only the discount without an items payload", async () => {
+    const original = {
+      id: 7,
+      channel: "manual",
+      discountType: "none",
+      items: [
+        {
+          id: "row-1",
+          product: 10,
+          quantity: 1,
+          lineTotal: 100,
+          designFee: 0,
+          priceSource: "manual",
+        },
+      ],
+      totals: { subtotal: 100, discount: 0, tax: 13, shipping: 0, total: 113 },
+    };
+    const payload = makePayload();
+    const result = (await recalculateOrderItems(
+      makeArgs({
+        data: { discountType: "percent", discountValue: 10 },
+        originalDoc: original,
+        operation: "update",
+        payload,
+      })
+    )) as { totals: Record<string, number>; items?: unknown };
+
+    expect(payload.find).not.toHaveBeenCalled();
+    expect(result.items).toBeUndefined();
+    expect(result.totals).toEqual({
+      subtotal: 100,
+      discount: 10,
+      tax: 11.7,
+      shipping: 0,
+      total: 101.7,
+    });
+  });
+
+  it("recomputes totals when a partial update changes only shipping without an items payload", async () => {
+    const original = {
+      id: 7,
+      channel: "manual",
+      items: [
+        {
+          id: "row-1",
+          product: 10,
+          quantity: 1,
+          lineTotal: 100,
+          designFee: 0,
+          priceSource: "manual",
+        },
+      ],
+      totals: { subtotal: 100, discount: 0, tax: 13, shipping: 0, total: 113 },
+    };
+    const payload = makePayload();
+    const result = (await recalculateOrderItems(
+      makeArgs({
+        data: { totals: { shipping: 10 } },
+        originalDoc: original,
+        operation: "update",
+        payload,
+      })
+    )) as { totals: Record<string, number>; items?: unknown };
+
+    expect(payload.find).not.toHaveBeenCalled();
+    expect(result.items).toBeUndefined();
+    expect(result.totals).toEqual({
+      subtotal: 100,
+      discount: 0,
+      tax: 14.3,
+      shipping: 10,
+      total: 124.3,
+    });
+  });
+
+  it("leaves unrelated partial updates untouched when items are absent", async () => {
+    const original = {
+      id: 7,
+      channel: "manual",
+      items: [
+        {
+          id: "row-1",
+          product: 10,
+          quantity: 1,
+          lineTotal: 100,
+          designFee: 0,
+          priceSource: "manual",
+        },
+      ],
+      totals: { subtotal: 100, discount: 0, tax: 13, shipping: 0, total: 113 },
+    };
+    const data = { paymentStatus: "paid" };
+    const payload = makePayload();
+    const result = await recalculateOrderItems(
+      makeArgs({
+        data,
+        originalDoc: original,
+        operation: "update",
+        payload,
+      })
+    );
+
+    expect(payload.find).not.toHaveBeenCalled();
+    expect(result).toBe(data);
+  });
+
   it("inherits the existing discount type when an update supplies only the value", async () => {
     const original = {
       id: 7,

@@ -277,6 +277,8 @@ export type WaveOrderLike = {
   items: WaveOrderLine[];
   /** Pre-tax delivery/shipping total, CAD (0/omitted = pickup). */
   shipping?: number | null;
+  /** Order-level discount applied to the merchandise subtotal, CAD. */
+  discount?: number | null;
 };
 
 /** The Wave settings the invoice builder needs (from the `wave-settings` global). */

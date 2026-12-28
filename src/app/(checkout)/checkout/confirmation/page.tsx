@@ -387,6 +387,15 @@ export default async function ConfirmationPage({
                 ${(order.totals?.subtotal ?? 0).toFixed(2)} CAD
               </dd>
             </div>
+            {typeof order.totals?.discount === "number" &&
+            order.totals.discount > 0 ? (
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Discount</dt>
+                <dd className="font-medium tabular-nums text-emerald-600">
+                  -${order.totals.discount.toFixed(2)} CAD
+                </dd>
+              </div>
+            ) : null}
             <div className="flex justify-between">
               <dt className="text-muted-foreground">HST (13%)</dt>
               <dd className="font-medium tabular-nums">

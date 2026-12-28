@@ -781,7 +781,21 @@ async function resolveCatalogItem(
 export const recalculateOrderItems: CollectionBeforeChangeHook<
   OrderLike
 > = async ({ data, originalDoc, operation, req }) => {
-  if (!(data && Array.isArray(data.items))) return data;
+  if (!data) return data;
+  if (!Array.isArray(data.items)) {
+    if (operation !== "update" || !originalDoc) return data;
+    const originalItems = Array.isArray(originalDoc.items)
+      ? (originalDoc.items as OrderItemLike[])
+      : [];
+    if (originalItems.length === 0) return data;
+    if (
+      shippingChanged(data, originalDoc) ||
+      discountChanged(data, originalDoc)
+    ) {
+      data.totals = computeOrderTotals(originalItems, data, originalDoc);
+    }
+    return data;
+  }
   const items = data.items;
   if (items.length === 0) return data;
   // Storefront checkout creates (no operator on the local-API request) are

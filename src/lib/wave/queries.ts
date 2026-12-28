@@ -561,7 +561,8 @@ export function computeNextInvoiceNumber(
  * Build the Wave invoice line items from an order: one item per print line
  * (quantity 1 × the server's pre-tax `lineTotal`, so Wave never re-multiplies
  * a number the customer already saw), plus a single "Design service" line for
- * the summed design fees and a "Delivery" line for shipping. Every line
+ * the summed design fees, a negative "Discount" line when the order carries
+ * an order-level discount, and a "Delivery" line for shipping. Every line
  * carries the HST sales-tax id explicitly so Wave never falls back to a
  * product default.
  */
@@ -588,6 +589,22 @@ export function buildInvoiceItems(
       description: "Design service",
       quantity: quantityToDecimalString(1),
       unitPrice: moneyToDecimalString(designFeeTotal),
+      taxes: tax,
+    });
+  }
+
+  const merchandiseSubtotal = roundMoney(
+    order.items.reduce((sum, line) => sum + line.lineTotal, 0) + designFeeTotal
+  );
+  const discount = roundMoney(
+    Math.min(Math.max(order.discount ?? 0, 0), merchandiseSubtotal)
+  );
+  if (discount > 0) {
+    items.push({
+      productId: settings.productId,
+      description: "Discount",
+      quantity: quantityToDecimalString(1),
+      unitPrice: moneyToDecimalString(-discount),
       taxes: tax,
     });
   }

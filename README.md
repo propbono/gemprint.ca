@@ -455,11 +455,14 @@ discounted** and is always added after the discount.
 - `discountValue` is validated: negative, non-numeric and percent > 100 are
   rejected with a field error; `none` ignores a stray value.
 The computed amount is persisted as `totals.discount` and shown anywhere order
-totals appear — the admin order view, the customer account order detail page and
-the order-confirmation / invoice-ready emails (a `Discount −$X` line, omitted
-when zero). Storefront checkout never sets these fields (they default to
-`none` / null) and checkout-created orders always have zero discount. Wave
-invoice mirroring of a discount is not yet implemented.
+totals appear — the admin order view, the customer account order detail page,
+the checkout confirmation page and the order-confirmation / invoice-ready
+emails (a `Discount −$X` line, omitted when zero). The Wave invoice carries a
+taxable negative `Discount` line (capped at the merchandise subtotal) and the
+Stripe Checkout session applies a one-time `amount_off` coupon so charges and
+the invoice match `order.totals.total`. Storefront checkout never sets these
+fields (they default to `none` / null) and checkout-created orders always have
+zero discount.
 
 **Artwork download.** Each item's `printFile` relationship shows the file's
 `displayName` (the `print-files` collection's `useAsTitle`, including files
@@ -863,7 +866,8 @@ creates one `mode: "payment"` Checkout Session per order with per-line
 `price_data` built entirely from the server-computed order totals (`product` +
 options as the line name, the quantity + options as the description, and the
 server's line total as a quantity-1 line). A non-zero shipping total adds a
-"Delivery" line and a non-zero tax total adds an "HST (13%)" line, so the sum
+"Delivery" line and a non-zero tax total adds an "HST (13%)" line; a non-zero
+order-level discount is applied as a one-time `amount_off` coupon, so the net
 of the Checkout line items always equals `order.totals.total`. Stripe
 **Automatic Tax is disabled** (`automatic_tax: { enabled: false }`) because the
 server already adds the HST line item — leaving it on would add a second 13%.

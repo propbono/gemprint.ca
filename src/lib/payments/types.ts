@@ -42,6 +42,7 @@ export type PaymentOrder = {
   orderNumber: string;
   totals?: {
     subtotal?: number | null;
+    discount?: number | null;
     tax?: number | null;
     shipping?: number | null;
     total?: number | null;

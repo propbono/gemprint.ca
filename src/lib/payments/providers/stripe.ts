@@ -18,7 +18,8 @@ import { checkoutConfirmationUrls, checkoutOrigin } from "./checkout-urls";
  * per-line `price_data` (no Stripe catalogue). The browser only ever redirects
  * to `session.url`; no card data touches this server. The session amount is
  * built entirely from the server-computed order totals — line items, plus a
- * delivery line and an HST line when those totals are non-zero — and their sum
+ * delivery line and an HST line when those totals are non-zero, minus a
+ * one-time `amount_off` coupon when the order has a discount — and their net
  * must equal `order.totals.total` (asserted before we mint a session).
  *
  * Webhook handling verifies the `Stripe-Signature` header against the raw
@@ -110,7 +111,8 @@ export type StripeCheckoutLineItem = {
  * Build the Checkout line items from the server-computed order. Each order
  * item is a quantity-1 line priced at its `lineTotal` (the server's price for
  * that quantity break); a non-zero shipping total adds a delivery line and a
- * non-zero tax total adds an HST line, so the sum equals `order.totals.total`.
+ * non-zero tax total adds an HST line. Any order-level discount is applied as
+ * a coupon in `start()`.
  */
 export function buildCheckoutLineItems(
   order: PaymentOrder
@@ -162,6 +164,18 @@ export function buildCheckoutLineItems(
   return lineItems;
 }
 
+function orderDiscountCents(order: PaymentOrder): number {
+  const discount = order.totals?.discount;
+  if (
+    typeof discount !== "number" ||
+    !Number.isFinite(discount) ||
+    discount <= 0
+  ) {
+    return 0;
+  }
+  return toCents(discount);
+}
+
 async function persistPending(
   order: PaymentOrder,
   sessionId: string
@@ -200,15 +214,17 @@ async function start(
   }
 
   const lineItems = buildCheckoutLineItems(order);
+  const discountCents = orderDiscountCents(order);
 
-  // The sum of the Checkout line items MUST equal the server order total.
+  // The sum of the Checkout line items net of any discount coupon MUST equal
+  // the server order total.
   const total = order.totals?.total;
   if (typeof total === "number" && Number.isFinite(total)) {
     const sum = lineItems.reduce(
       (acc, item) => acc + item.price_data.unit_amount,
       0
     );
-    if (sum !== toCents(total)) {
+    if (sum - discountCents !== toCents(total)) {
       return {
         kind: "error",
         message: "The order total does not match its line items.",
@@ -223,10 +239,23 @@ async function start(
 
   let session: Stripe.Checkout.Session;
   try {
+    const discounts: Stripe.Checkout.SessionCreateParams.Discount[] = [];
+    if (discountCents > 0) {
+      const coupon = await stripe.coupons.create(
+        {
+          amount_off: discountCents,
+          currency: STRIPE_ORDER_CURRENCY,
+          duration: "once",
+        },
+        { idempotencyKey: `order-${order.id}-discount` }
+      );
+      discounts.push({ coupon: coupon.id });
+    }
     session = await stripe.checkout.sessions.create(
       {
         mode: "payment",
         line_items: lineItems,
+        ...(discounts.length > 0 ? { discounts } : {}),
         success_url: confirmationUrl,
         cancel_url: cancelUrl,
         // Gemprint computes and adds its own HST line item, so Stripe

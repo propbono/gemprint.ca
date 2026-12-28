@@ -433,6 +433,34 @@ describe("checkout confirmation — failed payment", () => {
   });
 });
 
+describe("checkout confirmation — order discount breakdown", () => {
+  it("renders a Discount line when the order has a nonzero discount", async () => {
+    await renderPage(
+      fakeOrder({
+        paymentProvider: "stripe",
+        paymentStatus: "paid",
+        totals: {
+          subtotal: 133.5,
+          discount: 20,
+          tax: 14.76,
+          shipping: 0,
+          total: 128.26,
+        },
+      })
+    );
+
+    expect(screen.getByText("Discount")).toBeInTheDocument();
+    expect(screen.getByText("-$20.00 CAD")).toBeInTheDocument();
+    expect(screen.getByText("$128.26 CAD")).toBeInTheDocument();
+  });
+
+  it("omits the Discount line when the order has no discount", async () => {
+    await renderPage(fakeOrder());
+
+    expect(screen.queryByText("Discount")).not.toBeInTheDocument();
+  });
+});
+
 describe("checkout confirmation — oversized artwork email note", () => {
   it("tells the customer where to email artwork with their order number", async () => {
     await renderPage(
