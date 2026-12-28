@@ -8,7 +8,8 @@ import { isAdminOrOperator } from "../payload/access";
  * event to a `NormalizedPaymentEvent`, and then claims the event row here
  * BEFORE applying the paid outcome. The composite unique index on
  * `(provider, eventId)` is the dedupe boundary: the first delivery inserts the
- * row; a replay hits the unique constraint and is treated as already seen.
+ * row; a replay hits the unique constraint and is resolved from its persisted
+ * `status` (`applied` → already-seen no-op, `claimed` → re-attempt the apply).
  *
  * Rows are written only by the webhook router through the local API
  * (`overrideAccess: true`) — there is no public create endpoint — and are

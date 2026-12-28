@@ -861,8 +861,10 @@ routes through `markOrderPaid`, which re-reconciles the reported gross
 mismatch. Sessions without the brand marker (e.g. another site on the shared
 Stripe account) are ignored, and the order id never falls back to
 `client_reference_id`. Replays are deduped by `(provider, eventId)` in the
-`payment-events` collection, so a redelivery is a 200 no-op and never
-double-marks an order paid. Other event types are ignored (200).
+`payment-events` collection, claimed BEFORE the paid outcome is applied: an
+already-`applied` redelivery is a 200 no-op that never double-marks an order
+paid, while a `claimed`-but-unapplied row (a previous apply failed) re-attempts
+the apply instead of being dropped. Other event types are ignored (200).
 
 **PayPal Checkout (automatic).** PayPal payments go through **PayPal Checkout**
 (Orders v2, `intent: CAPTURE`), using PayPal's hosted approval page — no card
@@ -934,9 +936,11 @@ closed). Subscribe the webhook to **`PAYMENT.CAPTURE.COMPLETED` and
   `ignored` (200, never retried); capture-completed events without our order id
   and every other event type are likewise `ignored` (200).
 
-Replays are deduped by `(provider, eventId)` in `payment-events`, so a
-redelivery never double-marks an order paid or double-sends a receipt. The
-rail is hidden until `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` and
+Replays are deduped by `(provider, eventId)` in `payment-events` with the same
+claim-before-apply pattern as the Stripe webhook above: an already-`applied`
+redelivery never re-applies or double-sends a receipt, and a `claimed`-but-
+unapplied one retries. The rail is hidden until `PAYPAL_CLIENT_ID`,
+`PAYPAL_CLIENT_SECRET` and
 `PAYPAL_WEBHOOK_ID` are all set, so a captured payment always has the
 verified-webhook backstop.
 
