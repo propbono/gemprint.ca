@@ -678,6 +678,108 @@ describe("normalizePaypalEvent", () => {
       rawType: "CHECKOUT.ORDER.APPROVED",
     });
   });
+
+  it("reduces PAYMENT.CAPTURE.DENIED with our order id to a failed (non-paid) event", () => {
+    const event = normalizePaypalEvent({
+      id: "WH-DENIED-1",
+      event_type: "PAYMENT.CAPTURE.DENIED",
+      resource: {
+        id: "CAP-2",
+        custom_id: "42",
+        invoice_id: "GEM-1530",
+        status: "DENIED",
+        amount: { currency_code: "CAD", value: "150.86" },
+      },
+    });
+    expect(event).toEqual({
+      provider: "paypal",
+      eventId: "WH-DENIED-1",
+      orderId: "42",
+      reference: "CAP-2",
+      outcome: "failed",
+      gross: 150.86,
+      currency: "cad",
+      rawType: "PAYMENT.CAPTURE.DENIED",
+    });
+  });
+
+  it("reduces PAYMENT.CAPTURE.PENDING with our order id to an ignored (non-paid) event", () => {
+    const event = normalizePaypalEvent({
+      id: "WH-PENDING-1",
+      event_type: "PAYMENT.CAPTURE.PENDING",
+      resource: {
+        id: "CAP-3",
+        custom_id: "42",
+        status: "PENDING",
+        amount: { currency_code: "USD", value: "100.00" },
+      },
+    });
+    expect(event).toEqual({
+      provider: "paypal",
+      eventId: "WH-PENDING-1",
+      orderId: "42",
+      reference: "CAP-3",
+      outcome: "ignored",
+      gross: 100,
+      currency: "usd",
+      rawType: "PAYMENT.CAPTURE.PENDING",
+    });
+  });
+
+  it("never reduces a pending or denied capture to paid", () => {
+    for (const rawType of [
+      "PAYMENT.CAPTURE.PENDING",
+      "PAYMENT.CAPTURE.DENIED",
+    ]) {
+      const event = normalizePaypalEvent({
+        id: `WH-${rawType}`,
+        event_type: rawType,
+        resource: {
+          id: "CAP-9",
+          custom_id: "42",
+          amount: { currency_code: "CAD", value: "150.86" },
+        },
+      });
+      expect(event?.outcome).not.toBe("paid");
+    }
+  });
+
+  it("ignores a pending/denied capture with missing or invalid custom_id", () => {
+    for (const rawType of [
+      "PAYMENT.CAPTURE.PENDING",
+      "PAYMENT.CAPTURE.DENIED",
+    ]) {
+      for (const customId of [undefined, "", "abc", "0"]) {
+        const event = normalizePaypalEvent({
+          id: `WH-${rawType}-${customId ?? "missing"}`,
+          event_type: rawType,
+          resource: {
+            id: "CAP-10",
+            custom_id: customId,
+            amount: { currency_code: "CAD", value: "10.00" },
+          },
+        });
+        expect(event?.outcome).toBe("ignored");
+        expect(event?.orderId).toBeUndefined();
+      }
+    }
+  });
+
+  it("leaves gross and currency undefined for a pending/denied capture without an amount", () => {
+    for (const rawType of [
+      "PAYMENT.CAPTURE.PENDING",
+      "PAYMENT.CAPTURE.DENIED",
+    ]) {
+      const event = normalizePaypalEvent({
+        id: `WH-${rawType}-noamount`,
+        event_type: rawType,
+        resource: { id: "CAP-11", custom_id: "42" },
+      });
+      expect(event?.gross).toBeUndefined();
+      expect(event?.currency).toBeUndefined();
+      expect(event?.outcome).not.toBe("paid");
+    }
+  });
 });
 
 describe("paypalProvider.verifyAndParseWebhook", () => {

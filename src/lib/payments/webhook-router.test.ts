@@ -202,6 +202,79 @@ describe("handlePaymentWebhook", () => {
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();
   });
 
+  it("records a denied capture with its raw type and order id without marking paid", async () => {
+    registerPaymentProvider(
+      makeProvider(async () =>
+        paidEvent({
+          outcome: "failed",
+          orderId: "42",
+          rawType: "PAYMENT.CAPTURE.DENIED",
+        })
+      )
+    );
+
+    const result = await handlePaymentWebhook("fake", request, "{}");
+
+    expect(result).toEqual({ status: 200 });
+    expect(mocks.recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "fake",
+        eventId: "evt_1",
+        type: "PAYMENT.CAPTURE.DENIED",
+        orderId: "42",
+      })
+    );
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+    expect(mocks.markPaymentEventApplied).not.toHaveBeenCalled();
+  });
+
+  it("records a pending capture without mutating the order (retry stays possible)", async () => {
+    registerPaymentProvider(
+      makeProvider(async () =>
+        paidEvent({
+          outcome: "ignored",
+          orderId: "42",
+          rawType: "PAYMENT.CAPTURE.PENDING",
+        })
+      )
+    );
+
+    const result = await handlePaymentWebhook("fake", request, "{}");
+
+    expect(result).toEqual({ status: 200 });
+    expect(mocks.recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "PAYMENT.CAPTURE.PENDING",
+        orderId: "42",
+      })
+    );
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+    expect(mocks.markPaymentEventApplied).not.toHaveBeenCalled();
+  });
+
+  it("answers 200 on a duplicate non-paid delivery without a second side effect", async () => {
+    mocks.recordPaymentEvent.mockResolvedValue({
+      isNew: false,
+      id: 1,
+      status: "claimed",
+    });
+    registerPaymentProvider(
+      makeProvider(async () =>
+        paidEvent({
+          outcome: "failed",
+          orderId: "42",
+          rawType: "PAYMENT.CAPTURE.DENIED",
+        })
+      )
+    );
+
+    const result = await handlePaymentWebhook("fake", request, "{}");
+
+    expect(result).toEqual({ status: 200 });
+    expect(mocks.recordPaymentEvent).toHaveBeenCalledTimes(1);
+    expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+  });
+
   it("marks the order paid for a paid outcome", async () => {
     registerPaymentProvider(
       makeProvider(async () => paidEvent({ gross: 100 }))

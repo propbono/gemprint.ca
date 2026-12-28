@@ -911,14 +911,27 @@ concurrently without double-capturing.
 `paypal-auth-algo` headers and verifies every delivery server-side through
 `POST /v1/notifications/verify-webhook-signature`. Missing config/headers, a
 non-`SUCCESS` verification status, or a failing verify call answers 400 (fail
-closed). Subscribe the webhook to **`PAYMENT.CAPTURE.COMPLETED` and
-`CHECKOUT.ORDER.APPROVED`**:
+closed). Subscribe the webhook to **`PAYMENT.CAPTURE.COMPLETED`,
+`CHECKOUT.ORDER.APPROVED`, `PAYMENT.CAPTURE.PENDING` and
+`PAYMENT.CAPTURE.DENIED`** (in the PayPal Developer Dashboard, edit the webhook
+and add each of these events under **Event subscriptions** — the dashboards
+must be subscribed to all four):
 
 - `PAYMENT.CAPTURE.COMPLETED` carrying our `resource.custom_id` as a valid
   Gemprint order id reduces to a `paid` event (capture id as reference, amount
   parsed from `resource.amount.value`, currency lowercased) and routes through
   `markOrderPaid`, which reconciles amount and currency and returns 500 on
   mismatch so PayPal retries.
+- `PAYMENT.CAPTURE.PENDING` and `PAYMENT.CAPTURE.DENIED` carrying our
+  `resource.custom_id` reduce to **non-paid** events (denied → `failed`,
+  pending → `ignored`, both with the capture id as reference and the
+  amount/currency when present). The router records them in `payment-events`
+  (type = the raw PayPal event type, `orderId` when known) **without** calling
+  `markOrderPaid` and **without** changing the order's `paymentStatus`, so a
+  failed or still-pending attempt is auditable while the order stays pending
+  and the customer can still retry payment. The latest such attempt is shown
+  on the order's Payment panel; the full list is in the **Payment Events**
+  collection. A capture without our order id still reduces to `ignored`.
 - `CHECKOUT.ORDER.APPROVED` identifies the Gemprint order from
   `purchase_units[0].custom_id` (falling back to `invoice_id` / order number
   lookup), loads the server order, and runs the same idempotent capture +
@@ -934,8 +947,8 @@ closed). Subscribe the webhook to **`PAYMENT.CAPTURE.COMPLETED` and
   redelivers). An already-captured order (422 /
   `ORDER_ALREADY_CAPTURED`) is re-read and reconciled instead of failing.
 - Approved orders with no Gemprint identity and foreign/unknown orders are
-  `ignored` (200, never retried); capture-completed events without our order id
-  and every other event type are likewise `ignored` (200).
+  `ignored` (200, never retried); capture events without our order id and
+  every other event type are likewise `ignored` (200).
 
 Replays are deduped by `(provider, eventId)` in `payment-events` with the same
 claim-before-apply pattern as the Stripe webhook above: an already-`applied`
@@ -974,7 +987,7 @@ keeps its old quote-only behaviour and never breaks.
 | `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` | PayPal REST app credentials (server-only, from the PayPal Developer Dashboard > Apps & Credentials). When either is unset the "PayPal" option does not appear at checkout and the PayPal webhook route answers 404. |
 | `PAYPAL_PAYMENTS_ENABLED` | PayPal-only dark-kill switch. With both credentials and the webhook id set the rail is enabled by default (`true`/`1` or blank); any other non-empty value (e.g. `false`/`0`/`off`) hides it without removing the credentials; also disabled when `PAYMENTS_ENABLED` is not `true`/`1`/blank. |
 | `PAYPAL_ENVIRONMENT` | PayPal REST environment: `sandbox` (default, `https://api-m.sandbox.paypal.com`) or `live` (`https://api-m.paypal.com`). Staging uses sandbox test credentials. |
-| `PAYPAL_WEBHOOK_ID` | PayPal webhook id from the Developer Dashboard webhook pointing at `https://gemprint.ca/api/payments/webhook/paypal` subscribed to `PAYMENT.CAPTURE.COMPLETED` and `CHECKOUT.ORDER.APPROVED`. Required for the "PayPal" option to appear and for `/api/payments/webhook/paypal` to verify deliveries; missing id, credentials, transmission headers or a non-`SUCCESS` verification answers 400 (fail closed). |
+| `PAYPAL_WEBHOOK_ID` | PayPal webhook id from the Developer Dashboard webhook pointing at `https://gemprint.ca/api/payments/webhook/paypal` subscribed to `PAYMENT.CAPTURE.COMPLETED`, `CHECKOUT.ORDER.APPROVED`, `PAYMENT.CAPTURE.PENDING` and `PAYMENT.CAPTURE.DENIED`. Required for the "PayPal" option to appear and for `/api/payments/webhook/paypal` to verify deliveries; missing id, credentials, transmission headers or a non-`SUCCESS` verification answers 400 (fail closed). |
 
 ### Wave invoicing
 

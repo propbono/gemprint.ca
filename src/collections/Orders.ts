@@ -9,6 +9,7 @@ import { orderArtworkEndpoints } from "../payload/order-artwork-endpoints";
 import { orderCatalogueEndpoints } from "../payload/order-catalogue-endpoints";
 import { applyOrderCreateDefaults } from "../payload/order-defaults";
 import { orderEmailEndpoints } from "../payload/order-email-endpoints";
+import { orderPaymentEventsEndpoints } from "../payload/order-payment-events-endpoints";
 import { preventDeletingPaidOrInvoicedOrder } from "../payload/order-delete-guard";
 import {
   preserveReadOnlyOrderFields,
@@ -136,6 +137,7 @@ export const Orders: CollectionConfig = {
     ...orderWaveEndpoints,
     ...orderStatusEndpoints,
     ...orderEmailEndpoints,
+    ...orderPaymentEventsEndpoints,
   ],
   hooks: {
     beforeValidate: [assignOrderNumberBeforeValidate, applyOrderCreateDefaults],
@@ -510,6 +512,17 @@ export const Orders: CollectionConfig = {
             readOnly: true,
             description:
               "Set automatically by Confirm payment received — the order is marked paid through the shared payment path.",
+          },
+        },
+        {
+          name: "paymentEvents",
+          type: "ui",
+          label: "Payment events",
+          admin: {
+            components: {
+              Field:
+                "@/components/admin/order-payment-events-panel#OrderPaymentEventsPanel",
+            },
           },
         },
       ],
