@@ -118,3 +118,9 @@ export function parsePaypalAmountValue(value: unknown): number | null {
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : null;
 }
+
+/** A PayPal money shape (`amount`), shared by the provider and reconciler. */
+export type PaypalAmountShape = {
+  currency_code?: unknown;
+  value?: unknown;
+};

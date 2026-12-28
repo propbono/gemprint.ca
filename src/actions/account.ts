@@ -33,6 +33,38 @@ import { getPayload } from "payload";
 import { z } from "zod";
 import config from "../../payload.config";
 
+type Payload = Awaited<ReturnType<typeof getPayload>>;
+
+/**
+ * Send the branded customer verification email (advisory only — callers keep
+ * their own failure handling). Shared by signup and resend so the token/URL
+ * and template wiring live in one place.
+ */
+async function sendCustomerVerificationEmail(
+  payload: Payload,
+  args: { name: string; email: string; token: string }
+): Promise<void> {
+  const verifyUrl = buildCustomerVerificationUrl({
+    siteUrl: resolvePublicSiteUrl(),
+    token: args.token,
+    email: args.email,
+  });
+  await payload.sendEmail({
+    to: args.email,
+    subject: "Verify your Gemprint email",
+    html: buildCustomerVerificationEmail({
+      name: args.name,
+      email: args.email,
+      verifyUrl,
+    }),
+    text: buildCustomerVerificationText({
+      name: args.name,
+      email: args.email,
+      verifyUrl,
+    }),
+  });
+}
+
 const signupSchema = z.object({
   name: z.string().trim().min(1).max(200),
   company: z.string().trim().max(200).optional().default(""),
@@ -136,25 +168,10 @@ export async function signupCustomer(input: unknown): Promise<SignupResult> {
     // Verification email is advisory: a send failure must never fail signup —
     // the account already exists and the customer can resend the link.
     try {
-      const normalizedEmail = email.toLowerCase();
-      const verifyUrl = buildCustomerVerificationUrl({
-        siteUrl: resolvePublicSiteUrl(),
+      await sendCustomerVerificationEmail(payload, {
+        name,
+        email: email.toLowerCase(),
         token: verificationToken,
-        email: normalizedEmail,
-      });
-      await payload.sendEmail({
-        to: normalizedEmail,
-        subject: "Verify your Gemprint email",
-        html: buildCustomerVerificationEmail({
-          name,
-          email: normalizedEmail,
-          verifyUrl,
-        }),
-        text: buildCustomerVerificationText({
-          name,
-          email: normalizedEmail,
-          verifyUrl,
-        }),
       });
     } catch {
       // Advisory only — see above.
@@ -548,26 +565,12 @@ export async function resendCustomerVerification(
     // Only a real, still-unverified account gets a new token + email.
     if (customer && customer.emailVerified !== true) {
       const token = generateEmailVerificationToken();
-      const verifyUrl = buildCustomerVerificationUrl({
-        siteUrl: resolvePublicSiteUrl(),
-        token,
-        email,
-      });
 
       try {
-        await payload.sendEmail({
-          to: email,
-          subject: "Verify your Gemprint email",
-          html: buildCustomerVerificationEmail({
-            name: customer.name,
-            email,
-            verifyUrl,
-          }),
-          text: buildCustomerVerificationText({
-            name: customer.name,
-            email,
-            verifyUrl,
-          }),
+        await sendCustomerVerificationEmail(payload, {
+          name: customer.name,
+          email,
+          token,
         });
       } catch {
         // A failed send must not rotate the stored token: the previously
