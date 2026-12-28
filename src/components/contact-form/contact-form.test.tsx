@@ -80,6 +80,7 @@ describe("contact form referral source", () => {
     for (const type of INQUIRY_TYPES) {
       expect(options).toContain(type);
     }
+    expect(options).toContain("Door Hangers");
   });
 
   it("round-trips the chosen referral source into the email payload and contact_submit event", async () => {
@@ -175,6 +176,15 @@ describe("contact form schema", () => {
     const withoutInquiry: Record<string, unknown> = { ...VALID_FORM_VALUES };
     withoutInquiry.inquiryType = undefined;
     expect(formSchema.safeParse(withoutInquiry).success).toBe(true);
+  });
+
+  it("accepts Door Hangers as an inquiry type", () => {
+    expect(
+      formSchema.safeParse({
+        ...VALID_FORM_VALUES,
+        inquiryType: "Door Hangers",
+      }).success
+    ).toBe(true);
   });
 
   it("rejects an inquiry type outside the fixed list", () => {
