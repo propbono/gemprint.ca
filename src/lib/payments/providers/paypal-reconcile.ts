@@ -69,11 +69,12 @@ export type PaypalReconcileOrder = {
 
 export type PaypalReconcileResult = "paid" | "pending";
 
-export type PaypalCaptureFailureReason = "permanent" | "transient";
+export type PaypalCapturePermanentCause = "declined" | "mismatch";
 
 export type PaypalCaptureResult =
   | { ok: true; reference: string; gross: number }
-  | { ok: false; reason: PaypalCaptureFailureReason };
+  | { ok: false; reason: "transient" }
+  | { ok: false; reason: "permanent"; cause: PaypalCapturePermanentCause };
 
 type PaypalAmountShape = {
   currency_code?: unknown;
@@ -295,7 +296,7 @@ function verifiedCapture(
  */
 type ResolveOrderForVerificationResult =
   | { kind: "order"; order: PaypalOrderResponse }
-  | { kind: "permanent" }
+  | { kind: "permanent"; cause: PaypalCapturePermanentCause }
   | { kind: "transient" };
 
 async function resolveOrderForVerification(
@@ -319,7 +320,7 @@ async function resolveOrderForVerification(
   }
 
   if (!approvedOrderMatches(orderData, order, expectedTotal)) {
-    return { kind: "permanent" };
+    return { kind: "permanent", cause: "mismatch" };
   }
 
   const attempt = await captureOrder(
@@ -330,7 +331,9 @@ async function resolveOrderForVerification(
     deadline
   );
   if (attempt.kind === "order") return { kind: "order", order: attempt.order };
-  if (attempt.kind === "permanent") return { kind: "permanent" };
+  if (attempt.kind === "permanent") {
+    return { kind: "permanent", cause: "declined" };
+  }
   if (attempt.kind === "already-captured") {
     const refreshed = await getOrder(
       baseUrl,
@@ -348,10 +351,11 @@ async function resolveOrderForVerification(
  * Capture (when needed) and verify a PayPal Order against the server order
  * without marking anything paid. Shared by the return-trip reconciliation and
  * the `CHECKOUT.ORDER.APPROVED` webhook resolver. Never throws; `{ ok: false,
- * reason: "permanent" }` for a pre-capture amount/currency/identity or
- * non-approved-order mismatch, or a permanent 4xx capture decline, and
- * `{ ok: false, reason: "transient" }` for missing config,
- * network/timeout/5xx/429, or post-capture verification failures.
+ * reason: "permanent", cause }` distinguishes a pre-capture
+ * amount/currency/identity or non-approved-order mismatch (`mismatch`) from a
+ * permanent 4xx capture decline (`declined`), and `{ ok: false, reason:
+ * "transient" }` covers missing config, network/timeout/5xx/429, or
+ * post-capture verification failures.
  */
 export async function captureAndVerifyPaypalOrder(
   order: PaypalReconcileOrder,
@@ -389,11 +393,11 @@ export async function captureAndVerifyPaypalOrder(
       order,
       deadline
     );
-    if (resolved.kind !== "order") {
-      return {
-        ok: false,
-        reason: resolved.kind === "permanent" ? "permanent" : "transient",
-      };
+    if (resolved.kind === "permanent") {
+      return { ok: false, reason: "permanent", cause: resolved.cause };
+    }
+    if (resolved.kind === "transient") {
+      return { ok: false, reason: "transient" };
     }
 
     const verified = verifiedCapture(resolved.order, order, expectedTotal);

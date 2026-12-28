@@ -202,12 +202,15 @@ describe("handlePaymentWebhook", () => {
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();
   });
 
-  it("records a denied capture with its raw type and order id without marking paid", async () => {
+  it("records a denied capture with its capture id, amount and terminal recorded status without marking paid", async () => {
     registerPaymentProvider(
       makeProvider(async () =>
         paidEvent({
           outcome: "failed",
           orderId: "42",
+          reference: "CAP-2",
+          gross: 150.86,
+          currency: "cad",
           rawType: "PAYMENT.CAPTURE.DENIED",
         })
       )
@@ -222,6 +225,11 @@ describe("handlePaymentWebhook", () => {
         eventId: "evt_1",
         type: "PAYMENT.CAPTURE.DENIED",
         orderId: "42",
+        reference: "CAP-2",
+        gross: 150.86,
+        currency: "cad",
+        outcome: "failed",
+        status: "recorded",
       })
     );
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();
@@ -246,6 +254,8 @@ describe("handlePaymentWebhook", () => {
       expect.objectContaining({
         type: "PAYMENT.CAPTURE.PENDING",
         orderId: "42",
+        outcome: "ignored",
+        status: "recorded",
       })
     );
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();

@@ -127,8 +127,7 @@ async function handlePaidOutcome(
   let claimed: RecordPaymentEventResult;
   try {
     claimed = await recordPaymentEvent({
-      provider: event.provider,
-      eventId: event.eventId,
+      ...auditFields(event),
       type,
       orderId: orderId ?? null,
     });
@@ -156,16 +155,31 @@ async function recordNonPaidEvent(
 ): Promise<WebhookHandleResult> {
   try {
     await recordPaymentEvent({
-      provider: event.provider,
-      eventId: event.eventId,
+      ...auditFields(event),
       type,
       orderId: event.orderId ?? null,
+      status: "recorded",
     });
   } catch {
     return { status: 500, error: "payment webhook could not be applied" };
   }
 
   return { status: 200 };
+}
+
+/** Provider-neutral audit columns persisted with every payment-event row. */
+function auditFields(event: NormalizedPaymentEvent) {
+  return {
+    provider: event.provider,
+    eventId: event.eventId,
+    reference: event.reference ?? null,
+    gross:
+      typeof event.gross === "number" && Number.isFinite(event.gross)
+        ? event.gross
+        : null,
+    currency: event.currency ?? null,
+    outcome: event.outcome,
+  };
 }
 
 /**

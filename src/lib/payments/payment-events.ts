@@ -1,5 +1,6 @@
 import { getPayload, type Payload } from "payload";
 import config from "../../../payload.config";
+import type { PaymentOutcome } from "./types";
 
 /**
  * Persisted webhook dedupe (see `src/collections/PaymentEvents.ts`).
@@ -15,13 +16,18 @@ import config from "../../../payload.config";
  * are unauthenticated and the collection is operator-only read.
  */
 
-export type PaymentEventStatus = "claimed" | "applied";
+export type PaymentEventStatus = "claimed" | "applied" | "recorded";
 
 export type RecordPaymentEventInput = {
   provider: string;
   eventId: string;
   type?: string | null;
   orderId?: string | number | null;
+  reference?: string | null;
+  gross?: number | null;
+  currency?: string | null;
+  outcome?: PaymentOutcome | null;
+  status?: PaymentEventStatus;
 };
 
 export type RecordPaymentEventResult =
@@ -41,8 +47,15 @@ export async function recordPaymentEvent(
         eventId: input.eventId,
         type: input.type ?? null,
         orderId: input.orderId != null ? String(input.orderId) : null,
+        reference: input.reference ?? null,
+        gross:
+          typeof input.gross === "number" && Number.isFinite(input.gross)
+            ? input.gross
+            : null,
+        currency: input.currency ?? null,
+        outcome: input.outcome ?? null,
         receivedAt: new Date().toISOString(),
-        status: "claimed",
+        status: input.status ?? "claimed",
       },
     });
     return { isNew: true, id: created.id };

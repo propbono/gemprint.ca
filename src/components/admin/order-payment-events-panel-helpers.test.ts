@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type PaymentEventRow,
+  formatAttemptAmount,
   formatReceivedAt,
   isPaypalFailureEvent,
   latestPaypalFailureEvent,
@@ -35,6 +36,25 @@ describe("isPaypalFailureEvent", () => {
     expect(isPaypalFailureEvent(row({ provider: "stripe" }))).toBe(false);
     expect(isPaypalFailureEvent(row({ type: null }))).toBe(false);
     expect(isPaypalFailureEvent(null)).toBe(false);
+  });
+
+  it("matches a synchronously declined approved-order capture by failed outcome", () => {
+    expect(
+      isPaypalFailureEvent(
+        row({
+          type: "CHECKOUT.ORDER.APPROVED",
+          outcome: "failed",
+          reference: "ORDER-1",
+          gross: 150.86,
+          currency: "cad",
+        })
+      )
+    ).toBe(true);
+    expect(
+      isPaypalFailureEvent(
+        row({ type: "CHECKOUT.ORDER.APPROVED", outcome: "ignored" })
+      )
+    ).toBe(false);
   });
 });
 
@@ -93,7 +113,23 @@ describe("paypalFailureTypeLabel", () => {
     expect(paypalFailureTypeLabel("PAYMENT.CAPTURE.COMPLETED")).toBe(
       "PAYMENT.CAPTURE.COMPLETED"
     );
+    expect(
+      paypalFailureTypeLabel("CHECKOUT.ORDER.APPROVED", "failed")
+    ).toBe("Capture failed");
     expect(paypalFailureTypeLabel(null)).toBe("Unknown event");
+  });
+});
+
+describe("formatAttemptAmount", () => {
+  it("formats the provider-reported gross and currency", () => {
+    expect(formatAttemptAmount(row({ gross: 150.86, currency: "cad" }))).toBe(
+      "150.86 CAD"
+    );
+    expect(formatAttemptAmount(row({ gross: 100, currency: null }))).toBe(
+      "100.00"
+    );
+    expect(formatAttemptAmount(row({ gross: null }))).toBe("");
+    expect(formatAttemptAmount(row({ gross: undefined }))).toBe("");
   });
 });
 

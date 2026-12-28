@@ -78,6 +78,38 @@ export const PaymentEvents: CollectionConfig = {
       },
     },
     {
+      name: "reference",
+      type: "text",
+      admin: {
+        description:
+          "The provider's payment reference (e.g. PayPal capture id), when present.",
+      },
+    },
+    {
+      name: "gross",
+      type: "number",
+      admin: {
+        description:
+          "The provider-reported gross amount for the attempt, when present.",
+      },
+    },
+    {
+      name: "currency",
+      type: "text",
+      admin: {
+        description:
+          "The provider-reported currency (lowercased), when present.",
+      },
+    },
+    {
+      name: "outcome",
+      type: "text",
+      admin: {
+        description:
+          "The normalized outcome (paid, failed, ignored, refunded).",
+      },
+    },
+    {
       name: "receivedAt",
       type: "date",
       required: true,
@@ -94,10 +126,11 @@ export const PaymentEvents: CollectionConfig = {
       options: [
         { label: "Claimed", value: "claimed" },
         { label: "Applied", value: "applied" },
+        { label: "Recorded", value: "recorded" },
       ],
       admin: {
         description:
-          "Claimed while the outcome is being applied; applied once the order mutation commits.",
+          "Claimed while the outcome is being applied; applied once the order mutation commits; recorded for a terminal non-paid outcome.",
       },
     },
   ],

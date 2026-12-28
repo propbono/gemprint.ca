@@ -519,10 +519,12 @@ async function verifyAndParseWebhook(
  *
  * Throws only on transient capture failures (token/network/5xx/429) so the
  * router answers a retryable 500 and records nothing (PayPal redelivers). A
- * pre-capture amount/currency/identity or non-approved-order mismatch, or a
- * permanent 4xx capture decline, returns the event unchanged (`ignored`, 200)
- * without capturing. Foreign or unknown orders (no matching Gemprint order)
- * stay `ignored` (200).
+ * permanent 4xx capture decline reduces to a `failed` event carrying the order
+ * id, reference and amount so the router records it as an auditable failed
+ * attempt without marking the order paid. A pre-capture
+ * amount/currency/identity or non-approved-order mismatch returns the event
+ * unchanged (`ignored`, 200) without capturing. Foreign or unknown orders (no
+ * matching Gemprint order) stay `ignored` (200).
  */
 export async function resolveApprovedPaypalWebhook(
   event: NormalizedPaymentEvent
@@ -541,7 +543,20 @@ export async function resolveApprovedPaypalWebhook(
     paypalOrderId
   );
   if (!captured.ok) {
-    if (captured.reason === "permanent") return event;
+    if (captured.reason === "permanent") {
+      if (captured.cause !== "declined") return event;
+      const gross = order.totals?.total;
+      return {
+        ...event,
+        orderId: String(order.id),
+        outcome: "failed",
+        gross:
+          typeof gross === "number" && Number.isFinite(gross)
+            ? gross
+            : event.gross,
+        currency: PAYPAL_ORDER_CURRENCY,
+      };
+    }
     throw new Error("paypal approved order capture failed");
   }
 

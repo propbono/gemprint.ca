@@ -492,7 +492,7 @@ describe("POST /api/payments/webhook/paypal — CHECKOUT.ORDER.APPROVED server c
     expect(recordPaymentEvent).not.toHaveBeenCalled();
   });
 
-  it("answers 200 and ignores without marking paid when the capture is permanently declined", async () => {
+  it("records a permanently declined capture as a failed attempt without marking paid", async () => {
     mockApprovedFetch({
       captureStatus: 422,
       captureBody: {
@@ -510,6 +510,44 @@ describe("POST /api/payments/webhook/paypal — CHECKOUT.ORDER.APPROVED server c
         provider: "paypal",
         eventId: "WH-APPROVED-1",
         type: "CHECKOUT.ORDER.APPROVED",
+        orderId: "42",
+        reference: "ORDER-1",
+        gross: 150.86,
+        currency: "cad",
+        outcome: "failed",
+        status: "recorded",
+      })
+    );
+  });
+
+  it("records a denied capture with its capture id and amount as a terminal non-paid event", async () => {
+    const response = await post(
+      paypalEvent({
+        id: "WH-DENIED-1",
+        event_type: "PAYMENT.CAPTURE.DENIED",
+        resource: {
+          id: "CAP-DENIED-1",
+          custom_id: "42",
+          invoice_id: "GEM-1530",
+          status: "DENIED",
+          amount: { currency_code: "CAD", value: "150.86" },
+        },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "paypal",
+        eventId: "WH-DENIED-1",
+        type: "PAYMENT.CAPTURE.DENIED",
+        orderId: "42",
+        reference: "CAP-DENIED-1",
+        gross: 150.86,
+        currency: "cad",
+        outcome: "failed",
+        status: "recorded",
       })
     );
   });

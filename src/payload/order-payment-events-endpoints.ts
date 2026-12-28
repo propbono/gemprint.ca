@@ -32,6 +32,10 @@ type PaymentEventDoc = {
   type?: string | null;
   status?: string | null;
   orderId?: string | null;
+  reference?: string | null;
+  gross?: number | null;
+  currency?: string | null;
+  outcome?: string | null;
   receivedAt?: string | null;
 };
 
@@ -43,6 +47,10 @@ function toPanelRow(doc: PaymentEventDoc) {
     type: doc.type ?? null,
     status: doc.status ?? null,
     orderId: doc.orderId ?? null,
+    reference: doc.reference ?? null,
+    gross: doc.gross ?? null,
+    currency: doc.currency ?? null,
+    outcome: doc.outcome ?? null,
     receivedAt: doc.receivedAt ?? null,
   };
 }

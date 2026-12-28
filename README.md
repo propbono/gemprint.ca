@@ -926,25 +926,28 @@ must be subscribed to all four):
   `resource.custom_id` reduce to **non-paid** events (denied → `failed`,
   pending → `ignored`, both with the capture id as reference and the
   amount/currency when present). The router records them in `payment-events`
-  (type = the raw PayPal event type, `orderId` when known) **without** calling
-  `markOrderPaid` and **without** changing the order's `paymentStatus`, so a
-  failed or still-pending attempt is auditable while the order stays pending
-  and the customer can still retry payment. The latest such attempt is shown
-  on the order's Payment panel; the full list is in the **Payment Events**
-  collection. A capture without our order id still reduces to `ignored`.
+  (type = the raw PayPal event type, `orderId` when known, plus the capture
+  reference, gross, currency and normalized outcome, with terminal status
+  `recorded`) **without** calling `markOrderPaid` and **without** changing the
+  order's `paymentStatus`, so a failed or still-pending attempt is auditable
+  while the order stays pending and the customer can still retry payment. The
+  latest such attempt (reference, amount and event id) is shown on the order's
+  Payment panel; the full list is in the **Payment Events** collection. A
+  capture without our order id still reduces to `ignored`.
 - `CHECKOUT.ORDER.APPROVED` identifies the Gemprint order from
   `purchase_units[0].custom_id` (falling back to `invoice_id` / order number
   lookup), loads the server order, and runs the same idempotent capture +
   verification (`capture-<orderId>`) as the return trip before calling
   `markOrderPaid` with the verified capture id/gross/CAD. A pre-capture
   amount/currency/identity or non-approved-order mismatch is **ignored**
-  (200, never captured, never retried), as is a permanent 4xx capture
-  decline (e.g. `TRANSACTION_REFUSED`/`INSTRUMENT_DECLINED`/
+  (200, never captured, never retried). A permanent 4xx capture decline
+  (e.g. `TRANSACTION_REFUSED`/`INSTRUMENT_DECLINED`/
   `PAYER_CANNOT_PAY`/`ORDER_NOT_APPROVED`, or any non-408/429 4xx capture
-  error), leaving the order pending with no retry. A transient capture
-  failure (token/network/408/429/5xx) throws in the provider hook, so the
-  router answers a **retryable 500** and records nothing (PayPal
-  redelivers). An already-captured order (422 /
+  error) is recorded as a **failed** non-paid attempt (order id, PayPal order
+  reference and amount) shown on the Payment panel, leaving the order pending
+  with no retry. A transient capture failure (token/network/408/429/5xx)
+  throws in the provider hook, so the router answers a **retryable 500** and
+  records nothing (PayPal redelivers). An already-captured order (422 /
   `ORDER_ALREADY_CAPTURED`) is re-read and reconciled instead of failing.
 - Approved orders with no Gemprint identity and foreign/unknown orders are
   `ignored` (200, never retried); capture events without our order id and

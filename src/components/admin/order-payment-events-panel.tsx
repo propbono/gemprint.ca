@@ -4,6 +4,7 @@ import { useConfig, useDocumentInfo } from "@payloadcms/ui";
 import { useCallback, useEffect, useState } from "react";
 import {
   type PaymentEventRow,
+  formatAttemptAmount,
   formatReceivedAt,
   latestPaypalFailureEvent,
   paymentEventsEndpoint,
@@ -104,10 +105,15 @@ export function OrderPaymentEventsPanel() {
           }}
         >
           <span style={{ fontWeight: 600 }}>
-            Latest PayPal attempt: {paypalFailureTypeLabel(latest.type)}
+            Latest PayPal attempt:{" "}
+            {paypalFailureTypeLabel(latest.type, latest.outcome)}
           </span>
           <span style={{ color: "var(--theme-elevation-600, #475569)" }}>
             {formatReceivedAt(latest.receivedAt) || "received"}
+            {formatAttemptAmount(latest)
+              ? ` · ${formatAttemptAmount(latest)}`
+              : ""}
+            {latest.reference ? ` · ref ${latest.reference}` : ""}
             {latest.eventId ? ` · ${latest.eventId}` : ""}
           </span>
         </div>

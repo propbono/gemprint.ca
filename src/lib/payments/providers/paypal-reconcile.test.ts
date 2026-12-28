@@ -543,7 +543,11 @@ describe("captureAndVerifyPaypalOrder failure classification", () => {
 
     const result = await captureAndVerifyPaypalOrder(ORDER, "PAYPAL-ORDER-1");
 
-    expect(result).toEqual({ ok: false, reason: "permanent" });
+    expect(result).toEqual({
+      ok: false,
+      reason: "permanent",
+      cause: "declined",
+    });
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();
   });
 

@@ -1203,7 +1203,7 @@ describe("resolveApprovedPaypalWebhook", () => {
     ).toBe(false);
   });
 
-  it("returns the event unchanged when the capture is permanently declined", async () => {
+  it("reduces a permanently declined capture to a failed attempt", async () => {
     mocks.getPayload.mockResolvedValue({
       findByID: vi.fn(async () => ({
         id: 42,
@@ -1253,7 +1253,15 @@ describe("resolveApprovedPaypalWebhook", () => {
     const event = approvedEvent();
     const result = await resolveApprovedPaypalWebhook(event);
 
-    expect(result).toEqual(event);
+    expect(result).toMatchObject({
+      provider: "paypal",
+      eventId: "WH-APPROVED-1",
+      orderId: "42",
+      reference: "PAYPAL-ORDER-1",
+      outcome: "failed",
+      gross: 150.86,
+      currency: "cad",
+    });
   });
 
   it("throws when the capture fails transiently", async () => {
