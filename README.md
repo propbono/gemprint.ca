@@ -325,23 +325,24 @@ optional `trackingUrl`, shown to the customer once the order ships),
 **Items & artwork** (the catalogue cascade described below), **Status & system**
 (`jobStatus`, read-only `statusBeforeHold` / `createdBy`), **Payment** (provider,
 status, read-only reference/gross/fee/`paidAt`, and the read-only Interac
-confirmation flag `operatorPaymentConfirmed`), **Totals** (read-only subtotal /
-discount / HST / total; `shipping` and the order-level discount fields stay
-operator-editable), and **Invoice
+confirmation flag `operatorPaymentConfirmed`), and **Invoice
 (Wave)** (the read-only Wave link/status fields, including `invoiceStatus`).
 The Payload **sidebar** carries the action panels on update — **Job
 status** (`OrderStatusPanel`), **Wave invoice** (`WaveInvoicePanel`, with
 Create Wave invoice / Record payment on Wave / Refresh status, the Release
 Wave invoice claim escape hatch shown while a claim is pending, and the invoice
 PDF link), **Emails** (see "Order emails") and **Payment attempts** (see
-"Payments"). Every existing field is kept addressable — no field was renamed or
-dropped.
+"Payments") — plus the **Pricing** collapsible on create and edit (read-only
+`totals.subtotal` / `discount` / `tax` / `total`, the operator-editable
+`totals.shipping`, and the order-level `discountType` / `discountValue` /
+`discountReason` inputs). Every existing field is kept addressable — no field
+was renamed or dropped.
 
-**Create vs edit.** On create the form shows intake plus the **Totals** section —
-`orderNumber`, `channel`, `client`, addresses, `notes`, `items`, and the
-operator-editable `shipping` + order-level discount fields — so an operator can
-set a discount (and shipping) while creating a manual order. The later-stage
-sections (**Shipping & tracking**, **Status & system**, **Payment**,
+**Create vs edit.** On create the form shows intake plus the **Pricing** sidebar
+section — `orderNumber`, `channel`, `client`, addresses, `notes`, `items`, and
+in the sidebar the operator-editable `shipping` + order-level discount fields —
+so an operator can set a discount (and shipping) while creating a manual order.
+The later-stage sections (**Shipping & tracking**, **Status & system**, **Payment**,
 **Invoice (Wave)**, plus the sidebar panels) are wrapped in
 `admin.condition: (_data, _sibling, { operation }) => operation !== "create"`,
 so they appear only when managing an existing order. Every required field in a
@@ -438,7 +439,7 @@ user on the local-API request) are skipped so storefront checkout behaviour is
 unchanged.
 
 **Order-level discount (operator/admin only).** Manual orders carry three
-operator-editable fields in the **Totals** section — `discountType`
+operator-editable fields in the **Pricing** sidebar section — `discountType`
 (`none` | `amount` | `percent`, default `none`), `discountValue` (number ≥ 0:
 a CAD amount or a percent 0–100) and `discountReason` (optional operator note,
 shown in admin only) — plus the computed read-only `totals.discount`. All three

@@ -77,6 +77,32 @@ describe("Orders admin layout", () => {
     ).toBeUndefined();
   });
 
+  it("puts the discount inputs and shipping in a sidebar Pricing collapsible", () => {
+    const pricing = fields.find(
+      (f) => f.type === "collapsible" && f.label === "Pricing"
+    );
+    expect(pricing?.admin?.position).toBe("sidebar");
+    expect(pricing?.admin?.condition).toBeUndefined();
+
+    const pricingInputs = [
+      "discountType",
+      "discountValue",
+      "discountReason",
+      "shipping",
+    ];
+    const mainColumnFields = fields.filter(
+      (f) => f.admin?.position !== "sidebar"
+    );
+    for (const name of pricingInputs) {
+      expect(findField(pricing?.fields ?? [], name)).toBeDefined();
+      expect(findField(mainColumnFields, name)).toBeUndefined();
+    }
+    // The computed totals stay alongside the editable pricing inputs.
+    for (const name of ["subtotal", "discount", "tax", "total"]) {
+      expect(findField(pricing?.fields ?? [], name)).toBeDefined();
+    }
+  });
+
   it("keeps the Wave invoice fields in the main-column collapsible", () => {
     const collapsible = collapsibleContaining(fields, "invoiceStatus");
     expect(collapsible).toBeDefined();
