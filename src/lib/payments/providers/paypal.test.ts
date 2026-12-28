@@ -17,6 +17,12 @@ import {
   resolveApprovedPaypalWebhook,
 } from "./paypal";
 import { PAYPAL_PROVIDER_ID } from "./paypal-client";
+import {
+  type FakeOrderRow,
+  type FakeOrdersPool,
+  createFailingPool,
+  createFakeOrdersPool,
+} from "./pending-write.testkit";
 
 const mocks = vi.hoisted(() => ({
   getPayload: vi.fn(),
@@ -113,13 +119,22 @@ function startFetchMock(
   );
 }
 
+let fakeOrders: FakeOrdersPool;
+
+/** Seed the fake `orders` table and hand it to the Payload mock. */
+function seedOrders(
+  row: Partial<FakeOrderRow> & { id: number; paymentStatus: string }
+): FakeOrdersPool {
+  const fake = createFakeOrdersPool([row]);
+  mocks.getPayload.mockResolvedValue({ db: { pool: fake.pool } });
+  return fake;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("fetch", mocks.fetch);
   stubCredentials();
-  mocks.getPayload.mockResolvedValue({
-    update: vi.fn(async () => ({ id: 42 })),
-  });
+  fakeOrders = seedOrders({ id: 42, paymentStatus: "unpaid" });
 });
 
 afterEach(() => {
@@ -319,20 +334,66 @@ describe("paypalProvider.start", () => {
       brand_name: "Gemprint",
     });
 
-    // Pending rail persisted with the PayPal order id as the reference.
-    const payload = await mocks.getPayload.mock.results[0].value;
-    expect(payload.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        collection: "orders",
-        id: 42,
-        overrideAccess: true,
-        data: {
-          paymentProvider: "paypal",
-          paymentStatus: "pending",
-          paymentReference: "PAYPAL-ORDER-1",
-        },
-      })
+    // Pending rail persisted with the PayPal order id as the reference, via a
+    // single conditional UPDATE guarded on the order still being unpaid/pending.
+    expect(fakeOrders.rows.get(42)).toEqual({
+      id: 42,
+      paymentStatus: "pending",
+      paymentProvider: "paypal",
+      paymentReference: "PAYPAL-ORDER-1",
+    });
+    expect(fakeOrders.queries).toHaveLength(1);
+    expect(fakeOrders.queries[0].text).toContain(`UPDATE "orders"`);
+    expect(fakeOrders.queries[0].text).toMatch(
+      /"payment_status"\s+IN\s*\(\s*'unpaid'\s*,\s*'pending'\s*\)/
     );
+    expect(fakeOrders.queries[0].values).toEqual([
+      42,
+      "paypal",
+      "PAYPAL-ORDER-1",
+    ]);
+  });
+
+  it.each(["paid", "refunded", "failed"])(
+    "returns the generic error and does not regress an order that is already %s",
+    async (paymentStatus) => {
+      startFetchMock();
+      fakeOrders = seedOrders({
+        id: 42,
+        paymentStatus,
+        paymentProvider: "paypal",
+        paymentReference: "CAPTURE-existing-paid",
+      });
+
+      const result = await paypalProvider.start(makeOrder(), {});
+
+      expect(result).toEqual({
+        kind: "error",
+        message: "We could not start your PayPal payment — please try again.",
+      });
+      // No pending downgrade was written and the paid reference survived.
+      expect(fakeOrders.rows.get(42)).toEqual({
+        id: 42,
+        paymentStatus,
+        paymentProvider: "paypal",
+        paymentReference: "CAPTURE-existing-paid",
+      });
+    }
+  );
+
+  it("returns the generic error when the pending write fails and creates nothing", async () => {
+    startFetchMock();
+    mocks.getPayload.mockResolvedValue({
+      db: { pool: createFailingPool().pool },
+    });
+
+    const result = await paypalProvider.start(makeOrder(), {});
+
+    expect(result).toEqual({
+      kind: "error",
+      message: "We could not start your PayPal payment — please try again.",
+    });
+    expect(JSON.stringify(result)).not.toContain(ACCESS_TOKEN);
   });
 
   it("uses the payer-action link when no approve link is present", async () => {
@@ -437,6 +498,8 @@ describe("paypalProvider.start", () => {
       kind: "error",
       message: "We could not start your PayPal payment — please try again.",
     });
+    // The write failed before any row was touched: nothing became pending.
+    expect(fakeOrders.rows.get(42)?.paymentStatus).toBe("unpaid");
   });
 
   it("returns the generic error on a network failure", async () => {

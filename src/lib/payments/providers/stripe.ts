@@ -1,6 +1,4 @@
-import { getPayload } from "payload";
 import Stripe from "stripe";
-import config from "../../../../payload.config";
 import { stripeEnabled } from "../enabled";
 import type {
   NormalizedPaymentEvent,
@@ -9,6 +7,7 @@ import type {
   PaymentStartContext,
   PaymentStartResult,
 } from "../types";
+import { type PendingClaimOutcome, claimPendingOrder } from "./pending-write";
 
 /**
  * Stripe Checkout provider — the hosted Checkout Session rail (SAQ A).
@@ -33,6 +32,11 @@ import type {
  * no arbitrary clickable link or button); Stripe renders its own "return to
  * merchant" control, and a custom clickable post-payment link/button would
  * require switching to embedded Checkout in a future task.
+ *
+ * `start()` records the pending state on the order only while the order is
+ * still `unpaid` or `pending` (`pending-write.ts`): if the order has already
+ * been paid or refunded, nothing is written, the freshly created session is
+ * expired best-effort, and the start fails with the generic error.
  */
 
 export const STRIPE_PROVIDER_ID = "stripe";
@@ -168,22 +172,28 @@ function resolveOrigin(
 async function persistPending(
   order: PaymentOrder,
   sessionId: string
-): Promise<boolean> {
+): Promise<PendingClaimOutcome> {
+  return claimPendingOrder({
+    orderId: order.id,
+    providerId: STRIPE_PROVIDER_ID,
+    paymentReference: sessionId,
+  });
+}
+
+/**
+ * Best-effort expiry of a Checkout Session we must not leave payable (the
+ * pending claim was rejected because the order is already paid/refunded). A
+ * failure here changes nothing: no pending state was written and the caller
+ * still returns its generic start error.
+ */
+async function expireSessionBestEffort(
+  stripe: Stripe,
+  sessionId: string
+): Promise<void> {
   try {
-    const payload = await getPayload({ config });
-    await payload.update({
-      collection: "orders",
-      id: order.id,
-      overrideAccess: true,
-      data: {
-        paymentProvider: STRIPE_PROVIDER_ID,
-        paymentStatus: "pending",
-        paymentReference: sessionId,
-      },
-    });
-    return true;
+    await stripe.checkout.sessions.expire(sessionId);
   } catch {
-    return false;
+    // Swallowed by design — the start already fails with a generic error.
   }
 }
 
@@ -265,10 +275,18 @@ async function start(
     };
   }
 
-  const stored = await persistPending(order, session.id);
-  if (!stored) {
-    // The session exists but we could not record it on the order. The
-    // idempotency key (`order-<id>`) makes a retry return this same session.
+  const claim = await persistPending(order, session.id);
+  if (claim !== "claimed") {
+    // The pending write is conditional (see `pending-write.ts`): a rejected
+    // claim means the order is already paid/refunded/failed, so nothing was
+    // written and no paid reference was clobbered. The session we just created
+    // is never handed to the browser on this path, and we expire it anyway so
+    // it cannot stay payable. `failed` (a database error) keeps the session:
+    // the `order-<id>` idempotency key makes a retry return this same session,
+    // which must still be usable.
+    if (claim === "rejected") {
+      await expireSessionBestEffort(stripe, session.id);
+    }
     return {
       kind: "error",
       message: "We could not start your payment — please try again.",
