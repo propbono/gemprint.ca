@@ -13,6 +13,18 @@
  * resolves idempotently (the hash is retained, not cleared).
  */
 
+import {
+  renderEmailLayout,
+  type EmailLayoutResult,
+} from "./emails/templates/layout";
+import {
+  COLORS,
+  FONT_SANS,
+  buttonHtml,
+  escapeHref,
+  escapeHtml,
+  paragraphHtml,
+} from "./emails/templates/shared";
 import { resolvePublicSiteUrl } from "./site-url";
 import {
   generateClaimToken,
@@ -61,64 +73,83 @@ export function buildCustomerVerificationUrl(args: {
   return `${base}${VERIFY_EMAIL_PATH}?${params.toString()}`;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+export type CustomerVerificationEmailArgs = {
+  /** Public site origin, used for the hosted logo/brand links in the layout. */
+  siteUrl: string;
+  name?: string | null;
+  email: string;
+  verifyUrl: string;
+};
 
 /**
- * Branded plain-HTML verification email (matching the simple semantic style of
- * the password-reset template), with the link and its expiry called out.
+ * Renders the branded verification email through the shared customer-email
+ * layout (`src/lib/emails/templates/layout.ts`) so the logo header, cyan bar,
+ * palette and footer match every other Gemprint customer email. Both the HTML
+ * and the plain-text alternative come from this one layout call so they can
+ * never drift apart.
  */
-export function buildCustomerVerificationEmail(args: {
-  name?: string | null;
-  email: string;
-  verifyUrl: string;
-}): string {
-  const safeName = escapeHtml((args.name ?? "").trim() || "there");
-  const safeEmail = escapeHtml(args.email);
-  const safeUrl = escapeHtml(args.verifyUrl);
-  const expiresIn = CUSTOMER_EMAIL_VERIFICATION_EXPIRATION_LABEL;
-
-  return `<!doctype html>
-<html lang="en">
-  <body style="margin:0;padding:24px;background:#f6f6f6;font-family:Arial,Helvetica,sans-serif;color:#111827;">
-    <div style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;">
-      <p style="margin:0 0 16px;font-size:14px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#6b7280;">Gemprint</p>
-      <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#111827;">Verify your email</h1>
-      <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">Hi ${safeName},</p>
-      <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">Please confirm your email address (${safeEmail}) to finish setting up your Gemprint account.</p>
-      <p style="margin:0 0 20px;font-size:15px;line-height:1.6;">
-        <a href="${safeUrl}" style="display:inline-block;padding:10px 18px;border-radius:8px;background:#111827;color:#ffffff;text-decoration:none;font-weight:600;">Verify email</a>
-      </p>
-      <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#374151;">If the button does not work, copy and paste this link into your browser:<br /><a href="${safeUrl}" style="color:#111827;">${safeUrl}</a></p>
-      <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#374151;">This link is valid for ${expiresIn} and can only be used once.</p>
-      <p style="margin:0;font-size:14px;line-height:1.6;color:#374151;">If you didn't create a Gemprint account, you can safely ignore this email.</p>
-    </div>
-  </body>
-</html>`;
-}
-
-/** Plain-text fallback for the verification email. */
-export function buildCustomerVerificationText(args: {
-  name?: string | null;
-  email: string;
-  verifyUrl: string;
-}): string {
+function renderCustomerVerificationEmail(
+  args: CustomerVerificationEmailArgs
+): EmailLayoutResult {
   const name = (args.name ?? "").trim() || "there";
-  return [
+  const expiresIn = CUSTOMER_EMAIL_VERIFICATION_EXPIRATION_LABEL;
+  const heading = "Verify your email";
+  const preheader =
+    "Confirm your email address to finish setting up your Gemprint account.";
+
+  const introHtml = `Please confirm your email address (<strong style="color:${COLORS.ink};">${escapeHtml(args.email)}</strong>) to finish setting up your Gemprint account.`;
+
+  const bodyHtml = [
+    paragraphHtml(`Hi ${escapeHtml(name)},`, { marginBottom: 12 }),
+    paragraphHtml(introHtml, { marginBottom: 22 }),
+    buttonHtml({
+      href: args.verifyUrl,
+      label: "Verify email",
+      marginBottom: 16,
+    }),
+    `<p style="margin:0 0 16px 0;font-family:${FONT_SANS};font-size:14px;line-height:1.6;color:${COLORS.body};">If the button does not work, copy and paste this link into your browser:<br /><a href="${escapeHref(args.verifyUrl)}" style="color:${COLORS.link};text-decoration:underline;word-break:break-all;">${escapeHtml(args.verifyUrl)}</a></p>`,
+    paragraphHtml(
+      `This link is valid for ${expiresIn} and can only be used once.`,
+      { size: 14, marginBottom: 12 }
+    ),
+    paragraphHtml(
+      "If you didn't create a Gemprint account, you can safely ignore this email.",
+      { size: 14, marginBottom: 24 }
+    ),
+  ].join("\n");
+
+  const textBody = [
     `Hi ${name},`,
     "",
     `Please confirm your email address (${args.email}) to finish setting up your Gemprint account.`,
     "",
-    `Open this link to verify: ${args.verifyUrl}`,
+    `Verify email: ${args.verifyUrl}`,
     "",
-    `This link is valid for ${CUSTOMER_EMAIL_VERIFICATION_EXPIRATION_LABEL} and can only be used once.`,
+    `This link is valid for ${expiresIn} and can only be used once.`,
     "",
     "If you didn't create a Gemprint account, you can safely ignore this email.",
   ].join("\n");
+
+  return renderEmailLayout({
+    siteUrl: args.siteUrl,
+    preheader,
+    eyebrow: "Account verification",
+    heading,
+    bodyHtml,
+    textBody,
+  });
+}
+
+/** Branded verification email HTML (shared Gemprint email layout). */
+export function buildCustomerVerificationEmail(
+  args: CustomerVerificationEmailArgs
+): string {
+  return renderCustomerVerificationEmail(args).html;
+}
+
+/** Plain-text alternative from the same layout result as the HTML. */
+export function buildCustomerVerificationText(
+  args: CustomerVerificationEmailArgs
+): string {
+  return renderCustomerVerificationEmail(args).text;
 }

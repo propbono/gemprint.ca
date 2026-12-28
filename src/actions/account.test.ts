@@ -146,8 +146,14 @@ describe("signupCustomer", () => {
     const emailCall = mocks.sendEmail.mock.calls[0][0];
     expect(emailCall.to).toBe("jane@example.com");
     expect(emailCall.subject).toMatch(/verify/i);
+    // Branded layout: shared logo header, heading, button and footer.
+    expect(emailCall.html).toContain("/images/gemprint-logo-email.png");
+    expect(emailCall.html).toContain(">Verify your email</h1>");
+    expect(emailCall.html).toContain(">Verify email</a>");
+    expect(emailCall.html).toContain("orders@gemprint.ca");
     expect(emailCall.html).toContain("/account/verify-email?token=");
     expect(emailCall.html).not.toContain("/admin");
+    expect(emailCall.text).toContain("/images/gemprint-logo-email.png");
     expect(emailCall.text).toContain("/account/verify-email?token=");
   });
 

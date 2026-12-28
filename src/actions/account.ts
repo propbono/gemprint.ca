@@ -44,8 +44,9 @@ async function sendCustomerVerificationEmail(
   payload: Payload,
   args: { name: string; email: string; token: string }
 ): Promise<void> {
+  const siteUrl = resolvePublicSiteUrl();
   const verifyUrl = buildCustomerVerificationUrl({
-    siteUrl: resolvePublicSiteUrl(),
+    siteUrl,
     token: args.token,
     email: args.email,
   });
@@ -53,11 +54,13 @@ async function sendCustomerVerificationEmail(
     to: args.email,
     subject: "Verify your Gemprint email",
     html: buildCustomerVerificationEmail({
+      siteUrl,
       name: args.name,
       email: args.email,
       verifyUrl,
     }),
     text: buildCustomerVerificationText({
+      siteUrl,
       name: args.name,
       email: args.email,
       verifyUrl,

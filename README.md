@@ -106,6 +106,9 @@ link's `email` binds the token to the address, and confirming the address flips
 retained, not cleared) — the link expires after 24 hours. URL/HTML builders
 and constants live in `src/lib/email-verification.ts`, and the verification and
 resend server actions are `verifyCustomerEmail` / `resendCustomerVerification`.
+The email's HTML and plain-text alternative come from a single
+`renderEmailLayout` call (`src/lib/emails/templates/layout.ts`), so the wordmark
+header, cyan bar, palette and transactional footer match the order emails.
 
 Existing and operator-created customers default to `emailVerified: true` (the
 `20270104_000000_customer_email_verification` migration adds the column with
@@ -131,7 +134,9 @@ emails ship now**: **order confirmation**, **payment receipt**,
 view with per-type status and a **Resend** action (see "Operator visibility &
 resend" below). Every
 email is rendered from plain TypeScript builders (no React/Tailwind, no SVG)
-with a shared 600px table layout: hosted PNG wordmark
+with a shared 600px table layout (same layout module the customer verification
+email uses — see [Customer email verification](#customer-email-verification)):
+hosted PNG wordmark
 (`/images/gemprint-logo-email.png`), cyan bar, mono uppercase kicker, rounded
 cards, and the business details from `src/utils/constants.tsx` in the
 transactional footer. Every template returns `{ subject, html, text }` — the
