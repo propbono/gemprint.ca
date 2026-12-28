@@ -1,4 +1,5 @@
 import { sendOrderCancelled, sendOrderShipped } from "@/lib/emails";
+import { isEmailLogWriteError } from "@/lib/emails/email-log";
 import { sanitizeEmailError } from "@/lib/emails/resend-client";
 import type { Order } from "@/payload-types";
 import type { CollectionAfterChangeHook } from "payload";
@@ -15,8 +16,12 @@ import type { CollectionAfterChangeHook } from "payload";
  *
  * Every other status (`in_production`, `delivered`, `on_hold`, `paid`, `quote`)
  * and every ordinary edit to an already-shipped/cancelled order stays silent.
- * Everything is wrapped in try/catch and the hook always returns `doc`, so an
- * email problem can never fail the order update.
+ * Everything is wrapped in try/catch and the hook returns `doc` for email
+ * failures, so a send problem never fails the order update. The one exception
+ * is `EmailLogWriteError`: a failed `email-log` write inside this hook's
+ * transaction has already rolled that transaction back, so the hook rethrows
+ * to fail the update loudly instead of reporting an unpersisted status change
+ * as success.
  *
  * `req` is forwarded to the notifiers on purpose: this hook runs inside the
  * order update's transaction, which holds a row lock on the order. The
@@ -60,6 +65,7 @@ export const sendOrderStatusEmails: CollectionAfterChangeHook<Order> = async ({
       await sendOrderCancelled(payload, doc, { req });
     }
   } catch (error) {
+    if (isEmailLogWriteError(error)) throw error;
     try {
       req?.payload?.logger?.warn?.(
         `[emails] order status email failed: ${sanitizeEmailError(error)}`

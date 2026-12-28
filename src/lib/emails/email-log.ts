@@ -26,9 +26,34 @@ import type { EmailType } from "./types";
 
 export type EmailLogRequest = Partial<PayloadRequest>;
 
+/**
+ * Raised when an email-log write fails while joining a caller-owned
+ * transaction (the Payload local API rolls that transaction back on any
+ * failed write), so the caller can fail loudly instead of reporting success
+ * for a rolled-back change.
+ */
+export class EmailLogWriteError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause));
+    this.name = "EmailLogWriteError";
+    this.cause = cause;
+  }
+}
+
+export function isEmailLogWriteError(
+  error: unknown
+): error is EmailLogWriteError {
+  return error instanceof EmailLogWriteError;
+}
+
 /** Only attach `req` when the caller passed one (keeps the no-req path identical). */
 function withReq(req?: EmailLogRequest): { req: EmailLogRequest } | null {
   return req ? { req } : null;
+}
+
+/** True when the write joins a transaction owned by someone else. */
+function transactionScoped(req?: EmailLogRequest): boolean {
+  return Boolean(req?.transactionID);
 }
 
 export function emailLogKey(orderId: number | string, type: EmailType): string {
@@ -68,6 +93,28 @@ export async function claimEmail(
   input: ClaimEmailInput,
   req?: EmailLogRequest
 ): Promise<ClaimEmailResult> {
+  const scoped = transactionScoped(req);
+  if (scoped) {
+    // Inside a caller's transaction a raised unique violation aborts the whole
+    // transaction, so look for an existing claim first and return `duplicate`
+    // without issuing an INSERT that could poison it.
+    let existing: { docs?: unknown[] } | null | undefined;
+    try {
+      existing = await payload.find({
+        collection: "email-log",
+        where: { key: { equals: input.key } },
+        limit: 1,
+        depth: 0,
+        overrideAccess: true,
+        ...withReq(req),
+      });
+    } catch (error) {
+      throw new EmailLogWriteError(error);
+    }
+    if ((existing?.docs?.length ?? 0) > 0) {
+      return { claimed: false, duplicate: true };
+    }
+  }
   try {
     const created = await payload.create({
       collection: "email-log",
@@ -86,8 +133,30 @@ export async function claimEmail(
     return { claimed: true, id: created.id };
   } catch (error) {
     if (isUniqueViolation(error)) {
+      if (scoped) throw new EmailLogWriteError(error);
       return { claimed: false, duplicate: true };
     }
+    if (scoped) throw new EmailLogWriteError(error);
+    throw error;
+  }
+}
+
+async function updateLog(
+  payload: Payload,
+  id: number | string,
+  data: Record<string, unknown>,
+  req?: EmailLogRequest
+): Promise<void> {
+  try {
+    await payload.update({
+      collection: "email-log",
+      id,
+      overrideAccess: true,
+      ...withReq(req),
+      data,
+    });
+  } catch (error) {
+    if (transactionScoped(req)) throw new EmailLogWriteError(error);
     throw error;
   }
 }
@@ -98,18 +167,17 @@ export async function markSent(
   providerId?: string | null,
   req?: EmailLogRequest
 ): Promise<void> {
-  await payload.update({
-    collection: "email-log",
+  await updateLog(
+    payload,
     id,
-    overrideAccess: true,
-    ...withReq(req),
-    data: {
+    {
       status: "sent",
       providerId: providerId ?? null,
       error: null,
       sentAt: new Date().toISOString(),
     },
-  });
+    req
+  );
 }
 
 export async function markFailed(
@@ -118,16 +186,15 @@ export async function markFailed(
   error: string,
   req?: EmailLogRequest
 ): Promise<void> {
-  await payload.update({
-    collection: "email-log",
+  await updateLog(
+    payload,
     id,
-    overrideAccess: true,
-    ...withReq(req),
-    data: {
+    {
       status: "failed",
       error: sanitizeEmailError(error),
     },
-  });
+    req
+  );
 }
 
 export async function markSkipped(
@@ -136,16 +203,15 @@ export async function markSkipped(
   reason: string,
   req?: EmailLogRequest
 ): Promise<void> {
-  await payload.update({
-    collection: "email-log",
+  await updateLog(
+    payload,
     id,
-    overrideAccess: true,
-    ...withReq(req),
-    data: {
+    {
       status: "skipped",
       error: sanitizeEmailError(reason),
     },
-  });
+    req
+  );
 }
 
 export function isUniqueViolation(error: unknown): boolean {

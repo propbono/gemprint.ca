@@ -153,11 +153,6 @@ export async function waitForEmailStatus(
     .toBe(expectedStatus);
 }
 
-/** Click a job-status action button in the order's sidebar panel. */
-export async function clickJobStatus(page: Page, label: string): Promise<void> {
-  await page.getByRole("button", { name: label, exact: true }).click();
-}
-
 type StatusActionOutcome = {
   ok: boolean;
   status: number;

@@ -13,6 +13,7 @@ vi.mock("@/lib/emails", () => ({
   sendOrderCancelled: mocks.sendOrderCancelled,
 }));
 
+import { EmailLogWriteError } from "@/lib/emails/email-log";
 import { sendOrderStatusEmails } from "./order-status-emails";
 
 function makeOrder(
@@ -181,5 +182,17 @@ describe("sendOrderStatusEmails afterChange hook", () => {
       previousDoc: makeOrder("paid"),
     });
     await expect(second.result).resolves.toBe(cancelled);
+  });
+
+  it("rethrows EmailLogWriteError so a rolled-back order update is not reported as success", async () => {
+    const doc = makeOrder("shipped");
+    mocks.sendOrderShipped.mockRejectedValueOnce(
+      new EmailLogWriteError(new Error("db down"))
+    );
+    const { result } = runHook({
+      doc,
+      previousDoc: makeOrder("in_production"),
+    });
+    await expect(result).rejects.toBeInstanceOf(EmailLogWriteError);
   });
 });

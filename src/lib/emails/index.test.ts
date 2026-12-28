@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
   findByID: vi.fn(),
+  find: vi.fn(),
   count: vi.fn(),
   loggerInfo: vi.fn(),
   loggerWarn: vi.fn(),
@@ -24,6 +25,7 @@ import {
   sendOrderShipped,
   sendPaymentReceipt,
 } from "./index";
+import { EmailLogWriteError } from "./email-log";
 
 const originalEnv = { ...process.env };
 
@@ -77,9 +79,11 @@ function fakePayload(args: {
   mocks.count.mockResolvedValue({ totalDocs: args.loginCount ?? 1 });
   mocks.create.mockResolvedValue({ id: 77 });
   mocks.update.mockResolvedValue({ id: 77 });
+  mocks.find.mockResolvedValue({ docs: [] });
 
   const payload = {
     findByID: mocks.findByID,
+    find: mocks.find,
     count: mocks.count,
     create: mocks.create,
     update: mocks.update,
@@ -389,6 +393,9 @@ describe("sendOrderShipped transaction forwarding", () => {
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({ req, collection: "email-log" })
     );
+    expect(mocks.find).toHaveBeenCalledWith(
+      expect.objectContaining({ req, collection: "email-log" })
+    );
     expect(mocks.update).toHaveBeenCalledWith(
       expect.objectContaining({ req, collection: "email-log" })
     );
@@ -407,5 +414,32 @@ describe("sendOrderShipped transaction forwarding", () => {
 
     expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("req");
     expect(mocks.update.mock.calls[0][0]).not.toHaveProperty("req");
+  });
+
+  it("treats an existing claim in the transaction as a duplicate without inserting", async () => {
+    const payload = fakePayload({ order: makeOrder({ jobStatus: "shipped" }) });
+    mocks.find.mockResolvedValueOnce({ docs: [{ id: 77 }] } as never);
+    const req = { transactionID: "tx-1" } as never;
+
+    const outcome = await sendOrderShipped(
+      payload,
+      makeOrder({ jobStatus: "shipped" }),
+      { req }
+    );
+
+    expect(outcome).toEqual({ status: "duplicate" });
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("propagates an email-log write failure that rolled back the caller's transaction", async () => {
+    process.env.ORDER_EMAILS_ENABLED = "false";
+    const payload = fakePayload({ order: makeOrder({ jobStatus: "shipped" }) });
+    mocks.create.mockRejectedValueOnce(new Error("db down"));
+    const req = { transactionID: "tx-1" } as never;
+
+    await expect(
+      sendOrderShipped(payload, makeOrder({ jobStatus: "shipped" }), { req })
+    ).rejects.toBeInstanceOf(EmailLogWriteError);
   });
 });

@@ -5,6 +5,7 @@ import type { Payload, PayloadRequest } from "payload";
 import {
   claimEmail,
   emailLogKey,
+  isEmailLogWriteError,
   isUniqueViolation,
   markFailed,
   markSent,
@@ -175,6 +176,7 @@ async function bestEffort(
   try {
     await fn();
   } catch (error) {
+    if (isEmailLogWriteError(error)) throw error;
     log(
       payload,
       "warn",
@@ -386,6 +388,7 @@ export async function sendOrderConfirmation(
     });
     return await deliver(payload, email, options);
   } catch (error) {
+    if (isEmailLogWriteError(error)) throw error;
     const message = sanitizeEmailError(error);
     log(
       payload,
@@ -412,6 +415,7 @@ export async function sendPaymentReceipt(
     });
     return await deliver(payload, email, options);
   } catch (error) {
+    if (isEmailLogWriteError(error)) throw error;
     const message = sanitizeEmailError(error);
     const orderId = (order as { id?: unknown } | null)?.id ?? "?";
     if (error instanceof PaymentReceiptDataError) {
@@ -447,6 +451,7 @@ export async function sendInvoiceReady(
     });
     return await deliver(payload, email, options);
   } catch (error) {
+    if (isEmailLogWriteError(error)) throw error;
     const message = sanitizeEmailError(error);
     log(
       payload,
@@ -472,6 +477,7 @@ export async function sendOrderShipped(
     });
     return await deliver(payload, email, options);
   } catch (error) {
+    if (isEmailLogWriteError(error)) throw error;
     const message = sanitizeEmailError(error);
     log(
       payload,
@@ -498,6 +504,7 @@ export async function sendOrderCancelled(
     });
     return await deliver(payload, email, options);
   } catch (error) {
+    if (isEmailLogWriteError(error)) throw error;
     const message = sanitizeEmailError(error);
     log(
       payload,
