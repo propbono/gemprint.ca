@@ -16,7 +16,8 @@ import type { NormalizedPaymentEvent, PaymentProvider } from "./types";
  * already-applied duplicate answers 200 without applying; a claimed-but-
  * unapplied duplicate re-attempts the apply, and a retryable apply failure
  * answers 500 so the provider's redelivery retries instead of being dropped as
- * already seen. Non-paid outcomes are recorded without mutating the order.
+ * already seen. Non-paid outcomes are recorded terminal (`recorded`) with the
+ * audit columns without mutating the order.
  * Unknown/disabled provider → 404, unverifiable event → 400, success
  * (including replays and already-paid orders) → 200.
  */
@@ -127,8 +128,7 @@ async function handlePaidOutcome(
   let claimed: RecordPaymentEventResult;
   try {
     claimed = await recordPaymentEvent({
-      provider: event.provider,
-      eventId: event.eventId,
+      ...auditFields(event),
       type,
       orderId: orderId ?? null,
     });
@@ -154,32 +154,43 @@ async function handlePaidOutcome(
   return { status: 200 };
 }
 
-/** Record a non-paid outcome for the audit trail; it mutates nothing. */
+/**
+ * Record a non-paid outcome for the audit trail; it mutates nothing. The row
+ * is written with the terminal `recorded` status (never `applied` — no order
+ * mutation happened), so a replay is answered 200 without marking anything
+ * applied; a failed write answers 500 so the provider redelivers.
+ */
 async function recordNonPaidEvent(
   event: NormalizedPaymentEvent,
   type: string
 ): Promise<WebhookHandleResult> {
-  let recorded: RecordPaymentEventResult;
   try {
-    recorded = await recordPaymentEvent({
-      provider: event.provider,
-      eventId: event.eventId,
+    await recordPaymentEvent({
+      ...auditFields(event),
       type,
       orderId: event.orderId ?? null,
+      status: "recorded",
     });
   } catch {
     return { status: 500, error: "payment webhook could not be applied" };
   }
 
-  if (recorded.isNew || recorded.status === "claimed") {
-    try {
-      await markPaymentEventApplied(recorded.id);
-    } catch {
-      return { status: 500, error: "payment webhook could not be applied" };
-    }
-  }
-
   return { status: 200 };
+}
+
+/** Provider-neutral audit columns persisted with every payment-event row. */
+function auditFields(event: NormalizedPaymentEvent) {
+  return {
+    provider: event.provider,
+    eventId: event.eventId,
+    reference: event.reference ?? null,
+    gross:
+      typeof event.gross === "number" && Number.isFinite(event.gross)
+        ? event.gross
+        : null,
+    currency: event.currency ?? null,
+    outcome: event.outcome,
+  };
 }
 
 /**

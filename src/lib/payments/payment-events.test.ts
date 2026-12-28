@@ -19,7 +19,10 @@ type UpdateArgs = {
   id: number;
   data: Record<string, unknown>;
 };
-type PaymentEventDoc = { id: number; status: "claimed" | "applied" };
+type PaymentEventDoc = {
+  id: number;
+  status: "claimed" | "applied" | "recorded";
+};
 
 function makePayload(
   options: {
@@ -61,6 +64,40 @@ describe("recordPaymentEvent", () => {
           type: "checkout.session.completed",
           orderId: "42",
           status: "claimed",
+        }),
+      })
+    );
+  });
+
+  it("persists the capture reference, amount, currency, outcome and terminal status", async () => {
+    const payload = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+
+    await recordPaymentEvent({
+      provider: "paypal",
+      eventId: "WH-DENIED-1",
+      type: "PAYMENT.CAPTURE.DENIED",
+      orderId: "42",
+      reference: "CAP-2",
+      gross: 150.86,
+      currency: "cad",
+      outcome: "failed",
+      status: "recorded",
+    });
+
+    expect(payload.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: "payment-events",
+        data: expect.objectContaining({
+          provider: "paypal",
+          eventId: "WH-DENIED-1",
+          type: "PAYMENT.CAPTURE.DENIED",
+          orderId: "42",
+          reference: "CAP-2",
+          gross: 150.86,
+          currency: "cad",
+          outcome: "failed",
+          status: "recorded",
         }),
       })
     );

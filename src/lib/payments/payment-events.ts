@@ -1,5 +1,6 @@
 import { getPayload, type Payload } from "payload";
 import config from "../../../payload.config";
+import type { PaymentOutcome } from "./types";
 
 /**
  * Persisted webhook dedupe (see `src/collections/PaymentEvents.ts`).
@@ -10,18 +11,26 @@ import config from "../../../payload.config";
  * persisted status before any side effect. A claimed row whose apply never
  * committed is re-attempted by the duplicate path; `markPaymentEventApplied`
  * records the terminal `applied` state once the order mutation commits.
+ * Non-paid outcomes are written with the terminal `recorded` status instead
+ * and never transition to `applied`; they carry the audit columns (`outcome`,
+ * `reference`, `gross`, `currency`) without mutating the order.
  *
  * Writes go through the local API with `overrideAccess: true` because webhooks
  * are unauthenticated and the collection is operator-only read.
  */
 
-export type PaymentEventStatus = "claimed" | "applied";
+export type PaymentEventStatus = "claimed" | "applied" | "recorded";
 
 export type RecordPaymentEventInput = {
   provider: string;
   eventId: string;
   type?: string | null;
   orderId?: string | number | null;
+  reference?: string | null;
+  gross?: number | null;
+  currency?: string | null;
+  outcome?: PaymentOutcome | null;
+  status?: PaymentEventStatus;
 };
 
 export type RecordPaymentEventResult =
@@ -41,8 +50,15 @@ export async function recordPaymentEvent(
         eventId: input.eventId,
         type: input.type ?? null,
         orderId: input.orderId != null ? String(input.orderId) : null,
+        reference: input.reference ?? null,
+        gross:
+          typeof input.gross === "number" && Number.isFinite(input.gross)
+            ? input.gross
+            : null,
+        currency: input.currency ?? null,
+        outcome: input.outcome ?? null,
         receivedAt: new Date().toISOString(),
-        status: "claimed",
+        status: input.status ?? "claimed",
       },
     });
     return { isNew: true, id: created.id };

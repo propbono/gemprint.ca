@@ -58,8 +58,10 @@ export {
  * the same helper/idempotency key as the confirmation return trip, so a buyer
  * who never returns to the browser is still captured; transient capture
  * failures throw so the router answers a retryable 500 without recording the
- * event. Foreign/unknown orders and every other event type are `ignored`
- * (200, never retried).
+ * event. A verified `PAYMENT.CAPTURE.PENDING` / `PAYMENT.CAPTURE.DENIED` with
+ * our `custom_id` reduces to a non-paid event the router records in the audit
+ * trail without mutating the order. Foreign/unknown orders and every other
+ * event type are `ignored` (200, never retried).
  */
 
 export { paypalEnabled };
@@ -282,11 +284,60 @@ function rawEventType(event: PaypalWebhookEvent): string {
 }
 
 /**
+ * Reduce a `PAYMENT.CAPTURE.*` event carrying a capture resource. The
+ * outcome is decided by the caller (COMPLETED → `paid`, DENIED → `failed`,
+ * PENDING → `ignored`): a missing/invalid order id always reduces to
+ * `ignored` regardless of the requested outcome, matching the
+ * foreign-capture path.
+ */
+function normalizeCaptureEvent(
+  eventId: string,
+  rawType: string,
+  resource: PaypalWebhookResource | null,
+  outcome: "paid" | "failed" | "ignored"
+): NormalizedPaymentEvent {
+  const captureId = captureIdOf(resource) || eventId;
+  const orderId = gemprintOrderIdFromResource(resource);
+  if (!orderId) {
+    return {
+      provider: PAYPAL_PROVIDER_ID,
+      eventId,
+      reference: captureId,
+      outcome: "ignored",
+      rawType,
+    };
+  }
+
+  const amount = resource?.amount ?? null;
+  const parsedGross = parsePaypalAmountValue(amount?.value);
+  const rawCurrency =
+    typeof amount?.currency_code === "string"
+      ? amount.currency_code.trim().toLowerCase()
+      : "";
+
+  return {
+    provider: PAYPAL_PROVIDER_ID,
+    eventId,
+    orderId,
+    reference: captureId,
+    outcome,
+    gross: parsedGross ?? undefined,
+    currency: rawCurrency === "" ? undefined : rawCurrency,
+    rawType,
+  };
+}
+
+/**
  * Reduce a verified PayPal webhook event to the provider-neutral shape.
  *
  * - `PAYMENT.CAPTURE.COMPLETED` with a valid Gemprint `resource.custom_id`
  *   reduces to `paid`: reference is the capture id, gross is parsed from
  *   `resource.amount.value`, currency is lowercased from the capture amount.
+ * - `PAYMENT.CAPTURE.DENIED` and `PAYMENT.CAPTURE.PENDING` with a valid
+ *   Gemprint `resource.custom_id` reduce to non-paid outcomes (`failed` /
+ *   `ignored`) carrying the same capture reference and amount/currency, so
+ *   the router records them in the audit trail without ever marking the order
+ *   paid or mutating its payment status.
  * - `CHECKOUT.ORDER.APPROVED` carrying a Gemprint `purchase_units[0].custom_id`
  *   or `invoice_id` reduces to an `ignored` event marked for the server-side
  *   capture resolver (`resolveApprovedPaypalWebhook`), which captures the
@@ -338,48 +389,28 @@ export function normalizePaypalEvent(
 
   const rawType = rawEventType(event);
   const resource = event.resource ?? null;
-  const captureId = captureIdOf(resource) || eventId;
 
   if (rawType === "CHECKOUT.ORDER.APPROVED") {
     return normalizeApprovedEvent(eventId, rawType, resource);
   }
 
-  if (rawType !== "PAYMENT.CAPTURE.COMPLETED") {
-    return {
-      provider: PAYPAL_PROVIDER_ID,
-      eventId,
-      reference: captureId,
-      outcome: "ignored",
-      rawType,
-    };
+  if (rawType === "PAYMENT.CAPTURE.COMPLETED") {
+    return normalizeCaptureEvent(eventId, rawType, resource, "paid");
   }
 
-  const orderId = gemprintOrderIdFromResource(resource);
-  if (!orderId) {
-    return {
-      provider: PAYPAL_PROVIDER_ID,
-      eventId,
-      reference: captureId,
-      outcome: "ignored",
-      rawType,
-    };
+  if (rawType === "PAYMENT.CAPTURE.DENIED") {
+    return normalizeCaptureEvent(eventId, rawType, resource, "failed");
   }
 
-  const amount = resource?.amount ?? null;
-  const parsedGross = parsePaypalAmountValue(amount?.value);
-  const rawCurrency =
-    typeof amount?.currency_code === "string"
-      ? amount.currency_code.trim().toLowerCase()
-      : "";
+  if (rawType === "PAYMENT.CAPTURE.PENDING") {
+    return normalizeCaptureEvent(eventId, rawType, resource, "ignored");
+  }
 
   return {
     provider: PAYPAL_PROVIDER_ID,
     eventId,
-    orderId,
-    reference: captureId,
-    outcome: "paid",
-    gross: parsedGross ?? undefined,
-    currency: rawCurrency === "" ? undefined : rawCurrency,
+    reference: captureIdOf(resource) || eventId,
+    outcome: "ignored",
     rawType,
   };
 }
@@ -488,10 +519,12 @@ async function verifyAndParseWebhook(
  *
  * Throws only on transient capture failures (token/network/5xx/429) so the
  * router answers a retryable 500 and records nothing (PayPal redelivers). A
- * pre-capture amount/currency/identity or non-approved-order mismatch, or a
- * permanent 4xx capture decline, returns the event unchanged (`ignored`, 200)
- * without capturing. Foreign or unknown orders (no matching Gemprint order)
- * stay `ignored` (200).
+ * permanent 4xx capture decline reduces to a `failed` event carrying the order
+ * id, reference and amount so the router records it as an auditable failed
+ * attempt without marking the order paid. A pre-capture
+ * amount/currency/identity or non-approved-order mismatch returns the event
+ * unchanged (`ignored`, 200) without capturing. Foreign or unknown orders (no
+ * matching Gemprint order) stay `ignored` (200).
  */
 export async function resolveApprovedPaypalWebhook(
   event: NormalizedPaymentEvent
@@ -510,7 +543,20 @@ export async function resolveApprovedPaypalWebhook(
     paypalOrderId
   );
   if (!captured.ok) {
-    if (captured.reason === "permanent") return event;
+    if (captured.reason === "permanent") {
+      if (captured.cause !== "declined") return event;
+      const gross = order.totals?.total;
+      return {
+        ...event,
+        orderId: String(order.id),
+        outcome: "failed",
+        gross:
+          typeof gross === "number" && Number.isFinite(gross)
+            ? gross
+            : event.gross,
+        currency: PAYPAL_ORDER_CURRENCY,
+      };
+    }
     throw new Error("paypal approved order capture failed");
   }
 

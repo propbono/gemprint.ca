@@ -6,19 +6,24 @@ import {
 } from "./order-payment-events-helpers";
 
 /**
- * Operator-only failed/expired payment-attempt visibility for one order.
+ * Operator-only failed/expired/pending/denied payment-attempt visibility for
+ * one order.
  *
  * `GET /api/orders/:id/payment-events` returns the order's `payment-events`
- * rows whose raw `type` is a known Stripe failure event type
+ * rows that are a known failure attempt — the Stripe failure event types
  * (`checkout.session.async_payment_failed`, `checkout.session.expired`,
- * `payment_intent.payment_failed`), newest first. It is the data source for
- * the "Payment attempts" admin panel (`order-payment-events-panel.tsx`).
+ * `payment_intent.payment_failed`) and the PayPal non-paid capture attempts
+ * (`PAYMENT.CAPTURE.PENDING`, `PAYMENT.CAPTURE.DENIED`, or a synchronously
+ * declined capture recorded as `failed`), each with its `reference`, `gross`,
+ * `currency` and normalized `outcome` — newest first. It is the data source
+ * for the "Payment attempts" admin panel
+ * (`order-payment-events-panel.tsx`).
  *
- * These rows are recorded by the webhook router WITHOUT calling
- * `markOrderPaid` and without changing the order's `paymentStatus` (which
- * stays `pending` so the customer can retry); this endpoint is read-only and
- * never mutates the order. Guarded by `isAdminOrOperator`; failures return a
- * clear operator-visible message — never a silent success and never a secret.
+ * These rows are recorded WITHOUT calling `markOrderPaid` and without
+ * changing the order's `paymentStatus` (which stays `pending` so the customer
+ * can retry); this endpoint is read-only and never mutates the order. Guarded
+ * by `isAdminOrOperator`; failures return a clear operator-visible message —
+ * never a silent success and never a secret.
  */
 
 function unauthorized(): Response {

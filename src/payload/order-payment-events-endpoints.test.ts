@@ -91,7 +91,7 @@ describe("GET /api/orders/:id/payment-events", () => {
     expect(customer.status).toBe(401);
   });
 
-  it("returns only this order's failure attempts for an operator", async () => {
+  it("returns only this order's Stripe failure attempts for an operator", async () => {
     const response = await list.handler(
       makeReq({
         eventDocs: [
@@ -147,6 +147,10 @@ describe("GET /api/orders/:id/payment-events", () => {
         orderId: "1530",
         status: "claimed",
         receivedAt: "2026-12-26T00:16:00.000Z",
+        reference: null,
+        gross: null,
+        currency: null,
+        outcome: null,
       },
       {
         id: 3,
@@ -156,6 +160,91 @@ describe("GET /api/orders/:id/payment-events", () => {
         orderId: "1530",
         status: "claimed",
         receivedAt: "2026-12-25T00:00:00.000Z",
+        reference: null,
+        gross: null,
+        currency: null,
+        outcome: null,
+      },
+    ]);
+  });
+
+  it("returns this order's PayPal pending, denied and failed attempts with audit fields", async () => {
+    const response = await list.handler(
+      makeReq({
+        id: "42",
+        eventDocs: [
+          {
+            id: 7,
+            provider: "paypal",
+            eventId: "WH-DENIED-1",
+            type: "PAYMENT.CAPTURE.DENIED",
+            status: "recorded",
+            orderId: "42",
+            reference: "CAP-2",
+            gross: 150.86,
+            currency: "cad",
+            outcome: "failed",
+            receivedAt: "2026-12-24T15:48:00.000Z",
+          },
+          {
+            id: 8,
+            provider: "paypal",
+            eventId: "WH-PENDING-1",
+            type: "PAYMENT.CAPTURE.PENDING",
+            status: "recorded",
+            orderId: "42",
+            reference: "CAP-1",
+            gross: 150.86,
+            currency: "cad",
+            outcome: "ignored",
+            receivedAt: "2026-12-24T15:40:00.000Z",
+          },
+          {
+            id: 9,
+            provider: "paypal",
+            eventId: "WH-COMPLETED-1",
+            type: "PAYMENT.CAPTURE.COMPLETED",
+            status: "applied",
+            orderId: "42",
+            reference: "CAP-3",
+            gross: 150.86,
+            currency: "cad",
+            outcome: "paid",
+            receivedAt: "2026-12-24T16:00:00.000Z",
+          },
+        ],
+      })
+    );
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.ok).toBe(true);
+    expect(body.attempts).toEqual([
+      {
+        id: 7,
+        provider: "paypal",
+        eventId: "WH-DENIED-1",
+        type: "PAYMENT.CAPTURE.DENIED",
+        orderId: "42",
+        status: "recorded",
+        receivedAt: "2026-12-24T15:48:00.000Z",
+        reference: "CAP-2",
+        gross: 150.86,
+        currency: "cad",
+        outcome: "failed",
+      },
+      {
+        id: 8,
+        provider: "paypal",
+        eventId: "WH-PENDING-1",
+        type: "PAYMENT.CAPTURE.PENDING",
+        orderId: "42",
+        status: "recorded",
+        receivedAt: "2026-12-24T15:40:00.000Z",
+        reference: "CAP-1",
+        gross: 150.86,
+        currency: "cad",
+        outcome: "ignored",
       },
     ]);
   });
