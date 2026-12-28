@@ -214,6 +214,19 @@ export const Orders: CollectionConfig = {
       },
     },
     {
+      name: "paymentAttempts",
+      type: "ui",
+      label: "Payment attempts",
+      admin: {
+        position: "sidebar",
+        condition: showOnUpdate,
+        components: {
+          Field:
+            "@/components/admin/order-payment-events-panel#OrderPaymentEventsPanel",
+        },
+      },
+    },
+    {
       type: "collapsible",
       label: "Customer & delivery",
       fields: [
@@ -512,17 +525,6 @@ export const Orders: CollectionConfig = {
             readOnly: true,
             description:
               "Set automatically by Confirm payment received — the order is marked paid through the shared payment path.",
-          },
-        },
-        {
-          name: "paymentEvents",
-          type: "ui",
-          label: "Payment events",
-          admin: {
-            components: {
-              Field:
-                "@/components/admin/order-payment-events-panel#OrderPaymentEventsPanel",
-            },
           },
         },
       ],

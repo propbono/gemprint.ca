@@ -1,9 +1,10 @@
 import { POST } from "@/app/api/payments/webhook/[provider]/route";
 import {
+  failureTypeLabel,
   formatAttemptAmount,
-  latestPaypalFailureEvent,
-  paypalFailureTypeLabel,
-} from "@/components/admin/order-payment-events-panel-helpers";
+  type PaymentEventRow,
+  selectFailureAttempts,
+} from "@/payload/order-payment-events-helpers";
 import { orderPaymentEventsEndpoints } from "@/payload/order-payment-events-endpoints";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -41,26 +42,12 @@ type OrderDoc = {
   totals: { subtotal: number; tax: number; shipping: number; total: number };
 };
 
-type PaymentEventRow = {
-  id: number;
-  provider: string;
-  eventId: string;
-  type?: string | null;
-  status: string;
-  orderId?: string | null;
-  reference?: string | null;
-  gross?: number | null;
-  currency?: string | null;
-  outcome?: string | null;
-  receivedAt?: string;
-};
-
 const ORDERS = new Map<string, OrderDoc>();
 let events: PaymentEventRow[] = [];
 let nextEventId = 1;
 let lastReceivedAt = 0;
 
-function bumpReceivedAt(iso: string | undefined): string {
+function bumpReceivedAt(iso: string | null | undefined): string {
   const candidate = iso ? Date.parse(iso) : Date.now();
   const monotonic = Math.max(candidate, lastReceivedAt + 1);
   lastReceivedAt = monotonic;
@@ -213,7 +200,7 @@ async function readOperatorPanel(orderId = "42") {
   } as unknown as HandlerReq);
   const body = (await response.json()) as {
     ok: boolean;
-    events: PaymentEventRow[];
+    attempts: PaymentEventRow[];
   };
   return { status: response.status, body };
 }
@@ -322,13 +309,14 @@ describe("PayPal pending/denied capture audit trail", () => {
     const panel = await readOperatorPanel();
     expect(panel.status).toBe(200);
     expect(panel.body.ok).toBe(true);
-    expect(panel.body.events.map((row) => row.eventId)).toEqual([
+    expect(panel.body.attempts.map((row) => row.eventId)).toEqual([
       "WH-DENIED-1",
       "WH-PENDING-1",
     ]);
-    const latest = latestPaypalFailureEvent(panel.body.events);
+    const latest = panel.body.attempts[0];
     expect(latest?.eventId).toBe("WH-DENIED-1");
-    expect(paypalFailureTypeLabel(latest?.type, latest?.outcome)).toBe(
+    expect(latest?.reference).toBe("CAP-DENIED-1");
+    expect(failureTypeLabel(latest?.type, latest?.outcome)).toBe(
       "Capture denied"
     );
     expect(latest && formatAttemptAmount(latest)).toBe("150.86 CAD");
@@ -344,9 +332,9 @@ describe("PayPal pending/denied capture audit trail", () => {
     expect(response.status).toBe(200);
 
     const panel = await readOperatorPanel();
-    expect(panel.body.events).toHaveLength(1);
-    const latest = latestPaypalFailureEvent(panel.body.events);
-    expect(paypalFailureTypeLabel(latest?.type, latest?.outcome)).toBe(
+    expect(panel.body.attempts).toHaveLength(1);
+    const latest = selectFailureAttempts(panel.body.attempts, "42")[0];
+    expect(failureTypeLabel(latest?.type, latest?.outcome)).toBe(
       "Capture pending"
     );
     expect(latest && formatAttemptAmount(latest)).toBe("150.86 CAD");

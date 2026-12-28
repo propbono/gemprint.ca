@@ -329,6 +329,11 @@ describe("stripeProvider.start", () => {
     expect(params.payment_intent_data.statement_descriptor_suffix).toBe(
       "GEMPRINT"
     );
+    expect(params.payment_intent_data.metadata).toEqual({
+      orderId: "1",
+      orderNumber: "GEM-1530",
+      brand: "gemprint",
+    });
     expect(options).toEqual({ idempotencyKey: "order-1" });
 
     // The pending write is a single conditional UPDATE guarded on the order

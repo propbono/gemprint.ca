@@ -27,10 +27,16 @@ function findField(list: AnyField[], name: string): AnyField | undefined {
 }
 
 describe("payment events panel wiring", () => {
-  it("registers the panel on the Orders paymentEvents field", () => {
-    const field = findField(Orders.fields as AnyField[], "paymentEvents");
+  it("registers the panel on the Orders paymentAttempts field", () => {
+    const field = findField(Orders.fields as AnyField[], "paymentAttempts");
     expect(field?.type).toBe("ui");
     expect(field?.admin?.components?.Field).toBe(PANEL_COMPONENT);
+  });
+
+  it("keeps a single payment-attempts panel field (no duplicate paymentEvents field)", () => {
+    expect(
+      findField(Orders.fields as AnyField[], "paymentEvents")
+    ).toBeUndefined();
   });
 
   it("includes the panel component in the generated admin import map", () => {

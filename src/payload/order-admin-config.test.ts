@@ -97,6 +97,17 @@ describe("orders admin create vs edit visibility", () => {
       "@/components/admin/order-items#OrderItemsField"
     );
   });
+
+  it("renders the payment-attempts sidebar panel and hides it on create", () => {
+    const panel = fieldByName("paymentAttempts");
+    expect(panel.type).toBe("ui");
+    expect(panel.admin?.components?.Field).toBe(
+      "@/components/admin/order-payment-events-panel#OrderPaymentEventsPanel"
+    );
+    expect(panel.admin?.condition).toBeDefined();
+    expect(runCondition(panel, "create")).toBe(false);
+    expect(runCondition(panel, "update")).toBe(true);
+  });
 });
 
 describe("orders admin read-only system fields", () => {

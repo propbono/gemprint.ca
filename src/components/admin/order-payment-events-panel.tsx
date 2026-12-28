@@ -3,144 +3,142 @@
 import { useConfig, useDocumentInfo } from "@payloadcms/ui";
 import { useCallback, useEffect, useState } from "react";
 import {
-  type PaymentEventRow,
+  failureTypeLabel,
   formatAttemptAmount,
   formatReceivedAt,
-  latestPaypalFailureEvent,
-  paymentEventsEndpoint,
-  paypalFailureTypeLabel,
-} from "./order-payment-events-panel-helpers";
+  providerLabel,
+  type PaymentEventRow,
+} from "@/payload/order-payment-events-helpers";
 
 /**
- * Operator-facing payment-event visibility on the order Payment view (a `ui`
- * field inside the Payment collapsible). It loads the order's `payment-events`
- * rows from the guarded `GET /api/orders/:id/payment-events` endpoint and
- * surfaces the latest PayPal `PAYMENT.CAPTURE.PENDING`, `PAYMENT.CAPTURE.DENIED`
- * or normalized-`failed` capture attempt so a failed or still-pending PayPal
- * capture is never a silent no-op.
- * Read-only: it never mutates the order or the events.
+ * Operator-facing "Payment attempts" panel on the order edit view (a sidebar
+ * `ui` field). It loads the order's failed/expired Stripe attempts and
+ * PayPal pending/denied/failed capture attempts from the guarded
+ * `GET /api/orders/:id/payment-events` endpoint and lists each attempt (what
+ * happened, when, the attempted amount, the provider reference and the
+ * provider event id) so an operator can audit an abandoned or declined
+ * payment without touching the order's `paymentStatus` (which stays `pending`
+ * so the customer can retry from the order page).
  */
 
-type PaymentEventsResponse = {
+type AttemptsResponse = {
   ok?: boolean;
   message?: string;
-  events?: PaymentEventRow[];
+  attempts?: PaymentEventRow[];
 };
 
-type LoadedPaymentEvents = {
-  latest: PaymentEventRow | null;
-  error: string | null;
-};
-
-async function loadPaymentEvents(
-  apiRoute: string,
-  id: number | string
-): Promise<LoadedPaymentEvents> {
-  try {
-    const response = await fetch(paymentEventsEndpoint(apiRoute, id), {
-      method: "GET",
-      credentials: "same-origin",
-    });
-    const body = (await response
-      .json()
-      .catch(() => ({}))) as PaymentEventsResponse;
-    if (!response.ok) {
-      return {
-        latest: null,
-        error: body.message ?? "Failed to load payment events",
-      };
-    }
-    return {
-      latest: latestPaypalFailureEvent(
-        Array.isArray(body.events) ? body.events : []
-      ),
-      error: null,
-    };
-  } catch (err) {
-    return {
-      latest: null,
-      error:
-        err instanceof Error ? err.message : "Failed to load payment events",
-    };
-  }
+function AttemptMeta({ attempt }: { attempt: PaymentEventRow }) {
+  const parts = [
+    providerLabel(attempt.provider),
+    formatReceivedAt(attempt.receivedAt),
+    formatAttemptAmount(attempt),
+  ].filter((part) => part !== "");
+  return (
+    <div
+      style={{
+        fontSize: "12px",
+        lineHeight: 1.45,
+        color: "var(--theme-elevation-600, #475569)",
+      }}
+    >
+      {parts.join(" · ")}
+    </div>
+  );
 }
 
-function usePaymentEvents(
-  apiRoute: string,
-  id: number | string | undefined
-): { latest: PaymentEventRow | null; loading: boolean; error: string | null } {
-  const [latest, setLatest] = useState<PaymentEventRow | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!id) return;
-    setLoading(true);
-    const result = await loadPaymentEvents(apiRoute, id);
-    setLatest(result.latest);
-    setError(result.error);
-    setLoading(false);
-  }, [apiRoute, id]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  return { latest, loading, error };
+function AttemptReference({ attempt }: { attempt: PaymentEventRow }) {
+  if (!attempt.reference) return null;
+  return (
+    <div
+      title={attempt.reference}
+      style={{
+        fontSize: "11px",
+        color: "var(--theme-elevation-500, #64748b)",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+      }}
+    >
+      ref {attempt.reference}
+    </div>
+  );
 }
 
-function PaymentEventsBody({
-  loading,
-  error,
-  latest,
-}: {
-  loading: boolean;
-  error: string | null;
-  latest: PaymentEventRow | null;
-}) {
-  if (loading) {
-    return (
-      <div style={{ color: "var(--theme-elevation-400)" }}>
-        Loading payment events…
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <div style={{ color: "var(--theme-error-500, #dc2626)" }}>{error}</div>
-    );
-  }
-  if (!latest) {
-    return (
-      <div style={{ color: "var(--theme-elevation-400)" }}>
-        No pending or denied PayPal attempts.
-      </div>
-    );
-  }
+function AttemptEventId({ eventId }: { eventId: string }) {
+  return (
+    <div
+      title={eventId}
+      style={{
+        fontSize: "11px",
+        color: "var(--theme-elevation-400, #94a3b8)",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {eventId}
+    </div>
+  );
+}
 
-  const amount = formatAttemptAmount(latest);
+function AttemptRow({ attempt }: { attempt: PaymentEventRow }) {
   return (
     <div
       style={{
         display: "flex",
         flexDirection: "column",
-        gap: "2px",
-        padding: "10px 12px",
-        border: "1px solid var(--theme-elevation-150, #e2e8f0)",
-        borderRadius: "6px",
+        gap: "4px",
+        paddingBottom: "10px",
+        borderBottom: "1px solid var(--theme-elevation-100, #f1f5f9)",
       }}
     >
-      <span style={{ fontWeight: 600 }}>
-        Latest PayPal attempt:{" "}
-        {paypalFailureTypeLabel(latest.type, latest.outcome)}
+      <span style={{ fontSize: "13px", fontWeight: 600 }}>
+        {failureTypeLabel(attempt.type, attempt.outcome)}
       </span>
-      <span style={{ color: "var(--theme-elevation-600, #475569)" }}>
-        {formatReceivedAt(latest.receivedAt) || "received"}
-        {amount ? ` · ${amount}` : ""}
-        {latest.reference ? ` · ref ${latest.reference}` : ""}
-        {latest.eventId ? ` · ${latest.eventId}` : ""}
-      </span>
+      <AttemptMeta attempt={attempt} />
+      <AttemptReference attempt={attempt} />
+      {attempt.eventId ? <AttemptEventId eventId={attempt.eventId} /> : null}
     </div>
+  );
+}
+
+function AttemptsBody({
+  attempts,
+  loading,
+  error,
+}: {
+  attempts: PaymentEventRow[];
+  loading: boolean;
+  error: string | null;
+}) {
+  return (
+    <>
+      {error ? (
+        <div
+          style={{ color: "var(--theme-error-500, #dc2626)", fontSize: "13px" }}
+        >
+          {error}
+        </div>
+      ) : null}
+
+      {!loading && attempts.length === 0 && !error ? (
+        <div
+          style={{
+            fontSize: "13px",
+            lineHeight: 1.5,
+            color: "var(--theme-elevation-500, #64748b)",
+          }}
+        >
+          No failed or expired payment attempts on record.
+        </div>
+      ) : null}
+
+      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+        {attempts.map((attempt) => (
+          <AttemptRow key={attempt.id} attempt={attempt} />
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -148,12 +146,45 @@ export function OrderPaymentEventsPanel() {
   const { id } = useDocumentInfo();
   const { config } = useConfig();
   const apiRoute = config.routes.api ?? "/api";
-  const { latest, loading, error } = usePaymentEvents(apiRoute, id);
+
+  const [attempts, setAttempts] = useState<PaymentEventRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    try {
+      const response = await fetch(`${apiRoute}/orders/${id}/payment-events`, {
+        method: "GET",
+        credentials: "same-origin",
+      });
+      const body = (await response
+        .json()
+        .catch(() => ({}))) as AttemptsResponse;
+      if (!response.ok) {
+        setError(body.message ?? "Failed to load payment attempts");
+        return;
+      }
+      setAttempts(Array.isArray(body.attempts) ? body.attempts : []);
+      setError(null);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to load payment attempts"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [apiRoute, id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   if (!id) {
     return (
       <div style={{ fontSize: "13px", color: "var(--theme-elevation-400)" }}>
-        Save the order to see its payment events.
+        Save the order to see its payment attempts.
       </div>
     );
   }
@@ -163,12 +194,18 @@ export function OrderPaymentEventsPanel() {
       style={{
         display: "flex",
         flexDirection: "column",
-        gap: "8px",
-        fontSize: "13px",
-        lineHeight: 1.5,
+        gap: "12px",
+        padding: "16px",
+        border: "1px solid var(--theme-elevation-150, #e2e8f0)",
+        borderRadius: "8px",
       }}
     >
-      <PaymentEventsBody loading={loading} error={error} latest={latest} />
+      <div style={{ fontSize: "14px", lineHeight: 1.5 }}>
+        <strong>Payment attempts</strong>
+        {loading ? " · loading…" : ""}
+      </div>
+
+      <AttemptsBody attempts={attempts} loading={loading} error={error} />
     </div>
   );
 }
