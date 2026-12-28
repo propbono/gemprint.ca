@@ -7,7 +7,7 @@ import { recordWavePaymentForOrder } from "@/lib/wave/service";
 import type { Order } from "@/payload-types";
 import { type Payload, getPayload } from "payload";
 import config from "../../../payload.config";
-import { claimOrderPaid } from "./claim-order-paid";
+import { PAID_FROM_PAYMENT_STATUSES, claimOrderPaid } from "./claim-order-paid";
 
 /**
  * The single "order paid" convergence point.
@@ -17,8 +17,11 @@ import { claimOrderPaid } from "./claim-order-paid";
  * confirm all reduce to this one operation, which the webhook router and the
  * manual-confirm path call alike.
  *
- * - Idempotent: an already-paid order is a no-op that returns the order.
- * - Atomic: the unpaid -> paid transition is a single conditional UPDATE
+ * - Idempotent: an order in a terminal payment state (`paid`, `refunded`,
+ *   `failed`) is a no-op that returns the order unchanged — a stale or
+ *   replayed paid event never resurrects a refunded/failed order.
+ * - Atomic: the unpaid/pending -> paid transition is a single conditional
+ *   UPDATE
  *   (`claim-order-paid.ts`), so two concurrent paid webhooks cannot both win
  *   it; only the winner sends the receipt and records the Wave payment. The
  *   `job_status` `quote -> paid` promotion is inlined in that same write as a
@@ -66,9 +69,12 @@ export async function markOrderPaid(
   }
 
   // Idempotency short-circuit BEFORE amount/currency reconciliation: once the
-  // order is paid, a replayed or older event (whose amount may no longer
-  // reconcile after an edit) must be a no-op 200, not a 500 retry loop.
-  if (isAlreadyPaid(existing)) {
+  // order is in a terminal payment state (`paid`, `refunded`, `failed`), a
+  // replayed or stale paid event must be a no-op 200 — no state change, no
+  // receipt, no Wave payment — not a 500 retry loop. `refunded`/`failed` are
+  // terminal non-payable: an operator already resolved the payment, so a paid
+  // event must not resurrect the order.
+  if (isTerminalPaymentStatus(existing)) {
     return { ok: true, order: existing, alreadyPaid: true };
   }
 
@@ -86,8 +92,8 @@ export async function markOrderPaid(
 
   try {
     // Atomic claim: a single conditional UPDATE that flips `payment_status`
-    // unpaid -> paid. Exactly one concurrent caller wins it; every other
-    // caller falls through to the already-paid no-op below with no side
+    // unpaid/pending -> paid. Exactly one concurrent caller wins it; every
+    // other caller falls through to the already-paid no-op below with no side
     // effects. The `job_status` promotion (`quote` -> `paid`) is inlined in
     // the same write so the real transition stays a single persistence event.
     const claim = await claimOrderPaid(payload, {
@@ -160,8 +166,16 @@ async function reloadOrder(
     .catch(() => null);
 }
 
-function isAlreadyPaid(order: Order): boolean {
-  return order.paymentStatus === "paid";
+/**
+ * Whether an order can no longer legally move to `paid`.
+ *
+ * `refunded` and `failed` are terminal non-payable states an operator already
+ * resolved, and `paid` is terminal in the other direction. The only legal
+ * pre-paid states are the `PAID_FROM_PAYMENT_STATUSES` allow-list, which the
+ * atomic claim in `claim-order-paid.ts` enforces in its SQL predicate.
+ */
+function isTerminalPaymentStatus(order: Order): boolean {
+  return !PAID_FROM_PAYMENT_STATUSES.includes(order.paymentStatus);
 }
 
 /** Every Gemprint order is quoted and charged in Canadian dollars. */

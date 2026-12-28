@@ -1,16 +1,32 @@
 import type { Payload } from "payload";
 
 /**
- * The atomic unpaid -> paid claim for an order.
+ * The atomic pre-paid -> paid claim for an order.
  *
  * Two paid webhooks for the same order can otherwise both read the order as
- * unpaid (`findByID`), both pass the unpaid check, and both send the receipt
- * and record the Wave payment. The fix is to make the transition itself the
+ * unpaid (`findByID`), both pass the pre-check, and both send the receipt and
+ * record the Wave payment. The fix is to make the transition itself the
  * synchronization point: a single conditional `UPDATE ... WHERE
- * payment_status <> 'paid'` matches only while the row is still unpaid, so
- * exactly one concurrent caller wins. A caller that arrives after the winner
- * matches zero rows and must treat the order as already paid.
+ * payment_status IN ('unpaid', 'pending')` matches only while the row is
+ * still in a legal pre-paid state, so exactly one concurrent caller wins.
+ * `refunded` and `failed` are terminal non-payable states an operator already
+ * resolved, and `paid` is terminal in the other direction; a paid event for
+ * any of them matches zero rows and is a harmless no-op. A caller that arrives
+ * after the winner matches zero rows and must treat the order as already paid.
  */
+
+/**
+ * Payment statuses an order may legally transition to `paid` from.
+ *
+ * `refunded` and `failed` are terminal non-payable states an operator already
+ * resolved, and `paid` is terminal in the other direction. The paid-marking
+ * pre-check (`mark-order-paid.ts`) and this atomic claim both enforce this
+ * allow-list so a stale or replayed paid event is a harmless no-op.
+ */
+export const PAID_FROM_PAYMENT_STATUSES: readonly string[] = [
+  "unpaid",
+  "pending",
+];
 
 export type ClaimOrderPaidInput = {
   orderId: number | string;
@@ -42,7 +58,8 @@ function poolFrom(payload: Payload): AdvisoryPool | null {
 }
 
 /**
- * Claim the order's unpaid -> paid transition with a single conditional write.
+ * Claim the order's unpaid/pending -> paid transition with a single
+ * conditional write.
  *
  * The `job_status` promotion (`quote` -> `paid`) is inlined as a `CASE` so it
  * only ever applies the one legal forward move the call site makes; a
@@ -62,6 +79,9 @@ export async function claimOrderPaid(
 
   const client = await pool.connect();
   try {
+    const fromStates = PAID_FROM_PAYMENT_STATUSES.map(
+      (status) => `'${status}'`
+    ).join(", ");
     const result = await client.query(
       `UPDATE "orders"
          SET "payment_provider" = $1,
@@ -76,7 +96,7 @@ export async function claimOrderPaid(
              END,
              "updated_at" = now()
        WHERE "id" = $6
-         AND "payment_status" <> 'paid'
+         AND "payment_status" IN (${fromStates})
        RETURNING "id"`,
       [
         input.provider,

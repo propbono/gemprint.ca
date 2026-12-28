@@ -145,6 +145,31 @@ describe("markOrderPaid payment-receipt trigger", () => {
     expect(mocks.claimOrderPaid).not.toHaveBeenCalled();
   });
 
+  it.each(["refunded", "failed"] as const)(
+    "sends nothing and records no Wave payment for a terminal %s order",
+    async (paymentStatus) => {
+      const { payload } = makePayload(
+        fakeOrder({ paymentStatus, jobStatus: "paid", waveInvoiceId: "wave-1" })
+      );
+      mocks.getPayload.mockResolvedValue(payload);
+
+      const result = await markOrderPaid(1530, {
+        provider: "interac",
+        reference: "GEM-1530",
+        gross: 135.6,
+      });
+
+      expect(result).toMatchObject({
+        ok: true,
+        alreadyPaid: true,
+        order: { paymentStatus },
+      });
+      expect(mocks.sendPaymentReceipt).not.toHaveBeenCalled();
+      expect(mocks.recordWavePaymentForOrder).not.toHaveBeenCalled();
+      expect(mocks.claimOrderPaid).not.toHaveBeenCalled();
+    }
+  );
+
   it("never fails the paid confirmation when the email notifier rejects", async () => {
     const { payload } = makePayload(fakeOrder());
     mocks.getPayload.mockResolvedValue(payload);

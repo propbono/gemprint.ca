@@ -1035,7 +1035,14 @@ invoice is created on an
 already-paid order, the payment is recorded on Wave via
 `invoicePaymentCreateManual` (amount = order total, payment date = paid date,
 method mapped from the provider: interac → `BANK_TRANSFER`, stripe →
-`CREDIT_CARD`, paypal → `PAYPAL`, otherwise `OTHER`). The `markOrderPaid` unpaid -> paid transition is a single atomic conditional UPDATE (`claim-order-paid.ts`), so of two concurrent paid deliveries for the same order only the winning one records the Wave payment — the loser treats the order as already paid and records nothing. The order's own paid status is never rolled
+`CREDIT_CARD`, paypal → `PAYPAL`, otherwise `OTHER`). The `markOrderPaid`
+unpaid/pending -> paid transition is a single atomic conditional UPDATE
+(`claim-order-paid.ts`) whose predicate only matches legal pre-paid states, so
+of two concurrent paid deliveries for the same order only the winning one
+records the Wave payment — the loser treats the order as already paid and
+records nothing. `refunded` and `failed` are terminal non-payable states, so a
+stale or replayed paid event on such an order is a no-op (no receipt, no Wave
+record). The order's own paid status is never rolled
 back by a Wave failure; the operator retries with the panel's "Record payment on
 Wave" action.
 
