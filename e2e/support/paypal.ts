@@ -568,37 +568,56 @@ async function fillBillingAddress(page: Page): Promise<void> {
 }
 
 /**
- * Locate the account-creation / save-info checkbox and make sure it is
- * unchecked (unchecking only when it starts checked). `required` fails loudly
- * with the page description when the checkbox is not rendered at all.
+ * Uncheck a located account-creation / save-info checkbox and verify it ended
+ * up unchecked. A visible checkbox that refuses to uncheck means PayPal will
+ * demand account creation + 2-step verification, so that always fails loudly.
  */
-async function uncheckAccountCreation(
-  page: Page,
-  required: boolean
-): Promise<void> {
-  const checkbox = await findWithin(
-    page,
-    ACCOUNT_CHECKBOX_CANDIDATES,
-    required ? ACCOUNT_CHECKBOX_TIMEOUT_MS : 2_500
-  );
-  if (!checkbox) {
-    if (!required) return;
-    throw new Error(
-      `PayPal sandbox card form did not show the "Create an account" / "Save my info" checkbox that must be unchecked before paying.\n${await describePage(page)}`
-    );
-  }
-  if (await checkbox.isChecked()) {
+async function enforceUnchecked(page: Page, checkbox: Locator): Promise<void> {
+  if (await checkbox.isChecked().catch(() => false)) {
     // Custom-styled checkboxes hide the input, so fall back to a forced
     // click when Playwright's actionability-checked uncheck() refuses.
     await checkbox.uncheck({ timeout: 10_000 }).catch(async () => {
       await checkbox.click({ force: true }).catch(() => {});
     });
   }
-  if (required && (await checkbox.isChecked().catch(() => false))) {
+  if (await checkbox.isChecked().catch(() => false)) {
     throw new Error(
       `Could not uncheck the PayPal sandbox "Create an account" / "Save my info" checkbox; it is still checked.\n${await describePage(page)}`
     );
   }
+}
+
+/**
+ * Locate the account-creation / save-info checkbox within `timeoutMs` and make
+ * sure it is unchecked. `required` also fails loudly when the checkbox is not
+ * rendered at all; otherwise only a visible checkbox that cannot be unchecked
+ * fails the run.
+ */
+async function uncheckAccountCreation(
+  page: Page,
+  options: { required: boolean; timeoutMs: number }
+): Promise<void> {
+  const checkbox = await findWithin(
+    page,
+    ACCOUNT_CHECKBOX_CANDIDATES,
+    options.timeoutMs
+  );
+  if (!checkbox) {
+    if (options.required) {
+      throw new Error(
+        `PayPal sandbox card form did not show the "Create an account" / "Save my info" checkbox that must be unchecked before paying.\n${await describePage(page)}`
+      );
+    }
+    return;
+  }
+  await enforceUnchecked(page, checkbox);
+}
+
+/** Uncheck the opt-in if a matching checkbox is visible right now. */
+async function uncheckVisibleAccountCreation(page: Page): Promise<void> {
+  const checkbox = await findFirstVisible(page, ACCOUNT_CHECKBOX_CANDIDATES);
+  if (!checkbox) return;
+  await enforceUnchecked(page, checkbox);
 }
 
 /** First visible `role="alert"` message, if PayPal rendered one. */
@@ -630,6 +649,9 @@ async function submitAndWaitForReturn(page: Page): Promise<void> {
         `PayPal sandbox reported a payment failure: "${failure}".\n${await describePage(page)}`
       );
     }
+    // The opt-in can re-render or only appear on a later step (e.g. review),
+    // so make sure no visible checkbox is left checked before clicking Pay.
+    await uncheckVisibleAccountCreation(page);
     if (clicks < 3) {
       const button = await findFirstVisible(page, SUBMIT_CANDIDATES);
       const clickable = button && (await button.isEnabled().catch(() => false));
@@ -663,12 +685,15 @@ export async function payByPaypalGuestCard(
   await startPaypalCheckout(page);
   await advanceToCardForm(page, input.email);
   // Must be off before paying: a checked opt-in requires PayPal account
-  // creation + 2-step verification, which can never pass in the sandbox.
-  await uncheckAccountCreation(page, true);
+  // creation + 2-step verification, which can never pass in the sandbox. This
+  // pass is best-effort (the opt-in may only render on a later step); the
+  // submit loop re-checks before every Pay click.
+  await uncheckAccountCreation(page, {
+    required: false,
+    timeoutMs: ACCOUNT_CHECKBOX_TIMEOUT_MS,
+  });
   await fillCardDetails(page, input.email, cardholderName);
   await fillBillingAddress(page);
-  // Re-assert right before submitting in case filling the form re-rendered it.
-  await uncheckAccountCreation(page, false);
   await submitAndWaitForReturn(page);
 }
 

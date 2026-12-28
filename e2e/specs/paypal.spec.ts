@@ -50,9 +50,6 @@ test.describe("PayPal sandbox card payment", () => {
     await payByPaypalGuestCard(page, { email: creds.email });
 
     const orderNumber = await confirmationOrderNumber(page);
-    await expect(page.getByText(/Payment received/)).toBeVisible({
-      timeout: 60_000,
-    });
 
     const adminPage = await adminContext.newPage();
     await adminLogin(
@@ -60,8 +57,15 @@ test.describe("PayPal sandbox card payment", () => {
       (admin as { email: string; password: string }).email,
       (admin as { email: string; password: string }).password
     );
+    // The order-paid poll is the source of truth: the confirmation page's
+    // client poller stops refreshing after ~30s, so reload once the order is
+    // paid instead of waiting on a possibly frozen "Confirming…" state.
     const orderId = await lookupOrderId(adminPage, orderNumber);
     await waitForOrderPaid(adminPage, orderId);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByText(/Payment received/)).toBeVisible({
+      timeout: 60_000,
+    });
     await waitForEmailStatus(
       adminPage,
       orderId,
