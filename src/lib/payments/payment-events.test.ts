@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { recordPaymentEvent, releasePaymentEvent } from "./payment-events";
+import { markPaymentEventApplied, recordPaymentEvent } from "./payment-events";
 
 const mocks = vi.hoisted(() => ({ getPayload: vi.fn() }));
 
@@ -14,22 +14,24 @@ type FindArgs = {
   where: Record<string, unknown>;
   limit?: number;
 };
-type DeleteArgs = {
+type UpdateArgs = {
   collection: string;
-  where: Record<string, unknown>;
+  id: number;
+  data: Record<string, unknown>;
 };
+type PaymentEventDoc = { id: number; status: "claimed" | "applied" };
 
 function makePayload(
   options: {
     create?: (args: CreateArgs) => Promise<unknown>;
-    find?: (args: FindArgs) => Promise<{ docs: Array<{ id: number }> }>;
-    delete?: (args: DeleteArgs) => Promise<unknown>;
+    find?: (args: FindArgs) => Promise<{ docs: PaymentEventDoc[] }>;
+    update?: (args: UpdateArgs) => Promise<unknown>;
   } = {}
 ) {
   return {
     create: vi.fn(options.create ?? (async () => ({ id: 1 }))),
     find: vi.fn(options.find ?? (async () => ({ docs: [] }))),
-    delete: vi.fn(options.delete ?? (async () => ({}))),
+    update: vi.fn(options.update ?? (async () => ({ id: 1 }))),
   };
 }
 
@@ -49,7 +51,7 @@ describe("recordPaymentEvent", () => {
       orderId: 42,
     });
 
-    expect(result).toEqual({ isNew: true });
+    expect(result).toEqual({ isNew: true, id: 1 });
     expect(payload.create).toHaveBeenCalledWith(
       expect.objectContaining({
         collection: "payment-events",
@@ -58,6 +60,7 @@ describe("recordPaymentEvent", () => {
           eventId: "evt_1",
           type: "checkout.session.completed",
           orderId: "42",
+          status: "claimed",
         }),
       })
     );
@@ -68,7 +71,7 @@ describe("recordPaymentEvent", () => {
       create: async () => {
         throw new Error("unique constraint violated");
       },
-      find: async () => ({ docs: [{ id: 7 }] }),
+      find: async () => ({ docs: [{ id: 7, status: "claimed" }] }),
     });
     mocks.getPayload.mockResolvedValue(payload);
 
@@ -77,7 +80,7 @@ describe("recordPaymentEvent", () => {
       eventId: "evt_1",
     });
 
-    expect(result).toEqual({ isNew: false });
+    expect(result).toEqual({ isNew: false, id: 7, status: "claimed" });
     expect(payload.find).toHaveBeenCalledWith(
       expect.objectContaining({
         collection: "payment-events",
@@ -96,7 +99,7 @@ describe("recordPaymentEvent", () => {
       create: async () => {
         throw new Error("connection reset by peer");
       },
-      find: async () => ({ docs: [{ id: 7 }] }),
+      find: async () => ({ docs: [{ id: 7, status: "claimed" }] }),
     });
     mocks.getPayload.mockResolvedValue(payload);
 
@@ -105,7 +108,24 @@ describe("recordPaymentEvent", () => {
       eventId: "evt_1",
     });
 
-    expect(result).toEqual({ isNew: false });
+    expect(result).toEqual({ isNew: false, id: 7, status: "claimed" });
+  });
+
+  it("reports an applied duplicate by its persisted status", async () => {
+    const payload = makePayload({
+      create: async () => {
+        throw new Error("connection reset by peer");
+      },
+      find: async () => ({ docs: [{ id: 7, status: "applied" }] }),
+    });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await recordPaymentEvent({
+      provider: "stripe",
+      eventId: "evt_1",
+    });
+
+    expect(result).toEqual({ isNew: false, id: 7, status: "applied" });
   });
 
   it("re-throws when the insert fails and no row exists", async () => {
@@ -123,24 +143,22 @@ describe("recordPaymentEvent", () => {
   });
 });
 
-describe("releasePaymentEvent", () => {
+describe("markPaymentEventApplied", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("deletes the claim row by its unique key", async () => {
+  it("updates the claim row to applied by id", async () => {
     const payload = makePayload();
     mocks.getPayload.mockResolvedValue(payload);
 
-    await releasePaymentEvent("stripe", "evt_1");
+    await markPaymentEventApplied(7);
 
-    expect(payload.delete).toHaveBeenCalledWith(
+    expect(payload.update).toHaveBeenCalledWith(
       expect.objectContaining({
         collection: "payment-events",
-        where: {
-          provider: { equals: "stripe" },
-          eventId: { equals: "evt_1" },
-        },
+        id: 7,
+        data: { status: "applied" },
       })
     );
   });

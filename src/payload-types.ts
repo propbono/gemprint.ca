@@ -640,6 +640,10 @@ export interface PaymentEvent {
    * When the webhook was received.
    */
   receivedAt: string;
+  /**
+   * Claimed while the outcome is being applied; applied once the order mutation commits.
+   */
+  status: 'claimed' | 'applied';
   updatedAt: string;
   createdAt: string;
 }
@@ -1051,6 +1055,7 @@ export interface PaymentEventsSelect<T extends boolean = true> {
   type?: T;
   orderId?: T;
   receivedAt?: T;
+  status?: T;
   updatedAt?: T;
   createdAt?: T;
 }

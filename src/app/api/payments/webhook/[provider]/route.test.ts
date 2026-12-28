@@ -1,7 +1,7 @@
 import { markOrderPaid } from "@/lib/payments/mark-order-paid";
 import {
+  markPaymentEventApplied,
   recordPaymentEvent,
-  releasePaymentEvent,
 } from "@/lib/payments/payment-events";
 import type { Order } from "@/payload-types";
 import Stripe from "stripe";
@@ -17,7 +17,7 @@ vi.mock("@/lib/payments/mark-order-paid", () => ({
 }));
 vi.mock("@/lib/payments/payment-events", () => ({
   recordPaymentEvent: vi.fn(),
-  releasePaymentEvent: vi.fn(),
+  markPaymentEventApplied: vi.fn(),
 }));
 
 const WEBHOOK_SECRET = "whsec_test_123";
@@ -84,8 +84,8 @@ beforeEach(() => {
     order: {} as Order,
     alreadyPaid: false,
   });
-  vi.mocked(recordPaymentEvent).mockResolvedValue({ isNew: true });
-  vi.mocked(releasePaymentEvent).mockResolvedValue(undefined);
+  vi.mocked(recordPaymentEvent).mockResolvedValue({ isNew: true, id: 1 });
+  vi.mocked(markPaymentEventApplied).mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -256,7 +256,7 @@ describe("POST /api/payments/webhook/stripe", () => {
     expect(input.gross).toBe(100);
   });
 
-  it("returns 500 and releases the claim when reconciliation fails", async () => {
+  it("returns 500 and keeps the claim when reconciliation fails", async () => {
     vi.mocked(markOrderPaid).mockResolvedValue({
       ok: false,
       error: "payment amount does not match order total",
@@ -266,7 +266,7 @@ describe("POST /api/payments/webhook/stripe", () => {
 
     expect(response.status).toBe(500);
     expect(recordPaymentEvent).toHaveBeenCalledTimes(1);
-    expect(releasePaymentEvent).toHaveBeenCalledTimes(1);
+    expect(markPaymentEventApplied).not.toHaveBeenCalled();
   });
 
   it("dedupes a replay: 200 on both, but the duplicate never re-applies", async () => {
@@ -274,9 +274,9 @@ describe("POST /api/payments/webhook/stripe", () => {
     vi.mocked(recordPaymentEvent).mockImplementation(async () => {
       if (first) {
         first = false;
-        return { isNew: true };
+        return { isNew: true, id: 1 };
       }
-      return { isNew: false };
+      return { isNew: false, id: 1, status: "applied" };
     });
     vi.mocked(markOrderPaid).mockResolvedValue({
       ok: true,

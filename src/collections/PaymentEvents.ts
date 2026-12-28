@@ -23,7 +23,14 @@ export const PaymentEvents: CollectionConfig = {
   admin: {
     group: "Orders",
     useAsTitle: "eventId",
-    defaultColumns: ["provider", "eventId", "type", "orderId", "receivedAt"],
+    defaultColumns: [
+      "provider",
+      "eventId",
+      "type",
+      "status",
+      "orderId",
+      "receivedAt",
+    ],
   },
   access: {
     read: isAdminOrOperator,
@@ -76,6 +83,20 @@ export const PaymentEvents: CollectionConfig = {
       index: true,
       admin: {
         description: "When the webhook was received.",
+      },
+    },
+    {
+      name: "status",
+      type: "select",
+      required: true,
+      defaultValue: "claimed",
+      options: [
+        { label: "Claimed", value: "claimed" },
+        { label: "Applied", value: "applied" },
+      ],
+      admin: {
+        description:
+          "Claimed while the outcome is being applied; applied once the order mutation commits.",
       },
     },
   ],

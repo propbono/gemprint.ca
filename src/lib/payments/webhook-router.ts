@@ -1,5 +1,9 @@
 import { markOrderPaid } from "./mark-order-paid";
-import { recordPaymentEvent, releasePaymentEvent } from "./payment-events";
+import {
+  markPaymentEventApplied,
+  recordPaymentEvent,
+  type RecordPaymentEventResult,
+} from "./payment-events";
 import { getPaymentProvider } from "./registry";
 import type { NormalizedPaymentEvent, PaymentProvider } from "./types";
 
@@ -8,13 +12,13 @@ import type { NormalizedPaymentEvent, PaymentProvider } from "./types";
  *
  * Resolves the provider from the registry, verifies + reduces the event, then
  * claims the `(provider, eventId)` dedupe row BEFORE applying a `paid` outcome
- * so a concurrent or replayed delivery is detected before any side effect. A
- * duplicate claim answers 200 without applying; a retryable apply failure
- * releases the claim and answers 500 so the provider's redelivery re-claims
- * and re-attempts instead of being dropped as already seen. Non-paid outcomes
- * are recorded without mutating the order. Unknown/disabled provider → 404,
- * unverifiable event → 400, success (including replays and already-paid
- * orders) → 200.
+ * so a concurrent or replayed delivery is detected before any side effect. An
+ * already-applied duplicate answers 200 without applying; a claimed-but-
+ * unapplied duplicate re-attempts the apply, and a retryable apply failure
+ * answers 500 so the provider's redelivery retries instead of being dropped as
+ * already seen. Non-paid outcomes are recorded without mutating the order.
+ * Unknown/disabled provider → 404, unverifiable event → 400, success
+ * (including replays and already-paid orders) → 200.
  */
 
 export type WebhookHandleResult =
@@ -98,9 +102,9 @@ async function resolveVerifiedEvent(
 }
 
 /**
- * Claim the `(provider, eventId)` row before applying a `paid` outcome, and
- * release the claim on a retryable apply failure so the provider's
- * redelivery re-claims and re-attempts.
+ * Claim the `(provider, eventId)` row before applying a `paid` outcome. A
+ * duplicate whose apply never committed is re-attempted; an applied duplicate
+ * is a no-op; a retryable apply failure answers 500 so the provider redelivers.
  */
 async function handlePaidOutcome(
   event: NormalizedPaymentEvent,
@@ -120,7 +124,7 @@ async function handlePaidOutcome(
   }
   const orderId = event.orderId;
 
-  let claimed: { isNew: true } | { isNew: false };
+  let claimed: RecordPaymentEventResult;
   try {
     claimed = await recordPaymentEvent({
       provider: event.provider,
@@ -131,17 +135,17 @@ async function handlePaidOutcome(
   } catch {
     return { status: 500, error: "payment webhook could not be applied" };
   }
-  if (!claimed.isNew) {
-    // Already seen — a concurrent or replayed delivery. Do not mutate.
+  if (!claimed.isNew && claimed.status === "applied") {
+    // Already applied — a concurrent or replayed delivery. Do not mutate.
     return { status: 200 };
   }
 
   const applied = await applyPaidOutcome(orderId, event);
   if (!applied.ok) {
-    await releasePaymentEvent(event.provider, event.eventId).catch(() => {});
     return { status: 500, error: applied.error };
   }
 
+  await markPaymentEventApplied(claimed.id).catch(() => {});
   return { status: 200 };
 }
 

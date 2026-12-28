@@ -6,13 +6,13 @@ import { handlePaymentWebhook } from "./webhook-router";
 const mocks = vi.hoisted(() => ({
   markOrderPaid: vi.fn(),
   recordPaymentEvent: vi.fn(),
-  releasePaymentEvent: vi.fn(),
+  markPaymentEventApplied: vi.fn(),
 }));
 
 vi.mock("./mark-order-paid", () => ({ markOrderPaid: mocks.markOrderPaid }));
 vi.mock("./payment-events", () => ({
   recordPaymentEvent: mocks.recordPaymentEvent,
-  releasePaymentEvent: mocks.releasePaymentEvent,
+  markPaymentEventApplied: mocks.markPaymentEventApplied,
 }));
 
 function makeProvider(
@@ -50,8 +50,8 @@ function paidEvent(
 beforeEach(() => {
   resetPaymentProviders();
   vi.clearAllMocks();
-  mocks.recordPaymentEvent.mockResolvedValue({ isNew: true });
-  mocks.releasePaymentEvent.mockResolvedValue(undefined);
+  mocks.recordPaymentEvent.mockResolvedValue({ isNew: true, id: 1 });
+  mocks.markPaymentEventApplied.mockResolvedValue(undefined);
   mocks.markOrderPaid.mockResolvedValue({
     ok: true,
     order: {},
@@ -142,11 +142,15 @@ describe("handlePaymentWebhook", () => {
     expect(mocks.recordPaymentEvent).toHaveBeenCalledWith(
       expect.objectContaining({ provider: "fake", eventId: "evt_1" })
     );
-    expect(mocks.releasePaymentEvent).not.toHaveBeenCalled();
+    expect(mocks.markPaymentEventApplied).toHaveBeenCalledWith(1);
   });
 
   it("returns 200 without applying when the claim is a duplicate (concurrent/replay)", async () => {
-    mocks.recordPaymentEvent.mockResolvedValue({ isNew: false });
+    mocks.recordPaymentEvent.mockResolvedValue({
+      isNew: false,
+      id: 1,
+      status: "applied",
+    });
     registerPaymentProvider(
       makeProvider(async () => paidEvent({ gross: 100 }))
     );
@@ -156,6 +160,7 @@ describe("handlePaymentWebhook", () => {
     expect(result).toEqual({ status: 200 });
     expect(mocks.recordPaymentEvent).toHaveBeenCalledTimes(1);
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+    expect(mocks.markPaymentEventApplied).not.toHaveBeenCalled();
   });
 
   it("dedupes a replay: 200 on both, but the duplicate never re-applies", async () => {
@@ -163,9 +168,9 @@ describe("handlePaymentWebhook", () => {
     mocks.recordPaymentEvent.mockImplementation(
       async (input: { provider: string; eventId: string }) => {
         const key = `${input.provider}:${input.eventId}`;
-        if (seen.has(key)) return { isNew: false };
+        if (seen.has(key)) return { isNew: false, id: 1, status: "applied" };
         seen.add(key);
-        return { isNew: true };
+        return { isNew: true, id: 1 };
       }
     );
 
@@ -243,7 +248,7 @@ describe("handlePaymentWebhook", () => {
     );
   });
 
-  it("releases the claim and returns 500 when applying fails", async () => {
+  it("keeps the claim and returns 500 when applying fails", async () => {
     mocks.markOrderPaid.mockResolvedValue({
       ok: false,
       error: "order not found",
@@ -256,10 +261,13 @@ describe("handlePaymentWebhook", () => {
 
     expect(result).toEqual({ status: 500, error: "order not found" });
     expect(mocks.recordPaymentEvent).toHaveBeenCalledTimes(1);
-    expect(mocks.releasePaymentEvent).toHaveBeenCalledWith("fake", "evt_1");
+    expect(mocks.markPaymentEventApplied).not.toHaveBeenCalled();
   });
 
-  it("re-attempts a paid outcome on the retry after a failed apply", async () => {
+  it("re-attempts a claimed duplicate on the retry after a failed apply", async () => {
+    mocks.recordPaymentEvent
+      .mockResolvedValueOnce({ isNew: true, id: 1 })
+      .mockResolvedValue({ isNew: false, id: 1, status: "claimed" });
     mocks.markOrderPaid
       .mockResolvedValueOnce({ ok: false, error: "order not found" })
       .mockResolvedValue({ ok: true, order: {}, alreadyPaid: false });
@@ -272,8 +280,10 @@ describe("handlePaymentWebhook", () => {
 
     expect(first).toEqual({ status: 500, error: "order not found" });
     expect(second).toEqual({ status: 200 });
-    expect(mocks.releasePaymentEvent).toHaveBeenCalledTimes(1);
+    expect(mocks.recordPaymentEvent).toHaveBeenCalledTimes(2);
     expect(mocks.markOrderPaid).toHaveBeenCalledTimes(2);
+    expect(mocks.markPaymentEventApplied).toHaveBeenCalledTimes(1);
+    expect(mocks.markPaymentEventApplied).toHaveBeenCalledWith(1);
   });
 
   it("returns 500 when the claim itself fails", async () => {
