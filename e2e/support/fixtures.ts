@@ -4,7 +4,7 @@ import {
   test as baseTest,
 } from "@playwright/test";
 import { STAGING_HOST, stagingBypassToken } from "./env";
-import { adminContextOptions, stagingUse } from "./playwright-options";
+import { adminContextOptions } from "./playwright-options";
 
 /**
  * Applies the Vercel Deployment Protection automation bypass to every request
@@ -37,37 +37,16 @@ export const test = baseTest.extend<{ adminContext: BrowserContext }>({
     await applyStagingBypass(context);
     await use(context);
   },
-  adminContext: async ({ browser }, use, testInfo) => {
+  // Playwright's configured tracing already records every context created
+  // from the browser fixture, including this one via `browser.newContext()`.
+  // Calling `context.tracing.start()` here conflicts with that built-in trace
+  // ("Tracing has been already started"); the admin pages are captured in the
+  // test's regular trace artifact instead.
+  adminContext: async ({ browser }, use) => {
     const context = await browser.newContext(adminContextOptions());
-    await applyStagingBypass(context);
-    const traceMode = testInfo.project.use.trace ?? stagingUse.trace;
-    if (traceMode !== "off") {
-      await context.tracing.start({
-        screenshots: true,
-        snapshots: true,
-        sources: true,
-      });
-    }
-    await use(context);
     try {
-      const failed = testInfo.status !== testInfo.expectedStatus;
-      if (traceMode !== "off") {
-        const shouldSaveTrace =
-          traceMode === "on" ||
-          failed ||
-          (traceMode === "on-first-retry" && testInfo.retry > 0) ||
-          (traceMode === "on-all-retries" && testInfo.retry > 0);
-        if (shouldSaveTrace) {
-          const path = testInfo.outputPath("admin-trace.zip");
-          await context.tracing.stop({ path });
-          await testInfo.attach("admin-trace", {
-            path,
-            contentType: "application/zip",
-          });
-        } else {
-          await context.tracing.stop();
-        }
-      }
+      await applyStagingBypass(context);
+      await use(context);
     } finally {
       await context.close();
     }
