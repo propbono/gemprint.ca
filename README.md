@@ -1538,10 +1538,10 @@ running the suite.
 
 - Tests run only against `https://staging.gemprint.ca` (or `E2E_BASE_URL`, which
   is still rejected unless its host is exactly `staging.gemprint.ca`).
-- Payments use Stripe **test mode** only (the `4242…` test card), the PayPal
-  **sandbox** guest credit-card path (the PayPal sandbox test Visa
-  `4111 1111 1111 1111`, no PayPal login) and Interac's manual rail (confirmed
-  by the operator). No live Stripe/PayPal credentials.
+- Payments use Stripe **test mode** only (the `4242…` test card) and Interac's
+  manual rail (confirmed by the operator). No live Stripe/PayPal credentials.
+  PayPal is not covered by the automated suite — verify it manually (see the
+  PayPal manual checklist below) whenever the rail changes.
 - Every run creates its own uniquely named customer/order data (timestamped,
   random `@example.com` emails) and never edits, emails or depends on existing
   staging records. Artwork is a throwaway generated PDF.
@@ -1631,31 +1631,23 @@ is required; `gh workflow run e2e-staging.yml --ref develop` is also fine) — s
 a stale deployment is never silently tested and a missing deploy fails the
 promotion PR instead of hanging.
 
-**PayPal (sandbox guest card, automated).** `e2e/specs/paypal.spec.ts` covers
-the PayPal sandbox checkout end to end through the **credit-card guest path**
-(no PayPal account, no extra secrets): choose the PayPal rail → PayPal sandbox
-approval page → "Pay with Debit or Credit Card" → the sandbox test Visa
-(`4111 1111 1111 1111`, future expiry, CVV `123`) plus the throwaway Canadian
-billing address → uncheck any "Create a PayPal account" / "Save my info"
-opt-in (left checked, PayPal requires account creation + 2-step verification,
-which can never pass in sandbox) → Pay → back on `/checkout/confirmation` the
-order converges to `paid` (admin API: `paymentStatus` and `jobStatus` both
-`paid`) and a `payment-receipt` email-log row reaches the expected status
-(sent/skipped, like the Stripe spec).
+**PayPal (manual checklist).** PayPal has no automated E2E spec for now — the
+sandbox guest-card flow was removed from the suite because its approval page is
+test-account/risk-control dependent and cannot be kept green reliably. Verify
+PayPal manually against staging (sandbox) whenever the rail changes:
 
-Preconditions on the PayPal sandbox account: guest checkout ("pay without a
-PayPal account") must be available on the approval page, and the sandbox must
-not gate the flow behind a captcha/2FA. The helper (`e2e/support/paypal.ts`)
-uses flexible accessible-name/label locators across frames with bounded
-timeouts, and re-checks the opt-in right before every Pay click (it can render
-or re-render on a later step, so a checkbox that is absent is not fatal). If a
-captcha/account step appears, if the card form is missing, if a visible opt-in
-refuses to uncheck, or if the redirect back to staging never happens, the spec
-**fails loudly** with a description of the PayPal page it saw (URL, title,
-headings, buttons, text) rather than skipping or silently passing. Verify
-manually only for unusual failures: place an order → choose PayPal → pay with
-the sandbox test card as a guest → return to confirmation → the order becomes
-paid and a `payment-receipt` email-log row is recorded.
+1. Place an order as a staging customer and choose **PayPal** at checkout.
+2. Complete the sandbox approval with a PayPal **sandbox buyer** account
+   (PayPal Developer Dashboard → Sandbox → Accounts).
+3. You land back on `/checkout/confirmation`; the order converges to `paid`
+   (admin API: `paymentStatus` and `jobStatus` both `paid`, reference the
+   PayPal order id).
+4. A `payment-receipt` email-log row is recorded for the order (status `sent`
+   when staging has `ORDER_EMAILS_ENABLED=true` + `ORDER_EMAIL_REDIRECT_TO`, or
+   `skipped` while the switch is off, like the Stripe flow).
+
+If the sandbox gates the flow behind a captcha/2FA or offers no sandbox buyer
+with a positive balance, note that in the PR instead of skipping silently.
 
 ## SEO: robots.txt, sitemap & reindexing
 

@@ -59,10 +59,21 @@ test.describe("operator order-status flow and email log", () => {
 
     await confirmInteracPayment(adminPage);
     await waitForJobStatus(adminPage, orderId, "paid");
-    await adminPage.waitForLoadState("load");
 
-    await changeJobStatus(adminPage, orderId, "In production", "in_production");
-    await changeJobStatus(adminPage, orderId, "Shipped", "shipped");
+    await changeJobStatus(
+      adminPage,
+      orderId,
+      "In production",
+      "in_production",
+      "paid"
+    );
+    await changeJobStatus(
+      adminPage,
+      orderId,
+      "Shipped",
+      "shipped",
+      "in_production"
+    );
     await waitForEmailStatus(
       adminPage,
       orderId,
@@ -79,7 +90,13 @@ test.describe("operator order-status flow and email log", () => {
       })
     ).toBeVisible();
 
-    await changeJobStatus(adminPage, orderId, "Cancelled", "cancelled");
+    await changeJobStatus(
+      adminPage,
+      orderId,
+      "Cancelled",
+      "cancelled",
+      "shipped"
+    );
     await waitForEmailStatus(
       adminPage,
       orderId,

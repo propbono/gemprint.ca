@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { FrameLocator, Locator, Page } from "@playwright/test";
 import { CANADIAN_ADDRESS, THROWAWAY_PDF, uniqueEmail } from "./data";
 import { expect } from "./fixtures";
 
@@ -171,6 +171,78 @@ export async function payByInterac(page: Page): Promise<void> {
 }
 
 /**
+ * Fill the billing postal / ZIP code on Stripe's hosted Checkout.
+ *
+ * The current Checkout layout renders this input with **no accessible name at
+ * all**: the page snapshot shows a bare `- textbox [ref=…]` right after the
+ * billing Country combobox (no label, no aria-label, no placeholder), so
+ * `getByRole("textbox", { name: /(zip|postal) code/i })` never matches. Try the
+ * stable attributes Stripe still emits (accessible name, placeholder,
+ * `autocomplete="postal-code"`, a "postal"/"zip" name), and as a last resort
+ * pick the single remaining empty, non-card input in the payment-method group
+ * (the card fields have already been filled by the time this runs). Every step
+ * is bounded so a Stripe layout change fails with a clear message rather than
+ * hanging.
+ */
+async function fillStripePostalCode(
+  checkout: FrameLocator,
+  postalCode: string
+): Promise<void> {
+  const candidates: Locator[] = [
+    checkout.getByRole("textbox", { name: /(zip|postal) code/i }),
+    checkout.getByPlaceholder(/postal|zip/i),
+    checkout.locator('input[autocomplete="postal-code"]'),
+    checkout.locator('input[name*="postal" i], input[name*="zip" i]'),
+  ];
+
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    for (const candidate of candidates) {
+      const first = candidate.first();
+      if (
+        (await first.count()) > 0 &&
+        (await first.isVisible().catch(() => false))
+      ) {
+        await first.fill(postalCode, { timeout: 30_000 });
+        return;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+
+  // Fallback: the unnamed billing textbox. Card number, expiry, security code,
+  // name on card and email are all filled before this point, so the postal
+  // input is the only empty non-card input left in the payment form.
+  const billingInputs = checkout
+    .getByRole("group", { name: /payment method/i })
+    .locator(
+      'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])'
+    );
+  const index = await billingInputs.evaluateAll((elements) =>
+    elements.findIndex((element) => {
+      const input = element as HTMLInputElement;
+      const autocomplete = (
+        input.getAttribute("autocomplete") ?? ""
+      ).toLowerCase();
+      if (autocomplete.startsWith("cc-") || autocomplete === "email") {
+        return false;
+      }
+      return input.type !== "email" && input.value.trim() === "";
+    })
+  );
+  if (index >= 0) {
+    await billingInputs.nth(index).fill(postalCode, { timeout: 30_000 });
+    return;
+  }
+
+  throw new Error(
+    "Could not find the Stripe billing postal-code field: no accessible name, " +
+      'placeholder, autocomplete="postal-code" or postal/zip name matched, and no ' +
+      "empty non-card billing input remained to fill."
+  );
+}
+
+/**
  * Select the Stripe rail and complete the hosted Checkout with a test card.
  *
  * Stripe's hosted page is a cross-origin, Stripe-controlled layout rendered in
@@ -230,9 +302,7 @@ export async function payByStripe(
   await checkout
     .getByRole("combobox", { name: /^country$/i })
     .selectOption("Canada", { timeout: 30_000 });
-  await checkout
-    .getByRole("textbox", { name: /(zip|postal) code/i })
-    .fill("M5H 2N2", { timeout: 30_000 });
+  await fillStripePostalCode(checkout, "M5H 2N2");
 
   // "Save my information for faster checkout" (Link enrollment) is checked by
   // default and then requires a mobile number; the test has no use for a Link
