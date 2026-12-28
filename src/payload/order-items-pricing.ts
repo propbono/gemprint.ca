@@ -284,9 +284,14 @@ export function computeDiscountAmount(args: {
  */
 export function validateDiscountValue(
   value: unknown,
-  options?: { siblingData?: { discountType?: unknown } }
+  options?: {
+    siblingData?: { discountType?: unknown };
+    siblingDoc?: { discountType?: unknown };
+  }
 ): true | string {
-  const type = normalizeDiscountType(options?.siblingData?.discountType);
+  const type = normalizeDiscountType(
+    options?.siblingData?.discountType ?? options?.siblingDoc?.discountType
+  );
   if (type === "none") return true;
   if (value == null || value === "") return "Enter a discount amount.";
   if (typeof value !== "number" || !Number.isFinite(value)) {

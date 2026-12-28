@@ -226,6 +226,27 @@ describe("validateDiscountValue", () => {
     ).toMatch(/cannot be negative/);
   });
 
+  it("falls back to the stored discount type on partial updates", () => {
+    expect(
+      validateDiscountValue(-50, {
+        siblingData: {},
+        siblingDoc: { discountType: "amount" },
+      })
+    ).toMatch(/cannot be negative/);
+    expect(
+      validateDiscountValue(150, {
+        siblingData: {},
+        siblingDoc: { discountType: "percent" },
+      })
+    ).toMatch(/cannot exceed 100/);
+    expect(
+      validateDiscountValue(-5, {
+        siblingData: { discountType: "none" },
+        siblingDoc: { discountType: "amount" },
+      })
+    ).toBe(true);
+  });
+
   it("rejects percent values over 100", () => {
     expect(
       validateDiscountValue(101, { siblingData: { discountType: "percent" } })

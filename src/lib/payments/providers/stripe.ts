@@ -247,7 +247,7 @@ async function start(
           currency: STRIPE_ORDER_CURRENCY,
           duration: "once",
         },
-        { idempotencyKey: `order-${order.id}-discount` }
+        { idempotencyKey: `order-${order.id}-discount-${discountCents}` }
       );
       discounts.push({ coupon: coupon.id });
     }

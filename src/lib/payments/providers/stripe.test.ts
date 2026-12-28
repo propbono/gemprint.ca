@@ -501,7 +501,7 @@ describe("stripeProvider.start", () => {
         currency: "cad",
         duration: "once",
       },
-      { idempotencyKey: "order-1-discount" }
+      { idempotencyKey: "order-1-discount-2000" }
     );
     const [params] = mocks.sessionsCreate.mock.calls[0];
     expect(params.discounts).toEqual([{ coupon: "coupon_123" }]);
@@ -511,6 +511,55 @@ describe("stripeProvider.start", () => {
       0
     );
     expect(lineSum - 2000).toBe(toCents(101.7));
+  });
+
+  it("scopes the coupon idempotency key to the discount amount so a changed discount is not served a stale coupon", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+
+    const orderBase = {
+      items: [
+        {
+          name: "Business Cards · 3.5 x 1.75",
+          description: "250 × 1 Side, Gloss AQ",
+          quantity: 250,
+          lineTotal: 100,
+        },
+      ],
+    };
+
+    await stripeProvider.start(
+      makeOrder({
+        ...orderBase,
+        totals: {
+          subtotal: 100,
+          discount: 20,
+          tax: 10.4,
+          shipping: 0,
+          total: 90.4,
+        },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+    await stripeProvider.start(
+      makeOrder({
+        ...orderBase,
+        totals: {
+          subtotal: 100,
+          discount: 25,
+          tax: 9.75,
+          shipping: 0,
+          total: 84.75,
+        },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(mocks.couponsCreate.mock.calls[0][1]).toEqual({
+      idempotencyKey: "order-1-discount-2000",
+    });
+    expect(mocks.couponsCreate.mock.calls[1][1]).toEqual({
+      idempotencyKey: "order-1-discount-2500",
+    });
   });
 
   it("refuses to mint a session when line items do not reconcile to the total", async () => {
