@@ -43,6 +43,12 @@ export const PASSWORD_RESET_RATE_LIMIT_DEFAULT: RateLimitConfig = {
   windowMs: 15 * MINUTE_MS,
 };
 
+/** Email-verification resend: caps outbound verification emails per IP. */
+export const EMAIL_VERIFICATION_RESEND_RATE_LIMIT_DEFAULT: RateLimitConfig = {
+  limit: 5,
+  windowMs: 15 * MINUTE_MS,
+};
+
 export function resolveContactFormRateLimitConfig(
   env: Record<string, string | undefined> = process.env
 ): RateLimitConfig {
@@ -82,12 +88,28 @@ export function resolvePasswordResetRateLimitConfig(
   );
 }
 
+export function resolveEmailVerificationResendRateLimitConfig(
+  env: Record<string, string | undefined> = process.env
+): RateLimitConfig {
+  return resolveEndpointRateLimitConfig(
+    env,
+    {
+      maxVar: "EMAIL_VERIFICATION_RESEND_RATE_LIMIT_MAX",
+      windowVar: "EMAIL_VERIFICATION_RESEND_RATE_LIMIT_WINDOW_MS",
+    },
+    EMAIL_VERIFICATION_RESEND_RATE_LIMIT_DEFAULT
+  );
+}
+
 const contactFormLimiter = createConfiguredLimiter(
   resolveContactFormRateLimitConfig
 );
 const signupLimiter = createConfiguredLimiter(resolveSignupRateLimitConfig);
 const passwordResetLimiter = createConfiguredLimiter(
   resolvePasswordResetRateLimitConfig
+);
+const emailVerificationResendLimiter = createConfiguredLimiter(
+  resolveEmailVerificationResendRateLimitConfig
 );
 
 export function checkContactFormRateLimit(
@@ -121,6 +143,17 @@ export function checkPasswordResetRateLimit(
 
 export function resetPasswordResetRateLimit(): void {
   passwordResetLimiter.reset();
+}
+
+export function checkEmailVerificationResendRateLimit(
+  clientKey: string,
+  now: number = Date.now()
+): RateLimitResult {
+  return emailVerificationResendLimiter.check(clientKey, now);
+}
+
+export function resetEmailVerificationResendRateLimit(): void {
+  emailVerificationResendLimiter.reset();
 }
 
 /**

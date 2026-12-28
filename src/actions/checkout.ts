@@ -18,7 +18,7 @@ import { roundMoney } from "@/lib/money";
 import { quoteStorefrontLine } from "@/lib/order-pricing";
 import { getPricing } from "@/lib/payload-data";
 import { verifyClaimToken } from "@/lib/upload-token";
-import type { Order } from "@/payload-types";
+import type { Customer, Order } from "@/payload-types";
 import { getPayload } from "payload";
 import config from "../../payload.config";
 
@@ -54,7 +54,37 @@ type QuotedLine = {
 
 export type PlaceOrderResult =
   | { ok: true; orderId: number; orderNumber: string; totals: OrderTotals }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code?: "email_unverified" };
+
+type PlaceOrderCustomer =
+  | { ok: true; clientId: number; customerId: number }
+  | { ok: false; error: string; code?: "email_unverified" };
+
+/**
+ * Resolves the signed-in customer for site order placement. Anonymous
+ * visitors, customers without a `client`, and unverified customers are all
+ * refused here with a clear message before any order work happens. New
+ * self-signups start unverified; pre-existing and operator-created customers
+ * are verified (the migration backfills `email_verified = true`), so this gate
+ * never locks them out. Manual/admin order creation is unaffected.
+ */
+async function resolvePlaceOrderCustomer(): Promise<PlaceOrderCustomer> {
+  const customer: Customer | null = await getCurrentCustomer();
+  if (!customer || customer.client == null) {
+    return { ok: false, error: "Please sign in to place an order." };
+  }
+  const clientId =
+    typeof customer.client === "number" ? customer.client : customer.client.id;
+  if (customer.emailVerified !== true) {
+    return {
+      ok: false,
+      code: "email_unverified",
+      error:
+        "Please verify your email address before placing an order. We sent you a verification link — check your inbox, or resend it below.",
+    };
+  }
+  return { ok: true, clientId, customerId: customer.id };
+}
 
 /**
  * `placeOrder` only creates the order (`jobStatus: "quote"`, `paymentStatus:
@@ -83,12 +113,15 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     };
   }
 
-  const customer = await getCurrentCustomer();
-  if (!customer || customer.client == null) {
-    return { ok: false, error: "Please sign in to place an order." };
+  const customerCheck = await resolvePlaceOrderCustomer();
+  if (!customerCheck.ok) {
+    return {
+      ok: false,
+      error: customerCheck.error,
+      code: customerCheck.code,
+    };
   }
-  const clientId =
-    typeof customer.client === "number" ? customer.client : customer.client.id;
+  const { clientId, customerId } = customerCheck;
 
   try {
     const payload = await getPayload({ config });
@@ -130,7 +163,7 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
 
     await payload.update({
       collection: "customers",
-      id: customer.id,
+      id: customerId,
       overrideAccess: true,
       data: {
         name: parsed.data.contact.name,

@@ -94,6 +94,33 @@ send**; without it Payload's console adapter only logs the email. The link is
 built from `PAYLOAD_SERVER_URL` (falling back to `NEXT_PUBLIC_BASE_URL`), so set
 it to the public site URL in production.
 
+### Customer email verification
+
+New self-signups (`signupCustomer` in `src/actions/account.ts`) start with
+`emailVerified: false` and are sent one branded verification email through the
+same Resend path (`sendEmail`). The link points at
+`/account/verify-email?token=…&email=…` (never `/admin`); the random 256-bit
+token is emailed and only its SHA-256 hash is stored on the customer row, the
+link's `email` binds the token to the address, and confirming the address flips
+`emailVerified` so a replayed link resolves idempotently (the token hash is
+retained, not cleared) — the link expires after 24 hours. URL/HTML builders
+and constants live in `src/lib/email-verification.ts`, and the verification and
+resend server actions are `verifyCustomerEmail` / `resendCustomerVerification`.
+
+Existing and operator-created customers default to `emailVerified: true` (the
+`20270104_000000_customer_email_verification` migration adds the column with
+`DEFAULT true`, backfilling every pre-existing row), so nobody is locked out.
+Unverified customers can still sign in and view `/account` (which shows a
+resend notice), but the checkout order-placement action (`placeOrder`) refuses
+the order until the email is confirmed and offers a resend. Manual/admin-created
+orders are unaffected, and the admin `users` session is untouched.
+
+Signup and resend stay neutral (the same response whether or not an account
+exists), and verification returns the same neutral error for invalid, expired
+and unknown tokens — accounts cannot be enumerated without a valid link. Resend
+is rate limited per IP (5 / 15 min by default, override with
+`EMAIL_VERIFICATION_RESEND_RATE_LIMIT_MAX` / `_WINDOW_MS`).
+
 ### Order emails
 
 Customer transactional emails live in `src/lib/emails/` (sender, idempotency
@@ -580,9 +607,11 @@ deleted.
 - The public server actions use the same bounded in-memory limiter, per client
   IP: `sendContactEmail` 5 requests / 15 min (plus a payload/message size cap;
   the honeypot still answers a silent success without sending), `signupCustomer`
-  10 / hour, and `requestCustomerPasswordReset` 5 / 15 min. Override with
+  10 / hour, `requestCustomerPasswordReset` 5 / 15 min, and
+  `resendCustomerVerification` 5 / 15 min. Override with
   `CONTACT_FORM_RATE_LIMIT_MAX` / `_WINDOW_MS`, `SIGNUP_RATE_LIMIT_MAX` /
-  `_WINDOW_MS`, and `PASSWORD_RESET_RATE_LIMIT_MAX` / `_WINDOW_MS`. Signup is
+  `_WINDOW_MS`, `PASSWORD_RESET_RATE_LIMIT_MAX` / `_WINDOW_MS`, and
+  `EMAIL_VERIFICATION_RESEND_RATE_LIMIT_MAX` / `_WINDOW_MS`. Signup is
   neutral about whether an email already has an account: an existing email
   returns the same success shape as a new one (no duplicate rows, no leak of
   the existing customer id) and the client then signs in normally, while
@@ -616,7 +645,9 @@ deleted.
   before the order is marked paid (see [Payments](#payments)); when no provider
   is enabled, no payment is taken online and an invoice follows. Checkout (and the cart's checkout button)
   refuses to place an order until every line has artwork attached, "Design it
-  for me" chosen, or the over-64-MB email marker set. It re-verifies each
+  for me" chosen, or the over-64-MB email marker set — and the order-placement
+  action refuses until the customer's email is verified (see
+  [Customer email verification](#customer-email-verification)). It re-verifies each
   attached artwork's ownership before linking the file — the cart's upload
   token against the stored `claimToken` hash, or proof the file is already
   attached to an order for the signed-in customer's `client` (reorder reuse) —

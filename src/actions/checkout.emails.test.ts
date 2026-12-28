@@ -35,6 +35,7 @@ const SIGNED_IN_CUSTOMER = {
   email: "jane@example.com",
   phone: "416-555-1234",
   client: 42,
+  emailVerified: true,
 };
 
 const VALID_PAYLOAD = {

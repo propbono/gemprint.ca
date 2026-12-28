@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  checkEmailVerificationResendRateLimit,
   checkPasswordResetRateLimit,
   checkSignupRateLimit,
   getActionClientIp,
@@ -10,10 +11,23 @@ import {
   customerAuthCookieOptions,
 } from "@/lib/customer-session";
 import {
+  CUSTOMER_EMAIL_VERIFICATION_EXPIRATION_MS,
+  CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
+  CUSTOMER_EMAIL_VERIFICATION_RESEND_NEUTRAL_MESSAGE,
+  CUSTOMER_EMAIL_VERIFICATION_SUCCESS_MESSAGE,
+  buildCustomerVerificationEmail,
+  buildCustomerVerificationText,
+  buildCustomerVerificationUrl,
+  generateEmailVerificationToken,
+  hashEmailVerificationToken,
+  verifyEmailVerificationToken,
+} from "@/lib/email-verification";
+import {
   CUSTOMER_PASSWORD_RESET_INVALID_TOKEN_MESSAGE,
   CUSTOMER_PASSWORD_RESET_NEUTRAL_MESSAGE,
   CUSTOMER_PASSWORD_RESET_SUCCESS_MESSAGE,
 } from "@/lib/password-reset";
+import { resolvePublicSiteUrl } from "@/lib/site-url";
 import { cookies } from "next/headers";
 import { getPayload } from "payload";
 import { z } from "zod";
@@ -89,6 +103,11 @@ export async function signupCustomer(input: unknown): Promise<SignupResult> {
       },
     });
 
+    // New self-signups start unverified and receive one verification email.
+    // Only the hash of the random token is stored; the raw token travels in
+    // the emailed link. Verification flips emailVerified; the hash is retained
+    // so a replayed link resolves idempotently without another write.
+    const verificationToken = generateEmailVerificationToken();
     const customer = await payload.create({
       collection: "customers",
       overrideAccess: true,
@@ -99,6 +118,11 @@ export async function signupCustomer(input: unknown): Promise<SignupResult> {
         email: email.toLowerCase(),
         password,
         client: client.id,
+        emailVerified: false,
+        emailVerificationToken: hashEmailVerificationToken(verificationToken),
+        emailVerificationExpiration: new Date(
+          Date.now() + CUSTOMER_EMAIL_VERIFICATION_EXPIRATION_MS
+        ).toISOString(),
       },
     });
 
@@ -107,6 +131,33 @@ export async function signupCustomer(input: unknown): Promise<SignupResult> {
         ok: false,
         error: "We could not create your account right now — please try again.",
       };
+    }
+
+    // Verification email is advisory: a send failure must never fail signup —
+    // the account already exists and the customer can resend the link.
+    try {
+      const normalizedEmail = email.toLowerCase();
+      const verifyUrl = buildCustomerVerificationUrl({
+        siteUrl: resolvePublicSiteUrl(),
+        token: verificationToken,
+        email: normalizedEmail,
+      });
+      await payload.sendEmail({
+        to: normalizedEmail,
+        subject: "Verify your Gemprint email",
+        html: buildCustomerVerificationEmail({
+          name,
+          email: normalizedEmail,
+          verifyUrl,
+        }),
+        text: buildCustomerVerificationText({
+          name,
+          email: normalizedEmail,
+          verifyUrl,
+        }),
+      });
+    } catch {
+      // Advisory only — see above.
     }
 
     return { ok: true };
@@ -335,4 +386,219 @@ export async function resetCustomerPassword(
       error: "We could not reset your password right now — please try again.",
     };
   }
+}
+
+const verifyEmailSchema = z.object({
+  token: z
+    .string()
+    .min(1, "This verification link is missing its token.")
+    .max(400),
+  email: z.string().trim().email("Enter a valid email.").max(200),
+});
+
+export type VerifyCustomerEmailResult =
+  | { ok: true; message: string }
+  | {
+      ok: false;
+      error: string;
+      code: "invalid_token" | "validation" | "unknown";
+    };
+
+/**
+ * Confirms a customer's email address from a verification link. The token is
+ * bound to the email (the lookup is by email and the stored value is the
+ * token's SHA-256 hash), single use (confirming the address flips
+ * `emailVerified`) and expiring (the stored `emailVerificationExpiration`
+ * must still be in the future). The token is always validated first and its
+ * hash is retained, so an already-verified account is idempotent only for the
+ * link's holder: a replayed link resolves to success without another write.
+ * Invalid, expired and unknown tokens all return the same neutral error, so a
+ * wrong or stale link never reveals whether the account exists or whether it
+ * is verified.
+ */
+export async function verifyCustomerEmail(
+  input: unknown
+): Promise<VerifyCustomerEmailResult> {
+  const parsed = verifyEmailSchema.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return {
+      ok: false,
+      code: "validation",
+      error: issue?.message ?? "Please check the link and try again.",
+    };
+  }
+
+  const { token } = parsed.data;
+  const email = parsed.data.email.toLowerCase();
+
+  try {
+    const payload = await getPayload({ config });
+    const existing = await payload.find({
+      collection: "customers",
+      where: { email: { equals: email } },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    });
+    const customer = existing.docs[0];
+    if (!customer) {
+      return {
+        ok: false,
+        code: "invalid_token",
+        error: CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
+      };
+    }
+
+    const storedToken = customer.emailVerificationToken;
+    const expiration = customer.emailVerificationExpiration;
+    const valid =
+      typeof storedToken === "string" &&
+      storedToken.length > 0 &&
+      typeof expiration === "string" &&
+      Date.parse(expiration) > Date.now() &&
+      verifyEmailVerificationToken(token, storedToken);
+
+    if (!valid) {
+      return {
+        ok: false,
+        code: "invalid_token",
+        error: CUSTOMER_EMAIL_VERIFICATION_INVALID_TOKEN_MESSAGE,
+      };
+    }
+
+    // Idempotent: the token is valid and bound to this email, but the address
+    // is already verified (a replayed link) — resolve to success without
+    // another write.
+    if (customer.emailVerified === true) {
+      return { ok: true, message: CUSTOMER_EMAIL_VERIFICATION_SUCCESS_MESSAGE };
+    }
+
+    await payload.update({
+      collection: "customers",
+      id: customer.id,
+      overrideAccess: true,
+      data: {
+        emailVerified: true,
+      },
+    });
+
+    return { ok: true, message: CUSTOMER_EMAIL_VERIFICATION_SUCCESS_MESSAGE };
+  } catch {
+    return {
+      ok: false,
+      code: "unknown",
+      error: "We could not verify your email right now — please try again.",
+    };
+  }
+}
+
+const resendVerificationSchema = z.object({
+  email: z.string().trim().email("Enter a valid email.").max(200),
+});
+
+export type ResendCustomerVerificationResult =
+  | { ok: true; message: string }
+  | { ok: false; error: string };
+
+/**
+ * Resends the verification email. Rate limited per IP and deliberately neutral:
+ * unknown emails and already-verified accounts take the exact same success
+ * path (no email, no signal) as a genuine resend, so accounts cannot be
+ * enumerated. A real resend sends the branded email through the always-on
+ * Payload email adapter (the same path as password resets, independent of the
+ * order-email kill switch) and stores the fresh single-use token only after
+ * the send is confirmed, so a failed send never invalidates a previously
+ * delivered link.
+ */
+export async function resendCustomerVerification(
+  input: unknown
+): Promise<ResendCustomerVerificationResult> {
+  const rateLimit = checkEmailVerificationResendRateLimit(
+    await getActionClientIp()
+  );
+  if (!rateLimit.allowed) {
+    return {
+      ok: false,
+      error: "Too many verification emails — please try again later.",
+    };
+  }
+
+  const parsed = resendVerificationSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Enter a valid email.",
+    };
+  }
+
+  const email = parsed.data.email.toLowerCase();
+
+  try {
+    const payload = await getPayload({ config });
+    const existing = await payload.find({
+      collection: "customers",
+      where: { email: { equals: email } },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    });
+    const customer = existing.docs[0];
+
+    // Only a real, still-unverified account gets a new token + email.
+    if (customer && customer.emailVerified !== true) {
+      const token = generateEmailVerificationToken();
+      const verifyUrl = buildCustomerVerificationUrl({
+        siteUrl: resolvePublicSiteUrl(),
+        token,
+        email,
+      });
+
+      try {
+        await payload.sendEmail({
+          to: email,
+          subject: "Verify your Gemprint email",
+          html: buildCustomerVerificationEmail({
+            name: customer.name,
+            email,
+            verifyUrl,
+          }),
+          text: buildCustomerVerificationText({
+            name: customer.name,
+            email,
+            verifyUrl,
+          }),
+        });
+      } catch {
+        // A failed send must not rotate the stored token: the previously
+        // delivered link stays valid. The neutral response below is unchanged.
+        return {
+          ok: true,
+          message: CUSTOMER_EMAIL_VERIFICATION_RESEND_NEUTRAL_MESSAGE,
+        };
+      }
+
+      // Store the new token hash only after the email is confirmed sent, so a
+      // failed/skipped send never invalidates a previously delivered link.
+      await payload.update({
+        collection: "customers",
+        id: customer.id,
+        overrideAccess: true,
+        data: {
+          emailVerificationToken: hashEmailVerificationToken(token),
+          emailVerificationExpiration: new Date(
+            Date.now() + CUSTOMER_EMAIL_VERIFICATION_EXPIRATION_MS
+          ).toISOString(),
+        },
+      });
+    }
+  } catch {
+    // Delivery failures and DB errors must not reveal whether the account
+    // exists. The response below is unchanged.
+  }
+
+  return {
+    ok: true,
+    message: CUSTOMER_EMAIL_VERIFICATION_RESEND_NEUTRAL_MESSAGE,
+  };
 }
