@@ -9,6 +9,7 @@ import type {
   PaymentStartResult,
 } from "../types";
 import { type PendingClaimOutcome, claimPendingOrder } from "./pending-write";
+import { checkoutConfirmationUrls, checkoutOrigin } from "./checkout-urls";
 
 /**
  * Stripe Checkout provider — the hosted Checkout Session rail (SAQ A).
@@ -161,18 +162,6 @@ export function buildCheckoutLineItems(
   return lineItems;
 }
 
-/** The origin used to build absolute success/cancel URLs. */
-function resolveOrigin(
-  ctx: PaymentStartContext,
-  env: Record<string, string | undefined> = process.env
-): string {
-  const candidate =
-    ctx.requestOrigin?.trim() ||
-    env.NEXT_PUBLIC_BASE_URL?.trim() ||
-    "http://localhost:3000";
-  return candidate.replace(/\/+$/, "");
-}
-
 async function persistPending(
   order: PaymentOrder,
   sessionId: string
@@ -228,7 +217,9 @@ async function start(
   }
 
   const stripe = new Stripe(secretKey, { apiVersion: Stripe.API_VERSION });
-  const origin = resolveOrigin(ctx);
+  const origin = checkoutOrigin(ctx);
+  const { confirm: confirmationUrl, cancel: cancelUrl } =
+    checkoutConfirmationUrls(origin, order.orderNumber);
 
   let session: Stripe.Checkout.Session;
   try {
@@ -236,12 +227,8 @@ async function start(
       {
         mode: "payment",
         line_items: lineItems,
-        success_url: `${origin}/checkout/confirmation?order=${encodeURIComponent(
-          order.orderNumber
-        )}`,
-        cancel_url: `${origin}/checkout/confirmation?order=${encodeURIComponent(
-          order.orderNumber
-        )}&cancelled=1`,
+        success_url: confirmationUrl,
+        cancel_url: cancelUrl,
         // Gemprint computes and adds its own HST line item, so Stripe
         // Automatic Tax must stay off or it applies a second 13% on top.
         automatic_tax: { enabled: false },

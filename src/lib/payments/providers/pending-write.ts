@@ -44,6 +44,13 @@
  */
 
 import { type Payload, getPayload } from "payload";
+import {
+  type DbPool,
+  type DbPoolClient,
+  affectedRowCount,
+  poolFromPayload,
+  withPoolClient,
+} from "@/lib/db/postgres-pool";
 import config from "../../../../payload.config";
 
 /**
@@ -82,32 +89,15 @@ export type PendingPaymentClaim = {
  */
 export type PendingClaimOutcome = "claimed" | "rejected" | "failed";
 
-type QueryResult = {
-  rowCount?: number | null;
-  rows?: unknown[];
-};
-
-/** The minimal Postgres-client surface the conditional write needs. */
-export type PendingWriteClient = {
-  query(text: string, values?: unknown[]): Promise<QueryResult>;
-  release(): void;
-};
-
-/** The minimal Postgres-pool surface the conditional write needs. */
-export type PendingWritePool = {
-  connect(): Promise<PendingWriteClient>;
-};
+/** The pool/client surface shared with the Wave slot claims. */
+export type PendingWritePool = DbPool;
+export type PendingWriteClient = DbPoolClient;
 
 /** The Postgres pool behind Payload's postgres adapter, or `null` when absent. */
 export function pendingWritePoolFrom(
   payload: Payload
 ): PendingWritePool | null {
-  const db = payload?.db as unknown as
-    | { pool?: PendingWritePool }
-    | null
-    | undefined;
-  const pool = db?.pool;
-  return pool && typeof pool.connect === "function" ? pool : null;
+  return poolFromPayload(payload);
 }
 
 /**
@@ -119,18 +109,14 @@ export async function claimPendingPaymentWithPool(
   pool: PendingWritePool,
   claim: PendingPaymentClaim
 ): Promise<boolean> {
-  const client = await pool.connect();
-  try {
+  return withPoolClient(pool, async (client) => {
     const result = await client.query(CLAIM_PENDING_SQL, [
       claim.orderId,
       claim.providerId,
       claim.paymentReference ?? null,
     ]);
-    const updatedRows = result?.rowCount ?? result?.rows?.length ?? 0;
-    return updatedRows > 0;
-  } finally {
-    client.release();
-  }
+    return affectedRowCount(result) > 0;
+  });
 }
 
 /**

@@ -14,6 +14,7 @@ import {
   PAYPAL_API_TIMEOUT_MS,
   PAYPAL_ORDER_CURRENCY,
   PAYPAL_PROVIDER_ID,
+  type PaypalAmountShape,
   type PaypalCredentials,
   fetchPaypalAccessToken,
   parsePaypalAmountValue,
@@ -23,6 +24,7 @@ import {
 } from "./paypal-client";
 import { captureAndVerifyPaypalOrder } from "./paypal-reconcile";
 import { type PendingClaimOutcome, claimPendingOrder } from "./pending-write";
+import { checkoutConfirmationUrls, checkoutOrigin } from "./checkout-urls";
 
 export {
   PAYPAL_API_TIMEOUT_MS,
@@ -65,18 +67,6 @@ export {
  */
 
 export { paypalEnabled };
-
-/** The origin used to build absolute return/cancel URLs. */
-function resolveOrigin(
-  ctx: PaymentStartContext,
-  env: Record<string, string | undefined> = process.env
-): string {
-  const candidate =
-    ctx.requestOrigin?.trim() ||
-    env.NEXT_PUBLIC_BASE_URL?.trim() ||
-    "http://localhost:3000";
-  return candidate.replace(/\/+$/, "");
-}
 
 /** Dollar amount (rounded to 2dp) -> PayPal's decimal string ("150.86"). */
 export function formatPaypalAmount(dollars: number): string {
@@ -134,10 +124,9 @@ async function start(
     return { kind: "error", message: START_ERROR_MESSAGE };
   }
 
-  const origin = resolveOrigin(ctx);
-  const confirmationUrl = `${origin}/checkout/confirmation?order=${encodeURIComponent(
-    order.orderNumber
-  )}`;
+  const origin = checkoutOrigin(ctx);
+  const { confirm: confirmationUrl, cancel: cancelUrl } =
+    checkoutConfirmationUrls(origin, order.orderNumber);
 
   const requestBody = {
     intent: "CAPTURE",
@@ -156,7 +145,7 @@ async function start(
       paypal: {
         experience_context: {
           return_url: confirmationUrl,
-          cancel_url: `${confirmationUrl}&cancelled=1`,
+          cancel_url: cancelUrl,
           user_action: "PAY_NOW",
           shipping_preference: "NO_SHIPPING",
           brand_name: "Gemprint",
@@ -210,11 +199,6 @@ async function start(
 }
 
 // ── Webhook verification + normalization ────────────────────────────────────
-
-type PaypalAmountShape = {
-  currency_code?: unknown;
-  value?: unknown;
-};
 
 type PaypalPurchaseUnitShape = {
   custom_id?: unknown;

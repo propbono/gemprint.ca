@@ -52,18 +52,6 @@ export function isPaymentFailureType(
   );
 }
 
-/** Whether a payment-event row is a PayPal pending/denied/failed capture. */
-export function isPaypalFailureEvent(
-  row: PaymentEventRow | null | undefined
-): boolean {
-  if (row?.provider !== "paypal") return false;
-  if (row.outcome === "failed") return true;
-  return (
-    typeof row.type === "string" &&
-    (PAYPAL_FAILURE_EVENT_TYPES as readonly string[]).includes(row.type)
-  );
-}
-
 /**
  * Whether a row is a failed/expired/pending/denied payment attempt worth
  * surfacing to operators: a known failure event type (Stripe or PayPal) or a
@@ -72,7 +60,10 @@ export function isPaypalFailureEvent(
  * `failed` fallback the return trip records).
  */
 export function isFailureAttemptRow(row: PaymentEventRow): boolean {
-  return isPaymentFailureType(row.type) || isPaypalFailureEvent(row);
+  return (
+    isPaymentFailureType(row.type) ||
+    (row.provider === "paypal" && row.outcome === "failed")
+  );
 }
 
 /**

@@ -1,6 +1,7 @@
 /**
  * Per-IP fixed-window rate limits for unauthenticated server actions
- * (`sendContactEmail`, `signupCustomer`, `requestCustomerPasswordReset`).
+ * (`sendContactEmail`, `signupCustomer`, `requestCustomerPasswordReset`,
+ * `resendCustomerVerification`).
  *
  * Built on the same bounded in-memory limiter as the public price endpoint
  * (see `rate-limit.ts` for the per-instance limitation). Each action gets its
