@@ -32,7 +32,7 @@ export async function applyStagingBypass(
  * carries the staging bypass header; separate contexts (e.g. an admin session)
  * opt in through {@link applyStagingBypass}.
  */
-export const test = baseTest.extend({
+export const test = baseTest.extend<{ adminContext: BrowserContext }>({
   context: async ({ context }, use) => {
     await applyStagingBypass(context);
     await use(context);

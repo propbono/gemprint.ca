@@ -116,7 +116,7 @@ function PaymentStatus({
       <p className="rounded-lg bg-muted p-3 text-sm">
         Your payment could not be completed. Please{" "}
         <a className="font-medium underline" href="mailto:orders@gemprint.ca">
-          contact us
+          contact us at orders@gemprint.ca
         </a>{" "}
         and we&apos;ll help you arrange payment.
       </p>
