@@ -331,7 +331,7 @@ describe("PayPal pending/denied capture audit trail", () => {
     expect(paypalFailureTypeLabel(latest?.type, latest?.outcome)).toBe(
       "Capture denied"
     );
-    expect(formatAttemptAmount(latest!)).toBe("150.86 CAD");
+    expect(latest && formatAttemptAmount(latest)).toBe("150.86 CAD");
   });
 
   it("shows a pending-only attempt to operators as 'Capture pending'", async () => {
@@ -349,7 +349,7 @@ describe("PayPal pending/denied capture audit trail", () => {
     expect(paypalFailureTypeLabel(latest?.type, latest?.outcome)).toBe(
       "Capture pending"
     );
-    expect(formatAttemptAmount(latest!)).toBe("150.86 CAD");
+    expect(latest && formatAttemptAmount(latest)).toBe("150.86 CAD");
     expect(latest?.reference).toBe("CAP-PENDING-ONLY");
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();
     expect(ORDERS.get("42")?.paymentStatus).toBe("pending");

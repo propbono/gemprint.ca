@@ -27,11 +27,48 @@ type PaymentEventsResponse = {
   events?: PaymentEventRow[];
 };
 
-export function OrderPaymentEventsPanel() {
-  const { id } = useDocumentInfo();
-  const { config } = useConfig();
-  const apiRoute = config.routes.api ?? "/api";
+type LoadedPaymentEvents = {
+  latest: PaymentEventRow | null;
+  error: string | null;
+};
 
+async function loadPaymentEvents(
+  apiRoute: string,
+  id: number | string
+): Promise<LoadedPaymentEvents> {
+  try {
+    const response = await fetch(paymentEventsEndpoint(apiRoute, id), {
+      method: "GET",
+      credentials: "same-origin",
+    });
+    const body = (await response
+      .json()
+      .catch(() => ({}))) as PaymentEventsResponse;
+    if (!response.ok) {
+      return {
+        latest: null,
+        error: body.message ?? "Failed to load payment events",
+      };
+    }
+    return {
+      latest: latestPaypalFailureEvent(
+        Array.isArray(body.events) ? body.events : []
+      ),
+      error: null,
+    };
+  } catch (err) {
+    return {
+      latest: null,
+      error:
+        err instanceof Error ? err.message : "Failed to load payment events",
+    };
+  }
+}
+
+function usePaymentEvents(
+  apiRoute: string,
+  id: number | string | undefined
+): { latest: PaymentEventRow | null; loading: boolean; error: string | null } {
   const [latest, setLatest] = useState<PaymentEventRow | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,36 +76,79 @@ export function OrderPaymentEventsPanel() {
   const load = useCallback(async () => {
     if (!id) return;
     setLoading(true);
-    try {
-      const response = await fetch(paymentEventsEndpoint(apiRoute, id), {
-        method: "GET",
-        credentials: "same-origin",
-      });
-      const body = (await response
-        .json()
-        .catch(() => ({}))) as PaymentEventsResponse;
-      if (!response.ok) {
-        setError(body.message ?? "Failed to load payment events");
-        setLatest(null);
-        return;
-      }
-      setLatest(
-        latestPaypalFailureEvent(Array.isArray(body.events) ? body.events : [])
-      );
-      setError(null);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load payment events"
-      );
-      setLatest(null);
-    } finally {
-      setLoading(false);
-    }
+    const result = await loadPaymentEvents(apiRoute, id);
+    setLatest(result.latest);
+    setError(result.error);
+    setLoading(false);
   }, [apiRoute, id]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  return { latest, loading, error };
+}
+
+function PaymentEventsBody({
+  loading,
+  error,
+  latest,
+}: {
+  loading: boolean;
+  error: string | null;
+  latest: PaymentEventRow | null;
+}) {
+  if (loading) {
+    return (
+      <div style={{ color: "var(--theme-elevation-400)" }}>
+        Loading payment events…
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div style={{ color: "var(--theme-error-500, #dc2626)" }}>{error}</div>
+    );
+  }
+  if (!latest) {
+    return (
+      <div style={{ color: "var(--theme-elevation-400)" }}>
+        No pending or denied PayPal attempts.
+      </div>
+    );
+  }
+
+  const amount = formatAttemptAmount(latest);
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: "2px",
+        padding: "10px 12px",
+        border: "1px solid var(--theme-elevation-150, #e2e8f0)",
+        borderRadius: "6px",
+      }}
+    >
+      <span style={{ fontWeight: 600 }}>
+        Latest PayPal attempt:{" "}
+        {paypalFailureTypeLabel(latest.type, latest.outcome)}
+      </span>
+      <span style={{ color: "var(--theme-elevation-600, #475569)" }}>
+        {formatReceivedAt(latest.receivedAt) || "received"}
+        {amount ? ` · ${amount}` : ""}
+        {latest.reference ? ` · ref ${latest.reference}` : ""}
+        {latest.eventId ? ` · ${latest.eventId}` : ""}
+      </span>
+    </div>
+  );
+}
+
+export function OrderPaymentEventsPanel() {
+  const { id } = useDocumentInfo();
+  const { config } = useConfig();
+  const apiRoute = config.routes.api ?? "/api";
+  const { latest, loading, error } = usePaymentEvents(apiRoute, id);
 
   if (!id) {
     return (
@@ -88,41 +168,7 @@ export function OrderPaymentEventsPanel() {
         lineHeight: 1.5,
       }}
     >
-      {loading ? (
-        <div style={{ color: "var(--theme-elevation-400)" }}>
-          Loading payment events…
-        </div>
-      ) : error ? (
-        <div style={{ color: "var(--theme-error-500, #dc2626)" }}>{error}</div>
-      ) : latest ? (
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: "2px",
-            padding: "10px 12px",
-            border: "1px solid var(--theme-elevation-150, #e2e8f0)",
-            borderRadius: "6px",
-          }}
-        >
-          <span style={{ fontWeight: 600 }}>
-            Latest PayPal attempt:{" "}
-            {paypalFailureTypeLabel(latest.type, latest.outcome)}
-          </span>
-          <span style={{ color: "var(--theme-elevation-600, #475569)" }}>
-            {formatReceivedAt(latest.receivedAt) || "received"}
-            {formatAttemptAmount(latest)
-              ? ` · ${formatAttemptAmount(latest)}`
-              : ""}
-            {latest.reference ? ` · ref ${latest.reference}` : ""}
-            {latest.eventId ? ` · ${latest.eventId}` : ""}
-          </span>
-        </div>
-      ) : (
-        <div style={{ color: "var(--theme-elevation-400)" }}>
-          No pending or denied PayPal attempts.
-        </div>
-      )}
+      <PaymentEventsBody loading={loading} error={error} latest={latest} />
     </div>
   );
 }
