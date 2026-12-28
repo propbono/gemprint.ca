@@ -44,6 +44,8 @@ export type PaymentOrder = {
   paymentProvider?: string | null;
   /** The session/order reference currently recorded on the order, when any. */
   paymentReference?: string | null;
+  /** Last mutation timestamp — used to scope retry idempotency to the order revision. */
+  updatedAt?: string | null;
   totals?: {
     subtotal?: number | null;
     discount?: number | null;

@@ -99,6 +99,7 @@ function toPaymentOrder(order: Order): PaymentOrder {
     orderNumber: order.orderNumber ?? String(order.id),
     paymentProvider: order.paymentProvider,
     paymentReference: order.paymentReference,
+    updatedAt: order.updatedAt,
     totals: order.totals,
     items: order.items.map((item) => {
       const name = productNameOf(item);
