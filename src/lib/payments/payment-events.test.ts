@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { recordPaymentEvent } from "./payment-events";
+import { markPaymentEventApplied, recordPaymentEvent } from "./payment-events";
 
 const mocks = vi.hoisted(() => ({ getPayload: vi.fn() }));
 
@@ -8,10 +8,31 @@ vi.mock("payload", async (importOriginal) => {
   return { ...actual, getPayload: mocks.getPayload };
 });
 
+type CreateArgs = { data: Record<string, unknown> };
+type FindArgs = {
+  collection: string;
+  where: Record<string, unknown>;
+  limit?: number;
+};
+type UpdateArgs = {
+  collection: string;
+  id: number;
+  data: Record<string, unknown>;
+};
+type PaymentEventDoc = { id: number; status: "claimed" | "applied" };
+
 function makePayload(
-  create: (args: { data: Record<string, unknown> }) => Promise<unknown>
+  options: {
+    create?: (args: CreateArgs) => Promise<unknown>;
+    find?: (args: FindArgs) => Promise<{ docs: PaymentEventDoc[] }>;
+    update?: (args: UpdateArgs) => Promise<unknown>;
+  } = {}
 ) {
-  return { create: vi.fn(create) };
+  return {
+    create: vi.fn(options.create ?? (async () => ({ id: 1 }))),
+    find: vi.fn(options.find ?? (async () => ({ docs: [] }))),
+    update: vi.fn(options.update ?? (async () => ({ id: 1 }))),
+  };
 }
 
 describe("recordPaymentEvent", () => {
@@ -20,7 +41,7 @@ describe("recordPaymentEvent", () => {
   });
 
   it("records a new event", async () => {
-    const payload = makePayload(async () => ({}));
+    const payload = makePayload();
     mocks.getPayload.mockResolvedValue(payload);
 
     const result = await recordPaymentEvent({
@@ -30,7 +51,7 @@ describe("recordPaymentEvent", () => {
       orderId: 42,
     });
 
-    expect(result).toEqual({ isNew: true });
+    expect(result).toEqual({ isNew: true, id: 1 });
     expect(payload.create).toHaveBeenCalledWith(
       expect.objectContaining({
         collection: "payment-events",
@@ -39,16 +60,18 @@ describe("recordPaymentEvent", () => {
           eventId: "evt_1",
           type: "checkout.session.completed",
           orderId: "42",
+          status: "claimed",
         }),
       })
     );
   });
 
-  it("reports a replay (unique violation) as not new", async () => {
-    const payload = makePayload(async () => {
-      throw new Error(
-        'duplicate key value violates unique constraint "payment_events_provider_event_id_idx"'
-      );
+  it("reports a duplicate when a row already exists after the insert fails", async () => {
+    const payload = makePayload({
+      create: async () => {
+        throw new Error("unique constraint violated");
+      },
+      find: async () => ({ docs: [{ id: 7, status: "claimed" }] }),
     });
     mocks.getPayload.mockResolvedValue(payload);
 
@@ -57,17 +80,86 @@ describe("recordPaymentEvent", () => {
       eventId: "evt_1",
     });
 
-    expect(result).toEqual({ isNew: false });
+    expect(result).toEqual({ isNew: false, id: 7, status: "claimed" });
+    expect(payload.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: "payment-events",
+        where: {
+          provider: { equals: "stripe" },
+          eventId: { equals: "evt_1" },
+        },
+      })
+    );
   });
 
-  it("re-throws non-unique errors", async () => {
-    const payload = makePayload(async () => {
-      throw new Error("connection refused");
+  it("detects the duplicate by the existing row, not the error text", async () => {
+    // The error message deliberately does not match any unique-violation text:
+    // the reliable signal is the persisted row, not the driver's message.
+    const payload = makePayload({
+      create: async () => {
+        throw new Error("connection reset by peer");
+      },
+      find: async () => ({ docs: [{ id: 7, status: "claimed" }] }),
+    });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await recordPaymentEvent({
+      provider: "stripe",
+      eventId: "evt_1",
+    });
+
+    expect(result).toEqual({ isNew: false, id: 7, status: "claimed" });
+  });
+
+  it("reports an applied duplicate by its persisted status", async () => {
+    const payload = makePayload({
+      create: async () => {
+        throw new Error("connection reset by peer");
+      },
+      find: async () => ({ docs: [{ id: 7, status: "applied" }] }),
+    });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await recordPaymentEvent({
+      provider: "stripe",
+      eventId: "evt_1",
+    });
+
+    expect(result).toEqual({ isNew: false, id: 7, status: "applied" });
+  });
+
+  it("re-throws when the insert fails and no row exists", async () => {
+    const payload = makePayload({
+      create: async () => {
+        throw new Error("connection refused");
+      },
+      find: async () => ({ docs: [] }),
     });
     mocks.getPayload.mockResolvedValue(payload);
 
     await expect(
       recordPaymentEvent({ provider: "stripe", eventId: "evt_1" })
     ).rejects.toThrow("connection refused");
+  });
+});
+
+describe("markPaymentEventApplied", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("updates the claim row to applied by id", async () => {
+    const payload = makePayload();
+    mocks.getPayload.mockResolvedValue(payload);
+
+    await markPaymentEventApplied(7);
+
+    expect(payload.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: "payment-events",
+        id: 7,
+        data: { status: "applied" },
+      })
+    );
   });
 });

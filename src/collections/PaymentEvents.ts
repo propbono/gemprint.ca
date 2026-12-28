@@ -5,10 +5,11 @@ import { isAdminOrOperator } from "../payload/access";
  * Persisted webhook dedupe store.
  *
  * Every automatic payment rail verifies its webhook signature, reduces the
- * event to a `NormalizedPaymentEvent`, applies the paid outcome to the order,
- * and then records the event here. The composite unique index on
+ * event to a `NormalizedPaymentEvent`, and then claims the event row here
+ * BEFORE applying the paid outcome. The composite unique index on
  * `(provider, eventId)` is the dedupe boundary: the first delivery inserts the
- * row; a replay hits the unique constraint and is treated as already seen.
+ * row; a replay hits the unique constraint and is resolved from its persisted
+ * `status` (`applied` → already-seen no-op, `claimed` → re-attempt the apply).
  *
  * Rows are written only by the webhook router through the local API
  * (`overrideAccess: true`) — there is no public create endpoint — and are
@@ -23,7 +24,14 @@ export const PaymentEvents: CollectionConfig = {
   admin: {
     group: "Orders",
     useAsTitle: "eventId",
-    defaultColumns: ["provider", "eventId", "type", "orderId", "receivedAt"],
+    defaultColumns: [
+      "provider",
+      "eventId",
+      "type",
+      "status",
+      "orderId",
+      "receivedAt",
+    ],
   },
   access: {
     read: isAdminOrOperator,
@@ -76,6 +84,20 @@ export const PaymentEvents: CollectionConfig = {
       index: true,
       admin: {
         description: "When the webhook was received.",
+      },
+    },
+    {
+      name: "status",
+      type: "select",
+      required: true,
+      defaultValue: "claimed",
+      options: [
+        { label: "Claimed", value: "claimed" },
+        { label: "Applied", value: "applied" },
+      ],
+      admin: {
+        description:
+          "Claimed while the outcome is being applied; applied once the order mutation commits.",
       },
     },
   ],
