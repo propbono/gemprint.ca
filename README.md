@@ -1540,10 +1540,14 @@ are inherited from shared config (see below).
 
 ### Database
 
-Staging uses a dedicated **Neon branch** named `staging` (branched from the production
-primary branch), never the production branch/database. Its connection string lives
-only in Vercel as the `DATABASE_URI` environment variable scoped to Preview → git
-branch `develop` — never in this repository or its docs. Because `npm run build` runs
+Staging uses a dedicated **Neon branch** named `staging` in the Neon project
+`gemprint-db` (the Vercel-managed Neon org that also holds production), never the
+production branch/database. The branch is created from `main`, but its schema is
+emptied before first use (`DROP SCHEMA public CASCADE; CREATE SCHEMA public`), so no
+production customer data lives in the staging branch; the bootstrap seed run by the
+first staging deploy rebuilds the catalogue. Its connection string lives only in Vercel
+as the `DATABASE_URI` environment variable scoped to Preview → git branch `develop` —
+never in this repository or its docs. Because `npm run build` runs
 `scripts/db-setup.mjs`, each staging deploy applies pending Payload migrations and runs
 the non-destructive bootstrap seed against the staging Neon branch automatically (see
 [Migrations](#migrations)).
