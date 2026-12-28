@@ -483,6 +483,34 @@ describe("createWaveInvoiceForOrder concurrency", () => {
     expect(releases).toHaveLength(1);
     expect(releases[0].data).toMatchObject({ waveInvoiceNumberClaim: null });
   });
+
+  it("keeps a stuck claim when the invoice number is not yet visible in Wave", async () => {
+    enableWave();
+    const { payload, updates } = makePayload([
+      fakeOrder({
+        waveInvoiceId: "__wave_invoice_claim__",
+        waveInvoiceNumber: "GEM-Invoice-0527",
+      }),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+    mocks.listAllInvoiceEntries.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: [],
+    });
+
+    const result = await createWaveInvoiceForOrder(7);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("still reconciling"),
+    });
+    expect(mocks.invoiceCreate).not.toHaveBeenCalled();
+    const releases = updates.filter(
+      (u) => u.where != null && u.data?.waveInvoiceId === ""
+    );
+    expect(releases).toHaveLength(0);
+  });
 });
 
 describe("recordWavePaymentForOrder idempotency", () => {
@@ -573,6 +601,47 @@ describe("recordWavePaymentForOrder idempotency", () => {
 
     expect(mocks.invoicePaymentCreateManual).toHaveBeenCalledTimes(1);
     expect(mocks.getInvoice).toHaveBeenCalledTimes(1);
+    const clears = updates.filter(
+      (u) => u.where != null && u.data?.wavePaymentId === ""
+    );
+    expect(clears).toHaveLength(0);
+  });
+
+  it("recognizes a lost response as recorded when amountPaid under-fills the invoice total", async () => {
+    enableWave();
+    mocks.invoicePaymentCreateManual.mockResolvedValue({
+      skipped: false,
+      ok: false,
+      error: new Error("request timed out"),
+    });
+    // The lost attempt recorded the order total (113.00), but Wave's invoice
+    // total is 113.01 due to per-line tax rounding, leaving it PARTIAL.
+    mocks.getInvoice.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: {
+        invoice: {
+          id: "wave-inv-1",
+          status: "PARTIAL",
+          amountPaid: { value: "113.00" },
+          amountDue: { value: "0.01" },
+        },
+      },
+    });
+
+    const { payload, updates } = makePayload([
+      PAID_ORDER,
+      fakeOrder({ ...PAID_ORDER, wavePaymentId: "__wave_payment_intent__" }),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const first = await recordWavePaymentForOrder(7);
+    expect(first.ok).toBe(false);
+
+    const second = await recordWavePaymentForOrder(7);
+    expect(second).toMatchObject({ ok: true, alreadyRecorded: true });
+
+    expect(mocks.invoicePaymentCreateManual).toHaveBeenCalledTimes(1);
     const clears = updates.filter(
       (u) => u.where != null && u.data?.wavePaymentId === ""
     );

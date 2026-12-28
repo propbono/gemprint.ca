@@ -207,6 +207,17 @@ function nonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+function waveMoneyToNumber(value: unknown): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === "string" && value.trim().length > 0) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
 /** Every Wave id the service needs must be filled in for invoicing to run. */
 export function isWaveSettingsComplete(
   settings: WaveSettingsShape | null | undefined
@@ -1281,11 +1292,19 @@ async function reconcileClaimedInvoice(
   );
   const ownsInvoice =
     nonEmptyString(order.orderNumber) && match?.poNumber === order.orderNumber;
-  if (!match || !ownsInvoice) {
-    // The prior attempt never created this number (or the number now belongs
-    // to a different order) — drop the stale claim and let the caller retry.
+  if (match && !ownsInvoice) {
+    // The number now belongs to a different order — drop the stale claim and
+    // let the caller retry with a fresh number.
     await releaseInvoiceClaim(payload, order.id);
     return null;
+  }
+  if (!match) {
+    // Not present in the list yet: Wave's list can lag a just-created invoice,
+    // so this is not proof the number was never created. Keep the claim and
+    // surface a retry error instead of creating a second invoice.
+    throw new Error(
+      `Wave invoice ${storedNumber} for this order is still reconciling — retry shortly`
+    );
   }
 
   const healed = (await payload.update({
@@ -1642,7 +1661,10 @@ type PendingPaymentReconciliation =
 /**
  * Decide whether a lost payment-record attempt actually landed in Wave.
  * `recordWavePaymentForOrder` always records the order's full total, so a
- * successful (but lost) record leaves the invoice terminal PAID/OVERPAID.
+ * successful (but lost) record leaves the invoice with at least that much
+ * paid — even when Wave's own invoice total differs by a cent from the
+ * storefront total. Reconcile on the recorded amount, falling back to the
+ * terminal status only when Wave returns no amount.
  */
 async function reconcilePendingPayment(
   payload: Payload,
@@ -1665,7 +1687,21 @@ async function reconcilePendingPayment(
   }
   if (!result.ok) return { state: "unknown", error: result.error.message };
 
-  const status = result.data.invoice?.status;
+  const invoice = result.data.invoice;
+  const amountPaid = waveMoneyToNumber(invoice?.amountPaid?.value);
+  const attemptTotal = order.totals?.total;
+
+  if (
+    amountPaid !== null &&
+    typeof attemptTotal === "number" &&
+    Number.isFinite(attemptTotal)
+  ) {
+    return amountPaid >= roundMoney(attemptTotal)
+      ? { state: "recorded" }
+      : { state: "not-recorded" };
+  }
+
+  const status = invoice?.status;
   return status === "PAID" || status === "OVERPAID"
     ? { state: "recorded" }
     : { state: "not-recorded" };
