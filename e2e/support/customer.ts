@@ -77,7 +77,12 @@ export async function addToCart(page: Page): Promise<void> {
     timeout: 30_000,
   });
   await page.getByTestId("add-to-cart").click();
-  await expect(page.getByText("Added to cart")).toBeVisible();
+  await expect(
+    page
+      .locator('li[data-state="open"]')
+      .filter({ hasText: "Added to cart" })
+      .first()
+  ).toBeVisible();
 }
 
 /** On the cart page, attach the throwaway PDF to the first line. */
@@ -176,23 +181,23 @@ export async function payByStripe(page: Page): Promise<void> {
   const cardNumber = page
     .frameLocator('iframe[title="Card number"]')
     .getByPlaceholder(/card number|1234/i);
-  await cardNumber.fill("4242 4242 4242 4242");
+  await cardNumber.fill("4242 4242 4242 4242", { timeout: 30_000 });
 
   const expiry = page
     .frameLocator('iframe[title="Expiration date"]')
     .getByPlaceholder(/MM \/ YY|expiration/i);
-  await expiry.fill("12 / 34");
+  await expiry.fill("12 / 34", { timeout: 30_000 });
 
   const cvc = page.frameLocator('iframe[title="CVC"]').getByPlaceholder("CVC");
-  await cvc.fill("123");
+  await cvc.fill("123", { timeout: 30_000 });
 
   const postal = page
     .getByPlaceholder(/ZIP|postal/i)
     .or(page.getByPlaceholder("Postal code"))
     .first();
-  await postal.fill("M5H 2N2");
+  await postal.fill("M5H 2N2", { timeout: 30_000 });
 
-  await page.getByRole("button", { name: /pay/i }).click();
+  await page.getByRole("button", { name: /pay/i }).click({ timeout: 30_000 });
 
   // Stripe redirects back to the staging confirmation page on success.
   await expect(
