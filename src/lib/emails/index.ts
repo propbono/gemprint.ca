@@ -1,6 +1,6 @@
+import { enabledPaymentMethods } from "@/lib/payments/enabled";
 import { resolvePublicSiteUrl } from "@/lib/site-url";
 import type { Order } from "@/payload-types";
-import { enabledPaymentMethods } from "@/lib/payments/enabled";
 import type { Payload } from "payload";
 import {
   claimEmail,
@@ -13,6 +13,7 @@ import {
 } from "./email-log";
 import { resolveOrderRecipient } from "./recipient";
 import {
+  orderEmailDeliveryAddress,
   orderEmailsEnabled,
   sanitizeEmailError,
   sendEmail,
@@ -212,8 +213,10 @@ async function deliver(
 
   let result: SendEmailResult;
   try {
+    // `email.recipient` stays the intended customer on the email-log row; the
+    // actual delivery address swaps in `ORDER_EMAIL_REDIRECT_TO` when set.
     result = await sendEmail({
-      to: email.recipient as string,
+      to: orderEmailDeliveryAddress(email.recipient as string),
       subject: email.subject,
       html: email.html,
       text: email.text,
@@ -601,8 +604,11 @@ async function dispatchResend(
 ): Promise<ResendEmailResult> {
   let result: SendEmailResult;
   try {
+    // The resend also honours the redirect: the log row keeps the customer as
+    // `recipient`, but the send goes to `ORDER_EMAIL_REDIRECT_TO` when set.
+    const deliveryTo = orderEmailDeliveryAddress(recipient);
     result = await sendEmail({
-      to: recipient,
+      to: deliveryTo,
       subject: email.subject,
       html: email.html,
       text: email.text,
@@ -622,7 +628,7 @@ async function dispatchResend(
     );
     return {
       ok: true,
-      message: `${EMAIL_TYPE_LABELS[type]} sent to ${recipient}`,
+      message: `${EMAIL_TYPE_LABELS[type]} sent to ${orderEmailDeliveryAddress(recipient)}`,
       providerId: result.providerId,
     };
   }
