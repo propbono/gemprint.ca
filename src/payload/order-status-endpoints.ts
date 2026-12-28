@@ -119,6 +119,44 @@ export const orderStatusEndpoints: Endpoint[] = [
           return badRequest(result.error);
         }
 
+        if (result.alreadyPaid) {
+          const current = (await payload.findByID({
+            collection: "orders",
+            id,
+            depth: 0,
+            overrideAccess: true,
+            disableErrors: true,
+          })) as
+            | {
+                paymentStatus?: string | null;
+                orderNumber?: string | null;
+                totals?: { total?: number | null } | null;
+              }
+            | null
+            | undefined;
+
+          if (!current) {
+            return badRequest("Order not found");
+          }
+
+          if (current.paymentStatus === "paid") {
+            return Response.json({
+              ok: true,
+              message: "Payment already recorded",
+            });
+          }
+
+          return Response.json(
+            {
+              ok: false,
+              message: `Cannot confirm payment: order is ${
+                current.paymentStatus ?? "unknown"
+              }`,
+            },
+            { status: 409 }
+          );
+        }
+
         await payload.update({
           collection: "orders",
           id,
