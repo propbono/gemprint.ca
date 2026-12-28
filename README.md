@@ -1647,13 +1647,15 @@ Preconditions on the PayPal sandbox account: guest checkout ("pay without a
 PayPal account") must be available on the approval page, and the sandbox must
 not gate the flow behind a captcha/2FA. The helper (`e2e/support/paypal.ts`)
 uses flexible accessible-name/label locators across frames with bounded
-timeouts; if a captcha/account step appears, if the card form or the
-account-creation checkbox is missing, or if the redirect back to staging never
-happens, the spec **fails loudly** with a description of the PayPal page it
-saw (URL, title, headings, buttons, text) rather than skipping or silently
-passing. Verify manually only for unusual failures: place an order → choose
-PayPal → pay with the sandbox test card as a guest → return to confirmation →
-the order becomes paid and a `payment-receipt` email-log row is recorded.
+timeouts, and re-checks the opt-in right before every Pay click (it can render
+or re-render on a later step, so a checkbox that is absent is not fatal). If a
+captcha/account step appears, if the card form is missing, if a visible opt-in
+refuses to uncheck, or if the redirect back to staging never happens, the spec
+**fails loudly** with a description of the PayPal page it saw (URL, title,
+headings, buttons, text) rather than skipping or silently passing. Verify
+manually only for unusual failures: place an order → choose PayPal → pay with
+the sandbox test card as a guest → return to confirmation → the order becomes
+paid and a `payment-receipt` email-log row is recorded.
 
 ## SEO: robots.txt, sitemap & reindexing
 
