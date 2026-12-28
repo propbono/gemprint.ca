@@ -168,12 +168,17 @@ no real positive payment amount is also skipped pre-claim (before the
 "order has no positive payment amount; payment receipt not sent". `error` never
 contains API keys, bearer tokens or Wave URLs. Sends go
 through the Resend SDK with a
-~5s timeout; every notifier wraps everything in `try/catch` and never throws,
-and the status hook always returns `doc`, so an email problem can never fail
-checkout, payment confirmation, invoice creation, a webhook response or an
-order status update. A process crash between claim and send leaves the row
-`pending` (deliberate at-most-once; the operator **Resend** action is the
-recovery path — see below).
+~5s timeout; every notifier wraps everything in `try/catch` and never throws on
+a send problem, and the status hook returns `doc` for those, so an email
+provider problem can never fail checkout, payment confirmation, invoice
+creation, a webhook response or an order status update. The one exception is an
+`email-log` write failing inside a caller-owned transaction (the status hook
+forwards the order update's `req`, so its log writes join that transaction):
+the failed write has already rolled the transaction back, so the error is
+rethrown and the status update fails loudly instead of reporting an
+unpersisted change as success. A process crash between claim and send leaves
+the row `pending` (deliberate at-most-once; the operator **Resend** action is
+the recovery path — see below).
 
 **Operator visibility & resend (slice 3).**
 
@@ -1538,10 +1543,10 @@ running the suite.
 
 - Tests run only against `https://staging.gemprint.ca` (or `E2E_BASE_URL`, which
   is still rejected unless its host is exactly `staging.gemprint.ca`).
-- Payments use Stripe **test mode** only (the `4242…` test card), the PayPal
-  **sandbox** guest credit-card path (the PayPal sandbox test Visa
-  `4111 1111 1111 1111`, no PayPal login) and Interac's manual rail (confirmed
-  by the operator). No live Stripe/PayPal credentials.
+- Payments use Stripe **test mode** only (the `4242…` test card) and Interac's
+  manual rail (confirmed by the operator). No live Stripe/PayPal credentials.
+  PayPal is not covered by the automated suite — verify it manually (see the
+  PayPal manual checklist below) whenever the rail changes.
 - Every run creates its own uniquely named customer/order data (timestamped,
   random `@example.com` emails) and never edits, emails or depends on existing
   staging records. Artwork is a throwaway generated PDF.
@@ -1576,16 +1581,22 @@ selector against the live staging DOM (with the bypass header) before relying
 on it; the config bounds `actionTimeout`/`navigationTimeout` so a wrong selector
 fails in seconds rather than hanging the whole test.
 
-Two helpers reach across boundaries the pages do not control, and their doc
+A few helpers reach across boundaries the pages do not control, and their doc
 comments own the rationale. `payByStripe` (`e2e/support/customer.ts`) drives
 Stripe's hosted Checkout on `checkout.stripe.com`, whose layout is
-Stripe-controlled and cross-origin: it fills the contact/card/billing fields by
-accessible name across the page's iframes, picks the CAD currency option when
-Stripe's currency selector renders, and opts out of Link's "Save my
-information" enrollment. Admin API reads (`adminApiHeaders` / `apiGet` in
-`e2e/support/admin.ts`) send the same-origin `Origin` / `Sec-Fetch-Site` headers
-a browser would so Payload's CSRF check accepts the admin `payload-token`
-cookie.
+Stripe-controlled and cross-origin: it fills the contact/card fields by
+accessible name across the page's iframes, locates the billing postal code by
+placeholder / `autocomplete` / field name with a last-resort unmatched-empty-
+input fallback (the current Stripe layout gives that input no accessible name
+at all), picks the CAD currency option when Stripe's currency selector renders,
+and opts out of Link's "Save my information" enrollment. The operator status
+actions (`changeJobStatus` / `confirmInteracPayment` in `e2e/support/admin.ts`)
+capture the `POST /api/orders/:id/status` response: a click swallowed by the
+panel's post-action reload is retried, and a non-2xx (such as a Vercel 504)
+fails with the server's status and message. Admin API reads
+(`adminApiHeaders` / `apiGet` in `e2e/support/admin.ts`) send the same-origin
+`Origin` / `Sec-Fetch-Site` headers a browser would so Payload's CSRF check
+accepts the admin `payload-token` cookie.
 
 `E2E_ORDER_EMAILS_ENABLED=true` (optional) tells the suite to expect `sent`
 email-log rows instead of `skipped` — set it only when staging is configured
@@ -1631,31 +1642,23 @@ is required; `gh workflow run e2e-staging.yml --ref develop` is also fine) — s
 a stale deployment is never silently tested and a missing deploy fails the
 promotion PR instead of hanging.
 
-**PayPal (sandbox guest card, automated).** `e2e/specs/paypal.spec.ts` covers
-the PayPal sandbox checkout end to end through the **credit-card guest path**
-(no PayPal account, no extra secrets): choose the PayPal rail → PayPal sandbox
-approval page → "Pay with Debit or Credit Card" → the sandbox test Visa
-(`4111 1111 1111 1111`, future expiry, CVV `123`) plus the throwaway Canadian
-billing address → uncheck any "Create a PayPal account" / "Save my info"
-opt-in (left checked, PayPal requires account creation + 2-step verification,
-which can never pass in sandbox) → Pay → back on `/checkout/confirmation` the
-order converges to `paid` (admin API: `paymentStatus` and `jobStatus` both
-`paid`) and a `payment-receipt` email-log row reaches the expected status
-(sent/skipped, like the Stripe spec).
+**PayPal (manual checklist).** PayPal has no automated E2E spec for now — the
+sandbox guest-card flow was removed from the suite because its approval page is
+test-account/risk-control dependent and cannot be kept green reliably. Verify
+PayPal manually against staging (sandbox) whenever the rail changes:
 
-Preconditions on the PayPal sandbox account: guest checkout ("pay without a
-PayPal account") must be available on the approval page, and the sandbox must
-not gate the flow behind a captcha/2FA. The helper (`e2e/support/paypal.ts`)
-uses flexible accessible-name/label locators across frames with bounded
-timeouts, and re-checks the opt-in right before every Pay click (it can render
-or re-render on a later step, so a checkbox that is absent is not fatal). If a
-captcha/account step appears, if the card form is missing, if a visible opt-in
-refuses to uncheck, or if the redirect back to staging never happens, the spec
-**fails loudly** with a description of the PayPal page it saw (URL, title,
-headings, buttons, text) rather than skipping or silently passing. Verify
-manually only for unusual failures: place an order → choose PayPal → pay with
-the sandbox test card as a guest → return to confirmation → the order becomes
-paid and a `payment-receipt` email-log row is recorded.
+1. Place an order as a staging customer and choose **PayPal** at checkout.
+2. Complete the sandbox approval with a PayPal **sandbox buyer** account
+   (PayPal Developer Dashboard → Sandbox → Accounts).
+3. You land back on `/checkout/confirmation`; the order converges to `paid`
+   (admin API: `paymentStatus` and `jobStatus` both `paid`, reference the
+   PayPal order id).
+4. A `payment-receipt` email-log row is recorded for the order (status `sent`
+   when staging has `ORDER_EMAILS_ENABLED=true` + `ORDER_EMAIL_REDIRECT_TO`, or
+   `skipped` while the switch is off, like the Stripe flow).
+
+If the sandbox gates the flow behind a captcha/2FA or offers no sandbox buyer
+with a positive balance, note that in the PR instead of skipping silently.
 
 ## SEO: robots.txt, sitemap & reindexing
 

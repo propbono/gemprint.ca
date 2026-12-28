@@ -153,29 +153,138 @@ export async function waitForEmailStatus(
     .toBe(expectedStatus);
 }
 
-/** Click a job-status action button in the order's sidebar panel. */
-export async function clickJobStatus(page: Page, label: string): Promise<void> {
-  await page.getByRole("button", { name: label, exact: true }).click();
+type StatusActionOutcome = {
+  ok: boolean;
+  status: number;
+  message: string;
+};
+
+/** Parse the endpoint's `{ ok, message }` body without trusting its shape. */
+async function readStatusBody(response: {
+  text: () => Promise<string>;
+}): Promise<string> {
+  const text = await response.text().catch(() => "");
+  try {
+    const body = JSON.parse(text) as { message?: unknown };
+    if (typeof body?.message === "string") return body.message;
+  } catch {
+    // Non-JSON body (e.g. a Vercel 504 HTML/text timeout page).
+  }
+  return text.slice(0, 200);
 }
 
-/** Click "Confirm payment received" for a pending Interac order. */
+/**
+ * Wait for the order panel to be ready for the next status action: the page
+ * finished its post-action reload, the button is rendered and enabled, and
+ * the panel's own status line shows the status we expect to be leaving.
+ */
+async function waitForStatusPanel(
+  page: Page,
+  jobStatus: string | null
+): Promise<void> {
+  await page.waitForLoadState("load");
+  if (jobStatus) {
+    await expect(
+      page.getByText(`Job status · ${jobStatus.replace(/_/g, " ")}`).first()
+    ).toBeVisible({ timeout: 30_000 });
+  }
+}
+
+/**
+ * Click a panel action and wait for its `POST /api/orders/:id/status`.
+ *
+ * The panel reloads the whole admin page (`window.location.reload()`) as soon
+ * as an action succeeds, and its buttons stay disabled while a request is in
+ * flight. A click that lands during that reload / React re-hydration is
+ * silently swallowed — no request is ever sent — which is why the request is
+ * captured with `waitForResponse` alongside the click, and a click that
+ * produced no request is retried once the page has settled.
+ */
+async function clickStatusAction(
+  page: Page,
+  label: string,
+  expectedCurrentJobStatus: string | null
+): Promise<StatusActionOutcome> {
+  const button = page.getByRole("button", { name: label, exact: true });
+  let lastError = "";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await waitForStatusPanel(page, expectedCurrentJobStatus);
+    await expect(button).toBeVisible({ timeout: 30_000 });
+    await expect(button).toBeEnabled({ timeout: 30_000 });
+    try {
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            r.request().method() === "POST" &&
+            new URL(r.url()).pathname.endsWith("/status"),
+          { timeout: 20_000 }
+        ),
+        button.click({ timeout: 10_000 }),
+      ]);
+      return {
+        ok: response.ok(),
+        status: response.status(),
+        message: await readStatusBody(response),
+      };
+    } catch (error) {
+      // Either the click was swallowed by the reload/hydration (no request
+      // left the page) or the click itself failed against a detached DOM.
+      lastError = error instanceof Error ? error.message : String(error);
+      await page.waitForLoadState("load").catch(() => undefined);
+      await page.waitForTimeout(1_000);
+    }
+  }
+  throw new Error(
+    `Clicking "${label}" never produced a POST /api/orders/:id/status request ` +
+      `(the click raced the admin page reload/hydration): ${lastError}`
+  );
+}
+
+/**
+ * Click "Confirm payment received" for a pending Interac order and wait for
+ * the panel to show the order as paid (the action marks it paid and reloads).
+ */
 export async function confirmInteracPayment(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Confirm payment received" }).click();
+  const outcome = await clickStatusAction(
+    page,
+    "Confirm payment received",
+    null
+  );
+  if (!outcome.ok) {
+    throw new Error(
+      `Confirming the Interac payment failed: HTTP ${outcome.status} ${
+        outcome.message || "(no message)"
+      }`
+    );
+  }
+  await waitForStatusPanel(page, "paid");
 }
 
 /**
  * Click a job-status action, then wait for the database to reflect the new
- * status and for the admin page's post-action reload to settle.
+ * status and for the admin page's post-action reload to settle on the new
+ * state so the next action's button is rendered and enabled before the caller
+ * clicks it.
  */
 export async function changeJobStatus(
   page: Page,
   orderId: number,
   label: string,
-  expectedJobStatus: string
+  expectedJobStatus: string,
+  currentJobStatus: string | null = null
 ): Promise<void> {
-  await clickJobStatus(page, label);
+  const outcome = await clickStatusAction(page, label, currentJobStatus);
+  if (!outcome.ok) {
+    throw new Error(
+      `Job status action "${label}" failed: HTTP ${outcome.status} ${
+        outcome.message || "(no message)"
+      }`
+    );
+  }
   await waitForJobStatus(page, orderId, expectedJobStatus);
-  await page.waitForLoadState("load");
+  // The success path reloads the page; the panel line only renders the new
+  // status after that reload has hydrated.
+  await waitForStatusPanel(page, expectedJobStatus);
 }
 
 /** The operator "Emails" panel row (innermost container) for an email type. */
