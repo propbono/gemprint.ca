@@ -24,6 +24,7 @@ import * as migration_20270106_000000_payment_event_audit from './20270106_00000
 import * as migration_20270104_000000_wave_invoice_number_claim from './20270104_000000_wave_invoice_number_claim';
 import * as migration_20270105_000000_wave_invoice_claim_timestamp from './20270105_000000_wave_invoice_claim_timestamp';
 import * as migration_20270106_000000_wave_payment_attempted_amount from './20270106_000000_wave_payment_attempted_amount';
+import * as migration_20270107_000000_wave_payment_claim_timestamp from './20270107_000000_wave_payment_claim_timestamp';
 
 export const migrations = [
   {
@@ -155,5 +156,10 @@ export const migrations = [
     up: migration_20270106_000000_wave_payment_attempted_amount.up,
     down: migration_20270106_000000_wave_payment_attempted_amount.down,
     name: '20270106_000000_wave_payment_attempted_amount'
+  },
+  {
+    up: migration_20270107_000000_wave_payment_claim_timestamp.up,
+    down: migration_20270107_000000_wave_payment_claim_timestamp.down,
+    name: '20270107_000000_wave_payment_claim_timestamp'
   },
 ];

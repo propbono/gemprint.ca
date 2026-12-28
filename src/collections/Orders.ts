@@ -706,6 +706,16 @@ export const Orders: CollectionConfig = {
           },
         },
         {
+          name: "wavePaymentClaimedAt",
+          type: "date",
+          admin: {
+            readOnly: true,
+            hidden: true,
+            description:
+              "When the in-flight Wave payment intent was stored; bounds how long a not-yet-visible payment keeps blocking concurrent callers.",
+          },
+        },
+        {
           name: "wavePaymentRecordedAt",
           type: "date",
           access: {

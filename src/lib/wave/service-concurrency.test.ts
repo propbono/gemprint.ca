@@ -39,6 +39,7 @@ vi.mock("@/lib/emails", async (importOriginal) => {
 });
 
 import {
+  WAVE_PAYMENT_INTENT_GRACE_MS,
   createWaveInvoiceForOrder,
   recordWavePaymentForOrder,
   releaseWaveInvoiceClaim,
@@ -89,59 +90,236 @@ type UpdateArgs = {
   overrideAccess?: boolean;
 };
 
+type PoolQueryRecord = {
+  sql: string;
+  params: unknown[];
+  changed: boolean;
+};
+
+const UNIQUE_CLAIM_VIOLATION = Object.assign(
+  new Error(
+    'duplicate key value violates unique constraint "orders_wave_invoice_number_claim_idx"'
+  ),
+  { code: "23505" }
+);
+
+function matchesWhere(row: Record<string, unknown>, where: unknown): boolean {
+  if (!where || typeof where !== "object") return false;
+  const clause = where as Record<string, unknown>;
+  if (Array.isArray(clause.and)) {
+    return (clause.and as unknown[]).every((entry) => matchesWhere(row, entry));
+  }
+  if (Array.isArray(clause.or)) {
+    return (clause.or as unknown[]).some((entry) => matchesWhere(row, entry));
+  }
+  return Object.entries(clause).every(([field, condition]) => {
+    if (!condition || typeof condition !== "object") return false;
+    const check = condition as Record<string, unknown>;
+    const value = row[field];
+    if ("exists" in check) {
+      const present = value !== undefined && value !== null;
+      return check.exists ? present : !present;
+    }
+    if ("equals" in check) return value === check.equals;
+    return false;
+  });
+}
+
 /**
- * A fake Payload whose `update` mirrors the real contract: `where`-based calls
- * (the atomic claim) return `{ docs, errors }`, and `id`-based calls return the
- * merged document (or throw). Tests drive the claim outcome via `claimWins`.
+ * A fake Payload over an in-memory `orders` table. The slot writes the service
+ * issues are conditional SQL statements evaluated against a row in one step
+ * (like Postgres), so two concurrent callers cannot both win the same slot.
+ * `update({ where })` still models Payload's read-then-write split (a SELECT
+ * followed by an unconditional write with a gap in between) so a regression to
+ * that primitive is provable.
  */
 function makePayload(
   orderQueue: Order[],
   options: {
     claimWins?: boolean;
+    rows?: Map<string, Partial<Order>>;
+    readFromStore?: boolean;
     onUpdateById?: (args: UpdateArgs) => Order | Promise<Order>;
-    onWhereUpdate?: (
-      args: UpdateArgs
-    ) =>
-      | { docs: unknown[]; errors: unknown[] }
-      | Promise<{ docs: unknown[]; errors: unknown[] }>;
+    onPoolQuery?: (record: PoolQueryRecord) => void | Promise<void>;
   } = {}
 ) {
   const updates: UpdateArgs[] = [];
   const byIdCalls: UpdateArgs[] = [];
+  const poolQueries: PoolQueryRecord[] = [];
+  const queue = [...orderQueue];
+  const rows = options.rows ?? new Map<string, Partial<Order>>();
+
+  const rowFor = (id: unknown): Partial<Order> => {
+    const key = String(id);
+    let row = rows.get(key);
+    if (!row) {
+      row = {};
+      rows.set(key, row);
+    }
+    return row;
+  };
+
+  const claimNumberTaken = (number: unknown, exceptKey: string): boolean => {
+    for (const [key, row] of rows.entries()) {
+      if (key === exceptKey) continue;
+      if (row.waveInvoiceNumberClaim === number) return true;
+    }
+    return false;
+  };
+
+  const claimAllowed = () => options.claimWins !== false;
+
+  const applyStatement = (
+    sql: string,
+    params: unknown[]
+  ): "changed" | "unchanged" => {
+    const key = String(params[0]);
+    const row = rowFor(key);
+    if (sql.includes(`SET "wave_invoice_id" = ''`)) {
+      if (row.waveInvoiceId !== params[1]) return "unchanged";
+      Object.assign(row, {
+        waveInvoiceId: "",
+        waveInvoiceNumber: "",
+        waveInvoiceNumberClaim: null,
+        waveInvoiceClaimedAt: null,
+      });
+      return "changed";
+    }
+    if (sql.includes(`SET "wave_payment_id" = ''`)) {
+      if (row.wavePaymentId !== params[1]) return "unchanged";
+      Object.assign(row, {
+        wavePaymentId: "",
+        wavePaymentAttemptedAmount: 0,
+        wavePaymentClaimedAt: null,
+      });
+      return "changed";
+    }
+    if (sql.includes('"wave_payment_attempted_amount" = $')) {
+      if (!claimAllowed()) return "unchanged";
+      if (row.wavePaymentId != null && row.wavePaymentId !== "") {
+        return "unchanged";
+      }
+      Object.assign(row, {
+        wavePaymentId: params[1],
+        wavePaymentAttemptedAmount: params[2],
+        wavePaymentClaimedAt: params[3],
+      });
+      return "changed";
+    }
+    if (sql.includes(`"wave_invoice_number_claim" = $`)) {
+      const unclaimed = sql.includes(`"wave_invoice_id" IS NULL`);
+      const invoiceNumber = unclaimed ? params[2] : params[1];
+      const holdsSlot = unclaimed
+        ? row.waveInvoiceId == null || row.waveInvoiceId === ""
+        : row.waveInvoiceId === params[3];
+      if (!claimAllowed() || !holdsSlot) return "unchanged";
+      if (claimNumberTaken(invoiceNumber, key)) throw UNIQUE_CLAIM_VIOLATION;
+      Object.assign(
+        row,
+        unclaimed
+          ? {
+              waveInvoiceId: params[1],
+              waveInvoiceNumber: params[2],
+              waveInvoiceNumberClaim: params[3],
+              waveInvoiceClaimedAt: params[4],
+            }
+          : {
+              waveInvoiceNumber: params[1],
+              waveInvoiceNumberClaim: params[2],
+              waveInvoiceClaimedAt: params[3],
+            }
+      );
+      return "changed";
+    }
+    throw new Error(`unhandled slot statement: ${sql}`);
+  };
+
+  const pool = {
+    connect: async () => ({
+      query: async (sql: string, params: unknown[] = []) => {
+        const record: PoolQueryRecord = { sql, params, changed: false };
+        poolQueries.push(record);
+        if (options.onPoolQuery) await options.onPoolQuery(record);
+        const outcome = applyStatement(sql, params);
+        record.changed = outcome === "changed";
+        const resultRows = record.changed ? [{ id: params[0] }] : [];
+        return { rows: resultRows, rowCount: resultRows.length };
+      },
+      release: () => {},
+    }),
+  };
 
   const payload = {
-    findByID: vi.fn(async ({ collection }: { collection: string }) => {
-      if (collection === "orders") {
-        const next = orderQueue.shift();
-        if (!next) throw new Error("no order left in the queue");
-        return next;
+    db: { pool },
+    findByID: vi.fn(
+      async ({ collection, id }: { collection: string; id?: unknown }) => {
+        if (collection === "orders") {
+          if (options.readFromStore) {
+            const row = rows.get(String(id));
+            return row ? ({ ...fakeOrder(), ...row } as Order) : null;
+          }
+          const next = queue.shift();
+          if (!next) throw new Error("no order left in the queue");
+          if (!rows.has(String(next.id)))
+            rows.set(String(next.id), { ...next });
+          return next;
+        }
+        if (collection === "clients") {
+          return { id: 42, name: "Amina", email: "amina@example.com" };
+        }
+        return null;
       }
-      if (collection === "clients") {
-        return { id: 42, name: "Amina", email: "amina@example.com" };
-      }
-      return null;
-    }),
+    ),
     findGlobal: vi.fn(async () => SETTINGS),
     find: vi.fn(async () => ({ docs: [{ id: 1, name: "Print order" }] })),
     update: vi.fn(async (args: UpdateArgs) => {
       updates.push(args);
       if (args.where) {
-        if (options.onWhereUpdate) {
-          return options.onWhereUpdate(args);
-        }
-        const docs =
-          options.claimWins === false ? [] : [orderQueue[0] ?? fakeOrder()];
+        const matched = [...rows.entries()]
+          .filter(([, row]) =>
+            matchesWhere(row as Record<string, unknown>, args.where)
+          )
+          .map(([key]) => key);
+        await Promise.resolve();
+        const docs = matched.map((key) =>
+          Object.assign(rowFor(key), args.data)
+        );
         return { docs, errors: [] };
       }
       byIdCalls.push(args);
       if (options.onUpdateById) {
-        return options.onUpdateById(args);
+        const result = await options.onUpdateById(args);
+        Object.assign(rowFor(args.id), args.data);
+        return result;
       }
-      return { ...(orderQueue[0] ?? fakeOrder()), ...args.data } as Order;
+      Object.assign(rowFor(args.id), args.data);
+      return { ...(queue[0] ?? fakeOrder()), ...args.data } as Order;
     }),
   };
 
-  return { payload, updates, byIdCalls };
+  return { payload, updates, byIdCalls, poolQueries, rows };
+}
+
+function claimNumbersFrom(queries: PoolQueryRecord[]): unknown[] {
+  return queries
+    .filter((q) => q.sql.includes('"wave_invoice_number_claim" = $'))
+    .map((q) =>
+      q.sql.includes('"wave_invoice_id" IS NULL') ? q.params[2] : q.params[1]
+    );
+}
+
+function invoiceReleases(queries: PoolQueryRecord[]): PoolQueryRecord[] {
+  return queries.filter((q) => q.sql.includes(`SET "wave_invoice_id" = ''`));
+}
+
+function paymentClaims(queries: PoolQueryRecord[]): PoolQueryRecord[] {
+  return queries.filter((q) =>
+    q.sql.includes('"wave_payment_attempted_amount" = $')
+  );
+}
+
+function paymentClears(queries: PoolQueryRecord[]): PoolQueryRecord[] {
+  return queries.filter((q) => q.sql.includes(`SET "wave_payment_id" = ''`));
 }
 
 function enableWave() {
@@ -186,7 +364,7 @@ beforeEach(() => {
 describe("createWaveInvoiceForOrder concurrency", () => {
   it("wins the atomic claim and creates exactly one invoice", async () => {
     enableWave();
-    const { payload, updates } = makePayload([fakeOrder()]);
+    const { payload, poolQueries } = makePayload([fakeOrder()]);
     mocks.getPayload.mockResolvedValue(payload);
 
     const result = await createWaveInvoiceForOrder(7);
@@ -199,14 +377,15 @@ describe("createWaveInvoiceForOrder concurrency", () => {
     });
     expect(mocks.invoiceCreate).toHaveBeenCalledTimes(1);
 
-    const claim = updates.find((u) => u.where != null);
-    expect(claim).toBeDefined();
-    expect(claim?.data).toEqual({
-      waveInvoiceId: "__wave_invoice_claim__",
-      waveInvoiceNumber: "GEM-Invoice-0527",
-      waveInvoiceNumberClaim: "GEM-Invoice-0527",
-      waveInvoiceClaimedAt: expect.any(String),
-    });
+    const claim = poolQueries.find((q) =>
+      q.sql.includes('SET "wave_invoice_id" = $2')
+    );
+    expect(claim?.params).toEqual([
+      7,
+      "__wave_invoice_claim__",
+      "GEM-Invoice-0527",
+      expect.any(String),
+    ]);
   });
 
   it("keeps the invoice-number reservation after finalize so no second order can take it", async () => {
@@ -244,7 +423,7 @@ describe("createWaveInvoiceForOrder concurrency", () => {
 
   it("retries a fresh number when Wave rejects a duplicate invoice number", async () => {
     enableWave();
-    const { payload, updates } = makePayload([fakeOrder()]);
+    const { payload, poolQueries } = makePayload([fakeOrder()]);
     mocks.getPayload.mockResolvedValue(payload);
 
     mocks.listRecentInvoiceNumbers
@@ -292,9 +471,7 @@ describe("createWaveInvoiceForOrder concurrency", () => {
     expect(mocks.invoiceCreate).toHaveBeenCalledTimes(2);
     expect(mocks.listRecentInvoiceNumbers).toHaveBeenCalledTimes(2);
     // The claim's stored number was advanced on retry.
-    const claimNumberUpdates = updates
-      .filter((u) => u.where != null)
-      .map((u) => u.data?.waveInvoiceNumber);
+    const claimNumberUpdates = claimNumbersFrom(poolQueries);
     expect(claimNumberUpdates).toEqual([
       "GEM-Invoice-0527",
       "GEM-Invoice-0528",
@@ -449,7 +626,7 @@ describe("createWaveInvoiceForOrder concurrency", () => {
       ],
     });
 
-    const { payload, updates } = makePayload([
+    const { payload, poolQueries } = makePayload([
       fakeOrder(),
       fakeOrder({
         waveInvoiceId: "__wave_invoice_claim__",
@@ -469,26 +646,16 @@ describe("createWaveInvoiceForOrder concurrency", () => {
     });
 
     expect(mocks.invoiceCreate).toHaveBeenCalledTimes(1);
-    const releases = updates.filter(
-      (u) => u.where != null && u.data?.waveInvoiceId === ""
-    );
-    expect(releases).toHaveLength(0);
+    expect(invoiceReleases(poolQueries)).toHaveLength(0);
   });
 
   it("reserves the next number when another order already holds the candidate", async () => {
     enableWave();
-    let whereCalls = 0;
-    const { payload, updates } = makePayload([fakeOrder()], {
-      onWhereUpdate: async () => {
-        whereCalls += 1;
-        if (whereCalls === 1) {
-          throw new Error(
-            'duplicate key value violates unique constraint "orders_wave_invoice_number_claim_idx"'
-          );
-        }
-        return { docs: [fakeOrder()], errors: [] };
-      },
-    });
+    const rows = new Map<string, Partial<Order>>([
+      ["99", { id: 99, waveInvoiceNumberClaim: "GEM-Invoice-0527" }],
+      ["7", fakeOrder()],
+    ]);
+    const { payload, poolQueries } = makePayload([fakeOrder()], { rows });
     mocks.getPayload.mockResolvedValue(payload);
 
     const result = await createWaveInvoiceForOrder(7);
@@ -498,15 +665,15 @@ describe("createWaveInvoiceForOrder concurrency", () => {
     expect(mocks.invoiceCreate.mock.calls[0][0].invoiceNumber).toBe(
       "GEM-Invoice-0528"
     );
-    const claimNumbers = updates
-      .filter((u) => u.where != null)
-      .map((u) => u.data?.waveInvoiceNumber);
-    expect(claimNumbers).toEqual(["GEM-Invoice-0527", "GEM-Invoice-0528"]);
+    expect(claimNumbersFrom(poolQueries)).toEqual([
+      "GEM-Invoice-0527",
+      "GEM-Invoice-0528",
+    ]);
   });
 
   it("releases a stale claim when the invoice number belongs to another order", async () => {
     enableWave();
-    const { payload, updates } = makePayload([
+    const { payload, poolQueries } = makePayload([
       fakeOrder({
         waveInvoiceId: "__wave_invoice_claim__",
         waveInvoiceNumber: "GEM-Invoice-0527",
@@ -530,16 +697,14 @@ describe("createWaveInvoiceForOrder concurrency", () => {
 
     expect(result).toMatchObject({ ok: true, alreadyInvoiced: false });
     expect(mocks.invoiceCreate).toHaveBeenCalledTimes(1);
-    const releases = updates.filter(
-      (u) => u.where != null && u.data?.waveInvoiceId === ""
-    );
+    const releases = invoiceReleases(poolQueries);
     expect(releases).toHaveLength(1);
-    expect(releases[0].data).toMatchObject({ waveInvoiceNumberClaim: null });
+    expect(releases[0].sql).toContain('"wave_invoice_number_claim" = NULL');
   });
 
   it("keeps a stuck claim when the invoice number is not yet visible in Wave", async () => {
     enableWave();
-    const { payload, updates } = makePayload([
+    const { payload, poolQueries } = makePayload([
       fakeOrder({
         waveInvoiceId: "__wave_invoice_claim__",
         waveInvoiceNumber: "GEM-Invoice-0527",
@@ -567,17 +732,55 @@ describe("createWaveInvoiceForOrder concurrency", () => {
       expect(result.error).toContain("release the Wave invoice claim");
     }
     expect(mocks.invoiceCreate).not.toHaveBeenCalled();
-    const releases = updates.filter(
-      (u) => u.where != null && u.data?.waveInvoiceId === ""
-    );
-    expect(releases).toHaveLength(0);
+    expect(invoiceReleases(poolQueries)).toHaveLength(0);
+  });
+
+  it("serializes two concurrent invoice creations for the same order", async () => {
+    enableWave();
+    mocks.listAllInvoiceEntries.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: [],
+    });
+    const rows = new Map<string, Partial<Order>>([["7", { ...fakeOrder() }]]);
+    let arrived = 0;
+    let openGate: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    const { payload, poolQueries } = makePayload([], {
+      readFromStore: true,
+      rows,
+      onPoolQuery: async (record) => {
+        if (!record.sql.includes('"wave_invoice_number_claim" = $')) return;
+        arrived += 1;
+        if (arrived === 2) openGate();
+        await gate;
+      },
+    });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const results = await Promise.all([
+      createWaveInvoiceForOrder(7),
+      createWaveInvoiceForOrder(7),
+    ]);
+
+    expect(mocks.invoiceCreate).toHaveBeenCalledTimes(1);
+    expect(
+      poolQueries.filter((q) =>
+        q.sql.includes('"wave_invoice_number_claim" = $')
+      )
+    ).toHaveLength(2);
+    expect(
+      results.filter((result) => result.ok && !result.alreadyInvoiced)
+    ).toHaveLength(1);
   });
 });
 
 describe("releaseWaveInvoiceClaim operator escape hatch", () => {
   it("releases the claim only after Wave confirms the invoice is absent", async () => {
     enableWave();
-    const { payload, updates } = makePayload([
+    const { payload, poolQueries } = makePayload([
       fakeOrder({
         waveInvoiceId: "__wave_invoice_claim__",
         waveInvoiceNumber: "GEM-Invoice-0527",
@@ -601,21 +804,16 @@ describe("releaseWaveInvoiceClaim operator escape hatch", () => {
       releasedNumber: "GEM-Invoice-0527",
     });
     expect(mocks.listAllInvoiceEntries).toHaveBeenCalledTimes(1);
-    const releases = updates.filter(
-      (u) => u.where != null && u.data?.waveInvoiceId === ""
-    );
+    const releases = invoiceReleases(poolQueries);
     expect(releases).toHaveLength(1);
-    expect(releases[0].data).toMatchObject({
-      waveInvoiceId: "",
-      waveInvoiceNumber: "",
-      waveInvoiceNumberClaim: null,
-      waveInvoiceClaimedAt: null,
-    });
+    expect(releases[0].sql).toContain("\"wave_invoice_id\" = ''");
+    expect(releases[0].sql).toContain('"wave_invoice_number_claim" = NULL');
+    expect(releases[0].sql).toContain('"wave_invoice_claimed_at" = NULL');
   });
 
   it("refuses to release while the order's invoice exists and adopts it instead", async () => {
     enableWave();
-    const { payload, updates } = makePayload([
+    const { payload, updates, poolQueries } = makePayload([
       fakeOrder({
         waveInvoiceId: "__wave_invoice_claim__",
         waveInvoiceNumber: "GEM-Invoice-0527",
@@ -641,10 +839,7 @@ describe("releaseWaveInvoiceClaim operator escape hatch", () => {
       ok: false,
       error: expect.stringContaining("already exists"),
     });
-    const releases = updates.filter(
-      (u) => u.where != null && u.data?.waveInvoiceId === ""
-    );
-    expect(releases).toHaveLength(0);
+    expect(invoiceReleases(poolQueries)).toHaveLength(0);
     const adoption = updates.find(
       (u) => u.id === 7 && u.data?.waveInvoiceId === "wave-inv-1"
     );
@@ -656,7 +851,7 @@ describe("releaseWaveInvoiceClaim operator escape hatch", () => {
 
   it("refuses to release while the claim is still inside the in-flight grace window", async () => {
     enableWave();
-    const { payload, updates } = makePayload([
+    const { payload, poolQueries } = makePayload([
       fakeOrder({
         waveInvoiceId: "__wave_invoice_claim__",
         waveInvoiceNumber: "GEM-Invoice-0527",
@@ -676,15 +871,12 @@ describe("releaseWaveInvoiceClaim operator escape hatch", () => {
       ok: false,
       error: expect.stringContaining("grace period"),
     });
-    const releases = updates.filter(
-      (u) => u.where != null && u.data?.waveInvoiceId === ""
-    );
-    expect(releases).toHaveLength(0);
+    expect(invoiceReleases(poolQueries)).toHaveLength(0);
   });
 
   it("allows release once the grace window has elapsed and Wave shows the number absent", async () => {
     enableWave();
-    const { payload, updates } = makePayload([
+    const { payload, poolQueries } = makePayload([
       fakeOrder({
         waveInvoiceId: "__wave_invoice_claim__",
         waveInvoiceNumber: "GEM-Invoice-0527",
@@ -707,15 +899,12 @@ describe("releaseWaveInvoiceClaim operator escape hatch", () => {
       released: true,
       releasedNumber: "GEM-Invoice-0527",
     });
-    const releases = updates.filter(
-      (u) => u.where != null && u.data?.waveInvoiceId === ""
-    );
-    expect(releases).toHaveLength(1);
+    expect(invoiceReleases(poolQueries)).toHaveLength(1);
   });
 
   it("keeps the claim when Wave's invoice list cannot be read", async () => {
     enableWave();
-    const { payload, updates } = makePayload([
+    const { payload, poolQueries } = makePayload([
       fakeOrder({
         waveInvoiceId: "__wave_invoice_claim__",
         waveInvoiceNumber: "GEM-Invoice-0527",
@@ -732,15 +921,12 @@ describe("releaseWaveInvoiceClaim operator escape hatch", () => {
     const result = await releaseWaveInvoiceClaim(7);
 
     expect(result).toEqual({ ok: false, error: "Wave API unavailable" });
-    const releases = updates.filter(
-      (u) => u.where != null && u.data?.waveInvoiceId === ""
-    );
-    expect(releases).toHaveLength(0);
+    expect(invoiceReleases(poolQueries)).toHaveLength(0);
   });
 
   it("refuses when the order has no pending claim", async () => {
     enableWave();
-    const { payload, updates } = makePayload([
+    const { payload, updates, poolQueries } = makePayload([
       fakeOrder({ waveInvoiceId: "wave-inv-1" }),
     ]);
     mocks.getPayload.mockResolvedValue(payload);
@@ -752,6 +938,7 @@ describe("releaseWaveInvoiceClaim operator escape hatch", () => {
       error: expect.stringContaining("no pending Wave invoice claim"),
     });
     expect(updates).toHaveLength(0);
+    expect(poolQueries).toHaveLength(0);
   });
 });
 
@@ -829,7 +1016,7 @@ describe("recordWavePaymentForOrder idempotency", () => {
       data: { invoice: { id: "wave-inv-1", status: "PAID" } },
     });
 
-    const { payload, updates } = makePayload([
+    const { payload, poolQueries } = makePayload([
       PAID_ORDER,
       fakeOrder({ ...PAID_ORDER, wavePaymentId: "__wave_payment_intent__" }),
     ]);
@@ -843,10 +1030,7 @@ describe("recordWavePaymentForOrder idempotency", () => {
 
     expect(mocks.invoicePaymentCreateManual).toHaveBeenCalledTimes(1);
     expect(mocks.getInvoice).toHaveBeenCalledTimes(1);
-    const clears = updates.filter(
-      (u) => u.where != null && u.data?.wavePaymentId === ""
-    );
-    expect(clears).toHaveLength(0);
+    expect(paymentClears(poolQueries)).toHaveLength(0);
   });
 
   it("reconciles against the captured attempted amount when the order total changes after a lost response", async () => {
@@ -868,7 +1052,7 @@ describe("recordWavePaymentForOrder idempotency", () => {
       },
     });
 
-    const { payload, updates } = makePayload([
+    const { payload, poolQueries } = makePayload([
       PAID_ORDER,
       fakeOrder({
         ...PAID_ORDER,
@@ -881,10 +1065,8 @@ describe("recordWavePaymentForOrder idempotency", () => {
 
     const first = await recordWavePaymentForOrder(7);
     expect(first.ok).toBe(false);
-    const claim = updates.find(
-      (u) => u.where != null && u.data?.wavePaymentId === "__wave_payment_intent__"
-    );
-    expect(claim?.data?.wavePaymentAttemptedAmount).toBe(113);
+    const claim = paymentClaims(poolQueries)[0];
+    expect(claim?.params[2]).toBe(113);
 
     const second = await recordWavePaymentForOrder(7);
     expect(second).toMatchObject({ ok: true, alreadyRecorded: true });
@@ -913,7 +1095,7 @@ describe("recordWavePaymentForOrder idempotency", () => {
       },
     });
 
-    const { payload, updates } = makePayload([
+    const { payload, poolQueries } = makePayload([
       PAID_ORDER,
       fakeOrder({ ...PAID_ORDER, wavePaymentId: "__wave_payment_intent__" }),
     ]);
@@ -926,15 +1108,12 @@ describe("recordWavePaymentForOrder idempotency", () => {
     expect(second).toMatchObject({ ok: true, alreadyRecorded: true });
 
     expect(mocks.invoicePaymentCreateManual).toHaveBeenCalledTimes(1);
-    const clears = updates.filter(
-      (u) => u.where != null && u.data?.wavePaymentId === ""
-    );
-    expect(clears).toHaveLength(0);
+    expect(paymentClears(poolQueries)).toHaveLength(0);
   });
 
   it("treats a stuck invoice claim as no invoice and never records a payment", async () => {
     enableWave();
-    const { payload, updates } = makePayload([
+    const { payload, poolQueries } = makePayload([
       fakeOrder({
         ...PAID_ORDER,
         waveInvoiceId: "__wave_invoice_claim__",
@@ -951,10 +1130,135 @@ describe("recordWavePaymentForOrder idempotency", () => {
     });
     expect(mocks.invoicePaymentCreateManual).not.toHaveBeenCalled();
     expect(mocks.getInvoice).not.toHaveBeenCalled();
-    const claims = updates.filter(
-      (u) =>
-        u.where != null && u.data?.wavePaymentId === "__wave_payment_intent__"
-    );
-    expect(claims).toHaveLength(0);
+    expect(paymentClaims(poolQueries)).toHaveLength(0);
+  });
+
+  it("records a Wave payment once when two callers claim the same order concurrently", async () => {
+    enableWave();
+    mocks.invoicePaymentCreateManual.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: {
+        invoicePaymentCreateManual: {
+          didSucceed: true,
+          inputErrors: [],
+          invoicePayment: { id: "payment-1" },
+        },
+      },
+    });
+    mocks.getInvoice.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: {
+        invoice: {
+          id: "wave-inv-1",
+          status: "PAID",
+          amountPaid: { value: "113.00" },
+        },
+      },
+    });
+    const rows = new Map<string, Partial<Order>>([["7", { ...PAID_ORDER }]]);
+    let arrived = 0;
+    let openGate: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    const { payload, poolQueries } = makePayload([], {
+      readFromStore: true,
+      rows,
+      onPoolQuery: async (record) => {
+        if (!record.sql.includes('"wave_payment_attempted_amount" = $')) return;
+        arrived += 1;
+        if (arrived === 2) openGate();
+        await gate;
+      },
+    });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const results = await Promise.all([
+      recordWavePaymentForOrder(7),
+      recordWavePaymentForOrder(7),
+    ]);
+
+    expect(paymentClaims(poolQueries)).toHaveLength(2);
+    expect(mocks.invoicePaymentCreateManual).toHaveBeenCalledTimes(1);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(rows.get("7")?.wavePaymentId).toBe("payment-1");
+  });
+
+  it("keeps a fresh payment intent instead of clearing it while the payment is not visible", async () => {
+    enableWave();
+    mocks.getInvoice.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: {
+        invoice: {
+          id: "wave-inv-1",
+          status: "UNPAID",
+          amountPaid: { value: "0.00" },
+        },
+      },
+    });
+    const { payload, poolQueries } = makePayload([
+      fakeOrder({
+        ...PAID_ORDER,
+        wavePaymentId: "__wave_payment_intent__",
+        wavePaymentAttemptedAmount: 113,
+        wavePaymentClaimedAt: new Date().toISOString(),
+      }),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await recordWavePaymentForOrder(7);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("already in progress"),
+    });
+    expect(mocks.invoicePaymentCreateManual).not.toHaveBeenCalled();
+    expect(paymentClears(poolQueries)).toHaveLength(0);
+  });
+
+  it("clears a stale payment intent after the grace window and records once", async () => {
+    enableWave();
+    mocks.getInvoice.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: {
+        invoice: {
+          id: "wave-inv-1",
+          status: "UNPAID",
+          amountPaid: { value: "0.00" },
+        },
+      },
+    });
+    mocks.invoicePaymentCreateManual.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: {
+        invoicePaymentCreateManual: {
+          didSucceed: true,
+          inputErrors: [],
+          invoicePayment: { id: "payment-1" },
+        },
+      },
+    });
+    const { payload, poolQueries } = makePayload([
+      fakeOrder({
+        ...PAID_ORDER,
+        wavePaymentId: "__wave_payment_intent__",
+        wavePaymentAttemptedAmount: 113,
+        wavePaymentClaimedAt: new Date(
+          Date.now() - WAVE_PAYMENT_INTENT_GRACE_MS - 1000
+        ).toISOString(),
+      }),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await recordWavePaymentForOrder(7);
+
+    expect(result).toMatchObject({ ok: true, alreadyRecorded: false });
+    expect(paymentClears(poolQueries)).toHaveLength(1);
+    expect(mocks.invoicePaymentCreateManual).toHaveBeenCalledTimes(1);
   });
 });

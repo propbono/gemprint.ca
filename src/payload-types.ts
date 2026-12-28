@@ -563,6 +563,10 @@ export interface Order {
    */
   wavePaymentAttemptedAmount?: number | null;
   /**
+   * When the in-flight Wave payment intent was stored; bounds how long a not-yet-visible payment keeps blocking concurrent callers.
+   */
+  wavePaymentClaimedAt?: string | null;
+  /**
    * When the order's payment was recorded on Wave (the idempotency guard).
    */
   wavePaymentRecordedAt?: string | null;
@@ -1044,6 +1048,7 @@ export interface OrdersSelect<T extends boolean = true> {
   waveInvoicedAt?: T;
   wavePaymentId?: T;
   wavePaymentAttemptedAmount?: T;
+  wavePaymentClaimedAt?: T;
   wavePaymentRecordedAt?: T;
   waveStatusSyncedAt?: T;
   updatedAt?: T;

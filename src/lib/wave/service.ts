@@ -57,31 +57,86 @@ type Payload = Awaited<ReturnType<typeof getPayload>>;
 /** Bound on invoice-number retries when Wave rejects a duplicate number. */
 const MAX_INVOICE_NUMBER_ATTEMPTS = 5;
 
+/**
+ * How long a payment intent whose payment is not visible on the invoice yet
+ * still blocks concurrent callers, so an in-flight record cannot be cleared
+ * and repeated. After this window the intent is treated as stale.
+ */
+export const WAVE_PAYMENT_INTENT_GRACE_MS = 2 * 60 * 1000;
+
 type InvoiceNumberReserveResult =
   | { kind: "reserved" }
   | { kind: "number-taken" }
   | { kind: "lost" };
 
 function isUniqueViolation(error: unknown): boolean {
+  const code =
+    error && typeof error === "object"
+      ? (error as { code?: unknown }).code
+      : undefined;
+  if (code === "23505") return true;
   const message = error instanceof Error ? error.message : String(error);
   return /duplicate key|unique constraint|already exists|must be unique/i.test(
     message
   );
 }
 
-function hasDuplicateUpdateError(result: unknown): boolean {
-  if (!result || typeof result !== "object") return false;
-  const errors = (result as { errors?: unknown }).errors;
-  if (!Array.isArray(errors)) return false;
-  return errors.some((entry) => {
-    if (entry && typeof entry === "object") {
-      const message = (entry as { message?: unknown }).message;
-      return isUniqueViolation(
-        typeof message === "string" ? message : String(message ?? "")
-      );
-    }
-    return isUniqueViolation(entry);
-  });
+type SlotQueryResult = {
+  rows?: unknown[];
+  rowCount?: number | null;
+};
+
+type SlotPoolClient = {
+  query(text: string, values?: unknown[]): Promise<SlotQueryResult>;
+  release(): void;
+};
+
+type SlotPool = {
+  connect(): Promise<SlotPoolClient>;
+};
+
+function slotPoolFrom(payload: Payload): SlotPool | null {
+  const db = payload.db as unknown as { pool?: SlotPool } | null | undefined;
+  const pool = db?.pool;
+  return pool && typeof pool.connect === "function" ? pool : null;
+}
+
+type SlotStatementResult =
+  | { outcome: "changed" }
+  | { outcome: "unchanged" }
+  | { outcome: "unique-violation" };
+
+/**
+ * Run one conditional slot write as a single Postgres statement and report
+ * whether it changed a row. The condition and the write are evaluated by the
+ * database in the same statement, so two concurrent callers can never both
+ * observe an open slot and both write it.
+ */
+async function runSlotStatement(
+  payload: Payload,
+  sql: string,
+  values: unknown[]
+): Promise<SlotStatementResult> {
+  const pool = slotPoolFrom(payload);
+  if (!pool) {
+    throw new Error("Wave slot claims require a Postgres connection pool");
+  }
+  const client = await pool.connect();
+  try {
+    const result = await client.query(sql, values);
+    const rowCount =
+      typeof result.rowCount === "number"
+        ? result.rowCount
+        : Array.isArray(result.rows)
+          ? result.rows.length
+          : 0;
+    return rowCount > 0 ? { outcome: "changed" } : { outcome: "unchanged" };
+  } catch (error) {
+    if (isUniqueViolation(error)) return { outcome: "unique-violation" };
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 function nextInvoiceNumberAfter(number: string): string {
@@ -1097,11 +1152,18 @@ async function createInvoiceWithUniqueNumber(
     );
     if (outcome.kind === "created") return outcome.created;
     if (outcome.kind === "error") {
-      return { ok: false, error: outcome.error, definitive: outcome.definitive };
+      return {
+        ok: false,
+        error: outcome.error,
+        definitive: outcome.definitive,
+      };
     }
 
     lastError = outcome.lastError;
-    const next = await nextInvoiceNumberForRetry(args.businessId, reserveNumber);
+    const next = await nextInvoiceNumberForRetry(
+      args.businessId,
+      reserveNumber
+    );
     if (!next.ok) return { ok: false, error: next.error, definitive: true };
     invoiceNumber = next.number;
   }
@@ -1203,61 +1265,52 @@ async function reserveInvoiceNumber(
   invoiceNumber: string,
   mode: "unclaimed" | "claimed"
 ): Promise<InvoiceNumberReserveResult> {
-  try {
-    const result = await payload.update({
-      collection: "orders",
-      where: {
-        and: [
-          { id: { equals: orderId } },
-          mode === "unclaimed"
-            ? {
-                or: [
-                  { waveInvoiceId: { exists: false } },
-                  { waveInvoiceId: { equals: "" } },
-                ],
-              }
-            : { waveInvoiceId: { equals: INVOICE_CLAIM_SENTINEL } },
-        ],
-      },
-      data: {
-        waveInvoiceId: INVOICE_CLAIM_SENTINEL,
-        waveInvoiceNumber: invoiceNumber,
-        waveInvoiceNumberClaim: invoiceNumber,
-        waveInvoiceClaimedAt: new Date().toISOString(),
-      },
-      overrideAccess: true,
-    });
-    if (result.docs.length > 0) return { kind: "reserved" };
-    if (hasDuplicateUpdateError(result)) return { kind: "number-taken" };
-    return { kind: "lost" };
-  } catch (error) {
-    if (isUniqueViolation(error)) return { kind: "number-taken" };
-    throw error;
-  }
+  const claimedAt = new Date().toISOString();
+  const sql =
+    mode === "unclaimed"
+      ? `UPDATE "orders"
+         SET "wave_invoice_id" = $2,
+             "wave_invoice_number" = $3,
+             "wave_invoice_number_claim" = $3,
+             "wave_invoice_claimed_at" = $4
+         WHERE "id" = $1
+           AND ("wave_invoice_id" IS NULL OR "wave_invoice_id" = '')
+         RETURNING "id"`
+      : `UPDATE "orders"
+         SET "wave_invoice_number" = $2,
+             "wave_invoice_number_claim" = $2,
+             "wave_invoice_claimed_at" = $3
+         WHERE "id" = $1
+           AND "wave_invoice_id" = $4
+         RETURNING "id"`;
+  const values =
+    mode === "unclaimed"
+      ? [orderId, INVOICE_CLAIM_SENTINEL, invoiceNumber, claimedAt]
+      : [orderId, invoiceNumber, claimedAt, INVOICE_CLAIM_SENTINEL];
+  const result = await runSlotStatement(payload, sql, values);
+  if (result.outcome === "changed") return { kind: "reserved" };
+  if (result.outcome === "unique-violation") return { kind: "number-taken" };
+  return { kind: "lost" };
 }
 
 async function releaseInvoiceClaim(
   payload: Payload,
   orderId: number | string
 ): Promise<void> {
-  // The read-only-field hook restores null → original, so "release" writes an
-  // empty string (which every guard reads as unclaimed) instead of null.
-  await payload.update({
-    collection: "orders",
-    where: {
-      and: [
-        { id: { equals: orderId } },
-        { waveInvoiceId: { equals: INVOICE_CLAIM_SENTINEL } },
-      ],
-    },
-    data: {
-      waveInvoiceId: "",
-      waveInvoiceNumber: "",
-      waveInvoiceNumberClaim: null,
-      waveInvoiceClaimedAt: null,
-    },
-    overrideAccess: true,
-  });
+  // The sentinel guard keeps a release from clobbering a real invoice id
+  // written by a finalize that landed concurrently.
+  await runSlotStatement(
+    payload,
+    `UPDATE "orders"
+     SET "wave_invoice_id" = '',
+         "wave_invoice_number" = '',
+         "wave_invoice_number_claim" = NULL,
+         "wave_invoice_claimed_at" = NULL
+     WHERE "id" = $1
+       AND "wave_invoice_id" = $2
+     RETURNING "id"`,
+    [orderId, INVOICE_CLAIM_SENTINEL]
+  );
 }
 
 /**
@@ -1717,45 +1770,38 @@ async function claimPaymentIntent(
   orderId: number | string,
   attemptedAmount: number
 ): Promise<boolean> {
-  const result = await payload.update({
-    collection: "orders",
-    where: {
-      and: [
-        { id: { equals: orderId } },
-        {
-          or: [
-            { wavePaymentId: { exists: false } },
-            { wavePaymentId: { equals: "" } },
-          ],
-        },
-      ],
-    },
-    data: {
-      wavePaymentId: PAYMENT_INTENT_SENTINEL,
-      wavePaymentAttemptedAmount: attemptedAmount,
-    },
-    overrideAccess: true,
-  });
-  return result.docs.length > 0;
+  const claimedAt = new Date().toISOString();
+  const result = await runSlotStatement(
+    payload,
+    `UPDATE "orders"
+     SET "wave_payment_id" = $2,
+         "wave_payment_attempted_amount" = $3,
+         "wave_payment_claimed_at" = $4
+     WHERE "id" = $1
+       AND ("wave_payment_id" IS NULL OR "wave_payment_id" = '')
+     RETURNING "id"`,
+    [orderId, PAYMENT_INTENT_SENTINEL, attemptedAmount, claimedAt]
+  );
+  return result.outcome === "changed";
 }
 
 async function clearPaymentIntent(
   payload: Payload,
   orderId: number | string
 ): Promise<void> {
-  // The read-only-field hook restores null → original, so "clear" writes an
-  // empty string (which the guard reads as unrecorded) instead of null.
-  await payload.update({
-    collection: "orders",
-    where: {
-      and: [
-        { id: { equals: orderId } },
-        { wavePaymentId: { equals: PAYMENT_INTENT_SENTINEL } },
-      ],
-    },
-    data: { wavePaymentId: "", wavePaymentAttemptedAmount: 0 },
-    overrideAccess: true,
-  });
+  // The sentinel guard keeps a clear from clobbering a real payment id
+  // written by a persist that landed concurrently.
+  await runSlotStatement(
+    payload,
+    `UPDATE "orders"
+     SET "wave_payment_id" = '',
+         "wave_payment_attempted_amount" = 0,
+         "wave_payment_claimed_at" = NULL
+     WHERE "id" = $1
+       AND "wave_payment_id" = $2
+     RETURNING "id"`,
+    [orderId, PAYMENT_INTENT_SENTINEL]
+  );
 }
 
 type PendingPaymentReconciliation =
@@ -1843,6 +1889,7 @@ async function reconcilePaymentIntent(
       data: {
         wavePaymentId: "",
         wavePaymentAttemptedAmount: 0,
+        wavePaymentClaimedAt: null,
         wavePaymentRecordedAt: new Date().toISOString(),
       },
     });
@@ -1851,6 +1898,19 @@ async function reconcilePaymentIntent(
       alreadyRecorded: true,
       paymentId: null,
       invoiceStatus: order.invoiceStatus ?? null,
+    };
+  }
+  const claimedAtMs = nonEmptyString(order.wavePaymentClaimedAt)
+    ? Date.parse(order.wavePaymentClaimedAt)
+    : Number.NaN;
+  if (
+    Number.isFinite(claimedAtMs) &&
+    Date.now() - claimedAtMs < WAVE_PAYMENT_INTENT_GRACE_MS
+  ) {
+    return {
+      ok: false,
+      error:
+        "a Wave payment record is already in progress for this order — retry shortly",
     };
   }
   // Stale intent — the lost attempt never recorded it. Clear and continue.
@@ -1918,6 +1978,7 @@ async function recordPaymentToWave(
     data: {
       wavePaymentId: recorded.paymentId,
       wavePaymentAttemptedAmount: 0,
+      wavePaymentClaimedAt: null,
       wavePaymentRecordedAt: new Date().toISOString(),
     },
   });
