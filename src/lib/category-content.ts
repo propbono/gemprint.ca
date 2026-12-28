@@ -15,7 +15,8 @@ import type { StorefrontOptionGroup } from "./storefront";
  * Copy is taken verbatim from the kit (category eyebrows, descriptions,
  * feature bands and product card descriptions) — no new claims or prices.
  * Categories the kit does not cover (ncr-forms, promotional-products,
- * election-signs) fall back to the existing repo constants on the page.
+ * election-signs, door-hangers) fall back to the existing repo constants on
+ * the page; door-hangers copy was authored in-repo (no new claims or prices).
  */
 export type CategorySeed = {
   size?: string;
