@@ -51,6 +51,7 @@ export type OrderConfirmationData = {
   paymentStatus: Order["paymentStatus"];
   items: OrderConfirmationItem[];
   subtotal: number;
+  discount: number;
   shipping: number;
   tax: number;
   total: number;
@@ -197,6 +198,10 @@ export function buildOrderConfirmationData(
     paymentStatus: order.paymentStatus ?? "unpaid",
     items: orderConfirmationItems(order),
     subtotal: typeof totals.subtotal === "number" ? totals.subtotal : 0,
+    discount:
+      typeof totals.discount === "number" && totals.discount > 0
+        ? totals.discount
+        : 0,
     shipping: typeof totals.shipping === "number" ? totals.shipping : 0,
     tax: typeof totals.tax === "number" ? totals.tax : 0,
     total: typeof totals.total === "number" ? totals.total : 0,
@@ -267,8 +272,16 @@ function totalsHtml(data: OrderConfirmationData): string {
   <td style="padding:6px 0;font-family:${FONT_SANS};font-size:14px;color:${COLORS.muted};">${escapeHtml(label)}</td>
   <td align="right" style="padding:6px 0;font-family:${FONT_MONO};font-size:14px;color:${COLORS.ink};white-space:nowrap;">${escapeHtml(formatCad(amount))}</td>
 </tr>`;
+  const discountRow =
+    data.discount > 0
+      ? `<tr>
+  <td style="padding:6px 0;font-family:${FONT_SANS};font-size:14px;color:${COLORS.muted};">Discount</td>
+  <td align="right" style="padding:6px 0;font-family:${FONT_MONO};font-size:14px;color:${COLORS.ink};white-space:nowrap;">-${escapeHtml(formatCad(data.discount))}</td>
+</tr>`
+      : "";
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px 0;border-collapse:collapse;">
 ${row("Subtotal", data.subtotal)}
+${discountRow}
 ${row("Shipping", data.shipping)}
 ${row("HST (13%)", data.tax)}
 <tr>
@@ -439,6 +452,7 @@ function buildTextBody(
   lines.push(
     "",
     `Subtotal: ${formatCad(data.subtotal)}`,
+    ...(data.discount > 0 ? [`Discount: -${formatCad(data.discount)}`] : []),
     `Shipping: ${formatCad(data.shipping)}`,
     `HST (13%): ${formatCad(data.tax)}`,
     `Total (CAD): ${formatCad(data.total)}`,

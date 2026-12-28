@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ValidationError } from "payload";
 import { resolveCombinationRetailPrice } from "@/lib/prices/quote";
 import {
+  computeDiscountAmount,
   preserveReadOnlyOrderFields,
   recalculateOrderItems,
+  validateDiscountValue,
 } from "./order-items-pricing";
 
 vi.mock("@/lib/prices/quote", () => ({
@@ -109,6 +111,131 @@ function itemError(error: unknown): string {
   return validationError.data?.errors?.[0]?.message ?? "";
 }
 
+describe("computeDiscountAmount", () => {
+  it("returns 0 for none, unknown types, and non-finite values", () => {
+    expect(
+      computeDiscountAmount({
+        discountType: "none",
+        discountValue: 20,
+        subtotal: 100,
+      })
+    ).toBe(0);
+    expect(
+      computeDiscountAmount({
+        discountType: undefined,
+        discountValue: 20,
+        subtotal: 100,
+      })
+    ).toBe(0);
+    expect(
+      computeDiscountAmount({
+        discountType: "amount",
+        discountValue: Number.NaN,
+        subtotal: 100,
+      })
+    ).toBe(0);
+    expect(
+      computeDiscountAmount({
+        discountType: "amount",
+        discountValue: "20",
+        subtotal: 100,
+      })
+    ).toBe(0);
+  });
+
+  it("clamps amount discounts to [0, subtotal]", () => {
+    expect(
+      computeDiscountAmount({
+        discountType: "amount",
+        discountValue: 20,
+        subtotal: 100,
+      })
+    ).toBe(20);
+    expect(
+      computeDiscountAmount({
+        discountType: "amount",
+        discountValue: -5,
+        subtotal: 100,
+      })
+    ).toBe(0);
+    expect(
+      computeDiscountAmount({
+        discountType: "amount",
+        discountValue: 500,
+        subtotal: 100,
+      })
+    ).toBe(100);
+  });
+
+  it("computes percent discounts and rounds to cents", () => {
+    expect(
+      computeDiscountAmount({
+        discountType: "percent",
+        discountValue: 10,
+        subtotal: 100,
+      })
+    ).toBe(10);
+    expect(
+      computeDiscountAmount({
+        discountType: "percent",
+        discountValue: 10,
+        subtotal: 33.33,
+      })
+    ).toBe(3.33);
+    expect(
+      computeDiscountAmount({
+        discountType: "percent",
+        discountValue: 150,
+        subtotal: 100,
+      })
+    ).toBe(100);
+    expect(
+      computeDiscountAmount({
+        discountType: "percent",
+        discountValue: -5,
+        subtotal: 100,
+      })
+    ).toBe(0);
+  });
+});
+
+describe("validateDiscountValue", () => {
+  it("accepts any value when discount type is none", () => {
+    expect(
+      validateDiscountValue(null, { siblingData: { discountType: "none" } })
+    ).toBe(true);
+    expect(
+      validateDiscountValue(-5, { siblingData: { discountType: "none" } })
+    ).toBe(true);
+  });
+
+  it("requires a number when a discount type is selected", () => {
+    expect(
+      validateDiscountValue(null, { siblingData: { discountType: "amount" } })
+    ).toMatch(/Enter a discount amount/);
+    expect(
+      validateDiscountValue(Number.NaN, {
+        siblingData: { discountType: "amount" },
+      })
+    ).toMatch(/must be a number/);
+  });
+
+  it("rejects negative values", () => {
+    expect(
+      validateDiscountValue(-1, { siblingData: { discountType: "amount" } })
+    ).toMatch(/cannot be negative/);
+  });
+
+  it("rejects percent values over 100", () => {
+    expect(
+      validateDiscountValue(101, { siblingData: { discountType: "percent" } })
+    ).toMatch(/cannot exceed 100/);
+    expect(
+      validateDiscountValue(100, { siblingData: { discountType: "percent" } })
+    ).toBe(true);
+  });
+});
+
 describe("recalculateOrderItems — price recompute", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -160,6 +287,7 @@ describe("recalculateOrderItems — price recompute", () => {
     // subtotal 100 + shipping 10 -> HST 13% = 14.3 -> total 124.3
     expect(result.totals).toEqual({
       subtotal: 100,
+      discount: 0,
       tax: 14.3,
       shipping: 10,
       total: 124.3,
@@ -218,6 +346,7 @@ describe("recalculateOrderItems — price recompute", () => {
     // subtotal = 100 + 25 = 125; HST 13% = 16.25; total = 141.25
     expect(result.totals).toEqual({
       subtotal: 125,
+      discount: 0,
       tax: 16.25,
       shipping: 0,
       total: 141.25,
@@ -504,6 +633,7 @@ describe("recalculateOrderItems — price recompute", () => {
     expect(result.items).toHaveLength(1);
     expect(result.totals).toEqual({
       subtotal: 100,
+      discount: 0,
       tax: 13,
       shipping: 0,
       total: 113,
@@ -542,6 +672,7 @@ describe("recalculateOrderItems — price recompute", () => {
     expect(result.items[0]).toEqual(original.items[0]);
     expect(result.totals).toEqual({
       subtotal: 100,
+      discount: 0,
       tax: 14.3,
       shipping: 10,
       total: 124.3,
@@ -580,6 +711,7 @@ describe("recalculateOrderItems — price recompute", () => {
     expect(result.items[0]).toEqual(original.items[0]);
     expect(result.totals).toEqual({
       subtotal: 100,
+      discount: 0,
       tax: 13,
       shipping: 0,
       total: 113,
@@ -619,10 +751,205 @@ describe("recalculateOrderItems — price recompute", () => {
     expect(result.items[0]).toMatchObject({ lineTotal: 150, unitPrice: 0.6 });
     expect(result.totals).toEqual({
       subtotal: 150,
+      discount: 0,
       tax: 19.5,
       shipping: 0,
       total: 169.5,
     });
+  });
+
+  it("applies a fixed-amount order discount on create", async () => {
+    const result = (await recalculateOrderItems(
+      makeArgs({
+        data: {
+          channel: "manual",
+          items: [
+            {
+              product: 10,
+              quantity: 1,
+              lineTotal: 100,
+              designFee: 0,
+              priceSource: "manual",
+            },
+          ],
+          discountType: "amount",
+          discountValue: 20,
+          totals: { shipping: 10 },
+        },
+      })
+    )) as { totals: Record<string, number> };
+
+    expect(result.totals).toEqual({
+      subtotal: 100,
+      discount: 20,
+      tax: 11.7,
+      shipping: 10,
+      total: 101.7,
+    });
+  });
+
+  it("applies a percent order discount and rounds to cents", async () => {
+    const result = (await recalculateOrderItems(
+      makeArgs({
+        data: {
+          channel: "manual",
+          items: [
+            {
+              product: 10,
+              quantity: 1,
+              lineTotal: 33.33,
+              designFee: 0,
+              priceSource: "manual",
+            },
+          ],
+          discountType: "percent",
+          discountValue: 10,
+          totals: { shipping: 0 },
+        },
+      })
+    )) as { totals: Record<string, number> };
+
+    expect(result.totals).toEqual({
+      subtotal: 33.33,
+      discount: 3.33,
+      tax: 3.9,
+      shipping: 0,
+      total: 33.9,
+    });
+  });
+
+  it("caps an amount discount at the subtotal", async () => {
+    const result = (await recalculateOrderItems(
+      makeArgs({
+        data: {
+          channel: "manual",
+          items: [
+            {
+              product: 10,
+              quantity: 1,
+              lineTotal: 100,
+              designFee: 0,
+              priceSource: "manual",
+            },
+          ],
+          discountType: "amount",
+          discountValue: 500,
+          totals: { shipping: 0 },
+        },
+      })
+    )) as { totals: Record<string, number> };
+
+    expect(result.totals).toEqual({
+      subtotal: 100,
+      discount: 100,
+      tax: 0,
+      shipping: 0,
+      total: 0,
+    });
+  });
+
+  it("recomputes totals when only the discount changes on update", async () => {
+    const original = {
+      id: 7,
+      channel: "manual",
+      items: [
+        {
+          id: "row-1",
+          product: 10,
+          quantity: 1,
+          lineTotal: 100,
+          designFee: 0,
+          priceSource: "manual",
+        },
+      ],
+      totals: { subtotal: 100, discount: 0, tax: 13, shipping: 0, total: 113 },
+    };
+    const payload = makePayload();
+    const result = (await recalculateOrderItems(
+      makeArgs({
+        data: { ...original, discountType: "percent", discountValue: 10 },
+        originalDoc: original,
+        operation: "update",
+        payload,
+      })
+    )) as { totals: Record<string, number> };
+
+    expect(payload.find).not.toHaveBeenCalled();
+    expect(result.totals).toEqual({
+      subtotal: 100,
+      discount: 10,
+      tax: 11.7,
+      shipping: 0,
+      total: 101.7,
+    });
+  });
+
+  it("inherits the existing discount type when an update supplies only the value", async () => {
+    const original = {
+      id: 7,
+      channel: "manual",
+      discountType: "amount",
+      discountValue: 20,
+      items: [
+        {
+          id: "row-1",
+          product: 10,
+          quantity: 1,
+          lineTotal: 100,
+          designFee: 0,
+          priceSource: "manual",
+        },
+      ],
+      totals: {
+        subtotal: 100,
+        discount: 20,
+        tax: 10.4,
+        shipping: 0,
+        total: 90.4,
+      },
+    };
+    const payload = makePayload();
+    const result = (await recalculateOrderItems(
+      makeArgs({
+        data: { ...original, discountValue: 10 },
+        originalDoc: original,
+        operation: "update",
+        payload,
+      })
+    )) as { totals: Record<string, number> };
+
+    expect(payload.find).not.toHaveBeenCalled();
+    expect(result.totals).toEqual({
+      subtotal: 100,
+      discount: 10,
+      tax: 11.7,
+      shipping: 0,
+      total: 101.7,
+    });
+  });
+
+  it("leaves storefront creates untouched even when discount fields are present", async () => {
+    const data = {
+      channel: "site",
+      items: [
+        {
+          product: 10,
+          quantity: 999,
+          options: { optionIds: [999] },
+          lineTotal: 42,
+          priceSource: "catalog",
+        },
+      ],
+      discountType: "amount",
+      discountValue: 999,
+      totals: { subtotal: 42, tax: 5.46, shipping: 0, total: 47.46 },
+    };
+    const payload = makePayload();
+    const args = makeArgs({ data, operation: "create", payload });
+    (args.req as unknown as { user: unknown }).user = null;
+    const result = await recalculateOrderItems(args);
+    expect(result).toBe(data);
+    expect(payload.find).not.toHaveBeenCalled();
   });
 });
 
@@ -645,7 +972,7 @@ describe("preserveReadOnlyOrderFields", () => {
       paidAt: "2026-01-02",
       statusBeforeHold: "quote",
       createdBy: 9,
-      totals: { subtotal: 100, tax: 13, shipping: 5, total: 118 },
+      totals: { subtotal: 100, discount: 0, tax: 13, shipping: 5, total: 118 },
     };
 
     const result = preserveReadOnlyOrderFields({
@@ -671,10 +998,49 @@ describe("preserveReadOnlyOrderFields", () => {
     expect(result.createdBy).toBe(9);
     expect(result.totals).toEqual({
       subtotal: 100,
+      discount: 0,
       tax: 13,
       shipping: 5,
       total: 118,
     });
+  });
+
+  it("restores a missing derived totals.discount but keeps operator-entered discount fields", () => {
+    const originalDoc = {
+      id: 7,
+      discountType: "amount",
+      discountValue: 20,
+      discountReason: "loyalty",
+      totals: {
+        subtotal: 100,
+        discount: 20,
+        tax: 11.7,
+        shipping: 0,
+        total: 101.7,
+      },
+    };
+
+    const result = preserveReadOnlyOrderFields({
+      data: {
+        discountType: "percent",
+        discountValue: 10,
+        discountReason: "repeat order",
+        totals: { shipping: 0 },
+      },
+      originalDoc,
+      operation: "update",
+      req: {},
+    } as unknown as Parameters<
+      typeof preserveReadOnlyOrderFields
+    >[0]) as Record<string, unknown>;
+
+    // Operator-editable fields are never clobbered.
+    expect(result.discountType).toBe("percent");
+    expect(result.discountValue).toBe(10);
+    expect(result.discountReason).toBe("repeat order");
+    // The derived amount is restored when omitted (recalculateOrderItems
+    // recomputes it from the new type/value later in the hook chain).
+    expect((result.totals as Record<string, unknown>).discount).toBe(20);
   });
 
   it("does nothing on create", () => {

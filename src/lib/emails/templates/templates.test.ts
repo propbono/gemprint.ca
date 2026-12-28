@@ -132,6 +132,42 @@ describe("order confirmation template", () => {
     );
   });
 
+  it("renders a Discount line in html and text when the order has a discount", () => {
+    const order = makeOrder({
+      totals: {
+        subtotal: 209,
+        discount: 20.9,
+        shipping: 12,
+        tax: 26.01,
+        total: 226.11,
+      },
+    });
+    const data = buildOrderConfirmationData(order, {
+      siteUrl: SITE_URL,
+      hasCustomerLogin: true,
+      recipientName: "Amina Okonkwo",
+    });
+    const email = buildOrderConfirmationEmail(data);
+
+    expect(email.html).toContain("Discount");
+    expect(email.html).toContain("-$20.90");
+    expect(email.text).toContain("Discount: -$20.90");
+    for (const body of [email.html, email.text]) {
+      expect(body).toContain("$226.11");
+    }
+  });
+
+  it("omits the Discount line when the order has no discount", () => {
+    const data = buildOrderConfirmationData(makeOrder(), {
+      siteUrl: SITE_URL,
+      hasCustomerLogin: true,
+    });
+    const email = buildOrderConfirmationEmail(data);
+
+    expect(email.html).not.toContain("Discount");
+    expect(email.text).not.toContain("Discount");
+  });
+
   it("escapes user-controlled HTML in names, items and artwork", () => {
     const order = makeOrder({
       items: [

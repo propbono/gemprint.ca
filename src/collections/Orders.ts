@@ -14,6 +14,7 @@ import { preventDeletingPaidOrInvoicedOrder } from "../payload/order-delete-guar
 import {
   preserveReadOnlyOrderFields,
   recalculateOrderItems,
+  validateDiscountValue,
 } from "../payload/order-items-pricing";
 import { enforceJobStatusLifecycle } from "../payload/order-lifecycle";
 import {
@@ -42,11 +43,11 @@ import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
  * independently of the JOB axis — an order can be in production while its
  * invoice is still unpaid.
  *
- * ADMIN CREATE vs EDIT: the create form shows intake only (number, channel,
- * client, addresses, notes, items). Later-stage sections — Status & system,
- * Payment, Totals and Invoice (Wave) — are hidden on create via
- * `admin.condition` (operation !== "create") and shown on update. All required
- * fields inside those hidden sections have defaults, and
+ * ADMIN CREATE vs EDIT: the create form shows intake plus the Totals section
+ * (so the operator can set an order-level discount and shipping at create);
+ * later-stage sections — Status & system, Payment and Invoice (Wave) — are
+ * hidden on create via `admin.condition` (operation !== "create") and shown on
+ * update. All required fields inside those hidden sections have defaults, and
  * `applyOrderCreateDefaults` (`src/payload/order-defaults.ts`) fills
  * `channel/jobStatus/invoiceStatus/paymentStatus/createdBy` before validation.
  * System-populated fields are `admin.readOnly` and preserved on update by
@@ -532,9 +533,6 @@ export const Orders: CollectionConfig = {
     {
       type: "collapsible",
       label: "Totals",
-      admin: {
-        condition: showOnUpdate,
-      },
       fields: [
         {
           name: "totals",
@@ -551,12 +549,23 @@ export const Orders: CollectionConfig = {
               },
             },
             {
+              name: "discount",
+              type: "number",
+              min: 0,
+              admin: {
+                readOnly: true,
+                description:
+                  "Recomputed on save: the order-level discount applied to the subtotal (0 when none).",
+              },
+            },
+            {
               name: "tax",
               type: "number",
               min: 0,
               admin: {
                 readOnly: true,
-                description: "Ontario HST (13%) on subtotal + shipping.",
+                description:
+                  "Ontario HST (13%) on the discounted subtotal + shipping.",
               },
             },
             {
@@ -565,7 +574,7 @@ export const Orders: CollectionConfig = {
               min: 0,
               admin: {
                 description:
-                  "Operator-entered shipping (0 when blank). Subtotal/tax/total recompute around it on save.",
+                  "Operator-entered shipping (0 when blank). Subtotal/discount/tax/total recompute around it on save.",
               },
             },
             {
@@ -574,10 +583,57 @@ export const Orders: CollectionConfig = {
               min: 0,
               admin: {
                 readOnly: true,
-                description: "Subtotal + HST + shipping.",
+                description: "Subtotal − discount + HST + shipping.",
               },
             },
           ],
+        },
+        {
+          name: "discountType",
+          type: "select",
+          defaultValue: "none",
+          access: {
+            read: isAdminOrOperator,
+            create: isAdminOrOperator,
+            update: isAdminOrOperator,
+          },
+          options: [
+            { label: "None", value: "none" },
+            { label: "Fixed amount", value: "amount" },
+            { label: "Percent", value: "percent" },
+          ],
+          admin: {
+            description:
+              "Order-level discount applied on save. Operator/admin only; storefront checkout never sets it.",
+          },
+        },
+        {
+          name: "discountValue",
+          type: "number",
+          min: 0,
+          validate: validateDiscountValue,
+          access: {
+            read: isAdminOrOperator,
+            create: isAdminOrOperator,
+            update: isAdminOrOperator,
+          },
+          admin: {
+            description:
+              "CAD amount or percent (0–100) depending on discount type.",
+          },
+        },
+        {
+          name: "discountReason",
+          type: "text",
+          access: {
+            read: isAdminOrOperator,
+            create: isAdminOrOperator,
+            update: isAdminOrOperator,
+          },
+          admin: {
+            description:
+              "Operator note for this discount (shown in admin only).",
+          },
         },
       ],
     },

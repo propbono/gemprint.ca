@@ -325,8 +325,9 @@ optional `trackingUrl`, shown to the customer once the order ships),
 **Items & artwork** (the catalogue cascade described below), **Status & system**
 (`jobStatus`, read-only `statusBeforeHold` / `createdBy`), **Payment** (provider,
 status, read-only reference/gross/fee/`paidAt`, and the read-only Interac
-confirmation flag `operatorPaymentConfirmed`), **Totals** (read-only
-subtotal / HST / total; `shipping` stays operator-editable), and **Invoice
+confirmation flag `operatorPaymentConfirmed`), **Totals** (read-only subtotal /
+discount / HST / total; `shipping` and the order-level discount fields stay
+operator-editable), and **Invoice
 (Wave)** (the read-only Wave link/status fields, including `invoiceStatus`).
 The Payload **sidebar** carries the action panels on update — **Job
 status** (`OrderStatusPanel`), **Wave invoice** (`WaveInvoicePanel`, with
@@ -336,9 +337,11 @@ PDF link), **Emails** (see "Order emails") and **Payment attempts** (see
 "Payments"). Every existing field is kept addressable — no field was renamed or
 dropped.
 
-**Create vs edit.** On create the form shows intake only — `orderNumber`,
-`channel`, `client`, addresses, `notes` and `items`. The later-stage sections
-(**Shipping & tracking**, **Status & system**, **Payment**, **Totals**,
+**Create vs edit.** On create the form shows intake plus the **Totals** section —
+`orderNumber`, `channel`, `client`, addresses, `notes`, `items`, and the
+operator-editable `shipping` + order-level discount fields — so an operator can
+set a discount (and shipping) while creating a manual order. The later-stage
+sections (**Shipping & tracking**, **Status & system**, **Payment**,
 **Invoice (Wave)**, plus the sidebar panels) are wrapped in
 `admin.condition: (_data, _sibling, { operation }) => operation !== "create"`,
 so they appear only when managing an existing order. Every required field in a
@@ -351,13 +354,16 @@ validation for fields inside a hidden section.
 
 **Read-only system fields.** System-populated fields are `admin.readOnly`:
 `invoiceStatus`, all Wave invoice/payment/sync fields, `paymentReference`,
-`paymentGross`, `paymentFee`, `paidAt`, derived `totals.subtotal` / `tax` /
-`total`, `statusBeforeHold`, `createdBy`, and the per-item `sinaLiteOrderId` /
-`sinaLiteStatus`. `preserveReadOnlyOrderFields`
+`paymentGross`, `paymentFee`, `paidAt`, derived `totals.subtotal` / `discount` /
+`tax` / `total`, `statusBeforeHold`, `createdBy`, and the per-item
+`sinaLiteOrderId` / `sinaLiteStatus`. `preserveReadOnlyOrderFields`
 (`src/payload/order-items-pricing.ts`) restores any missing/cleared read-only
 value from the existing document on update, so an admin save never wipes
-Wave/payment/system data. `operatorPaymentConfirmed` stays read-only and is set
-only by the Confirm payment endpoint.
+Wave/payment/system data. The operator-editable discount inputs
+(`discountType` / `discountValue` / `discountReason`) are deliberately not in
+that list, so they are never clobbered on update; only the computed
+`totals.discount` is restored/recomputed. `operatorPaymentConfirmed` stays
+read-only and is set only by the Confirm payment endpoint.
 
 **Manual item entry (catalogue cascade).** The `items` array uses a custom
 field component (`src/components/admin/order-items.tsx`) that feels like the
@@ -421,13 +427,39 @@ combination SinaLite cannot price is rejected with a `ValidationError` telling
 the operator to contact us for a quote. `designFee` is the category's flat fee
 when the design add-on is chosen (0 otherwise), `unitPrice = lineTotal /
 quantity`, and `priceSource` is set to `catalog`. `totals.subtotal` = sum of
-`lineTotal` + `designFee`, HST 13% on subtotal + shipping via the shared
-`computeTotals` math, and `totals.total` are recomputed; `totals.shipping`
-stays the operator's value (0 when blank). Items with `priceSource: "manual"`
+`lineTotal` + `designFee`, the operator order-level discount is subtracted before
+HST, HST 13% on the discounted subtotal + shipping via the shared
+`computeTotalsWithDiscount` math, and `totals.total` = subtotal − discount +
+tax + shipping are recomputed; `totals.shipping` stays the operator's value
+(0 when blank). Items with `priceSource: "manual"`
 are preserved untouched, unchanged historical lines are not revalidated by
 partial status/payment updates, and storefront checkout creates (no operator
 user on the local-API request) are skipped so storefront checkout behaviour is
 unchanged.
+
+**Order-level discount (operator/admin only).** Manual orders carry three
+operator-editable fields in the **Totals** section — `discountType`
+(`none` | `amount` | `percent`, default `none`), `discountValue` (number ≥ 0:
+a CAD amount or a percent 0–100) and `discountReason` (optional operator note,
+shown in admin only) — plus the computed read-only `totals.discount`. All three
+inputs are `access`-restricted to operators/admins (`isAdminOrOperator`), so a
+customer can never read or set them. The server is the single source of truth
+(`computeDiscountAmount` + `computeTotalsWithDiscount`):
+- `none` → discount 0; `amount` → `min(value, subtotal)`; `percent` →
+  `round(subtotal × value / 100)`; all rounded with `roundMoney`.
+- The discount reduces the merchandise subtotal only — **shipping is never
+discounted** and is always added after the discount.
+- HST 13% is charged on `(subtotal − discount + shipping)`; total =
+  `subtotal − discount + tax + shipping`, clamped so it never goes negative
+  (discount capped at the subtotal).
+- `discountValue` is validated: negative, non-numeric and percent > 100 are
+  rejected with a field error; `none` ignores a stray value.
+The computed amount is persisted as `totals.discount` and shown anywhere order
+totals appear — the admin order view, the customer account order detail page and
+the order-confirmation / invoice-ready emails (a `Discount −$X` line, omitted
+when zero). Storefront checkout never sets these fields (they default to
+`none` / null) and checkout-created orders always have zero discount. Wave
+invoice mirroring of a discount is not yet implemented.
 
 **Artwork download.** Each item's `printFile` relationship shows the file's
 `displayName` (the `print-files` collection's `useAsTitle`, including files

@@ -8,7 +8,7 @@ import {
   relationshipId,
 } from "@/lib/order-items";
 import { resolveDesignFee } from "@/lib/design-service";
-import { computeTotals } from "@/lib/checkout";
+import { computeTotalsWithDiscount } from "@/lib/checkout";
 import { roundMoney } from "@/lib/money";
 import {
   type StoredPriceRow,
@@ -37,9 +37,11 @@ import { ValidationError } from "payload";
  * - A combination SinaLite cannot price is rejected with a clear ValidationError
  *   telling the operator to contact us for a quote.
  * - Manual-price items (`priceSource: "manual"`) are preserved untouched.
- * - `totals.subtotal` / `tax` / `total` are recomputed with the same
- *   `computeTotals` math checkout uses; `totals.shipping` stays the operator's
- *   value (0 when blank).
+ * - `totals.subtotal` / `discount` / `tax` / `total` are recomputed with the
+ *   `computeTotalsWithDiscount` math; `totals.shipping` stays the operator's
+ *   value (0 when blank). An order-level discount (`discountType` / `discountValue`)
+ *   reduces the subtotal before HST, is capped at the subtotal, and is persisted
+ *   as `totals.discount` (0 when none).
  * - Storefront checkout creates (no operator user on the local-API request)
  *   are skipped — checkout already re-priced and validated those lines, and
  *   its live-quote fallback must stay unchanged.
@@ -83,9 +85,13 @@ type OrderLike = {
   wavePaymentId?: string | null;
   wavePaymentRecordedAt?: string | null;
   waveStatusSyncedAt?: string | null;
+  discountType?: string | null;
+  discountValue?: number | null;
+  discountReason?: string | null;
   items?: OrderItemLike[];
   totals?: {
     subtotal?: number | null;
+    discount?: number | null;
     tax?: number | null;
     shipping?: number | null;
     total?: number | null;
@@ -136,7 +142,12 @@ export const READ_ONLY_ORDER_FIELDS = [
 ] as const;
 
 /** Nested `totals` fields that are derived (shipping stays operator-editable). */
-export const READ_ONLY_TOTAL_FIELDS = ["subtotal", "tax", "total"] as const;
+export const READ_ONLY_TOTAL_FIELDS = [
+  "subtotal",
+  "discount",
+  "tax",
+  "total",
+] as const;
 
 function copyNested(
   target: Record<string, unknown>,
@@ -234,6 +245,60 @@ function finiteOrZero(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
+function normalizeDiscountType(value: unknown): "none" | "amount" | "percent" {
+  return value === "amount" || value === "percent" ? value : "none";
+}
+
+/**
+ * Compute the order-level discount amount from the operator's inputs.
+ * - `none` → 0
+ * - `amount` → min(value, subtotal), never negative
+ * - `percent` → round(subtotal * value / 100), clamped to 0–100 and subtotal
+ * Non-finite values resolve to 0; everything is rounded with `roundMoney`.
+ */
+export function computeDiscountAmount(args: {
+  discountType: unknown;
+  discountValue: unknown;
+  subtotal: number;
+}): number {
+  const type = normalizeDiscountType(args.discountType);
+  const safeSubtotal = roundMoney(args.subtotal);
+  const rawValue =
+    typeof args.discountValue === "number" &&
+    Number.isFinite(args.discountValue)
+      ? args.discountValue
+      : 0;
+
+  if (type === "none") return 0;
+  if (type === "amount") {
+    return roundMoney(Math.min(Math.max(rawValue, 0), safeSubtotal));
+  }
+  const percent = Math.max(0, Math.min(rawValue, 100));
+  return roundMoney(Math.min((safeSubtotal * percent) / 100, safeSubtotal));
+}
+
+/**
+ * Field validator for `discountValue`: rejects missing, non-finite, negative
+ * and out-of-range percent values. `discountType` is read from the sibling
+ * field so `none` ignores a stray value.
+ */
+export function validateDiscountValue(
+  value: unknown,
+  options?: { siblingData?: { discountType?: unknown } }
+): true | string {
+  const type = normalizeDiscountType(options?.siblingData?.discountType);
+  if (type === "none") return true;
+  if (value == null || value === "") return "Enter a discount amount.";
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return "Discount must be a number.";
+  }
+  if (value < 0) return "Discount cannot be negative.";
+  if (type === "percent" && value > 100) {
+    return "Percent discount cannot exceed 100%.";
+  }
+  return true;
+}
+
 type TotalsSource = { totals?: OrderLike["totals"] };
 
 type ShippingInput = { present: false } | { present: true; value: number };
@@ -273,6 +338,65 @@ function shippingChanged(
   );
 }
 
+type DiscountInput = {
+  present: boolean;
+  type: "none" | "amount" | "percent";
+  value: number;
+};
+
+function numberOrZero(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * Resolve the incoming discount input. A partial update that supplies only one
+ * of `discountType` / `discountValue` inherits the other from `originalDoc`, so
+ * the stored discount is never silently reset.
+ */
+function incomingDiscount(
+  data: Partial<OrderLike>,
+  originalDoc: Partial<OrderLike> | undefined
+): DiscountInput {
+  const hasType = data.discountType !== undefined;
+  const hasValue = data.discountValue !== undefined;
+  if (!hasType && !hasValue) {
+    return { present: false, type: "none", value: 0 };
+  }
+  return {
+    present: true,
+    type: hasType
+      ? normalizeDiscountType(data.discountType)
+      : normalizeDiscountType(originalDoc?.discountType),
+    value: hasValue
+      ? numberOrZero(data.discountValue)
+      : numberOrZero(originalDoc?.discountValue),
+  };
+}
+
+function effectiveDiscount(
+  data: Partial<OrderLike>,
+  originalDoc: Partial<OrderLike> | undefined
+): { type: "none" | "amount" | "percent"; value: number } {
+  const incoming = incomingDiscount(data, originalDoc);
+  if (incoming.present) return { type: incoming.type, value: incoming.value };
+  return {
+    type: normalizeDiscountType(originalDoc?.discountType),
+    value: numberOrZero(originalDoc?.discountValue),
+  };
+}
+
+function discountChanged(
+  data: Partial<OrderLike>,
+  originalDoc: Partial<OrderLike> | undefined
+): boolean {
+  const incoming = incomingDiscount(data, originalDoc);
+  if (!incoming.present) return false;
+  return (
+    incoming.type !== normalizeDiscountType(originalDoc?.discountType) ||
+    incoming.value !== numberOrZero(originalDoc?.discountValue)
+  );
+}
+
 function itemIdList(items: OrderItemLike[]): string[] {
   return items.filter((item) => item.id != null).map((item) => String(item.id));
 }
@@ -293,8 +417,8 @@ function itemsArrayChanged(
 
 function computeOrderTotals(
   items: OrderItemLike[],
-  data: TotalsSource,
-  originalDoc: TotalsSource | undefined
+  data: Partial<OrderLike>,
+  originalDoc: Partial<OrderLike> | undefined
 ): NonNullable<OrderLike["totals"]> {
   const subtotal = roundMoney(
     items.reduce(
@@ -303,7 +427,17 @@ function computeOrderTotals(
       0
     )
   );
-  return computeTotals(subtotal, effectiveShipping(data, originalDoc));
+  const discount = effectiveDiscount(data, originalDoc);
+  const discountAmount = computeDiscountAmount({
+    discountType: discount.type,
+    discountValue: discount.value,
+    subtotal,
+  });
+  return computeTotalsWithDiscount(
+    subtotal,
+    effectiveShipping(data, originalDoc),
+    discountAmount
+  );
 }
 
 type PricingContext = {
@@ -637,11 +771,12 @@ async function resolveCatalogItem(
 /**
  * Validates + re-prices changed catalog items through the shared write-through
  * quote service (sparse `product-prices` cache; a not-yet-cached combination
- * is quoted once and stored) and recomputes subtotal/tax/total. Runs on create
- * (manual orders) and on update whenever an item's selection changed, a line
- * was added/removed, or the operator edited `totals.shipping` — so totals
- * never go stale. Partial status/payment updates (and unchanged historical
- * lines) are never blocked by catalogue drift and never rewrite totals.
+ * is quoted once and stored) and recomputes subtotal/discount/tax/total. Runs
+ * on create (manual orders) and on update whenever an item's selection changed,
+ * a line was added/removed, or the operator edited `totals.shipping` or the
+ * order-level discount — so totals never go stale. Partial status/payment
+ * updates (and unchanged historical lines) are never blocked by catalogue
+ * drift and never rewrite totals.
  */
 export const recalculateOrderItems: CollectionBeforeChangeHook<
   OrderLike
@@ -694,7 +829,8 @@ export const recalculateOrderItems: CollectionBeforeChangeHook<
 
   if (
     itemsArrayChanged(items, originalItems) ||
-    shippingChanged(data, originalDoc)
+    shippingChanged(data, originalDoc) ||
+    discountChanged(data, originalDoc)
   ) {
     data.totals = computeOrderTotals(items, data, originalDoc);
   }
