@@ -325,7 +325,8 @@ subtotal / HST / total; `shipping` stays operator-editable), and **Invoice
 (Wave)** (the read-only Wave link/status fields, including `invoiceStatus`).
 The Payload **sidebar** carries the action panels on update — **Job
 status** (`OrderStatusPanel`), **Wave invoice** (`WaveInvoicePanel`, with
-Create Wave invoice / Record payment on Wave / Refresh status and the invoice
+Create Wave invoice / Record payment on Wave / Refresh status, the Release
+Wave invoice claim escape hatch shown while a claim is pending, and the invoice
 PDF link), **Emails** (see "Order emails") and **Payment attempts** (see
 "Payments"). Every existing field is kept addressable — no field was renamed or
 dropped.
@@ -1045,7 +1046,8 @@ downloadable from both the customer account page and the admin.
 `src/lib/wave/` holds: `client.ts` (plain-`fetch` GraphQL transport, bearer auth,
 timeout, normalised errors), `queries.ts` (the typed operations +
 `buildInvoiceInputFromOrder` + `computeNextInvoiceNumber`), `service.ts` (the
-create/record-payment orchestration), and `types.ts` (Wave schema shapes). The
+create/record-payment orchestration), `sentinels.ts` (the claim sentinels that
+serialize remote creates/records), and `types.ts` (Wave schema shapes). The
 token is used **only** in the `Authorization` header and is never logged or stored.
 
 **Safety switch.** Every Wave operation is a no-op returning `{ skipped: true }`
@@ -1068,7 +1070,11 @@ No secrets are stored in the DB — the API token lives only in
 `WAVE_ACCESS_TOKEN`. The order fields `waveInvoiceId` / `waveInvoiceNumber` /
 `waveInvoiceUrl` / `wavePdfUrl` / `waveInvoicedAt` mirror the created invoice,
 and `wavePaymentId` / `wavePaymentRecordedAt` record when its payment was
-mirrored onto Wave. `invoiceStatus` (already on `orders`) is the mirror of Wave's
+mirrored onto Wave; while a remote create/record is in flight the read-only
+bookkeeping fields `waveInvoiceNumberClaim` / `waveInvoiceClaimedAt` /
+`wavePaymentAttemptedAmount` / `wavePaymentClaimedAt` hold the reservation
+marker and attempted payment amount (see the claim notes below).
+`invoiceStatus` (already on `orders`) is the mirror of Wave's
 invoice `status` (`none` / `DRAFT` / `SAVED` / `UNSENT` / `SENT` / `VIEWED` /
 `PARTIAL` / `PAID` / `UNPAID` / `OVERDUE` / `OVERPAID`).
 
@@ -1078,6 +1084,16 @@ largest matching Wave invoice number plus one (starting at `GEM-Invoice-0001`
 when none matches) and passed explicitly on `invoiceCreate` — Wave's
 "largest + 1" auto-numbering cannot parse the `GEM-Invoice-` prefix, so it is
 never allowed to auto-number. The order number still travels in `poNumber`.
+
+The number is reserved **before** `invoiceCreate` by an atomic conditional SQL
+update that writes the unique `waveInvoiceNumberClaim` column (and the
+`__wave_invoice_claim__` sentinel into `waveInvoiceId`), so two nearby orders
+cannot land on the same number: a unique violation bumps the candidate to the
+next number and retries the reservation (up to 5 attempts), and a
+duplicate-number rejection from Wave re-reserves the next number on the
+still-claimed order. Invoice listing is paginated in full (100 per page) and an
+explicit error — never a silently truncated number list — is returned if the
+10,000-page safety cap is hit.
 
 **Creating the invoice (operator, idempotent).** The order edit view's sidebar
 "Wave invoice" panel calls the operator-only `POST /api/orders/:id/wave-invoice`
@@ -1090,7 +1106,19 @@ the checkbox on (and the Wave business has `emailSendEnabled`). Gemprint sends
 its own branded invoice-ready email (see "Order emails") unless
 Wave emailed the invoice; the customer can also download the PDF from
 `/account`. A skipped send never blocks storing the link. An order that already has
-a `waveInvoiceId` returns the existing link and never creates a second invoice.
+a real `waveInvoiceId` (not the claim sentinel) returns the existing link and
+never creates a second invoice; concurrent callers lose the atomic claim and are
+told a creation is already in progress. A lost response leaves the claim in
+place with the reserved number in `waveInvoiceNumber`, and a retry first
+reconciles against Wave's invoice list: it adopts the invoice when that number
+exists and its `poNumber` matches this order's order number, releases the claim
+when the number belongs to another order, and otherwise refuses to create a
+second invoice and reports the claim as still reconciling. An operator escape
+hatch for a stuck claim is the panel's "Release Wave invoice claim" button —
+`POST /api/orders/:id/wave-release-claim` with `{ confirm: true }` — which
+re-checks Wave and releases the claim only when no matching invoice exists for
+the order, and only after a 10-minute grace window
+(`WAVE_INVOICE_CLAIM_RELEASE_GRACE_MS`).
 
 **Recording the payment (idempotent).** When an order that already has a Wave
 invoice becomes paid — through the Interac operator confirmation, the Stripe
@@ -1110,18 +1138,23 @@ record). The order's own paid status is never rolled
 back by a Wave failure; the operator retries with the panel's "Record payment on
 Wave" action.
 
-**Retry note.** Wave's `invoiceCreate` has no idempotency key. The
-`waveInvoiceId` guard is the retry protection: a normal retry (the order already
-carries an id) never duplicates, but a retry after a lost response could —
-because the create succeeded but its response was dropped — so treat a lost
-response as "check Wave before retrying".
-
-`invoicePaymentCreateManual` has no idempotency key either. The
-`wavePaymentRecordedAt` / `wavePaymentId` guard is written only after the
-payment mutation returns **and** the order update succeeds, so if Wave records
-the payment but the response is lost (or the follow-up order update fails), a
-retry could double-record the same payment — check Wave before retrying a lost
-response.
+**Retry note.** Neither `invoiceCreate` nor `invoicePaymentCreateManual` has an
+idempotency key, so both paths persist durable intent before the remote call.
+For invoices, the `waveInvoiceId` guard plus the claim sentinel/reconcile flow
+above means a retry never creates a second invoice: it returns the stored
+invoice, adopts the invoice Wave already created under the reserved number, or
+fails with an explicit "still reconciling" message. For payments,
+`recordWavePaymentForOrder` claims the slot by writing the
+`__wave_payment_intent__` sentinel into `wavePaymentId` together with
+`wavePaymentAttemptedAmount` and `wavePaymentClaimedAt`; a lost response leaves
+that intent in place and the next retry reads the Wave invoice and reconciles
+against the attempted amount — when Wave already shows at least that much paid
+the order is marked recorded (`wavePaymentRecordedAt`) instead of recording the
+payment twice, and only a definitive Wave failure clears the intent. While a
+not-yet-visible payment is inside the 2-minute grace window
+(`WAVE_PAYMENT_INTENT_GRACE_MS`) concurrent callers are told a record is already
+in progress; after it the intent is treated as stale, cleared, and the record
+proceeds.
 
 **Invoice PDF.** The owning customer can download `wavePdfUrl` from `/account`
 (rendered only for that customer's own orders via a field-access ownership
@@ -1137,7 +1170,7 @@ and `/account` reads the mirrored `wavePdfUrl`, so both must keep up with Wave
 untouched). Two triggers keep it in step:
 
 - **Operator refresh** — the "Refresh status" button in the admin order's Wave
-  panel (shown once the order has a `waveInvoiceId`) calls the operator-only
+  panel (shown once the order has a real Wave invoice) calls the operator-only
   `POST /api/orders/:id/wave-status` (`syncWaveInvoiceStatusForOrder`). It
   fetches the Wave invoice and mirrors back its status and links —
   `invoiceStatus`, plus `waveInvoiceUrl`/`wavePdfUrl` when Wave returns new
@@ -1152,8 +1185,8 @@ untouched). Two triggers keep it in step:
   guard as the uploads sweep: `Authorization: Bearer
   <CRON_SECRET>` (timing-safe compare, otherwise 401) and a 404 when Wave is
   off/unconfigured. It polls a **bounded batch of at most 20 orders**
-  (`MAX_WAVE_STATUS_SWEEP_ORDERS`) that have a `waveInvoiceId` and a
-  **non-terminal** `invoiceStatus` — terminal `PAID` / `OVERPAID` orders are
+  (`MAX_WAVE_STATUS_SWEEP_ORDERS`) that have a real (non-claim) `waveInvoiceId`
+  and a **non-terminal** `invoiceStatus` — terminal `PAID` / `OVERPAID` orders are
   never re-polled — least-recently-updated first so every open order rotates
   through the batch. The batch cap keeps us well inside Wave's undocumented
   public-API rate limits. Each order is synced independently (a per-order

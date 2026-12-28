@@ -34,9 +34,7 @@ function makeReq(
     routeParams: { id },
     user,
     json: body === undefined ? undefined : async () => body,
-  } as unknown as Parameters<
-    (typeof orderWaveEndpoints)[number]["handler"]
-  >[0];
+  } as unknown as Parameters<(typeof orderWaveEndpoints)[number]["handler"]>[0];
 }
 
 beforeEach(() => {

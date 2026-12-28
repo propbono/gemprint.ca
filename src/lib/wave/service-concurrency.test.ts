@@ -214,19 +214,22 @@ function makePayload(
         : row.waveInvoiceId === params[3];
       if (!claimAllowed() || !holdsSlot) return "unchanged";
       if (claimNumberTaken(invoiceNumber, key)) throw UNIQUE_CLAIM_VIOLATION;
+      // Params mirror the SQL placeholders:
+      //   unclaimed: [id, sentinel, invoiceNumber, claimedAt]
+      //   claimed:   [id, invoiceNumber, claimedAt, sentinel]
       Object.assign(
         row,
         unclaimed
           ? {
               waveInvoiceId: params[1],
               waveInvoiceNumber: params[2],
-              waveInvoiceNumberClaim: params[3],
-              waveInvoiceClaimedAt: params[4],
+              waveInvoiceNumberClaim: params[2],
+              waveInvoiceClaimedAt: params[3],
             }
           : {
               waveInvoiceNumber: params[1],
-              waveInvoiceNumberClaim: params[2],
-              waveInvoiceClaimedAt: params[3],
+              waveInvoiceNumberClaim: params[1],
+              waveInvoiceClaimedAt: params[2],
             }
       );
       return "changed";
@@ -774,6 +777,80 @@ describe("createWaveInvoiceForOrder concurrency", () => {
     expect(
       results.filter((result) => result.ok && !result.alreadyInvoiced)
     ).toHaveLength(1);
+  });
+
+  it("gives two nearby orders racing for the same candidate distinct invoice numbers", async () => {
+    enableWave();
+    // Wave's listing reflects only the already-created invoice, so both orders
+    // derive the same candidate number "GEM-Invoice-0527" at the same moment.
+    mocks.listRecentInvoiceNumbers.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: ["GEM-Invoice-0526"],
+    });
+    mocks.invoiceCreate.mockImplementation(async (input: unknown) => {
+      const invoiceNumber = (input as { invoiceNumber: string }).invoiceNumber;
+      return {
+        skipped: false,
+        ok: true,
+        data: {
+          invoiceCreate: {
+            didSucceed: true,
+            inputErrors: [],
+            invoice: {
+              id: `wave-inv-${invoiceNumber}`,
+              invoiceNumber,
+              status: "UNSAVED",
+              viewUrl: null,
+              pdfUrl: null,
+            },
+          },
+        },
+      };
+    });
+
+    const rows = new Map<string, Partial<Order>>([
+      ["7", { ...fakeOrder() }],
+      ["8", { ...fakeOrder({ id: 8, orderNumber: "GEM-1531" }) }],
+    ]);
+    let arrived = 0;
+    let openGate: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    const { payload, poolQueries } = makePayload([], {
+      readFromStore: true,
+      rows,
+      onPoolQuery: async (record) => {
+        if (!record.sql.includes('"wave_invoice_number_claim" = $')) return;
+        arrived += 1;
+        if (arrived === 2) openGate();
+        await gate;
+      },
+    });
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const results = await Promise.all([
+      createWaveInvoiceForOrder(7),
+      createWaveInvoiceForOrder(8),
+    ]);
+
+    expect(results.every((result) => result.ok)).toBe(true);
+    const assignedNumbers = results
+      .map((result) => (result.ok ? result.invoiceNumber : ""))
+      .sort();
+    expect(assignedNumbers).toEqual(["GEM-Invoice-0527", "GEM-Invoice-0528"]);
+    const requestedNumbers = mocks.invoiceCreate.mock.calls
+      .map((call) => (call[0] as { invoiceNumber: string }).invoiceNumber)
+      .sort();
+    expect(requestedNumbers).toEqual(["GEM-Invoice-0527", "GEM-Invoice-0528"]);
+    // Both derived 0527; the unique reservation index rejected the loser and
+    // it re-reserved the next number instead of creating a second 0527.
+    expect(claimNumbersFrom(poolQueries)).toEqual([
+      "GEM-Invoice-0527",
+      "GEM-Invoice-0527",
+      "GEM-Invoice-0528",
+    ]);
   });
 });
 

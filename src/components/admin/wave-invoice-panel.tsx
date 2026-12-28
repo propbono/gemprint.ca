@@ -102,7 +102,9 @@ function WaveStatusText({ data }: { data: WavePanelData }) {
         {data.waveInvoiceClaimedAt
           ? ` (since ${data.waveInvoiceClaimedAt})`
           : ""}
-        {" — retry Create Wave invoice in a few minutes, or release the claim only if the invoice was never created."}
+        {
+          " — retry Create Wave invoice in a few minutes, or release the claim only if the invoice was never created."
+        }
       </>
     );
   }
