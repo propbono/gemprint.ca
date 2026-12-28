@@ -307,6 +307,18 @@ export function waveInvoicingEnabledError(
 }
 
 /**
+ * The Wave business id for a request, preferring the stored settings value and
+ * falling back to the env-configured `WAVE_BUSINESS_ID` when it is unset.
+ */
+function businessIdFromSettings(
+  settings: WaveSettingsShape | null | undefined
+): string {
+  return nonEmptyString(settings?.businessId)
+    ? settings.businessId
+    : waveBusinessId();
+}
+
+/**
  * Map a stored `paymentProvider` id to Wave's `InvoicePaymentMethod` enum.
  * Unknown/manual rails fall back to `OTHER`.
  */
@@ -773,9 +785,7 @@ export async function syncWaveInvoiceStatusForOrder(
           "Wave invoicing is missing a token or business id (WAVE_ACCESS_TOKEN / WAVE_BUSINESS_ID).",
       };
     }
-    const businessId = nonEmptyString(settings?.businessId)
-      ? settings.businessId
-      : waveBusinessId();
+    const businessId = businessIdFromSettings(settings);
 
     return await syncInvoiceStatusFromWave(payload, order, businessId);
   } catch (error) {
@@ -803,9 +813,7 @@ export async function sweepWaveInvoiceStatuses(
   if (!(isWaveEnabled() && waveConfigured(process.env, settings?.businessId))) {
     return { active: false };
   }
-  const businessId = nonEmptyString(settings?.businessId)
-    ? settings.businessId
-    : waveBusinessId();
+  const businessId = businessIdFromSettings(settings);
 
   const found = await payload.find({
     collection: "orders",
@@ -1329,9 +1337,7 @@ async function reconcileClaimedInvoice(
   }
 
   const settings = await loadWaveSettings(payload);
-  const businessId = nonEmptyString(settings?.businessId)
-    ? settings.businessId
-    : waveBusinessId();
+  const businessId = businessIdFromSettings(settings);
 
   const entries = await listAllInvoiceEntries(businessId);
   if (entries.skipped || !entries.ok) {
@@ -1423,9 +1429,7 @@ export async function releaseWaveInvoiceClaim(
     const storedNumber = order.waveInvoiceNumber;
     if (nonEmptyString(storedNumber)) {
       const settings = await loadWaveSettings(payload);
-      const businessId = nonEmptyString(settings?.businessId)
-        ? settings.businessId
-        : waveBusinessId();
+      const businessId = businessIdFromSettings(settings);
       const entries = await listAllInvoiceEntries(businessId);
       if (entries.skipped) {
         return { ok: false, error: "Wave invoicing is not enabled/configured" };
@@ -1825,9 +1829,7 @@ async function reconcilePendingPayment(
   if (!invoiceId) return { state: "not-recorded" };
 
   const settings = await loadWaveSettings(payload);
-  const businessId = nonEmptyString(settings?.businessId)
-    ? settings.businessId
-    : waveBusinessId();
+  const businessId = businessIdFromSettings(settings);
 
   const result = await getInvoice(businessId, invoiceId);
   if (result.skipped) {
