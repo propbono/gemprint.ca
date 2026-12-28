@@ -222,6 +222,26 @@ describe("POST /api/orders/:id/status", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it.each(["refunded", "failed"] as const)(
+    "returns a non-success response and persists nothing for a %s order",
+    async (paymentStatus) => {
+      const update = vi.fn();
+      const findByID = vi.fn().mockResolvedValue({ paymentStatus });
+
+      const response = await status.handler(
+        makeReq({ body: { confirmPayment: true }, update, findByID })
+      );
+
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({
+        ok: false,
+        message: `Cannot confirm payment: order is ${paymentStatus}`,
+      });
+      expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+    }
+  );
+
   it("never calls markOrderPaid for a job-status move", async () => {
     const update = vi.fn().mockResolvedValue({});
 

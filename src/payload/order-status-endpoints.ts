@@ -96,6 +96,19 @@ export const orderStatusEndpoints: Endpoint[] = [
           });
         }
 
+        if (
+          order.paymentStatus === "refunded" ||
+          order.paymentStatus === "failed"
+        ) {
+          return Response.json(
+            {
+              ok: false,
+              message: `Cannot confirm payment: order is ${order.paymentStatus}`,
+            },
+            { status: 409 }
+          );
+        }
+
         const result = await markOrderPaid(id, {
           provider: "interac",
           reference: order.orderNumber ?? String(id),
