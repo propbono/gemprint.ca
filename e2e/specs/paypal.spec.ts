@@ -1,18 +1,72 @@
-import { test } from "../support/fixtures";
+import {
+  adminLogin,
+  lookupOrderId,
+  waitForEmailStatus,
+} from "../support/admin";
+import {
+  checkoutToPaymentStep,
+  confirmationOrderNumber,
+  login,
+} from "../support/customer";
+import { adminFixture, customerFixture } from "../support/data";
+import { expectedOrderEmailStatus } from "../support/env";
+import { expect, test } from "../support/fixtures";
+import { payByPaypalGuestCard, waitForOrderPaid } from "../support/paypal";
+
+const customer = customerFixture();
+const admin = adminFixture();
+const expectedStatus = expectedOrderEmailStatus();
 
 /**
- * PayPal (sandbox) is configured on staging, but the hosted PayPal approval
- * flow is not automated reliably: the sandbox login/approval pages drive a
- * captcha and a shifting multi-step UI that would make the suite flaky. A
- * manual checklist is documented in the README instead.
+ * PayPal sandbox payment through the guest credit-card path: the PayPal rail
+ * redirects to the PayPal sandbox approval page, the guest card form is paid
+ * with the sandbox test Visa (unchecking the account-creation / save-info
+ * opt-in), the browser returns to the staging confirmation page, the order
+ * converges to paid, and the payment-receipt email-log row reaches the
+ * expected status (sent when order emails are enabled + redirected, skipped
+ * while the staging switch is off) — mirroring the Stripe spec.
+ *
+ * Precondition: the PayPal sandbox account allows guest checkout ("pay
+ * without a PayPal account"). If the sandbox instead gates the flow behind a
+ * captcha / account login, the helper fails loudly with the page it saw rather
+ * than silently passing.
  */
-test.describe("PayPal sandbox payment", () => {
+test.describe("PayPal sandbox card payment", () => {
   test.skip(
-    true,
-    "PayPal sandbox checkout is flaky to automate (captcha + shifting approval UI); see README manual checklist"
+    !(customer && admin),
+    "E2E_CUSTOMER_* / E2E_ADMIN_* fixtures not set"
   );
 
-  test("covers the PayPal sandbox flow", async () => {
-    // Intentionally empty: the whole describe block is skipped above.
+  test("pays by guest card and records a payment-receipt email-log row", async ({
+    page,
+    adminContext,
+  }) => {
+    // Third-party approval pages (PayPal sandbox, several steps) plus the
+    // admin convergence poll legitimately need more than the default budget.
+    test.setTimeout(300_000);
+    const creds = customer as { email: string; password: string };
+    await login(page, creds.email, creds.password);
+    await checkoutToPaymentStep(page);
+    await payByPaypalGuestCard(page, { email: creds.email });
+
+    const orderNumber = await confirmationOrderNumber(page);
+    await expect(page.getByText(/Payment received/)).toBeVisible({
+      timeout: 60_000,
+    });
+
+    const adminPage = await adminContext.newPage();
+    await adminLogin(
+      adminPage,
+      (admin as { email: string; password: string }).email,
+      (admin as { email: string; password: string }).password
+    );
+    const orderId = await lookupOrderId(adminPage, orderNumber);
+    await waitForOrderPaid(adminPage, orderId);
+    await waitForEmailStatus(
+      adminPage,
+      orderId,
+      "payment-receipt",
+      expectedStatus
+    );
   });
 });
