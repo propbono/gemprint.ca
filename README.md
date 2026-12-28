@@ -571,6 +571,13 @@ npm run seed:products    # idempotently upsert products + product-categories int
   clobbered. Every other category keeps the `pricing` global's `defaultMarkup`.
   Each door-hanger SKU has its own 1024x1024 product photo and the category has
   1152x864 hero and card photos, mapped in `src/lib/product-images.data.json`.
+  The product photos show SinaLite's actual die-cut (per
+  `sinalite.com/media/guides/pdf/35_x_85_doorhanga_pg1.pdf` and
+  `425_X_11_DOORHANGAR.pdf`): a 1.25" round doorknob hole centred horizontally
+  with its centre 1.0" below the top cut edge (1.2" on the 4.25 x 11 size) and
+  one horizontal slit at the hole's vertical centre running from the hole to a
+  side edge (left or right depending on front/back) — not a slot from the top
+  edge.
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
   existing snapshot untouched — this only affects re-seeding products/`basePrice`;
   runtime prices keep coming from the sparse `product-prices` cache (see
