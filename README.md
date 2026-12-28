@@ -168,12 +168,17 @@ no real positive payment amount is also skipped pre-claim (before the
 "order has no positive payment amount; payment receipt not sent". `error` never
 contains API keys, bearer tokens or Wave URLs. Sends go
 through the Resend SDK with a
-~5s timeout; every notifier wraps everything in `try/catch` and never throws,
-and the status hook always returns `doc`, so an email problem can never fail
-checkout, payment confirmation, invoice creation, a webhook response or an
-order status update. A process crash between claim and send leaves the row
-`pending` (deliberate at-most-once; the operator **Resend** action is the
-recovery path — see below).
+~5s timeout; every notifier wraps everything in `try/catch` and never throws on
+a send problem, and the status hook returns `doc` for those, so an email
+provider problem can never fail checkout, payment confirmation, invoice
+creation, a webhook response or an order status update. The one exception is an
+`email-log` write failing inside a caller-owned transaction (the status hook
+forwards the order update's `req`, so its log writes join that transaction):
+the failed write has already rolled the transaction back, so the error is
+rethrown and the status update fails loudly instead of reporting an
+unpersisted change as success. A process crash between claim and send leaves
+the row `pending` (deliberate at-most-once; the operator **Resend** action is
+the recovery path — see below).
 
 **Operator visibility & resend (slice 3).**
 
@@ -1576,16 +1581,22 @@ selector against the live staging DOM (with the bypass header) before relying
 on it; the config bounds `actionTimeout`/`navigationTimeout` so a wrong selector
 fails in seconds rather than hanging the whole test.
 
-Two helpers reach across boundaries the pages do not control, and their doc
+A few helpers reach across boundaries the pages do not control, and their doc
 comments own the rationale. `payByStripe` (`e2e/support/customer.ts`) drives
 Stripe's hosted Checkout on `checkout.stripe.com`, whose layout is
-Stripe-controlled and cross-origin: it fills the contact/card/billing fields by
-accessible name across the page's iframes, picks the CAD currency option when
-Stripe's currency selector renders, and opts out of Link's "Save my
-information" enrollment. Admin API reads (`adminApiHeaders` / `apiGet` in
-`e2e/support/admin.ts`) send the same-origin `Origin` / `Sec-Fetch-Site` headers
-a browser would so Payload's CSRF check accepts the admin `payload-token`
-cookie.
+Stripe-controlled and cross-origin: it fills the contact/card fields by
+accessible name across the page's iframes, locates the billing postal code by
+placeholder / `autocomplete` / field name with a last-resort unmatched-empty-
+input fallback (the current Stripe layout gives that input no accessible name
+at all), picks the CAD currency option when Stripe's currency selector renders,
+and opts out of Link's "Save my information" enrollment. The operator status
+actions (`changeJobStatus` / `confirmInteracPayment` in `e2e/support/admin.ts`)
+capture the `POST /api/orders/:id/status` response: a click swallowed by the
+panel's post-action reload is retried, and a non-2xx (such as a Vercel 504)
+fails with the server's status and message. Admin API reads
+(`adminApiHeaders` / `apiGet` in `e2e/support/admin.ts`) send the same-origin
+`Origin` / `Sec-Fetch-Site` headers a browser would so Payload's CSRF check
+accepts the admin `payload-token` cookie.
 
 `E2E_ORDER_EMAILS_ENABLED=true` (optional) tells the suite to expect `sent`
 email-log rows instead of `skipped` — set it only when staging is configured

@@ -88,32 +88,42 @@ export function orderIdForRelation(
   return null;
 }
 
+/**
+ * Look for an already-claimed row without inserting one. Used inside a caller's
+ * transaction, where a raised unique violation aborts the whole transaction.
+ */
+async function hasExistingClaim(
+  payload: Payload,
+  key: string,
+  req?: EmailLogRequest
+): Promise<boolean> {
+  let existing: { docs?: unknown[] } | null | undefined;
+  try {
+    existing = await payload.find({
+      collection: "email-log",
+      where: { key: { equals: key } },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+      ...withReq(req),
+    });
+  } catch (error) {
+    throw new EmailLogWriteError(error);
+  }
+  return (existing?.docs?.length ?? 0) > 0;
+}
+
 export async function claimEmail(
   payload: Payload,
   input: ClaimEmailInput,
   req?: EmailLogRequest
 ): Promise<ClaimEmailResult> {
   const scoped = transactionScoped(req);
-  if (scoped) {
-    // Inside a caller's transaction a raised unique violation aborts the whole
-    // transaction, so look for an existing claim first and return `duplicate`
-    // without issuing an INSERT that could poison it.
-    let existing: { docs?: unknown[] } | null | undefined;
-    try {
-      existing = await payload.find({
-        collection: "email-log",
-        where: { key: { equals: input.key } },
-        limit: 1,
-        depth: 0,
-        overrideAccess: true,
-        ...withReq(req),
-      });
-    } catch (error) {
-      throw new EmailLogWriteError(error);
-    }
-    if ((existing?.docs?.length ?? 0) > 0) {
-      return { claimed: false, duplicate: true };
-    }
+  // Inside a caller's transaction a raised unique violation aborts the whole
+  // transaction, so look for an existing claim first and return `duplicate`
+  // without issuing an INSERT that could poison it.
+  if (scoped && (await hasExistingClaim(payload, input.key, req))) {
+    return { claimed: false, duplicate: true };
   }
   try {
     const created = await payload.create({
