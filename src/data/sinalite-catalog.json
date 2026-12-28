@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T16:28:20.939Z",
+  "generatedAt": "2026-12-28T19:01:58.399Z",
   "source": "https://liveapi.sinalite.com (store 6 = Canada)",
   "storeCode": 6,
   "notes": [
@@ -2033,6 +2033,774 @@
       ],
       "basePrice": 70.74
     },
+    "69": {
+      "id": 69,
+      "sku": "doorhangers_14pt_aq",
+      "name": "Door Hangers 14PT + AQ",
+      "category": "Door Hangers",
+      "minQty": 100,
+      "maxQty": 100000,
+      "optionGroups": [
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            },
+            {
+              "id": 63,
+              "name": "30000"
+            },
+            {
+              "id": 64,
+              "name": "35000"
+            },
+            {
+              "id": 65,
+              "name": "40000"
+            },
+            {
+              "id": 66,
+              "name": "45000"
+            },
+            {
+              "id": 67,
+              "name": "50000"
+            },
+            {
+              "id": 68,
+              "name": "55000"
+            },
+            {
+              "id": 69,
+              "name": "60000"
+            },
+            {
+              "id": 70,
+              "name": "65000"
+            },
+            {
+              "id": 71,
+              "name": "70000"
+            },
+            {
+              "id": 72,
+              "name": "75000"
+            },
+            {
+              "id": 73,
+              "name": "80000"
+            },
+            {
+              "id": 74,
+              "name": "85000"
+            },
+            {
+              "id": 75,
+              "name": "90000"
+            },
+            {
+              "id": 76,
+              "name": "95000"
+            },
+            {
+              "id": 77,
+              "name": "100000"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 30,
+              "name": "14PT Printed 1 Side (4/0)"
+            },
+            {
+              "id": 31,
+              "name": "14PT Printed 2 Sides (4/4)"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 36,
+              "name": "8.5 x 3.5"
+            },
+            {
+              "id": 42,
+              "name": "4.25 x 11"
+            }
+          ]
+        },
+        {
+          "group": "Bundling",
+          "options": [
+            {
+              "id": 80,
+              "name": "No bundling - FREE"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 133,
+              "name": "Gloss AQ"
+            }
+          ]
+        },
+        {
+          "group": "Bindery",
+          "options": [
+            {
+              "id": 220,
+              "name": "1.25 Hole and Slit"
+            },
+            {
+              "id": 221,
+              "name": "BC Perf Hole and Slit"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 1064,
+              "name": "4 - 6 Business Days"
+            }
+          ]
+        }
+      ],
+      "basePrice": 104.82
+    },
+    "70": {
+      "id": 70,
+      "sku": "doorhangers_14pt_uv",
+      "name": "Door Hangers 14PT + UV (High Gloss)",
+      "category": "Door Hangers",
+      "minQty": 25,
+      "maxQty": 100000,
+      "optionGroups": [
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 5,
+              "name": "50"
+            },
+            {
+              "id": 6,
+              "name": "75"
+            },
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            },
+            {
+              "id": 63,
+              "name": "30000"
+            },
+            {
+              "id": 64,
+              "name": "35000"
+            },
+            {
+              "id": 65,
+              "name": "40000"
+            },
+            {
+              "id": 66,
+              "name": "45000"
+            },
+            {
+              "id": 67,
+              "name": "50000"
+            },
+            {
+              "id": 68,
+              "name": "55000"
+            },
+            {
+              "id": 69,
+              "name": "60000"
+            },
+            {
+              "id": 70,
+              "name": "65000"
+            },
+            {
+              "id": 71,
+              "name": "70000"
+            },
+            {
+              "id": 72,
+              "name": "75000"
+            },
+            {
+              "id": 73,
+              "name": "80000"
+            },
+            {
+              "id": 74,
+              "name": "85000"
+            },
+            {
+              "id": 75,
+              "name": "90000"
+            },
+            {
+              "id": 76,
+              "name": "95000"
+            },
+            {
+              "id": 77,
+              "name": "100000"
+            },
+            {
+              "id": 105,
+              "name": "25"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 30,
+              "name": "14PT Printed 1 Side (4/0)"
+            },
+            {
+              "id": 31,
+              "name": "14PT Printed 2 Sides (4/4)"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 36,
+              "name": "8.5 x 3.5"
+            },
+            {
+              "id": 42,
+              "name": "4.25 x 11"
+            }
+          ]
+        },
+        {
+          "group": "Bundling",
+          "options": [
+            {
+              "id": 80,
+              "name": "No bundling - FREE"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 107,
+              "name": "UV"
+            }
+          ]
+        },
+        {
+          "group": "Bindery",
+          "options": [
+            {
+              "id": 220,
+              "name": "1.25 Hole and Slit"
+            },
+            {
+              "id": 221,
+              "name": "BC Perf Hole and Slit"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 1064,
+              "name": "4 - 6 Business Days"
+            }
+          ]
+        }
+      ],
+      "basePrice": 88.48
+    },
+    "71": {
+      "id": 71,
+      "sku": "doorhangers_14pt_matteaq",
+      "name": "Door Hangers 14PT + Matte Finish",
+      "category": "Door Hangers",
+      "minQty": 100,
+      "maxQty": 100000,
+      "optionGroups": [
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            },
+            {
+              "id": 63,
+              "name": "30000"
+            },
+            {
+              "id": 64,
+              "name": "35000"
+            },
+            {
+              "id": 65,
+              "name": "40000"
+            },
+            {
+              "id": 66,
+              "name": "45000"
+            },
+            {
+              "id": 67,
+              "name": "50000"
+            },
+            {
+              "id": 68,
+              "name": "55000"
+            },
+            {
+              "id": 69,
+              "name": "60000"
+            },
+            {
+              "id": 70,
+              "name": "65000"
+            },
+            {
+              "id": 71,
+              "name": "70000"
+            },
+            {
+              "id": 72,
+              "name": "75000"
+            },
+            {
+              "id": 73,
+              "name": "80000"
+            },
+            {
+              "id": 74,
+              "name": "85000"
+            },
+            {
+              "id": 75,
+              "name": "90000"
+            },
+            {
+              "id": 76,
+              "name": "95000"
+            },
+            {
+              "id": 77,
+              "name": "100000"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 30,
+              "name": "14PT Printed 1 Side (4/0)"
+            },
+            {
+              "id": 31,
+              "name": "14PT Printed 2 Sides (4/4)"
+            }
+          ]
+        },
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 32,
+              "name": "Matte Finish"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 36,
+              "name": "8.5 x 3.5"
+            },
+            {
+              "id": 42,
+              "name": "4.25 x 11"
+            }
+          ]
+        },
+        {
+          "group": "Bundling",
+          "options": [
+            {
+              "id": 80,
+              "name": "No bundling - FREE"
+            }
+          ]
+        },
+        {
+          "group": "Bindery",
+          "options": [
+            {
+              "id": 220,
+              "name": "1.25 Hole and Slit"
+            },
+            {
+              "id": 221,
+              "name": "BC Perf Hole and Slit"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 1064,
+              "name": "4 - 6 Business Days"
+            }
+          ]
+        }
+      ],
+      "basePrice": 59.64
+    },
+    "72": {
+      "id": 72,
+      "sku": "doorhangers_13pt_enviro",
+      "name": "Door Hangers 13PT Enviro Uncoated",
+      "category": "Door Hangers",
+      "minQty": 25,
+      "maxQty": 100000,
+      "optionGroups": [
+        {
+          "group": "Coating",
+          "options": [
+            {
+              "id": 3,
+              "name": "Uncoated"
+            }
+          ]
+        },
+        {
+          "group": "qty",
+          "options": [
+            {
+              "id": 5,
+              "name": "50"
+            },
+            {
+              "id": 6,
+              "name": "75"
+            },
+            {
+              "id": 7,
+              "name": "100"
+            },
+            {
+              "id": 9,
+              "name": "250"
+            },
+            {
+              "id": 12,
+              "name": "500"
+            },
+            {
+              "id": 13,
+              "name": "750"
+            },
+            {
+              "id": 14,
+              "name": "1000"
+            },
+            {
+              "id": 22,
+              "name": "2500"
+            },
+            {
+              "id": 23,
+              "name": "5000"
+            },
+            {
+              "id": 25,
+              "name": "10000"
+            },
+            {
+              "id": 60,
+              "name": "15000"
+            },
+            {
+              "id": 61,
+              "name": "20000"
+            },
+            {
+              "id": 62,
+              "name": "25000"
+            },
+            {
+              "id": 63,
+              "name": "30000"
+            },
+            {
+              "id": 64,
+              "name": "35000"
+            },
+            {
+              "id": 65,
+              "name": "40000"
+            },
+            {
+              "id": 66,
+              "name": "45000"
+            },
+            {
+              "id": 67,
+              "name": "50000"
+            },
+            {
+              "id": 68,
+              "name": "55000"
+            },
+            {
+              "id": 69,
+              "name": "60000"
+            },
+            {
+              "id": 70,
+              "name": "65000"
+            },
+            {
+              "id": 71,
+              "name": "70000"
+            },
+            {
+              "id": 72,
+              "name": "75000"
+            },
+            {
+              "id": 73,
+              "name": "80000"
+            },
+            {
+              "id": 74,
+              "name": "85000"
+            },
+            {
+              "id": 75,
+              "name": "90000"
+            },
+            {
+              "id": 76,
+              "name": "95000"
+            },
+            {
+              "id": 77,
+              "name": "100000"
+            },
+            {
+              "id": 105,
+              "name": "25"
+            }
+          ]
+        },
+        {
+          "group": "Turnaround",
+          "options": [
+            {
+              "id": 18,
+              "name": "4 - 5 Business Days"
+            }
+          ]
+        },
+        {
+          "group": "size",
+          "options": [
+            {
+              "id": 42,
+              "name": "4.25 x 11"
+            },
+            {
+              "id": 36,
+              "name": "8.5 x 3.5"
+            }
+          ]
+        },
+        {
+          "group": "Bundling",
+          "options": [
+            {
+              "id": 80,
+              "name": "No bundling - FREE"
+            }
+          ]
+        },
+        {
+          "group": "Stock",
+          "options": [
+            {
+              "id": 146,
+              "name": "13PT Enviro Printed 1 Side (4/0)"
+            },
+            {
+              "id": 147,
+              "name": "13PT Enviro Printed 2 Sides (4/4)"
+            }
+          ]
+        },
+        {
+          "group": "Bindery",
+          "options": [
+            {
+              "id": 220,
+              "name": "1.25 Hole and Slit"
+            },
+            {
+              "id": 221,
+              "name": "BC Perf Hole and Slit"
+            }
+          ]
+        }
+      ],
+      "basePrice": 80.65
+    },
     "97": {
       "id": 97,
       "sku": "4mm_coroplast",
@@ -2906,6 +3674,29 @@
         {
           "sinaLiteProductId": 5547,
           "name": "20lb Uncoated"
+        }
+      ]
+    },
+    {
+      "slug": "door-hangers",
+      "name": "Door Hangers",
+      "category": "door-hangers",
+      "variants": [
+        {
+          "sinaLiteProductId": 69,
+          "name": "14pt + AQ"
+        },
+        {
+          "sinaLiteProductId": 70,
+          "name": "14pt + UV (High Gloss)"
+        },
+        {
+          "sinaLiteProductId": 71,
+          "name": "14pt + Matte Finish"
+        },
+        {
+          "sinaLiteProductId": 72,
+          "name": "13pt Enviro Uncoated"
         }
       ]
     }

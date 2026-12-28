@@ -327,6 +327,39 @@ describe("kit photography coverage", () => {
     }
   });
 
+  it("ships a distinct 1024x1024 WebP photo for every door-hanger product", () => {
+    const slugs = [
+      "door-hangers-14pt-aq",
+      "door-hangers-14pt-uv-high-gloss",
+      "door-hangers-14pt-matte-finish",
+      "door-hangers-13pt-enviro-uncoated",
+    ];
+    const seen = new Set<string>();
+    for (const slug of slugs) {
+      const gallery = galleryImagesFor({ slug, categorySlug: "door-hangers" });
+      expect(gallery).toEqual([`/images/products/${slug}.webp`]);
+      for (const image of gallery) {
+        expect(seen.has(image)).toBe(false);
+        seen.add(image);
+        const file = resolve(process.cwd(), "public", image.slice(1));
+        expect(existsSync(file), `${image} missing`).toBe(true);
+        expect(webpSize(file), `${image} dimensions`).toEqual({
+          width: 1024,
+          height: 1024,
+        });
+      }
+    }
+  });
+
+  it("maps the door-hangers category card to the new category photography", () => {
+    expect(categoryCardImageFor("door-hangers")).toBe(
+      "/images/categories/category-door-hangers.webp"
+    );
+    expect(primaryImageFor({ categorySlug: "door-hangers" })).toBe(
+      "/images/categories/category-door-hangers.webp"
+    );
+  });
+
   it("every mapped image exists on disk", () => {
     const mapped = new Set([
       ...Object.values(CATEGORY_IMAGES),

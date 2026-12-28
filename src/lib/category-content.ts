@@ -203,6 +203,41 @@ export const CATEGORY_CONTENT: Record<string, CategoryContent> = {
       },
     },
   },
+  "door-hangers": {
+    title: "Door Hangers",
+    eyebrow: "Reach every door on the block",
+    description:
+      "Full-colour door hangers with a doorknob cut-out, printed in Toronto on sturdy card stock for local campaigns, service calls and neighbourhood outreach.",
+    heroImage: "/images/category-door-hangers.webp",
+    featureTitle: "Hangs on, gets noticed",
+    featureDescription:
+      "Choose your size, finish and sides. Every hanger is die-cut with a doorknob hole and slit so it stays put, and every order gets a free file check before we print.",
+    cardCopy: {
+      "door-hangers-14pt-aq": {
+        description: "Crisp, high-shine door hangers for local campaigns.",
+        image: "/images/products/door-hangers-14pt-aq.webp",
+        seed: { size: "8.5 × 3.5 in", sides: "Front & back" },
+      },
+      "door-hangers-14pt-uv-high-gloss": {
+        description:
+          "Bold, ultra-glossy door hangers with vivid, protected colour.",
+        image: "/images/products/door-hangers-14pt-uv-high-gloss.webp",
+        seed: { size: "8.5 × 3.5 in", sides: "Front & back" },
+      },
+      "door-hangers-14pt-matte-finish": {
+        description:
+          "A soft, non-glare matte finish for a clean, understated look.",
+        image: "/images/products/door-hangers-14pt-matte-finish.webp",
+        seed: { size: "8.5 × 3.5 in", sides: "Front & back" },
+      },
+      "door-hangers-13pt-enviro-uncoated": {
+        description:
+          "An eco-friendly uncoated stock with a natural, tactile feel.",
+        image: "/images/products/door-hangers-13pt-enviro-uncoated.webp",
+        seed: { size: "8.5 × 3.5 in", sides: "Front & back" },
+      },
+    },
+  },
 };
 
 /** Kit content for a category slug, or null when the kit does not cover it. */

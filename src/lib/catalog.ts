@@ -38,6 +38,7 @@ export const FEATURED_CATEGORY_SLUGS = [
 
 /** The remaining catalogue categories, shown in the mega-menu "More products" column. */
 export const MORE_CATEGORY_SLUGS = [
+  "door-hangers",
   "ncr-forms",
   "promotional-products",
 ] as const;
@@ -116,6 +117,7 @@ export const CATEGORY_BLURBS: Record<string, string> = {
   "election-signs": "Coroplast with H-stakes",
   "real-estate-signs": "Riders, frames & posts",
   "ncr-forms": "Carbonless 2 & 3 part",
+  "door-hangers": "Doorknob cut-outs, full colour",
   "promotional-products": "Branded merch & giveaways",
 };
 

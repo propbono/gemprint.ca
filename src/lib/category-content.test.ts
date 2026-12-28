@@ -37,7 +37,7 @@ const optionGroups: StorefrontOptionGroup[] = [
 ];
 
 describe("getCategoryContent", () => {
-  it("covers the six kit categories with a hero banner that exists on disk", () => {
+  it("covers the seven kit categories with a hero banner that exists on disk", () => {
     for (const [slug, content] of Object.entries(CATEGORY_CONTENT)) {
       expect(content.title.length).toBeGreaterThan(0);
       expect(content.eyebrow.length).toBeGreaterThan(0);
@@ -57,7 +57,7 @@ describe("getCategoryContent", () => {
         }
       }
     }
-    expect(Object.keys(CATEGORY_CONTENT)).toHaveLength(6);
+    expect(Object.keys(CATEGORY_CONTENT)).toHaveLength(7);
   });
 
   it("returns null for categories the kit does not cover", () => {

@@ -7,7 +7,8 @@ export type CategorySlug =
   | "election-signs"
   | "banners-signage"
   | "promotional-products"
-  | "ncr-forms";
+  | "ncr-forms"
+  | "door-hangers";
 
 export type PrintProducts = ProductsCategory[];
 

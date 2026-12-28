@@ -271,4 +271,170 @@ describe("category page (rebuild kit v2)", () => {
       "/print-products/business-cards"
     );
   });
+
+  it("renders the door-hangers category with its own photos and 1.9-markup from-prices", async () => {
+    const doorHangersCategory = {
+      id: 3,
+      name: "Door Hangers",
+      slug: "door-hangers",
+      description: null,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    } as ProductCategory;
+
+    const doorHangerProduct = (
+      id: number,
+      slug: string,
+      name: string,
+      skuId: string,
+      basePrice: number
+    ) =>
+      ({
+        id,
+        name,
+        slug,
+        sinaLiteProductId: skuId,
+        category: 3,
+        basePrice,
+        markup: 1.9,
+        minQuantity: 100,
+        maxQuantity: 100000,
+        active: true,
+        image: null,
+        description: null,
+        paperFinish: "14pt + AQ",
+        optionGroups: [
+          {
+            group: "size",
+            label: "Size",
+            values: [
+              { optionId: 36, value: "8.5 x 3.5" },
+              { optionId: 42, value: "4.25 x 11" },
+            ],
+          },
+          {
+            group: "Stock",
+            label: "Printed Sides",
+            values: [
+              { optionId: 30, value: "Front only" },
+              { optionId: 31, value: "Front and Back" },
+            ],
+          },
+          {
+            group: "Coating",
+            label: "Coating",
+            values: [{ optionId: 133, value: "Gloss AQ" }],
+          },
+          {
+            group: "Bindery",
+            label: "Bindery",
+            values: [{ optionId: 220, value: "1.25 Hole and Slit" }],
+          },
+          {
+            group: "qty",
+            label: "Quantity",
+            values: [{ optionId: 7, value: "100" }],
+          },
+        ],
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      }) as unknown as Product;
+
+    const doorHangers = [
+      doorHangerProduct(
+        31,
+        "door-hangers-14pt-aq",
+        "Door Hangers 14PT + AQ",
+        "69",
+        104.82
+      ),
+      doorHangerProduct(
+        32,
+        "door-hangers-14pt-uv-high-gloss",
+        "Door Hangers 14PT + UV (High Gloss)",
+        "70",
+        88.48
+      ),
+      doorHangerProduct(
+        33,
+        "door-hangers-14pt-matte-finish",
+        "Door Hangers 14PT + Matte Finish",
+        "71",
+        59.64
+      ),
+      doorHangerProduct(
+        34,
+        "door-hangers-13pt-enviro-uncoated",
+        "Door Hangers 13PT Enviro Uncoated",
+        "72",
+        80.65
+      ),
+    ];
+
+    vi.mocked(getActiveCategories).mockResolvedValue([
+      businessCardsCategory,
+      doorHangersCategory,
+    ]);
+    vi.mocked(getActiveProducts).mockResolvedValue([
+      businessCardProduct,
+      ...doorHangers,
+    ]);
+    vi.mocked(getActiveProductsByCategory).mockImplementation(
+      async (slug: string) => (slug === "door-hangers" ? doorHangers : [])
+    );
+
+    const element = await Category({
+      params: Promise.resolve({ category: "door-hangers" }),
+    });
+    render(element);
+
+    // H1 + kit hero photo for the new category.
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Door Hangers printed in Toronto",
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByAltText("Door Hangers printed by Gemprint")
+    ).toHaveAttribute("src", "/images/category-door-hangers.webp");
+
+    // Each product card shows its own door-hanger photo and the 1.9-markup
+    // from-price (59.64 × 1.9 = 113.32 → $113; at the 1.6 default it would be $95).
+    const productsSection = screen.getByRole("region", {
+      name: "Explore door hangers",
+    });
+    const expectations: [string, string, string][] = [
+      ["Door Hangers 14PT + AQ", "door-hangers-14pt-aq", "From $199"],
+      [
+        "Door Hangers 14PT + UV (High Gloss)",
+        "door-hangers-14pt-uv-high-gloss",
+        "From $168",
+      ],
+      [
+        "Door Hangers 14PT + Matte Finish",
+        "door-hangers-14pt-matte-finish",
+        "From $113",
+      ],
+      [
+        "Door Hangers 13PT Enviro Uncoated",
+        "door-hangers-13pt-enviro-uncoated",
+        "From $153",
+      ],
+    ];
+    for (const [name, slug, price] of expectations) {
+      const cardLink = within(productsSection).getByRole("link", {
+        name: new RegExp(name.replace(/[+()]/g, "\\$&")),
+      });
+      expect(within(cardLink).getByText(price)).toBeInTheDocument();
+      expect(within(cardLink).getByAltText(name)).toHaveAttribute(
+        "src",
+        `/images/products/${slug}.webp`
+      );
+      expect(cardLink.getAttribute("href")).toMatch(
+        new RegExp(`^/print-products/door-hangers/${slug}\\?config=`)
+      );
+    }
+    expect(within(productsSection).queryByText("From $95")).toBeNull();
+  });
 });

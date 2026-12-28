@@ -333,6 +333,24 @@ describe("buildCatalog", () => {
     expect(catalog[0].featured).toBe(true);
     expect(catalog[2].featured).toBe(false);
   });
+
+  it("sorts door hangers into the more-products group with its blurb", () => {
+    const categories = [
+      category(1, "business-cards", "Business Cards"),
+      category(2, "door-hangers", "Door Hangers"),
+    ];
+    const products = [
+      product(10, { category: 1 }),
+      product(11, { category: 2, slug: "door-hangers-14pt-aq" }),
+    ];
+    const catalog = buildCatalog({ categories, products });
+    expect(catalog.map((c) => c.slug)).toEqual([
+      "business-cards",
+      "door-hangers",
+    ]);
+    expect(catalog[1].featured).toBe(false);
+    expect(catalog[1].blurb).toBe("Doorknob cut-outs, full colour");
+  });
 });
 
 describe("buildQuickQuoteProducts", () => {
