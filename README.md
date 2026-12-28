@@ -1467,8 +1467,11 @@ An automated Playwright suite (`e2e/`) exercises the storefront, checkout,
 payments and the operator order-status/email-log flow against the staging
 deployment. It is **staging-only by construction** — the Playwright config
 hard-refuses any host other than `staging.gemprint.ca` (never production
-`gemprint.ca`), and the GitHub workflow only triggers on pushes to `develop` and
-manual dispatch (never `main` / PRs).
+`gemprint.ca`), and the GitHub workflow only triggers on the `develop -> main`
+promotion pull request and manual dispatch (never pushes to `develop`, and a job
+level guard skips any PR whose head is not `develop`). Merging `develop` into
+`main` therefore requires the suite to be green; merges into `develop` deploy
+staging without running the suite.
 
 **Staging-only safety rules.**
 
@@ -1528,11 +1531,15 @@ to one address while the `email-log` row keeps the intended customer as
 asserts `payment-receipt`, `shipped-tracking` and `order-cancelled` rows reach
 `sent` when enabled+redirected, or `skipped` when the switch is off.
 
-**Freshness wait.** The CI workflow waits (bounded) for the deployment serving
-staging to report the triggering commit before running the suite: the public
-`GET /api/e2e/commit` probe returns the Vercel-injected `VERCEL_GIT_COMMIT_SHA`,
-and `scripts/wait-for-staging-deploy.mjs` polls it (with the bypass header)
-until it equals `github.sha`, so a stale deployment is never silently tested.
+**Freshness wait.** The CI workflow waits (bounded, ~10 minutes) for the
+deployment serving staging to report the commit under test before running the
+suite: the public `GET /api/e2e/commit` probe returns the Vercel-injected
+`VERCEL_GIT_COMMIT_SHA`, and `scripts/wait-for-staging-deploy.mjs` polls it
+(with the bypass header) until it equals the expected commit — the PR head SHA
+for the promotion PR (not `github.sha`, which on a `pull_request` event is the
+synthetic merge commit), or `github.sha` for manual dispatch — so a stale
+deployment is never silently tested and a missing deploy fails the promotion PR
+instead of hanging.
 
 **PayPal (manual checklist).** The PayPal sandbox flow is configured on
 staging but not automated (the sandbox approval pages drive a captcha and a

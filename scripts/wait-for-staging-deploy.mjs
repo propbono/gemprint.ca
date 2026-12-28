@@ -1,10 +1,11 @@
 // Waits (bounded) until the staging deployment serving E2E_BASE_URL reports the
-// triggering commit, so the E2E suite never silently tests a stale deployment.
+// commit under test, so the E2E suite never silently tests a stale deployment.
 //
 // Freshness is detected through the public `/api/e2e/commit` probe, which
 // returns the Vercel-injected `VERCEL_GIT_COMMIT_SHA` of the deployment. The
-// script polls until that SHA equals EXPECTED_COMMIT_SHA (the GitHub commit
-// that triggered the run) or the attempt budget is exhausted.
+// script polls until that SHA equals EXPECTED_COMMIT_SHA (for the develop ->
+// main promotion PR that is the PR head SHA, which is what deploys staging) or
+// the attempt budget is exhausted.
 //
 // Environment:
 //   E2E_BASE_URL            staging URL (default https://staging.gemprint.ca)
