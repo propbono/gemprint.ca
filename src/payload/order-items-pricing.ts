@@ -364,7 +364,7 @@ function incomingDiscount(
 ): DiscountInput {
   const hasType = data.discountType !== undefined;
   const hasValue = data.discountValue !== undefined;
-  if (!hasType && !hasValue) {
+  if (!(hasType || hasValue)) {
     return { present: false, type: "none", value: 0 };
   }
   return {

@@ -541,7 +541,8 @@ describe("paypalProvider.start", () => {
             requestId: headers["PayPal-Request-Id"],
             value,
           });
-          const id = created.length === 1 ? "PAYPAL-ORDER-OLD" : "PAYPAL-ORDER-NEW";
+          const id =
+            created.length === 1 ? "PAYPAL-ORDER-OLD" : "PAYPAL-ORDER-NEW";
           return jsonResponse({
             id,
             status: "CREATED",
@@ -588,7 +589,13 @@ describe("paypalProvider.start", () => {
         updatedAt: "2027-01-01T00:01:00Z",
         paymentProvider: "paypal",
         paymentReference: "PAYPAL-ORDER-OLD",
-        totals: { subtotal: 133.5, discount: 16.59, tax: 15.2, shipping: 0, total: 132.11 },
+        totals: {
+          subtotal: 133.5,
+          discount: 16.59,
+          tax: 15.2,
+          shipping: 0,
+          total: 132.11,
+        },
       }),
       { requestOrigin: "https://gemprint.ca" }
     );
@@ -708,9 +715,17 @@ describe("paypalProvider.start", () => {
     );
 
     const contentA = {
-      totals: { subtotal: 133.5, discount: 16.59, tax: 15.2, shipping: 0, total: 132.11 },
+      totals: {
+        subtotal: 133.5,
+        discount: 16.59,
+        tax: 15.2,
+        shipping: 0,
+        total: 132.11,
+      },
     };
-    const contentB = { totals: { subtotal: 133.5, tax: 17.36, shipping: 0, total: 150.86 } };
+    const contentB = {
+      totals: { subtotal: 133.5, tax: 17.36, shipping: 0, total: 150.86 },
+    };
 
     await paypalProvider.start(
       makeOrder({ ...contentA, updatedAt: "2027-01-01T00:00:00Z" }),

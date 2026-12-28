@@ -357,8 +357,8 @@ validation for fields inside a hidden section.
 `paymentGross`, `paymentFee`, `paidAt`, derived `totals.subtotal` / `discount` /
 `tax` / `total`, `statusBeforeHold`, `createdBy`, and the per-item
 `sinaLiteOrderId` / `sinaLiteStatus`. `preserveReadOnlyOrderFields`
-(`src/payload/order-items-pricing.ts`) restores any missing/cleared read-only
-value from the existing document on update, so an admin save never wipes
+(`src/payload/order-items-pricing.ts`) restores any missing/cleared value from
+its preserved read-only field list on update, so an admin save never wipes that
 Wave/payment/system data. The operator-editable discount inputs
 (`discountType` / `discountValue` / `discountReason`) are deliberately not in
 that list, so they are never clobbered on update; only the computed
@@ -452,8 +452,9 @@ discounted** and is always added after the discount.
 - HST 13% is charged on `(subtotal − discount + shipping)`; total =
   `subtotal − discount + tax + shipping`, clamped so it never goes negative
   (discount capped at the subtotal).
-- `discountValue` is validated: negative, non-numeric and percent > 100 are
-  rejected with a field error; `none` ignores a stray value.
+- `discountValue` is validated: a missing value (when a type is chosen),
+  negative, non-numeric and percent > 100 are rejected with a field error;
+  `none` ignores a stray value.
 The computed amount is persisted as `totals.discount` and shown anywhere order
 totals appear — the admin order view, the customer account order detail page,
 the checkout confirmation page and the order-confirmation / invoice-ready
@@ -872,8 +873,14 @@ of the Checkout line items always equals `order.totals.total`. Stripe
 **Automatic Tax is disabled** (`automatic_tax: { enabled: false }`) because the
 server already adds the HST line item — leaving it on would add a second 13%.
 The session carries `metadata.orderId` / `metadata.orderNumber` /
-`metadata.brand: "gemprint"` and an idempotency key `order-<orderId>` so a
-double click cannot create two sessions. The customer is redirected to
+`metadata.brand: "gemprint"` / `metadata.checkoutFingerprint`. A still-open
+session recorded in `paymentReference` is reused when its fingerprint, order id,
+amount and currency all match the current order, so a double click cannot create
+two sessions; otherwise a fresh session is minted with an idempotency key
+scoped to the order content, revision and prior attempt
+(`order-<orderId>-<sha256>`), the stale previous session is expired best-effort,
+and the discount coupon is created with `order-<orderId>-discount-<cents>`. The
+customer is redirected to
 `session.url`, then back to `/checkout/confirmation?order=<orderNumber>` on
 success (or `/checkout/confirmation?order=<orderNumber>&cancelled=1` on
 cancel, which offers a "Pay now" retry). On return the confirmation page
@@ -946,10 +953,15 @@ or bank credentials touch this server. There is no PayPal SDK dependency: the
 server calls PayPal's REST API with native `fetch`, `POST /v1/oauth2/token`
 (`grant_type=client_credentials`, HTTP Basic with `PAYPAL_CLIENT_ID` /
 `PAYPAL_CLIENT_SECRET`) and then `POST /v2/checkout/orders` with an idempotency
-key `order-<orderId>`. The order amount is built **only** from the
+key scoped to the order content, revision and prior attempt
+(`order-<orderId>-<sha256>`). The order amount is built **only** from the
 server-computed `order.totals.total` (formatted 2dp, CAD), with
 `purchase_units[0].custom_id = String(order.id)` and `invoice_id =
-order.orderNumber`. The PayPal Order id is stored in `paymentReference` with
+order.orderNumber`. When `paymentReference` already holds a PayPal Order for
+this order, that Order is reused only if PayPal still reports it `CREATED` and
+its `custom_id`/`invoice_id`, currency and amount match the current order; an
+edited order mints a fresh Order instead of replaying a stale approve link.
+The PayPal Order id is stored in `paymentReference` with
 `paymentProvider: "paypal"` and `paymentStatus: "pending"` — but only while the
 order is still `unpaid`/`pending` (the conditional pending write in
 `src/lib/payments/providers/pending-write.ts`); an order that is already paid,
@@ -1139,8 +1151,9 @@ explicit error — never a silently truncated number list — is returned if the
 **Creating the invoice (operator, idempotent).** The order edit view's sidebar
 "Wave invoice" panel calls the operator-only `POST /api/orders/:id/wave-invoice`
 endpoint, which resolves (or creates) the Wave customer by email, creates a
-`SAVED` invoice with one line per checkout line plus the design-service and
-delivery lines (HST 13% on each), and stores the invoice id/number/URLs on the
+`SAVED` invoice with one line per checkout line plus the design-service, the
+negative `Discount` line (when the order has an order-level discount) and the
+delivery line (HST 13% on each), and stores the invoice id/number/URLs on the
 order. **Wave does not email invoices by default**: `sendEmail` defaults to
 `false`, so `invoiceSend` is never called unless an operator explicitly turns
 the checkbox on (and the Wave business has `emailSendEnabled`). Gemprint sends

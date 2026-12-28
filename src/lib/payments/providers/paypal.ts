@@ -147,9 +147,7 @@ function isReusableOpenPaypalOrder(
   expectedAmount: string
 ): boolean {
   if (data.status !== "CREATED") return false;
-  const units = Array.isArray(data.purchase_units)
-    ? data.purchase_units
-    : [];
+  const units = Array.isArray(data.purchase_units) ? data.purchase_units : [];
   const unit = units[0];
   if (!unit || typeof unit !== "object") return false;
   const customId =
@@ -261,8 +259,7 @@ async function start(
       previousReference
     );
     if (existing && isReusableOpenPaypalOrder(existing, order, amountValue)) {
-      paypalOrderId =
-        typeof existing.id === "string" ? existing.id.trim() : "";
+      paypalOrderId = typeof existing.id === "string" ? existing.id.trim() : "";
       approveUrl = approveUrlFromLinks(existing.links);
     }
   }
