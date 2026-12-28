@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   getMyOrderByNumber: vi.fn(),
   reconcileStripeCheckoutSession: vi.fn(),
   reconcilePaypalOrder: vi.fn(),
+  latestPaypalAttemptDeclined: vi.fn(),
   refresh: vi.fn(),
 }));
 
@@ -25,6 +26,9 @@ vi.mock("@/lib/payments/providers/paypal-reconcile", () => ({
 }));
 vi.mock("next/image", () => ({
   default: () => null,
+}));
+vi.mock("@/lib/payments/paypal-attempt-state", () => ({
+  latestPaypalAttemptDeclined: mocks.latestPaypalAttemptDeclined,
 }));
 vi.mock("@/lib/customer-auth", () => ({
   getCurrentCustomer: mocks.getCurrentCustomer,
@@ -73,6 +77,7 @@ beforeEach(() => {
   mocks.getCurrentCustomer.mockResolvedValue(CUSTOMER);
   mocks.reconcileStripeCheckoutSession.mockResolvedValue("pending");
   mocks.reconcilePaypalOrder.mockResolvedValue("pending");
+  mocks.latestPaypalAttemptDeclined.mockResolvedValue(false);
 });
 
 afterEach(() => {
@@ -297,6 +302,134 @@ describe("checkout confirmation — PayPal return capture/reconciliation", () =>
       pending,
       "PAYPAL-ORDER-1"
     );
+  });
+});
+
+describe("checkout confirmation — declined PayPal attempt retry", () => {
+  function stubPaypalEnv() {
+    vi.stubEnv("PAYPAL_CLIENT_ID", "paypal_client_id");
+    vi.stubEnv("PAYPAL_CLIENT_SECRET", "paypal_client_secret");
+    vi.stubEnv("PAYPAL_WEBHOOK_ID", "paypal_webhook_id");
+    vi.stubEnv("PAYMENTS_ENABLED", "");
+    vi.stubEnv("PAYPAL_PAYMENTS_ENABLED", "");
+  }
+
+  function pendingPaypalOrder(overrides: Partial<Order> = {}): Order {
+    return fakeOrder({
+      id: 5,
+      orderNumber: "GEM-1533",
+      paymentProvider: "paypal",
+      paymentStatus: "pending",
+      paymentReference: "PAYPAL-ORDER-1",
+      ...overrides,
+    });
+  }
+
+  it("shows the failure state and offers a retry for a declined PayPal attempt", async () => {
+    stubPaypalEnv();
+    mocks.latestPaypalAttemptDeclined.mockResolvedValue(true);
+
+    await renderPage(pendingPaypalOrder());
+
+    expect(document.body).toHaveTextContent(
+      /your payment could not be completed/i
+    );
+    expect(document.body).toHaveTextContent(/you can try again/i);
+    expect(
+      screen.getByRole("button", { name: /stub pay now/i })
+    ).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(
+      /confirming your payment with paypal/i
+    );
+  });
+
+  it("keeps the confirming state without a retry while the latest attempt is not declined", async () => {
+    stubPaypalEnv();
+    mocks.latestPaypalAttemptDeclined.mockResolvedValue(false);
+
+    await renderPage(pendingPaypalOrder());
+
+    expect(document.body).toHaveTextContent(
+      /confirming your payment with paypal/i
+    );
+    expect(
+      screen.queryByRole("button", { name: /stub pay now/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it.each(["paid", "refunded", "failed"] as const)(
+    "never offers a retry for a %s PayPal order even when an attempt is declined",
+    async (paymentStatus) => {
+      stubPaypalEnv();
+      mocks.latestPaypalAttemptDeclined.mockResolvedValue(true);
+
+      await renderPage(pendingPaypalOrder({ paymentStatus }));
+
+      expect(
+        screen.queryByRole("button", { name: /stub pay now/i })
+      ).not.toBeInTheDocument();
+    }
+  );
+});
+
+describe("checkout confirmation — failed payment", () => {
+  it("hides the retry button and points the customer to support", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+    vi.stubEnv("PAYMENTS_ENABLED", "");
+    vi.stubEnv("STRIPE_PAYMENTS_ENABLED", "");
+    await renderPage(
+      fakeOrder({
+        id: 6,
+        orderNumber: "GEM-1534",
+        paymentProvider: "stripe",
+        paymentStatus: "failed",
+      })
+    );
+
+    expect(document.body).toHaveTextContent(
+      /your payment could not be completed/i
+    );
+    expect(document.body).toHaveTextContent(/orders@gemprint\.ca/i);
+    expect(
+      screen.queryByRole("button", { name: /stub pay now/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides Interac instructions for a failed Interac order", async () => {
+    await renderPage(
+      fakeOrder({
+        id: 7,
+        orderNumber: "GEM-1535",
+        paymentProvider: "interac",
+        paymentStatus: "failed",
+      })
+    );
+
+    expect(document.body).toHaveTextContent(
+      /your payment could not be completed/i
+    );
+    expect(
+      screen.queryByRole("region", { name: /pay by interac e-transfer/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/maimuna\.gabeyre@gemprint\.ca/)
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides Interac instructions for a refunded Interac order", async () => {
+    await renderPage(
+      fakeOrder({
+        id: 8,
+        orderNumber: "GEM-1536",
+        paymentProvider: "interac",
+        paymentStatus: "refunded",
+      })
+    );
+
+    expect(document.body).toHaveTextContent(/refunded/i);
+    expect(
+      screen.queryByRole("region", { name: /pay by interac e-transfer/i })
+    ).not.toBeInTheDocument();
   });
 });
 

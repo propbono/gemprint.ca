@@ -1,4 +1,5 @@
 import { sendOrderCancelled, sendOrderShipped } from "@/lib/emails";
+import { isEmailLogWriteError } from "@/lib/emails/email-log";
 import { sanitizeEmailError } from "@/lib/emails/resend-client";
 import type { Order } from "@/payload-types";
 import type { CollectionAfterChangeHook } from "payload";
@@ -15,8 +16,20 @@ import type { CollectionAfterChangeHook } from "payload";
  *
  * Every other status (`in_production`, `delivered`, `on_hold`, `paid`, `quote`)
  * and every ordinary edit to an already-shipped/cancelled order stays silent.
- * Everything is wrapped in try/catch and the hook always returns `doc`, so an
- * email problem can never fail the order update.
+ * Everything is wrapped in try/catch and the hook returns `doc` for email
+ * failures, so a send problem never fails the order update. The one exception
+ * is `EmailLogWriteError`: a failed `email-log` write inside this hook's
+ * transaction has already rolled that transaction back, so the hook rethrows
+ * to fail the update loudly instead of reporting an unpersisted status change
+ * as success.
+ *
+ * `req` is forwarded to the notifiers on purpose: this hook runs inside the
+ * order update's transaction, which holds a row lock on the order. The
+ * `email-log` writes therefore have to join that transaction (same connection)
+ * — opening a second connection makes the `email_log.order_id -> orders.id`
+ * foreign-key check wait on the lock the still-open transaction holds, which
+ * deadlocks the request until the serverless function times out (a Vercel 504
+ * on every transition into `shipped` / `cancelled`).
  */
 
 type SkipContext = { skipOrderEmails?: unknown };
@@ -47,11 +60,12 @@ export const sendOrderStatusEmails: CollectionAfterChangeHook<Order> = async ({
 
     const payload = req.payload;
     if (next === "shipped" && previous !== "shipped") {
-      await sendOrderShipped(payload, doc);
+      await sendOrderShipped(payload, doc, { req });
     } else if (next === "cancelled" && previous !== "cancelled") {
-      await sendOrderCancelled(payload, doc);
+      await sendOrderCancelled(payload, doc, { req });
     }
   } catch (error) {
+    if (isEmailLogWriteError(error)) throw error;
     try {
       req?.payload?.logger?.warn?.(
         `[emails] order status email failed: ${sanitizeEmailError(error)}`

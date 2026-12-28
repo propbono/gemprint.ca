@@ -206,6 +206,9 @@ export interface Customer {
   updatedAt: string;
   createdAt: string;
   email: string;
+  emailVerified?: boolean | null;
+  emailVerificationToken?: string | null;
+  emailVerificationExpiration?: string | null;
   resetPasswordToken?: string | null;
   resetPasswordExpiration?: string | null;
   salt?: string | null;
@@ -634,9 +637,29 @@ export interface PaymentEvent {
    */
   orderId?: string | null;
   /**
+   * The provider's payment reference (e.g. PayPal capture id), when present.
+   */
+  reference?: string | null;
+  /**
+   * The provider-reported gross amount for the attempt, when present.
+   */
+  gross?: number | null;
+  /**
+   * The provider-reported currency (lowercased), when present.
+   */
+  currency?: string | null;
+  /**
+   * The normalized outcome (paid, failed, ignored, refunded).
+   */
+  outcome?: string | null;
+  /**
    * When the webhook was received.
    */
   receivedAt: string;
+  /**
+   * Claimed while the outcome is being applied; applied once the order mutation commits; recorded for a terminal non-paid outcome.
+   */
+  status: 'claimed' | 'applied' | 'recorded';
   updatedAt: string;
   createdAt: string;
 }
@@ -834,6 +857,9 @@ export interface CustomersSelect<T extends boolean = true> {
   updatedAt?: T;
   createdAt?: T;
   email?: T;
+  emailVerified?: T;
+  emailVerificationToken?: T;
+  emailVerificationExpiration?: T;
   resetPasswordToken?: T;
   resetPasswordExpiration?: T;
   salt?: T;
@@ -1044,7 +1070,12 @@ export interface PaymentEventsSelect<T extends boolean = true> {
   eventId?: T;
   type?: T;
   orderId?: T;
+  reference?: T;
+  gross?: T;
+  currency?: T;
+  outcome?: T;
   receivedAt?: T;
+  status?: T;
   updatedAt?: T;
   createdAt?: T;
 }

@@ -1,14 +1,14 @@
-import { getPayload } from "payload";
 import Stripe from "stripe";
-import config from "../../../../payload.config";
 import { stripeEnabled } from "../enabled";
 import type {
   NormalizedPaymentEvent,
   PaymentOrder,
+  PaymentOutcome,
   PaymentProvider,
   PaymentStartContext,
   PaymentStartResult,
 } from "../types";
+import { type PendingClaimOutcome, claimPendingOrder } from "./pending-write";
 
 /**
  * Stripe Checkout provider — the hosted Checkout Session rail (SAQ A).
@@ -21,9 +21,12 @@ import type {
  * must equal `order.totals.total` (asserted before we mint a session).
  *
  * Webhook handling verifies the `Stripe-Signature` header against the raw
- * request body with `stripe.webhooks.constructEvent` and reduces
- * `checkout.session.completed` / `checkout.session.async_payment_succeeded`
- * to a `NormalizedPaymentEvent` for the shared webhook router.
+ * request body with `stripe.webhooks.constructEvent` and reduces the
+ * Checkout Session events (`checkout.session.completed`,
+ * `checkout.session.async_payment_succeeded`,
+ * `checkout.session.async_payment_failed`, `checkout.session.expired`) and
+ * `payment_intent.payment_failed` to a `NormalizedPaymentEvent` for the
+ * shared webhook router.
  *
  * Hosted Checkout post-payment messaging: after a successful card payment the
  * browser waits a few seconds while Stripe redirects back to `success_url`, so
@@ -33,6 +36,11 @@ import type {
  * no arbitrary clickable link or button); Stripe renders its own "return to
  * merchant" control, and a custom clickable post-payment link/button would
  * require switching to embedded Checkout in a future task.
+ *
+ * `start()` records the pending state on the order only while the order is
+ * still `unpaid` or `pending` (`pending-write.ts`): if the order has already
+ * been paid, refunded or failed, nothing is written, the freshly created
+ * session is expired best-effort, and the start fails with the generic error.
  */
 
 export const STRIPE_PROVIDER_ID = "stripe";
@@ -168,22 +176,28 @@ function resolveOrigin(
 async function persistPending(
   order: PaymentOrder,
   sessionId: string
-): Promise<boolean> {
+): Promise<PendingClaimOutcome> {
+  return claimPendingOrder({
+    orderId: order.id,
+    providerId: STRIPE_PROVIDER_ID,
+    paymentReference: sessionId,
+  });
+}
+
+/**
+ * Best-effort expiry of a Checkout Session we must not leave payable (the
+ * pending claim was rejected because the order is already
+ * paid/refunded/failed). A failure here changes nothing: no pending state was
+ * written and the caller still returns its generic start error.
+ */
+async function expireSessionBestEffort(
+  stripe: Stripe,
+  sessionId: string
+): Promise<void> {
   try {
-    const payload = await getPayload({ config });
-    await payload.update({
-      collection: "orders",
-      id: order.id,
-      overrideAccess: true,
-      data: {
-        paymentProvider: STRIPE_PROVIDER_ID,
-        paymentStatus: "pending",
-        paymentReference: sessionId,
-      },
-    });
-    return true;
+    await stripe.checkout.sessions.expire(sessionId);
   } catch {
-    return false;
+    // Swallowed by design — the start already fails with a generic error.
   }
 }
 
@@ -245,6 +259,16 @@ async function start(
         },
         payment_intent_data: {
           statement_descriptor_suffix: statementDescriptorSuffix(),
+          // The PaymentIntent Stripe mints for this Session needs the same
+          // order identity so a `payment_intent.payment_failed` webhook can be
+          // matched back to the order. Checkout does NOT copy the Session
+          // metadata onto the PaymentIntent, so it is set explicitly here and
+          // only here is it trustworthy as order identity.
+          metadata: {
+            orderId: String(order.id),
+            orderNumber: order.orderNumber,
+            brand: "gemprint",
+          },
         },
       },
       {
@@ -265,10 +289,18 @@ async function start(
     };
   }
 
-  const stored = await persistPending(order, session.id);
-  if (!stored) {
-    // The session exists but we could not record it on the order. The
-    // idempotency key (`order-<id>`) makes a retry return this same session.
+  const claim = await persistPending(order, session.id);
+  if (claim !== "claimed") {
+    // The pending write is conditional (see `pending-write.ts`): a rejected
+    // claim means the order is already paid/refunded/failed, so nothing was
+    // written and no paid reference was clobbered. The session we just created
+    // is never handed to the browser on this path, and we expire it anyway so
+    // it cannot stay payable. `failed` (a database error) keeps the session:
+    // the `order-<id>` idempotency key makes a retry return this same session,
+    // which must still be usable.
+    if (claim === "rejected") {
+      await expireSessionBestEffort(stripe, session.id);
+    }
     return {
       kind: "error",
       message: "We could not start your payment — please try again.",
@@ -322,34 +354,63 @@ async function verifyAndParseWebhook(
 /**
  * Reduce a verified Stripe event to the provider-neutral webhook shape.
  *
+ * Paid path:
  * - `checkout.session.completed` / `checkout.session.async_payment_succeeded`
  *   with `payment_status === "paid"` AND our `metadata.orderId` AND
  *   `metadata.brand === "gemprint"` reduce to a `paid` outcome; gross is the
  *   session total in dollars (`amount_total / 100`) and must reconcile
  *   against the order in `markOrderPaid`.
- * - Those event types with any other `payment_status`, or with no
- *   `metadata.orderId`, or without our `metadata.brand` marker (e.g. another
- *   site's sessions on the shared Stripe account), reduce to an `ignored`
- *   outcome (a valid, signed event we deliberately do not act on, answered
- *   200 by the router).
- * - Every other event type is `ignored` (recorded for the audit trail, never
- *   applied).
+ *
+ * Non-paid path (recorded for the audit trail, never `paid`, never applied):
+ * - `checkout.session.async_payment_failed` and `checkout.session.expired`
+ *   carrying our trusted order identity reduce to a `failed` outcome.
+ * - `payment_intent.payment_failed` carrying our trusted order identity (set
+ *   via the Session's `payment_intent_data.metadata` in `start()` — Checkout
+ *   does NOT copy Session metadata onto the PaymentIntent) reduces to a
+ *   `failed` outcome.
+ *
+ * The failure events reduce to `failed` ONLY when the same brand/order-id
+ * validation as the paid path passes (`metadata.orderId` non-empty AND
+ * `metadata.brand === "gemprint"`); a failure event with missing or
+ * untrusted metadata (e.g. another site on the shared Stripe account) is
+ * `ignored`. The raw `event.type` is always kept for the audit trail, so the
+ * recorded `type` distinguishes `async_payment_failed` / `expired` /
+ * `payment_failed` even though they all share the `failed` outcome.
+ *
+ * Every other event type is `ignored` (recorded, never applied).
  *
  * Order identity comes ONLY from the metadata `start()` sets
  * (`metadata.orderId` + `metadata.brand`) — never from `client_reference_id`,
  * which other integrations on the shared account use for their own ids. The
  * provider reference is the payment intent id (falling back to the session
- * id).
+ * id, or the event id for a payment-intent failure without one).
  */
 export function normalizeStripeEvent(
   event: Stripe.Event
 ): NormalizedPaymentEvent | null {
-  const session =
-    event.type === "checkout.session.completed" ||
-    event.type === "checkout.session.async_payment_succeeded"
-      ? (event.data.object as Stripe.Checkout.Session | null)
-      : null;
+  const object = event.data.object as
+    | Stripe.Checkout.Session
+    | Stripe.PaymentIntent
+    | null;
 
+  if (event.type === "payment_intent.payment_failed") {
+    return normalizePaymentIntentFailure(
+      event,
+      object as Stripe.PaymentIntent | null
+    );
+  }
+
+  if (!STRIPE_CHECKOUT_EVENT_TYPES.has(event.type)) {
+    return {
+      provider: STRIPE_PROVIDER_ID,
+      eventId: event.id,
+      reference: event.id,
+      outcome: "ignored",
+      rawType: event.type,
+    };
+  }
+
+  const session = object as Stripe.Checkout.Session | null;
   if (!session) {
     return {
       provider: STRIPE_PROVIDER_ID,
@@ -360,15 +421,7 @@ export function normalizeStripeEvent(
     };
   }
 
-  const rawOrderId = session.metadata?.orderId;
-  const rawBrand = session.metadata?.brand;
-  const orderId =
-    typeof rawOrderId === "string" &&
-    rawOrderId.trim() !== "" &&
-    typeof rawBrand === "string" &&
-    rawBrand.trim() === "gemprint"
-      ? rawOrderId.trim()
-      : null;
+  const orderId = gemprintOrderIdFromMetadata(session.metadata);
   const paymentIntentId =
     typeof session.payment_intent === "string"
       ? session.payment_intent
@@ -388,9 +441,82 @@ export function normalizeStripeEvent(
     eventId: event.id,
     ...(orderId ? { orderId } : {}),
     reference,
-    outcome: orderId && session.payment_status === "paid" ? "paid" : "ignored",
+    outcome: sessionOutcome(event.type, session, orderId),
     gross,
     currency,
+    rawType: event.type,
+  };
+}
+
+/** Checkout Session event types this provider reduces to a real outcome. */
+const STRIPE_CHECKOUT_EVENT_TYPES = new Set<string>([
+  "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",
+  "checkout.session.async_payment_failed",
+  "checkout.session.expired",
+]);
+
+/**
+ * The trusted Gemprint order id from provider metadata, or `null` when the
+ * metadata is missing or does not carry our `orderId` + `brand: "gemprint"`
+ * markers (the same validation the paid path uses).
+ */
+function gemprintOrderIdFromMetadata(
+  metadata: { [key: string]: string } | null | undefined
+): string | null {
+  const rawOrderId = metadata?.orderId;
+  const rawBrand = metadata?.brand;
+  if (
+    typeof rawOrderId === "string" &&
+    rawOrderId.trim() !== "" &&
+    typeof rawBrand === "string" &&
+    rawBrand.trim() === "gemprint"
+  ) {
+    return rawOrderId.trim();
+  }
+  return null;
+}
+
+/**
+ * The outcome for a recognised Checkout Session event: only the paid types
+ * can reduce to `paid`, and only the failure types reduce to `failed` (and
+ * only when they carry our trusted order id — a foreign failure stays
+ * `ignored`).
+ */
+function sessionOutcome(
+  eventType: string,
+  session: Stripe.Checkout.Session,
+  orderId: string | null
+): PaymentOutcome {
+  if (
+    eventType === "checkout.session.async_payment_failed" ||
+    eventType === "checkout.session.expired"
+  ) {
+    return orderId ? "failed" : "ignored";
+  }
+  return orderId && session.payment_status === "paid" ? "paid" : "ignored";
+}
+
+/**
+ * Reduce `payment_intent.payment_failed` to a `failed` outcome when the
+ * intent carries our trusted order identity (set via
+ * `payment_intent_data.metadata`), else `ignored`. Never `paid`.
+ */
+function normalizePaymentIntentFailure(
+  event: Stripe.Event,
+  intent: Stripe.PaymentIntent | null
+): NormalizedPaymentEvent {
+  const orderId = gemprintOrderIdFromMetadata(intent?.metadata);
+  const reference =
+    typeof intent?.id === "string" && intent.id.trim() !== ""
+      ? intent.id
+      : event.id;
+  return {
+    provider: STRIPE_PROVIDER_ID,
+    eventId: event.id,
+    ...(orderId ? { orderId } : {}),
+    reference,
+    outcome: orderId ? "failed" : "ignored",
     rawType: event.type,
   };
 }

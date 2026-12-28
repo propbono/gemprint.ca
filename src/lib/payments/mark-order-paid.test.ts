@@ -2,11 +2,19 @@ import type { Order } from "@/payload-types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { markOrderPaid } from "./mark-order-paid";
 
-const mocks = vi.hoisted(() => ({ getPayload: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  getPayload: vi.fn(),
+  claimOrderPaid: vi.fn(),
+}));
 
 vi.mock("payload", async (importOriginal) => {
   const actual = await importOriginal<typeof import("payload")>();
   return { ...actual, getPayload: mocks.getPayload };
+});
+
+vi.mock("./claim-order-paid", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./claim-order-paid")>();
+  return { ...actual, claimOrderPaid: mocks.claimOrderPaid };
 });
 
 function fakeOrder(overrides: Partial<Order> = {}): Order {
@@ -25,25 +33,34 @@ function fakeOrder(overrides: Partial<Order> = {}): Order {
   } as Order;
 }
 
-function makePayload(order: Order | null) {
-  const calls = { update: [] as Array<{ data: Record<string, unknown> }> };
-  const payload = {
-    findByID: vi.fn(async () => order),
-    update: vi.fn(async (args: { data: Record<string, unknown> }) => {
-      calls.update.push(args);
-      return { ...(order ?? fakeOrder()), ...args.data } as Order;
-    }),
-  };
-  return { payload, calls };
+/** The persisted row after a winning claim: paid, quote -> paid jobStatus. */
+function paidOrderFor(order: Order): Order {
+  return {
+    ...order,
+    jobStatus: order.jobStatus === "quote" ? "paid" : order.jobStatus,
+    paymentStatus: "paid",
+  } as Order;
 }
 
-describe("markOrderPaid", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
+/**
+ * `findByID` returns the given (pre-claim) row first, then the paid row for
+ * the winner/loser re-read, matching the real flow: initial read -> claim ->
+ * re-read of the persisted state.
+ */
+function makePayload(order: Order | null) {
+  const paid = order ? paidOrderFor(order) : null;
+  const findByID = vi.fn().mockResolvedValueOnce(order).mockResolvedValue(paid);
+  return { payload: { findByID }, findByID };
+}
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.claimOrderPaid.mockResolvedValue({ claimed: true });
+});
+
+describe("markOrderPaid", () => {
   it("advances a quote order to paid and records the payment fields", async () => {
-    const { payload, calls } = makePayload(
+    const { payload } = makePayload(
       fakeOrder({
         jobStatus: "quote",
         totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
@@ -62,15 +79,16 @@ describe("markOrderPaid", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.alreadyPaid).toBe(false);
-    expect(payload.update).toHaveBeenCalledTimes(1);
-    expect(calls.update[0].data).toMatchObject({
-      jobStatus: "paid",
-      paymentProvider: "stripe",
-      paymentStatus: "paid",
-      paymentReference: "pi_123",
-      paymentGross: 100,
-      paymentFee: 2.9,
-      paidAt: "2026-01-02T00:00:00.000Z",
+    expect(result.order.paymentStatus).toBe("paid");
+    expect(result.order.jobStatus).toBe("paid");
+    expect(mocks.claimOrderPaid).toHaveBeenCalledTimes(1);
+    expect(mocks.claimOrderPaid.mock.calls[0][1]).toMatchObject({
+      orderId: 1,
+      provider: "stripe",
+      reference: "pi_123",
+      gross: 100,
+      fee: 2.9,
+      paidAtIso: "2026-01-02T00:00:00.000Z",
     });
   });
 
@@ -88,8 +106,28 @@ describe("markOrderPaid", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.alreadyPaid).toBe(true);
-    expect(payload.update).not.toHaveBeenCalled();
+    expect(mocks.claimOrderPaid).not.toHaveBeenCalled();
   });
+
+  it.each(["refunded", "failed"] as const)(
+    "is a no-op for a terminal %s order (non-payable)",
+    async (paymentStatus) => {
+      const { payload } = makePayload(fakeOrder({ paymentStatus }));
+      mocks.getPayload.mockResolvedValue(payload);
+
+      const result = await markOrderPaid(1, {
+        provider: "stripe",
+        reference: "pi_123",
+      });
+
+      expect(result).toMatchObject({
+        ok: true,
+        alreadyPaid: true,
+        order: { paymentStatus },
+      });
+      expect(mocks.claimOrderPaid).not.toHaveBeenCalled();
+    }
+  );
 
   it("returns already-paid before amount reconciliation for a non-matching replay", async () => {
     const { payload } = makePayload(
@@ -108,7 +146,7 @@ describe("markOrderPaid", () => {
     });
 
     expect(result).toMatchObject({ ok: true, alreadyPaid: true });
-    expect(payload.update).not.toHaveBeenCalled();
+    expect(mocks.claimOrderPaid).not.toHaveBeenCalled();
   });
 
   it("flags a matching duplicate payment as already paid", async () => {
@@ -130,11 +168,11 @@ describe("markOrderPaid", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.alreadyPaid).toBe(true);
-    expect(payload.update).not.toHaveBeenCalled();
+    expect(mocks.claimOrderPaid).not.toHaveBeenCalled();
   });
 
   it("records payment fields on an on-hold order without changing jobStatus", async () => {
-    const { payload, calls } = makePayload(
+    const { payload } = makePayload(
       fakeOrder({
         jobStatus: "on_hold",
         statusBeforeHold: "quote",
@@ -152,18 +190,18 @@ describe("markOrderPaid", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.alreadyPaid).toBe(false);
-    expect(payload.update).toHaveBeenCalledTimes(1);
-    expect(calls.update[0].data).toMatchObject({
-      paymentProvider: "stripe",
-      paymentStatus: "paid",
-      paymentReference: "pi_123",
-      paymentGross: 100,
+    expect(result.order.paymentStatus).toBe("paid");
+    expect(result.order.jobStatus).toBe("on_hold");
+    expect(mocks.claimOrderPaid).toHaveBeenCalledTimes(1);
+    expect(mocks.claimOrderPaid.mock.calls[0][1]).toMatchObject({
+      provider: "stripe",
+      reference: "pi_123",
+      gross: 100,
     });
-    expect(calls.update[0].data).not.toHaveProperty("jobStatus");
   });
 
   it("records payment fields on a cancelled order without reviving it", async () => {
-    const { payload, calls } = makePayload(
+    const { payload } = makePayload(
       fakeOrder({
         jobStatus: "cancelled",
         totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
@@ -180,9 +218,9 @@ describe("markOrderPaid", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.alreadyPaid).toBe(false);
-    expect(payload.update).toHaveBeenCalledTimes(1);
-    expect(calls.update[0].data).toMatchObject({ paymentStatus: "paid" });
-    expect(calls.update[0].data).not.toHaveProperty("jobStatus");
+    expect(result.order.paymentStatus).toBe("paid");
+    expect(result.order.jobStatus).toBe("cancelled");
+    expect(mocks.claimOrderPaid).toHaveBeenCalledTimes(1);
   });
 
   it("leaves an already-advanced job status untouched", async () => {
@@ -192,7 +230,7 @@ describe("markOrderPaid", () => {
       "shipped",
       "delivered",
     ] as const) {
-      const { payload, calls } = makePayload(
+      const { payload } = makePayload(
         fakeOrder({
           jobStatus,
           totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
@@ -209,8 +247,8 @@ describe("markOrderPaid", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.alreadyPaid).toBe(false);
-      expect(calls.update[0].data).toMatchObject({ paymentStatus: "paid" });
-      expect(calls.update[0].data).not.toHaveProperty("jobStatus");
+      expect(result.order.paymentStatus).toBe("paid");
+      expect(result.order.jobStatus).toBe(jobStatus);
     }
   });
 
@@ -219,15 +257,17 @@ describe("markOrderPaid", () => {
       jobStatus: "quote",
       totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
     });
-    const update = vi.fn(async (args: { data: Record<string, unknown> }) => {
-      current = { ...current, ...args.data } as Order;
-      return current;
-    });
-    const payload = {
-      findByID: vi.fn(async () => current),
-      update,
-    };
+    const findByID = vi.fn(async () => current);
+    const payload = { findByID };
     mocks.getPayload.mockResolvedValue(payload);
+    mocks.claimOrderPaid.mockImplementation(async () => {
+      current = {
+        ...current,
+        paymentStatus: "paid",
+        jobStatus: "paid",
+      } as Order;
+      return { claimed: true };
+    });
 
     const first = await markOrderPaid(1, {
       provider: "stripe",
@@ -246,16 +286,26 @@ describe("markOrderPaid", () => {
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.alreadyPaid).toBe(true);
-    expect(update).toHaveBeenCalledTimes(1);
+    expect(mocks.claimOrderPaid).toHaveBeenCalledTimes(1);
   });
 
   it("does not touch invoiceStatus", async () => {
-    const { payload, calls } = makePayload(fakeOrder({ jobStatus: "quote" }));
+    const { payload } = makePayload(
+      fakeOrder({ jobStatus: "quote", invoiceStatus: "none" })
+    );
     mocks.getPayload.mockResolvedValue(payload);
 
-    await markOrderPaid(1, { provider: "stripe", reference: "pi_123" });
+    const result = await markOrderPaid(1, {
+      provider: "stripe",
+      reference: "pi_123",
+    });
 
-    expect(calls.update[0].data).not.toHaveProperty("invoiceStatus");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.order.invoiceStatus).toBe("none");
+    expect(mocks.claimOrderPaid.mock.calls[0][1]).not.toHaveProperty(
+      "invoiceStatus"
+    );
   });
 
   it("returns an error for a missing order", async () => {
@@ -268,7 +318,7 @@ describe("markOrderPaid", () => {
     });
 
     expect(result).toEqual({ ok: false, error: "order not found" });
-    expect(payload.update).not.toHaveBeenCalled();
+    expect(mocks.claimOrderPaid).not.toHaveBeenCalled();
   });
 
   it("rejects a payment whose gross does not match the order total", async () => {
@@ -290,7 +340,7 @@ describe("markOrderPaid", () => {
       ok: false,
       error: "payment amount does not match order total",
     });
-    expect(payload.update).not.toHaveBeenCalled();
+    expect(mocks.claimOrderPaid).not.toHaveBeenCalled();
   });
 
   it("rejects a payment whose currency is not CAD", async () => {
@@ -313,11 +363,11 @@ describe("markOrderPaid", () => {
       ok: false,
       error: "payment currency does not match order currency",
     });
-    expect(payload.update).not.toHaveBeenCalled();
+    expect(mocks.claimOrderPaid).not.toHaveBeenCalled();
   });
 
   it("accepts an explicit CAD currency", async () => {
-    const { payload, calls } = makePayload(
+    const { payload } = makePayload(
       fakeOrder({
         jobStatus: "quote",
         totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
@@ -335,7 +385,7 @@ describe("markOrderPaid", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.alreadyPaid).toBe(false);
-    expect(calls.update[0].data).toMatchObject({ paymentStatus: "paid" });
+    expect(result.order.paymentStatus).toBe("paid");
   });
 
   it("rejects a payment when the order total is unavailable", async () => {
@@ -352,20 +402,20 @@ describe("markOrderPaid", () => {
       ok: false,
       error: "order total is missing; cannot reconcile payment",
     });
-    expect(payload.update).not.toHaveBeenCalled();
+    expect(mocks.claimOrderPaid).not.toHaveBeenCalled();
   });
 
-  it("returns a typed error when the order update throws", async () => {
+  it("returns a typed error when the atomic claim throws", async () => {
     const { payload } = makePayload(
       fakeOrder({
         jobStatus: "quote",
         totals: { subtotal: 90, tax: 10, shipping: 0, total: 100 },
       })
     );
-    payload.update.mockImplementation(async () => {
-      throw new Error("beforeChange: invalid jobStatus transition");
-    });
     mocks.getPayload.mockResolvedValue(payload);
+    mocks.claimOrderPaid.mockRejectedValue(
+      new Error("beforeChange: invalid jobStatus transition")
+    );
 
     const result = await markOrderPaid(1, {
       provider: "stripe",

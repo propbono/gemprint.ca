@@ -1,3 +1,5 @@
+import { orderDetailHref } from "@/lib/account-orders";
+import { roundMoney } from "@/lib/money";
 import { safeTrackingUrl } from "@/lib/tracking";
 import type { Order, Product } from "@/payload-types";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
@@ -32,7 +34,8 @@ import {
 export type PaymentReceiptData = {
   siteUrl: string;
   orderNumber: string;
-  paidAt: string;
+  /** Real order `paidAt` only; `null` when the order has no valid timestamp. */
+  paidAt: string | null;
   methodLabel: string;
   reference: string | null;
   amount: number;
@@ -41,6 +44,26 @@ export type PaymentReceiptData = {
   invoicePdfUrl: string | null;
   accountUrl: string | null;
 };
+
+/**
+ * A receipt is only sendable when the order carries a real positive payment
+ * amount. When it does not, the builder returns this failure instead of a
+ * receipt that would print "$0.00".
+ */
+export type PaymentReceiptDataResult =
+  | { ok: true; data: PaymentReceiptData }
+  | { ok: false; error: string };
+
+export const PAYMENT_RECEIPT_MISSING_AMOUNT_ERROR =
+  "order has no positive payment amount; payment receipt not sent";
+
+/** Thrown by the email notifier when a receipt cannot be sendably built. */
+export class PaymentReceiptDataError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PaymentReceiptDataError";
+  }
+}
 
 /** Customer-facing payment method label for a provider id. */
 export function paymentMethodLabelForProvider(
@@ -102,6 +125,26 @@ function nonEmpty(value: string | null | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+/** A genuine positive amount that survives cent rounding. */
+function positiveMoney(value: unknown): number | undefined {
+  const amount = finiteNumber(value);
+  if (amount === undefined) return undefined;
+  return roundMoney(amount) > 0 ? amount : undefined;
+}
+
+/** Real order timestamp only — never substitutes `updatedAt` or build time. */
+function validTimestamp(value: string | null | undefined): string | null {
+  const raw = nonEmpty(value);
+  if (!raw) return null;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : raw;
+}
+
+/** Strip CR/LF (and Unicode line separators) so values stay one header line. */
+export function singleLine(value: string): string {
+  return value.replace(/[\r\n\u2028\u2029]+/g, " ").trim();
+}
+
 export function buildPaymentReceiptData(
   order: Order,
   ctx: {
@@ -109,39 +152,50 @@ export function buildPaymentReceiptData(
     hasCustomerLogin: boolean;
     methodLabel?: string;
   }
-): PaymentReceiptData {
+): PaymentReceiptDataResult {
+  const amount =
+    positiveMoney(order.paymentGross) ?? positiveMoney(order.totals?.total);
+  if (amount === undefined) {
+    return { ok: false, error: PAYMENT_RECEIPT_MISSING_AMOUNT_ERROR };
+  }
   const siteUrl = ctx.siteUrl.replace(/\/+$/, "");
-  const orderNumber = nonEmpty(order.orderNumber) ?? String(order.id ?? "");
+  const orderNumber = singleLine(
+    nonEmpty(order.orderNumber) ?? String(order.id ?? "")
+  );
   const accountUrl =
     ctx.hasCustomerLogin && orderNumber
-      ? `${siteUrl}/account/orders/${encodeURIComponent(orderNumber)}`
+      ? `${siteUrl}${orderDetailHref(orderNumber)}`
       : null;
   return {
-    siteUrl,
-    orderNumber,
-    paidAt:
-      nonEmpty(order.paidAt) ?? order.updatedAt ?? new Date().toISOString(),
-    methodLabel:
-      nonEmpty(ctx.methodLabel) ||
-      paymentMethodLabelForProvider(order.paymentProvider),
-    reference: nonEmpty(order.paymentReference) ?? orderNumber ?? null,
-    amount:
-      finiteNumber(order.paymentGross) ??
-      finiteNumber(order.totals?.total) ??
-      0,
-    itemsSummary: paymentReceiptItemsSummary(order),
-    invoiceNumber: nonEmpty(order.waveInvoiceNumber),
-    invoicePdfUrl: safeTrackingUrl(order.wavePdfUrl),
-    accountUrl,
+    ok: true,
+    data: {
+      siteUrl,
+      orderNumber,
+      paidAt: validTimestamp(order.paidAt),
+      methodLabel:
+        nonEmpty(ctx.methodLabel) ||
+        paymentMethodLabelForProvider(order.paymentProvider),
+      reference: nonEmpty(order.paymentReference) ?? (orderNumber || null),
+      amount,
+      itemsSummary: paymentReceiptItemsSummary(order),
+      invoiceNumber: nonEmpty(order.waveInvoiceNumber),
+      invoicePdfUrl: safeTrackingUrl(order.wavePdfUrl),
+      accountUrl,
+    },
   };
 }
 
 export function buildPaymentReceiptEmail(data: PaymentReceiptData): BuiltEmail {
-  const orderNumber = data.orderNumber;
-  const paidLong = formatOrderDate(data.paidAt);
+  // Defence in depth: nothing in the subject/preheader may carry a newline.
+  const orderNumber = singleLine(data.orderNumber);
+  const paidLong = data.paidAt ? formatOrderDate(data.paidAt) : "";
   const amountLabel = formatCad(data.amount);
-  const subject = `Payment receipt \u2014 ${orderNumber} | ${BUSINESS_NAME}`;
-  const preheader = `Payment of ${amountLabel} received for order ${orderNumber}. Thank you!`;
+  const subject = singleLine(
+    `Payment receipt \u2014 ${orderNumber} | ${BUSINESS_NAME}`
+  );
+  const preheader = singleLine(
+    `Payment of ${amountLabel} received for order ${orderNumber}. Thank you!`
+  );
 
   const cta = data.invoicePdfUrl
     ? { href: data.invoicePdfUrl, label: "Download invoice (PDF)" }
@@ -156,11 +210,13 @@ export function buildPaymentReceiptEmail(data: PaymentReceiptData): BuiltEmail {
       monoValue: true,
       strongValue: true,
     }),
-    detailRow({
-      label: "Date paid",
-      valueHtml: escapeHtml(paidLong),
-      strongValue: true,
-    }),
+    paidLong
+      ? detailRow({
+          label: "Date paid",
+          valueHtml: escapeHtml(paidLong),
+          strongValue: true,
+        })
+      : "",
     detailRow({
       label: "Method",
       valueHtml: escapeHtml(data.methodLabel),
@@ -257,9 +313,9 @@ function buildTextBody(
     "",
     `Amount paid: ${ctx.amountLabel} CAD`,
     `Order: ${data.orderNumber}`,
-    `Date paid: ${ctx.paidLong}`,
-    `Method: ${data.methodLabel}`,
   ];
+  if (ctx.paidLong) lines.push(`Date paid: ${ctx.paidLong}`);
+  lines.push(`Method: ${data.methodLabel}`);
   if (data.reference) lines.push(`Reference: ${data.reference}`);
   if (data.invoiceNumber) lines.push(`Invoice: ${data.invoiceNumber}`);
   lines.push(`Items: ${data.itemsSummary}`, "");

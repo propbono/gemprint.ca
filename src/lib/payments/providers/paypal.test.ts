@@ -17,6 +17,12 @@ import {
   resolveApprovedPaypalWebhook,
 } from "./paypal";
 import { PAYPAL_PROVIDER_ID } from "./paypal-client";
+import {
+  type FakeOrderRow,
+  type FakeOrdersPool,
+  createFailingPool,
+  createFakeOrdersPool,
+} from "./pending-write.testkit";
 
 const mocks = vi.hoisted(() => ({
   getPayload: vi.fn(),
@@ -113,13 +119,22 @@ function startFetchMock(
   );
 }
 
+let fakeOrders: FakeOrdersPool;
+
+/** Seed the fake `orders` table and hand it to the Payload mock. */
+function seedOrders(
+  row: Partial<FakeOrderRow> & { id: number; paymentStatus: string }
+): FakeOrdersPool {
+  const fake = createFakeOrdersPool([row]);
+  mocks.getPayload.mockResolvedValue({ db: { pool: fake.pool } });
+  return fake;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("fetch", mocks.fetch);
   stubCredentials();
-  mocks.getPayload.mockResolvedValue({
-    update: vi.fn(async () => ({ id: 42 })),
-  });
+  fakeOrders = seedOrders({ id: 42, paymentStatus: "unpaid" });
 });
 
 afterEach(() => {
@@ -319,20 +334,66 @@ describe("paypalProvider.start", () => {
       brand_name: "Gemprint",
     });
 
-    // Pending rail persisted with the PayPal order id as the reference.
-    const payload = await mocks.getPayload.mock.results[0].value;
-    expect(payload.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        collection: "orders",
-        id: 42,
-        overrideAccess: true,
-        data: {
-          paymentProvider: "paypal",
-          paymentStatus: "pending",
-          paymentReference: "PAYPAL-ORDER-1",
-        },
-      })
+    // Pending rail persisted with the PayPal order id as the reference, via a
+    // single conditional UPDATE guarded on the order still being unpaid/pending.
+    expect(fakeOrders.rows.get(42)).toEqual({
+      id: 42,
+      paymentStatus: "pending",
+      paymentProvider: "paypal",
+      paymentReference: "PAYPAL-ORDER-1",
+    });
+    expect(fakeOrders.queries).toHaveLength(1);
+    expect(fakeOrders.queries[0].text).toContain(`UPDATE "orders"`);
+    expect(fakeOrders.queries[0].text).toMatch(
+      /"payment_status"\s+IN\s*\(\s*'unpaid'\s*,\s*'pending'\s*\)/
     );
+    expect(fakeOrders.queries[0].values).toEqual([
+      42,
+      "paypal",
+      "PAYPAL-ORDER-1",
+    ]);
+  });
+
+  it.each(["paid", "refunded", "failed"])(
+    "returns the generic error and does not regress an order that is already %s",
+    async (paymentStatus) => {
+      startFetchMock();
+      fakeOrders = seedOrders({
+        id: 42,
+        paymentStatus,
+        paymentProvider: "paypal",
+        paymentReference: "CAPTURE-existing-paid",
+      });
+
+      const result = await paypalProvider.start(makeOrder(), {});
+
+      expect(result).toEqual({
+        kind: "error",
+        message: "We could not start your PayPal payment — please try again.",
+      });
+      // No pending downgrade was written and the paid reference survived.
+      expect(fakeOrders.rows.get(42)).toEqual({
+        id: 42,
+        paymentStatus,
+        paymentProvider: "paypal",
+        paymentReference: "CAPTURE-existing-paid",
+      });
+    }
+  );
+
+  it("returns the generic error when the pending write fails and creates nothing", async () => {
+    startFetchMock();
+    mocks.getPayload.mockResolvedValue({
+      db: { pool: createFailingPool().pool },
+    });
+
+    const result = await paypalProvider.start(makeOrder(), {});
+
+    expect(result).toEqual({
+      kind: "error",
+      message: "We could not start your PayPal payment — please try again.",
+    });
+    expect(JSON.stringify(result)).not.toContain(ACCESS_TOKEN);
   });
 
   it("uses the payer-action link when no approve link is present", async () => {
@@ -437,6 +498,8 @@ describe("paypalProvider.start", () => {
       kind: "error",
       message: "We could not start your PayPal payment — please try again.",
     });
+    // The write failed before any row was touched: nothing became pending.
+    expect(fakeOrders.rows.get(42)?.paymentStatus).toBe("unpaid");
   });
 
   it("returns the generic error on a network failure", async () => {
@@ -614,6 +677,108 @@ describe("normalizePaypalEvent", () => {
       outcome: "ignored",
       rawType: "CHECKOUT.ORDER.APPROVED",
     });
+  });
+
+  it("reduces PAYMENT.CAPTURE.DENIED with our order id to a failed (non-paid) event", () => {
+    const event = normalizePaypalEvent({
+      id: "WH-DENIED-1",
+      event_type: "PAYMENT.CAPTURE.DENIED",
+      resource: {
+        id: "CAP-2",
+        custom_id: "42",
+        invoice_id: "GEM-1530",
+        status: "DENIED",
+        amount: { currency_code: "CAD", value: "150.86" },
+      },
+    });
+    expect(event).toEqual({
+      provider: "paypal",
+      eventId: "WH-DENIED-1",
+      orderId: "42",
+      reference: "CAP-2",
+      outcome: "failed",
+      gross: 150.86,
+      currency: "cad",
+      rawType: "PAYMENT.CAPTURE.DENIED",
+    });
+  });
+
+  it("reduces PAYMENT.CAPTURE.PENDING with our order id to an ignored (non-paid) event", () => {
+    const event = normalizePaypalEvent({
+      id: "WH-PENDING-1",
+      event_type: "PAYMENT.CAPTURE.PENDING",
+      resource: {
+        id: "CAP-3",
+        custom_id: "42",
+        status: "PENDING",
+        amount: { currency_code: "USD", value: "100.00" },
+      },
+    });
+    expect(event).toEqual({
+      provider: "paypal",
+      eventId: "WH-PENDING-1",
+      orderId: "42",
+      reference: "CAP-3",
+      outcome: "ignored",
+      gross: 100,
+      currency: "usd",
+      rawType: "PAYMENT.CAPTURE.PENDING",
+    });
+  });
+
+  it("never reduces a pending or denied capture to paid", () => {
+    for (const rawType of [
+      "PAYMENT.CAPTURE.PENDING",
+      "PAYMENT.CAPTURE.DENIED",
+    ]) {
+      const event = normalizePaypalEvent({
+        id: `WH-${rawType}`,
+        event_type: rawType,
+        resource: {
+          id: "CAP-9",
+          custom_id: "42",
+          amount: { currency_code: "CAD", value: "150.86" },
+        },
+      });
+      expect(event?.outcome).not.toBe("paid");
+    }
+  });
+
+  it("ignores a pending/denied capture with missing or invalid custom_id", () => {
+    for (const rawType of [
+      "PAYMENT.CAPTURE.PENDING",
+      "PAYMENT.CAPTURE.DENIED",
+    ]) {
+      for (const customId of [undefined, "", "abc", "0"]) {
+        const event = normalizePaypalEvent({
+          id: `WH-${rawType}-${customId ?? "missing"}`,
+          event_type: rawType,
+          resource: {
+            id: "CAP-10",
+            custom_id: customId,
+            amount: { currency_code: "CAD", value: "10.00" },
+          },
+        });
+        expect(event?.outcome).toBe("ignored");
+        expect(event?.orderId).toBeUndefined();
+      }
+    }
+  });
+
+  it("leaves gross and currency undefined for a pending/denied capture without an amount", () => {
+    for (const rawType of [
+      "PAYMENT.CAPTURE.PENDING",
+      "PAYMENT.CAPTURE.DENIED",
+    ]) {
+      const event = normalizePaypalEvent({
+        id: `WH-${rawType}-noamount`,
+        event_type: rawType,
+        resource: { id: "CAP-11", custom_id: "42" },
+      });
+      expect(event?.gross).toBeUndefined();
+      expect(event?.currency).toBeUndefined();
+      expect(event?.outcome).not.toBe("paid");
+    }
   });
 });
 
@@ -1038,7 +1203,7 @@ describe("resolveApprovedPaypalWebhook", () => {
     ).toBe(false);
   });
 
-  it("returns the event unchanged when the capture is permanently declined", async () => {
+  it("reduces a permanently declined capture to a failed attempt", async () => {
     mocks.getPayload.mockResolvedValue({
       findByID: vi.fn(async () => ({
         id: 42,
@@ -1088,7 +1253,15 @@ describe("resolveApprovedPaypalWebhook", () => {
     const event = approvedEvent();
     const result = await resolveApprovedPaypalWebhook(event);
 
-    expect(result).toEqual(event);
+    expect(result).toMatchObject({
+      provider: "paypal",
+      eventId: "WH-APPROVED-1",
+      orderId: "42",
+      reference: "PAYPAL-ORDER-1",
+      outcome: "failed",
+      gross: 150.86,
+      currency: "cad",
+    });
   });
 
   it("throws when the capture fails transiently", async () => {

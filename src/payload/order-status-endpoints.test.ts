@@ -163,6 +163,67 @@ describe("POST /api/orders/:id/status", () => {
     });
   });
 
+  it("reports already-paid instead of confirming when markOrderPaid loses the claim", async () => {
+    const update = vi.fn();
+    const findByID = vi
+      .fn()
+      .mockResolvedValueOnce({
+        paymentStatus: "pending",
+        orderNumber: "GEM-1530",
+        totals: { total: 150.86 },
+      })
+      .mockResolvedValueOnce({ paymentStatus: "paid" });
+    mocks.markOrderPaid.mockResolvedValue({
+      ok: true,
+      order: { id: "7", paymentStatus: "paid" },
+      alreadyPaid: true,
+    });
+
+    const response = await status.handler(
+      makeReq({ body: { confirmPayment: true }, update, findByID })
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      message: "Payment already recorded",
+    });
+    expect(findByID).toHaveBeenCalledTimes(2);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it.each(["refunded", "failed"] as const)(
+    "reports a %s order instead of confirming when markOrderPaid loses the claim",
+    async (paymentStatus) => {
+      const update = vi.fn();
+      const findByID = vi
+        .fn()
+        .mockResolvedValueOnce({
+          paymentStatus: "pending",
+          orderNumber: "GEM-1530",
+          totals: { total: 150.86 },
+        })
+        .mockResolvedValueOnce({ paymentStatus });
+      mocks.markOrderPaid.mockResolvedValue({
+        ok: true,
+        order: { id: "7", paymentStatus },
+        alreadyPaid: true,
+      });
+
+      const response = await status.handler(
+        makeReq({ body: { confirmPayment: true }, update, findByID })
+      );
+
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({
+        ok: false,
+        message: `Cannot confirm payment: order is ${paymentStatus}`,
+      });
+      expect(findByID).toHaveBeenCalledTimes(2);
+      expect(update).not.toHaveBeenCalled();
+    }
+  );
+
   it("returns 400 with markOrderPaid's error and persists nothing on failure", async () => {
     const update = vi.fn();
     const findByID = vi.fn().mockResolvedValue({
@@ -221,6 +282,26 @@ describe("POST /api/orders/:id/status", () => {
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
   });
+
+  it.each(["refunded", "failed"] as const)(
+    "returns a non-success response and persists nothing for a %s order",
+    async (paymentStatus) => {
+      const update = vi.fn();
+      const findByID = vi.fn().mockResolvedValue({ paymentStatus });
+
+      const response = await status.handler(
+        makeReq({ body: { confirmPayment: true }, update, findByID })
+      );
+
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({
+        ok: false,
+        message: `Cannot confirm payment: order is ${paymentStatus}`,
+      });
+      expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+    }
+  );
 
   it("never calls markOrderPaid for a job-status move", async () => {
     const update = vi.fn().mockResolvedValue({});

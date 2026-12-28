@@ -18,6 +18,7 @@ import {
   interacProvider,
   interacReceiverEmail,
 } from "./interac";
+import { createFakeOrdersPool } from "./pending-write.testkit";
 
 function makeOrder(overrides: Partial<PaymentOrder> = {}): PaymentOrder {
   return {
@@ -131,20 +132,22 @@ describe("interac instructions", () => {
 
 describe("interac start()", () => {
   it("sets the order to pending with provider interac and returns instructions", async () => {
-    const update = vi.fn(async () => ({}));
-    mocks.getPayload.mockResolvedValue({ update });
+    const fake = createFakeOrdersPool([{ id: 7, paymentStatus: "unpaid" }]);
+    mocks.getPayload.mockResolvedValue({ db: { pool: fake.pool } });
 
     const result = await interacProvider.start(makeOrder(), {});
 
-    expect(update).toHaveBeenCalledTimes(1);
-    expect(update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        collection: "orders",
-        id: 7,
-        overrideAccess: true,
-        data: { paymentProvider: "interac", paymentStatus: "pending" },
-      })
+    expect(fake.queries).toHaveLength(1);
+    expect(fake.queries[0].text).toContain('UPDATE "orders"');
+    // The pending write is conditional on the order still being unpaid/pending.
+    expect(fake.queries[0].text).toMatch(
+      /"payment_status"\s+IN\s*\(\s*'unpaid'\s*,\s*'pending'\s*\)/
     );
+    expect(fake.queries[0].values).toEqual([7, "interac", null]);
+    expect(fake.rows.get(7)).toMatchObject({
+      paymentStatus: "pending",
+      paymentProvider: "interac",
+    });
     expect(result).toEqual({
       kind: "instructions",
       reference: "GP-2026-0007",
@@ -153,6 +156,22 @@ describe("interac start()", () => {
         referenceCode: "GP-2026-0007",
         instructions: expect.stringContaining("$150.86 CAD"),
       }),
+    });
+  });
+
+  it("keeps a pending order pending (a retry) and leaves any existing reference alone", async () => {
+    const fake = createFakeOrdersPool([
+      { id: 7, paymentStatus: "pending", paymentReference: "cs_previous" },
+    ]);
+    mocks.getPayload.mockResolvedValue({ db: { pool: fake.pool } });
+
+    const result = await interacProvider.start(makeOrder(), {});
+
+    expect(result.kind).toBe("instructions");
+    expect(fake.rows.get(7)).toMatchObject({
+      paymentStatus: "pending",
+      paymentProvider: "interac",
+      paymentReference: "cs_previous",
     });
   });
 
@@ -179,4 +198,34 @@ describe("interac start()", () => {
 
     expect(result.kind).toBe("error");
   });
+
+  it.each(["paid", "refunded", "failed"])(
+    "errors and does not regress an order that is already %s",
+    async (paymentStatus) => {
+      const fake = createFakeOrdersPool([
+        {
+          id: 7,
+          paymentStatus,
+          paymentProvider: "stripe",
+          paymentReference: "pi_existing",
+        },
+      ]);
+      mocks.getPayload.mockResolvedValue({ db: { pool: fake.pool } });
+
+      const result = await interacProvider.start(makeOrder(), {});
+
+      expect(result).toEqual({
+        kind: "error",
+        message:
+          "We could not set up your Interac e-Transfer — please try again.",
+      });
+      // Nothing was written: the paid/refunded status and its reference survive.
+      expect(fake.rows.get(7)).toEqual({
+        id: 7,
+        paymentStatus,
+        paymentProvider: "stripe",
+        paymentReference: "pi_existing",
+      });
+    }
+  );
 });

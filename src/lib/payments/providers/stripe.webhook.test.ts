@@ -118,6 +118,101 @@ describe("normalizeStripeEvent", () => {
     expect(event?.reference).toBe("pi_async_1");
   });
 
+  it("reduces async_payment_failed with our metadata to a failed outcome", () => {
+    const event = normalizeStripeEvent(
+      stripeEvent(
+        "checkout.session.async_payment_failed",
+        checkoutSession({ payment_intent: "pi_async_fail_1" })
+      )
+    );
+    expect(event).toEqual({
+      provider: "stripe",
+      eventId: "evt_test_1",
+      orderId: "42",
+      reference: "pi_async_fail_1",
+      outcome: "failed",
+      gross: 150.86,
+      currency: "cad",
+      rawType: "checkout.session.async_payment_failed",
+    });
+  });
+
+  it("reduces checkout.session.expired with our metadata to a failed outcome", () => {
+    const event = normalizeStripeEvent(
+      stripeEvent(
+        "checkout.session.expired",
+        checkoutSession({ payment_status: "unpaid", amount_total: 15086 })
+      )
+    );
+    expect(event?.outcome).toBe("failed");
+    expect(event?.orderId).toBe("42");
+    expect(event?.rawType).toBe("checkout.session.expired");
+  });
+
+  it("reduces payment_intent.payment_failed with our intent metadata to a failed outcome", () => {
+    const event = normalizeStripeEvent(
+      stripeEvent("payment_intent.payment_failed", {
+        id: "pi_failed_1",
+        object: "payment_intent",
+        metadata: { orderId: "42", orderNumber: "GEM-1530", brand: "gemprint" },
+      })
+    );
+    expect(event).toEqual({
+      provider: "stripe",
+      eventId: "evt_test_1",
+      orderId: "42",
+      reference: "pi_failed_1",
+      outcome: "failed",
+      rawType: "payment_intent.payment_failed",
+    });
+  });
+
+  it("ignores payment_intent.payment_failed without our brand marker", () => {
+    const event = normalizeStripeEvent(
+      stripeEvent("payment_intent.payment_failed", {
+        id: "pi_failed_1",
+        object: "payment_intent",
+        metadata: { orderId: "42", orderNumber: "GEM-1530" },
+      })
+    );
+    expect(event?.outcome).toBe("ignored");
+    expect(event?.orderId).toBeUndefined();
+  });
+
+  it("ignores payment_intent.payment_failed with a foreign brand marker", () => {
+    const event = normalizeStripeEvent(
+      stripeEvent("payment_intent.payment_failed", {
+        id: "pi_failed_1",
+        object: "payment_intent",
+        metadata: { orderId: "42", brand: "archdrill" },
+      })
+    );
+    expect(event?.outcome).toBe("ignored");
+    expect(event?.orderId).toBeUndefined();
+  });
+
+  it("ignores payment_intent.payment_failed with no metadata", () => {
+    const event = normalizeStripeEvent(
+      stripeEvent("payment_intent.payment_failed", {
+        id: "pi_failed_1",
+        object: "payment_intent",
+      })
+    );
+    expect(event?.outcome).toBe("ignored");
+    expect(event?.orderId).toBeUndefined();
+  });
+
+  it("ignores an expired session without our order id", () => {
+    const event = normalizeStripeEvent(
+      stripeEvent(
+        "checkout.session.expired",
+        checkoutSession({ metadata: {}, client_reference_id: "42" })
+      )
+    );
+    expect(event?.outcome).toBe("ignored");
+    expect(event?.orderId).toBeUndefined();
+  });
+
   it("does not fall back to client_reference_id when metadata orderId is absent", () => {
     const event = normalizeStripeEvent(
       stripeEvent(

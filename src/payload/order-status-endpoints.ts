@@ -1,4 +1,4 @@
-import type { Endpoint } from "payload";
+import type { Endpoint, PayloadRequest } from "payload";
 import { ValidationError } from "payload";
 import { isAdminOrOperator } from "./access";
 import { isJobStatus } from "./order-status-transition";
@@ -45,6 +45,101 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/** The payment fields the confirm-payment branch reads from an order. */
+type OrderSnapshot = {
+  paymentStatus?: string | null;
+  orderNumber?: string | null;
+  totals?: { total?: number | null } | null;
+};
+
+async function findOrderSnapshot(
+  req: PayloadRequest,
+  id: string
+): Promise<OrderSnapshot | null | undefined> {
+  return (await req.payload.findByID({
+    collection: "orders",
+    id,
+    depth: 0,
+    overrideAccess: true,
+    disableErrors: true,
+  })) as OrderSnapshot | null | undefined;
+}
+
+/**
+ * Record a manual Interac payment for a pending order.
+ *
+ * Refunded and failed orders are terminal non-payable states, so a stale or
+ * replayed "confirm payment" action is rejected with 409 instead of
+ * resurrecting the order back to paid.
+ */
+async function confirmPayment(
+  id: string,
+  req: PayloadRequest
+): Promise<Response> {
+  const { markOrderPaid } = await import("@/lib/payments/mark-order-paid");
+
+  const order = await findOrderSnapshot(req, id);
+
+  if (!order) {
+    return badRequest("Order not found");
+  }
+
+  if (order.paymentStatus === "paid") {
+    return Response.json({ ok: true, message: "Payment already recorded" });
+  }
+
+  if (order.paymentStatus === "refunded" || order.paymentStatus === "failed") {
+    return Response.json(
+      {
+        ok: false,
+        message: `Cannot confirm payment: order is ${order.paymentStatus}`,
+      },
+      { status: 409 }
+    );
+  }
+
+  const result = await markOrderPaid(id, {
+    provider: "interac",
+    reference: order.orderNumber ?? String(id),
+    gross: order.totals?.total ?? undefined,
+  });
+
+  if (!result.ok) {
+    return badRequest(result.error);
+  }
+
+  if (result.alreadyPaid) {
+    const current = await findOrderSnapshot(req, id);
+
+    if (!current) {
+      return badRequest("Order not found");
+    }
+
+    if (current.paymentStatus === "paid") {
+      return Response.json({ ok: true, message: "Payment already recorded" });
+    }
+
+    return Response.json(
+      {
+        ok: false,
+        message: `Cannot confirm payment: order is ${
+          current.paymentStatus ?? "unknown"
+        }`,
+      },
+      { status: 409 }
+    );
+  }
+
+  await req.payload.update({
+    collection: "orders",
+    id,
+    data: { operatorPaymentConfirmed: true },
+    req,
+  });
+
+  return Response.json({ ok: true, message: "Payment confirmed" });
+}
+
 export const orderStatusEndpoints: Endpoint[] = [
   {
     method: "post",
@@ -62,58 +157,10 @@ export const orderStatusEndpoints: Endpoint[] = [
       }
 
       const raw = (body ?? {}) as Record<string, unknown>;
-      const payload = req.payload;
 
       // "Confirm payment received" for a pending Interac order.
       if (raw.confirmPayment === true) {
-        const { markOrderPaid } = await import(
-          "@/lib/payments/mark-order-paid"
-        );
-
-        const order = (await payload.findByID({
-          collection: "orders",
-          id,
-          depth: 0,
-          overrideAccess: true,
-          disableErrors: true,
-        })) as
-          | {
-              paymentStatus?: string | null;
-              orderNumber?: string | null;
-              totals?: { total?: number | null } | null;
-            }
-          | null
-          | undefined;
-
-        if (!order) {
-          return badRequest("Order not found");
-        }
-
-        if (order.paymentStatus === "paid") {
-          return Response.json({
-            ok: true,
-            message: "Payment already recorded",
-          });
-        }
-
-        const result = await markOrderPaid(id, {
-          provider: "interac",
-          reference: order.orderNumber ?? String(id),
-          gross: order.totals?.total ?? undefined,
-        });
-
-        if (!result.ok) {
-          return badRequest(result.error);
-        }
-
-        await payload.update({
-          collection: "orders",
-          id,
-          data: { operatorPaymentConfirmed: true },
-          req,
-        });
-
-        return Response.json({ ok: true, message: "Payment confirmed" });
+        return confirmPayment(id, req);
       }
 
       // A job-status move.
@@ -125,7 +172,7 @@ export const orderStatusEndpoints: Endpoint[] = [
       }
 
       try {
-        await payload.update({
+        await req.payload.update({
           collection: "orders",
           id,
           data: { jobStatus: target },

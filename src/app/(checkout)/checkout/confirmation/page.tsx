@@ -8,6 +8,7 @@ import {
   getMyOrder,
   getMyOrderByNumber,
 } from "@/lib/customer-auth";
+import { latestPaypalAttemptDeclined } from "@/lib/payments/paypal-attempt-state";
 import {
   INTERAC_PROVIDER_ID,
   buildInteracDetails,
@@ -48,12 +49,21 @@ function PaymentStatus({
   paymentStatus,
   cancelled,
   provider,
+  declined,
 }: {
   paymentStatus: Order["paymentStatus"];
   cancelled: boolean;
   provider?: string | null;
+  declined?: boolean;
 }) {
   if (paymentStatus === "pending") {
+    if (declined) {
+      return (
+        <p className="rounded-lg bg-muted p-3 text-sm">
+          Your payment could not be completed — you can try again below.
+        </p>
+      );
+    }
     if (cancelled) return null;
     if (provider === INTERAC_PROVIDER_ID) {
       return (
@@ -114,7 +124,11 @@ function PaymentStatus({
   if (paymentStatus === "failed") {
     return (
       <p className="rounded-lg bg-muted p-3 text-sm">
-        Your payment could not be completed — you can try again below.
+        Your payment could not be completed. Please{" "}
+        <a className="font-medium underline" href="mailto:orders@gemprint.ca">
+          contact us at orders@gemprint.ca
+        </a>{" "}
+        and we&apos;ll help you arrange payment.
       </p>
     );
   }
@@ -131,12 +145,15 @@ function PaymentStatus({
 
 function resolveRetryProvider(
   cancelled: string | undefined,
-  order: Order
+  order: Order,
+  declined: boolean
 ): string | null {
+  // A pending order normally has no retry affordance (it is being confirmed);
+  // an explicit PayPal cancel or a declined PayPal capture makes it retryable
+  // again while the order itself stays pending.
   const payable =
     order.paymentStatus === "unpaid" ||
-    order.paymentStatus === "failed" ||
-    (order.paymentStatus === "pending" && cancelled === "1");
+    (order.paymentStatus === "pending" && (cancelled === "1" || declined));
   if (!payable) return null;
 
   if (order.paymentProvider) {
@@ -156,6 +173,17 @@ function resolveRetryProvider(
 
 function orderNumberLabel(order: Order): string {
   return order.orderNumber ?? String(order.id);
+}
+
+/** Interac e-Transfer details appear only once the order is pending or paid. */
+function resolveInteracDetails(
+  order: Order,
+  orderNumber: string
+): ReturnType<typeof buildInteracDetails> | null {
+  const payable =
+    order.paymentStatus === "pending" || order.paymentStatus === "paid";
+  if (order.paymentProvider !== INTERAC_PROVIDER_ID || !payable) return null;
+  return buildInteracDetails({ orderNumber, totals: order.totals });
 }
 
 /** True when any item was flagged to email artwork over the 64 MB limit. */
@@ -253,15 +281,24 @@ export default async function ConfirmationPage({
   order = await reconcileReturnedAutomaticOrder(customer, order);
 
   const orderNumber = orderNumberLabel(order);
-  const retryProviderId = resolveRetryProvider(cancelledParam, order);
+  // A declined PayPal capture leaves the order pending (retryable) and records
+  // a failed/denied payment-event; surface the failure state and a retry.
+  const paypalDeclined =
+    order.paymentProvider === PAYPAL_PROVIDER_ID &&
+    order.paymentStatus === "pending" &&
+    (await latestPaypalAttemptDeclined(order.id));
+  const retryProviderId = resolveRetryProvider(
+    cancelledParam,
+    order,
+    paypalDeclined
+  );
   const isInterac = order.paymentProvider === INTERAC_PROVIDER_ID;
   const isAutomaticPending =
     order.paymentStatus === "pending" &&
     cancelledParam !== "1" &&
+    !paypalDeclined &&
     getPaymentProvider(order.paymentProvider)?.mode === "automatic";
-  const interacDetails = isInterac
-    ? buildInteracDetails({ orderNumber, totals: order.totals })
-    : null;
+  const interacDetails = resolveInteracDetails(order, orderNumber);
 
   return (
     <>
@@ -291,6 +328,7 @@ export default async function ConfirmationPage({
             paymentStatus={order.paymentStatus}
             cancelled={cancelledParam === "1"}
             provider={order.paymentProvider}
+            declined={paypalDeclined}
           />
 
           <ArtworkToEmailNote

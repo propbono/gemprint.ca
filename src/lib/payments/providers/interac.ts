@@ -3,8 +3,6 @@ import {
   DEFAULT_INTERAC_ETRANSFER_EMAIL,
   interacReceiverEmail,
 } from "@/lib/payments/interac-config";
-import { getPayload } from "payload";
-import config from "../../../../payload.config";
 import { interacEnabled } from "../enabled";
 import type {
   PaymentInstructions,
@@ -13,6 +11,7 @@ import type {
   PaymentStartContext,
   PaymentStartResult,
 } from "../types";
+import { claimPendingOrder } from "./pending-write";
 
 /**
  * Interac e-Transfer provider — the manual rail.
@@ -24,9 +23,11 @@ import type {
  * the shared `markOrderPaid` convergence point.
  *
  * `start()` therefore creates nothing remote: it records the rail on the order
- * (`paymentProvider: "interac"`, `paymentStatus: "pending"`) and returns the
+ * (`paymentProvider: "interac"`, `paymentStatus: "pending"` — only while the
+ * order is still `unpaid` or `pending`, see `pending-write.ts`) and returns the
  * instructions the confirmation page renders (recipient, exact amount, memo
- * reference, auto-deposit note, and what happens next).
+ * reference, auto-deposit note, and what happens next). An order that is already
+ * paid, refunded or failed is left untouched and `start()` fails.
  */
 
 export const INTERAC_PROVIDER_ID = "interac";
@@ -108,25 +109,18 @@ export function buildInteracInstructions(
 }
 
 /**
- * Record the manual rail on the order: `paymentProvider: "interac"` and (when
- * not already paid) `paymentStatus: "pending"`. No remote session exists.
+ * Record the manual rail on the order: `paymentProvider: "interac"` and — only
+ * while the order is still `unpaid` or `pending` — `paymentStatus: "pending"`.
+ * The write is conditional (see `pending-write.ts`), so an order that has been
+ * paid, refunded or failed in the meantime keeps its status and its paid
+ * reference, and `start()` fails instead. No remote session exists for this rail.
  */
 async function persistPending(order: PaymentOrder): Promise<boolean> {
-  try {
-    const payload = await getPayload({ config });
-    await payload.update({
-      collection: "orders",
-      id: order.id,
-      overrideAccess: true,
-      data: {
-        paymentProvider: INTERAC_PROVIDER_ID,
-        paymentStatus: "pending",
-      },
-    });
-    return true;
-  } catch {
-    return false;
-  }
+  const outcome = await claimPendingOrder({
+    orderId: order.id,
+    providerId: INTERAC_PROVIDER_ID,
+  });
+  return outcome === "claimed";
 }
 
 async function start(

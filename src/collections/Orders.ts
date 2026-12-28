@@ -9,6 +9,7 @@ import { orderArtworkEndpoints } from "../payload/order-artwork-endpoints";
 import { orderCatalogueEndpoints } from "../payload/order-catalogue-endpoints";
 import { applyOrderCreateDefaults } from "../payload/order-defaults";
 import { orderEmailEndpoints } from "../payload/order-email-endpoints";
+import { orderPaymentEventsEndpoints } from "../payload/order-payment-events-endpoints";
 import { preventDeletingPaidOrInvoicedOrder } from "../payload/order-delete-guard";
 import {
   preserveReadOnlyOrderFields,
@@ -136,6 +137,7 @@ export const Orders: CollectionConfig = {
     ...orderWaveEndpoints,
     ...orderStatusEndpoints,
     ...orderEmailEndpoints,
+    ...orderPaymentEventsEndpoints,
   ],
   hooks: {
     beforeValidate: [assignOrderNumberBeforeValidate, applyOrderCreateDefaults],
@@ -208,6 +210,19 @@ export const Orders: CollectionConfig = {
         condition: showOnUpdate,
         components: {
           Field: "@/components/admin/order-emails-panel#OrderEmailsPanel",
+        },
+      },
+    },
+    {
+      name: "paymentAttempts",
+      type: "ui",
+      label: "Payment attempts",
+      admin: {
+        position: "sidebar",
+        condition: showOnUpdate,
+        components: {
+          Field:
+            "@/components/admin/order-payment-events-panel#OrderPaymentEventsPanel",
         },
       },
     },

@@ -94,6 +94,33 @@ send**; without it Payload's console adapter only logs the email. The link is
 built from `PAYLOAD_SERVER_URL` (falling back to `NEXT_PUBLIC_BASE_URL`), so set
 it to the public site URL in production.
 
+### Customer email verification
+
+New self-signups (`signupCustomer` in `src/actions/account.ts`) start with
+`emailVerified: false` and are sent one branded verification email through the
+same Resend path (`sendEmail`). The link points at
+`/account/verify-email?token=…&email=…` (never `/admin`); the random 256-bit
+token is emailed and only its SHA-256 hash is stored on the customer row, the
+link's `email` binds the token to the address, and confirming the address flips
+`emailVerified` so a replayed link resolves idempotently (the token hash is
+retained, not cleared) — the link expires after 24 hours. URL/HTML builders
+and constants live in `src/lib/email-verification.ts`, and the verification and
+resend server actions are `verifyCustomerEmail` / `resendCustomerVerification`.
+
+Existing and operator-created customers default to `emailVerified: true` (the
+`20270104_000000_customer_email_verification` migration adds the column with
+`DEFAULT true`, backfilling every pre-existing row), so nobody is locked out.
+Unverified customers can still sign in and view `/account` (which shows a
+resend notice), but the checkout order-placement action (`placeOrder`) refuses
+the order until the email is confirmed and offers a resend. Manual/admin-created
+orders are unaffected, and the admin `users` session is untouched.
+
+Signup and resend stay neutral (the same response whether or not an account
+exists), and verification returns the same neutral error for invalid, expired
+and unknown tokens — accounts cannot be enumerated without a valid link. Resend
+is rate limited per IP (5 / 15 min by default, override with
+`EMAIL_VERIFICATION_RESEND_RATE_LIMIT_MAX` / `_WINDOW_MS`).
+
 ### Order emails
 
 Customer transactional emails live in `src/lib/emails/` (sender, idempotency
@@ -115,7 +142,7 @@ plain-text alternative carries the same content and links.
 | Email | Where | Rule |
 | --- | --- | --- |
 | `order-confirmation` | `src/actions/checkout.ts` `placeOrder()`, right after `createOrderWithUniqueNumber()` returns | Site orders only — this action is the only site-order creation path; manual admin orders never auto-send a confirmation. |
-| `payment-receipt` | `src/lib/payments/mark-order-paid.ts` `markOrderPaid()`, after the paid update succeeds | Only on the real unpaid -> paid transition (`alreadyPaid` repeats return early and never send). Passes the method label (`interac` -> "Interac e-Transfer", `stripe` -> "Credit card", `paypal` -> "PayPal"). Renders the invoice PDF link only when `wavePdfUrl` already exists; otherwise it links to the account (when the client has a customer login). |
+| `payment-receipt` | `src/lib/payments/mark-order-paid.ts` `markOrderPaid()`, after the atomic unpaid -> paid claim wins | Only on the real unpaid -> paid transition (the winning atomic claim); `alreadyPaid` repeats and concurrent losers return early and never send. Passes the method label (`interac` -> "Interac e-Transfer", `stripe` -> "Credit card", `paypal` -> "PayPal"). Requires a real positive payment amount (`paymentGross`, else `totals.total`); when missing/zero/negative the send is skipped with a warning (no email and no `email-log` row) instead of printing `$0.00`. The paid date is rendered only from a valid `paidAt`; when absent it is omitted (never substitutes `updatedAt` or the email-build time). Order number and subject/preheader are CR/LF-stripped to prevent header injection. Renders the invoice PDF link only when `wavePdfUrl` already exists; otherwise it links to the account (when the client has a customer login). |
 | `invoice-ready` | `src/lib/wave/service.ts` `finalizeInvoice()`, after the Wave invoice fields are stored and after `maybeSendInvoiceEmail()` | Sent for site **and** manual orders. Skipped when Wave itself emailed the invoice (`emailed === true`). Two variants chosen at render time from the order's current `paymentStatus`: **unpaid** (Amount due + How-to-pay box with Interac e-Transfer receiver, amount, order-number memo and auto-deposit note, plus online-payment instructions for each enabled automatic rail) or **paid** (PAID badge, paid date (when recorded) + method label, amount, no How-to-pay box). Only the customer-readable `wavePdfUrl` (http/https only) is ever linked; the operator-only `waveInvoiceUrl` is never included. Site-order-first and paid-first ordering both produce the right variant because the template reads current payment state and the `email-log` key is per type. |
 | `shipped-tracking` | `src/payload/order-status-emails.ts` guarded `Orders.hooks.afterChange`, on the transition `previousDoc.jobStatus !== "shipped" && doc.jobStatus === "shipped"` | Carrier + tracking number; the **Track shipment** button and copyable link appear only when `safeTrackingUrl(trackingUrl)` returns a safe http/https URL (otherwise the number is shown as plain text). Includes items/total, delivery address and the account link when the client has a customer login. Still sends (without the tracking card) when tracking fields are all empty. |
 | `order-cancelled` | Same `afterChange` hook, on the transition `previousDoc.jobStatus !== "cancelled" && doc.jobStatus === "cancelled"` | Order number, placed/cancelled dates, payment state and items. **Paid** orders get the refund paragraph (default "full refund within 5–10 business days" + payment-method note); already-**refunded** orders get the "already been refunded" wording; **unpaid** orders get the "nothing was charged" wording with no refund promise. |
@@ -135,14 +162,23 @@ and ordinary edits to already-shipped/cancelled orders are ignored.
 double confirm or repeated status edit. After the send the row is updated to
 `sent` (with the Resend message id in `providerId` and `sentAt`), `failed`
 (sanitized `error`) or `skipped` (no valid recipient on file,
-`ORDER_EMAILS_ENABLED` off, or `RESEND_API_KEY` unset). `error` never contains
-API keys, bearer tokens or Wave URLs. Sends go through the Resend SDK with a
-~5s timeout; every notifier wraps everything in `try/catch` and never throws,
-and the status hook always returns `doc`, so an email problem can never fail
-checkout, payment confirmation, invoice creation, a webhook response or an
-order status update. A process crash between claim and send leaves the row
-`pending` (deliberate at-most-once; the operator **Resend** action is the
-recovery path — see below).
+`ORDER_EMAILS_ENABLED` off, or `RESEND_API_KEY` unset). A payment receipt with
+no real positive payment amount is also skipped pre-claim (before the
+`email-log` row is claimed), so no row is written — the warn-only reason is
+"order has no positive payment amount; payment receipt not sent". `error` never
+contains API keys, bearer tokens or Wave URLs. Sends go
+through the Resend SDK with a
+~5s timeout; every notifier wraps everything in `try/catch` and never throws on
+a send problem, and the status hook returns `doc` for those, so an email
+provider problem can never fail checkout, payment confirmation, invoice
+creation, a webhook response or an order status update. The one exception is an
+`email-log` write failing inside a caller-owned transaction (the status hook
+forwards the order update's `req`, so its log writes join that transaction):
+the failed write has already rolled the transaction back, so the error is
+rethrown and the status update fails loudly instead of reporting an
+unpersisted change as success. A process crash between claim and send leaves
+the row `pending` (deliberate at-most-once; the operator **Resend** action is
+the recovery path — see below).
 
 **Operator visibility & resend (slice 3).**
 
@@ -201,6 +237,7 @@ notifier helper (`sendOrderConfirmation`, `sendPaymentReceipt`,
 | `EMAIL_FROM` | From header (default `Gemprint <orders@gemprint.ca>`); the sending domain must be verified in Resend. |
 | `EMAIL_TO` | Reply-To on order emails (default `orders@gemprint.ca`). |
 | `ORDER_EMAILS_ENABLED` | Kill switch for all customer order emails; on by default, `false` / `0` disables (skipped rows). Password resets and the contact form are unaffected. |
+| `ORDER_EMAIL_REDIRECT_TO` | Optional staging-safety override: when set, every customer order email is **delivered** to this address instead of the real recipient, while the `email-log` row keeps the intended customer as `recipient` and records the real send status. Unset → behaviour unchanged. Lets staging run `ORDER_EMAILS_ENABLED=true` against a Resend test inbox (e.g. `delivered@resend.dev`) without emailing real customers. |
 | `PAYLOAD_SERVER_URL` / `NEXT_PUBLIC_BASE_URL` | Public site origin for absolute links and the hosted logo URL (falls back to `http://localhost:3000` locally). Set it to `https://gemprint.ca` in production. |
 
 **How to verify.** `npx vitest run src/lib/emails src/actions/checkout.emails.test.ts src/lib/payments/mark-order-paid.email.test.ts src/lib/wave/service-invoice-email.test.ts src/payload/order-status-emails.test.ts src/payload/order-email-endpoints.test.ts src/components/admin/order-emails-panel.test.tsx src/collections/email-log-admin-config.test.ts`
@@ -291,17 +328,17 @@ status, read-only reference/gross/fee/`paidAt`, and the read-only Interac
 confirmation flag `operatorPaymentConfirmed`), **Totals** (read-only
 subtotal / HST / total; `shipping` stays operator-editable), and **Invoice
 (Wave)** (the read-only Wave link/status fields, including `invoiceStatus`).
-The Payload **sidebar** carries the two action panels on update — **Job
-status** (`OrderStatusPanel`) and **Wave invoice** (`WaveInvoicePanel`, with
+The Payload **sidebar** carries the action panels on update — **Job
+status** (`OrderStatusPanel`), **Wave invoice** (`WaveInvoicePanel`, with
 Create Wave invoice / Record payment on Wave / Refresh status and the invoice
-PDF link). Every existing field is kept addressable — no field was renamed or
+PDF link), **Emails** (see "Order emails") and **Payment attempts** (see
+"Payments"). Every existing field is kept addressable — no field was renamed or
 dropped.
 
 **Create vs edit.** On create the form shows intake only — `orderNumber`,
 `channel`, `client`, addresses, `notes` and `items`. The later-stage sections
 (**Shipping & tracking**, **Status & system**, **Payment**, **Totals**,
-**Invoice (Wave)**, plus the
-sidebar Job status and Wave invoice panels) are wrapped in
+**Invoice (Wave)**, plus the sidebar panels) are wrapped in
 `admin.condition: (_data, _sibling, { operation }) => operation !== "create"`,
 so they appear only when managing an existing order. Every required field in a
 hidden section has a default, and `applyOrderCreateDefaults`
@@ -576,9 +613,11 @@ deleted.
 - The public server actions use the same bounded in-memory limiter, per client
   IP: `sendContactEmail` 5 requests / 15 min (plus a payload/message size cap;
   the honeypot still answers a silent success without sending), `signupCustomer`
-  10 / hour, and `requestCustomerPasswordReset` 5 / 15 min. Override with
+  10 / hour, `requestCustomerPasswordReset` 5 / 15 min, and
+  `resendCustomerVerification` 5 / 15 min. Override with
   `CONTACT_FORM_RATE_LIMIT_MAX` / `_WINDOW_MS`, `SIGNUP_RATE_LIMIT_MAX` /
-  `_WINDOW_MS`, and `PASSWORD_RESET_RATE_LIMIT_MAX` / `_WINDOW_MS`. Signup is
+  `_WINDOW_MS`, `PASSWORD_RESET_RATE_LIMIT_MAX` / `_WINDOW_MS`, and
+  `EMAIL_VERIFICATION_RESEND_RATE_LIMIT_MAX` / `_WINDOW_MS`. Signup is
   neutral about whether an email already has an account: an existing email
   returns the same success shape as a new one (no duplicate rows, no leak of
   the existing customer id) and the client then signs in normally, while
@@ -612,7 +651,9 @@ deleted.
   before the order is marked paid (see [Payments](#payments)); when no provider
   is enabled, no payment is taken online and an invoice follows. Checkout (and the cart's checkout button)
   refuses to place an order until every line has artwork attached, "Design it
-  for me" chosen, or the over-64-MB email marker set. It re-verifies each
+  for me" chosen, or the over-64-MB email marker set — and the order-placement
+  action refuses until the customer's email is verified (see
+  [Customer email verification](#customer-email-verification)). It re-verifies each
   attached artwork's ownership before linking the file — the cart's upload
   token against the stored `claimToken` hash, or proof the file is already
   attached to an order for the signed-in customer's `client` (reorder reuse) —
@@ -826,8 +867,41 @@ routes through `markOrderPaid`, which re-reconciles the reported gross
 mismatch. Sessions without the brand marker (e.g. another site on the shared
 Stripe account) are ignored, and the order id never falls back to
 `client_reference_id`. Replays are deduped by `(provider, eventId)` in the
-`payment-events` collection, so a redelivery is a 200 no-op and never
-double-marks an order paid. Other event types are ignored (200).
+`payment-events` collection, claimed BEFORE the paid outcome is applied: an
+already-`applied` redelivery is a 200 no-op that never double-marks an order
+paid, while a `claimed`-but-unapplied row (a previous apply failed) re-attempts
+the apply instead of being dropped.
+
+**Failed and expired attempts are audited, never terminal.** The same webhook
+also reduces `payment_intent.payment_failed`,
+`checkout.session.async_payment_failed`, and `checkout.session.expired` to a
+non-paid (`failed`) event when they carry our trusted order identity
+(`metadata.orderId` + `metadata.brand: "gemprint"` — the same validation the
+paid path uses; a `payment_intent` carries that identity only because `start()`
+sets it in `payment_intent_data.metadata`, since Checkout does not copy Session
+metadata onto the PaymentIntent). The router records the event in
+`payment-events` (`type` = raw event type, `orderId` when known) **without**
+calling `markOrderPaid` and **without** changing the order's `paymentStatus`,
+so the order stays `pending` and the customer can retry from the order page
+(a `failed` order would block that pending write). When the latest attempt
+was declined, the confirmation page shows the failure state and the
+**Pay now** retry button instead of "Confirming…". Operators see these attempts
+on the order's **Payment attempts** sidebar panel; the raw rows are also
+visible in the `payment-events` admin list under their raw `type` (filterable
+by that column). A failure event with missing or untrusted metadata (another
+site on the shared account) is `ignored` (200, recorded with no `orderId`).
+Every other event type is likewise `ignored` (200).
+
+**Stripe Dashboard subscription.** In the Stripe Dashboard (Developers >
+Webhooks) create/update the endpoint pointing at
+`https://gemprint.ca/api/payments/webhook/stripe` and subscribe it to
+**`checkout.session.completed`**, **`checkout.session.async_payment_succeeded`**,
+**`payment_intent.payment_failed`**, **`checkout.session.async_payment_failed`**,
+and **`checkout.session.expired`**. Subscribe the same five events on the
+staging test-mode endpoint (`https://staging.gemprint.ca/api/payments/webhook/stripe`,
+with the Vercel protection-bypass query parameter — see below). The failure
+subscriptions are what make declined/expired card attempts visible to
+operators.
 
 **PayPal Checkout (automatic).** PayPal payments go through **PayPal Checkout**
 (Orders v2, `intent: CAPTURE`), using PayPal's hosted approval page — no card
@@ -838,8 +912,11 @@ server calls PayPal's REST API with native `fetch`, `POST /v1/oauth2/token`
 key `order-<orderId>`. The order amount is built **only** from the
 server-computed `order.totals.total` (formatted 2dp, CAD), with
 `purchase_units[0].custom_id = String(order.id)` and `invoice_id =
-order.orderNumber`; the PayPal Order id is stored in `paymentReference` with
-`paymentProvider: "paypal"` and `paymentStatus: "pending"`. The customer is
+order.orderNumber`. The PayPal Order id is stored in `paymentReference` with
+`paymentProvider: "paypal"` and `paymentStatus: "pending"` — but only while the
+order is still `unpaid`/`pending` (the conditional pending write in
+`src/lib/payments/providers/pending-write.ts`); an order that is already paid,
+refunded or failed is left untouched and the start fails cleanly. The customer is
 redirected to the approve link and returns to
 `/checkout/confirmation?order=<orderNumber>` (cancel: `&cancelled=1`, which
 offers a retry).
@@ -853,8 +930,17 @@ CAD, the gross matches `order.totals.total` (via `roundMoney`), and the purchase
 unit's `custom_id` (or `invoice_id`) matches this order does it call the shared
 `markOrderPaid` convergence point. Client-supplied amounts are never trusted;
 any mismatch or error leaves the order pending and the webhook remains the
-backstop. The whole capture/reconcile sequence shares one 8s overall deadline,
-so the confirmation page render stays bounded even when PayPal is slow.
+backstop. A permanent 4xx capture decline on this return trip records a
+terminal `failed` payment-event (deterministic synthetic event id, order id,
+PayPal order reference, attempted amount/currency) so it is auditable on the
+**Payment attempts** panel without marking the order paid. The confirmation
+page reads the order's latest PayPal attempt from `payment-events`
+(`latestPaypalAttemptDeclined`): when the order is still `pending` and the
+latest attempt was declined (a failed/denied capture), the page shows the
+failure state and offers a **Pay now** retry (the order stays retryable); a
+paid/refunded/failed order never offers a retry. The whole capture/reconcile
+sequence shares one 8s overall deadline, so the confirmation page render stays
+bounded even when PayPal is slow.
 
 **Abandoned return is still captured.** The same capture helper
 (`captureAndVerifyPaypalOrder`) is also triggered server-side by the verified
@@ -870,35 +956,56 @@ concurrently without double-capturing.
 `paypal-auth-algo` headers and verifies every delivery server-side through
 `POST /v1/notifications/verify-webhook-signature`. Missing config/headers, a
 non-`SUCCESS` verification status, or a failing verify call answers 400 (fail
-closed). Subscribe the webhook to **`PAYMENT.CAPTURE.COMPLETED` and
-`CHECKOUT.ORDER.APPROVED`**:
+closed). Subscribe the webhook to **`PAYMENT.CAPTURE.COMPLETED`,
+`CHECKOUT.ORDER.APPROVED`, `PAYMENT.CAPTURE.PENDING` and
+`PAYMENT.CAPTURE.DENIED`** (in the PayPal Developer Dashboard, edit the webhook
+and add each of these events under **Event subscriptions** — the dashboards
+must be subscribed to all four):
 
 - `PAYMENT.CAPTURE.COMPLETED` carrying our `resource.custom_id` as a valid
   Gemprint order id reduces to a `paid` event (capture id as reference, amount
   parsed from `resource.amount.value`, currency lowercased) and routes through
   `markOrderPaid`, which reconciles amount and currency and returns 500 on
   mismatch so PayPal retries.
+- `PAYMENT.CAPTURE.PENDING` and `PAYMENT.CAPTURE.DENIED` carrying our
+  `resource.custom_id` reduce to **non-paid** events (denied → `failed`,
+  pending → `ignored`, both with the capture id as reference and the
+  amount/currency when present). The router records them in `payment-events`
+  (type = the raw PayPal event type, `orderId` when known, plus the capture
+  reference, gross, currency and normalized outcome, with terminal status
+  `recorded`) **without** calling `markOrderPaid` and **without** changing the
+  order's `paymentStatus`, so a failed or still-pending attempt is auditable
+  while the order stays pending and the customer can still retry payment. Each
+  attempt (reference, amount, currency and event id) is listed on the order's
+  **Payment attempts** sidebar panel; the raw rows are also visible in the
+  **Payment Events** admin list. A capture without our order id still reduces
+  to `ignored`.
 - `CHECKOUT.ORDER.APPROVED` identifies the Gemprint order from
   `purchase_units[0].custom_id` (falling back to `invoice_id` / order number
   lookup), loads the server order, and runs the same idempotent capture +
   verification (`capture-<orderId>`) as the return trip before calling
   `markOrderPaid` with the verified capture id/gross/CAD. A pre-capture
   amount/currency/identity or non-approved-order mismatch is **ignored**
-  (200, never captured, never retried), as is a permanent 4xx capture
-  decline (e.g. `TRANSACTION_REFUSED`/`INSTRUMENT_DECLINED`/
+  (200, never captured, never retried). A permanent 4xx capture decline
+  (e.g. `TRANSACTION_REFUSED`/`INSTRUMENT_DECLINED`/
   `PAYER_CANNOT_PAY`/`ORDER_NOT_APPROVED`, or any non-408/429 4xx capture
-  error), leaving the order pending with no retry. A transient capture
-  failure (token/network/408/429/5xx) throws in the provider hook, so the
-  router answers a **retryable 500** and records nothing (PayPal
-  redelivers). An already-captured order (422 /
+  error) is recorded as a **failed** non-paid attempt (order id, PayPal order
+  reference and amount) shown on the **Payment attempts** panel, leaving the
+  order pending (the confirmation page shows the failed state and offers a
+  retry when the latest PayPal attempt was declined). A transient capture
+  failure (token/network/408/429/5xx)
+  throws in the provider hook, so the router answers a **retryable 500** and
+  records nothing (PayPal redelivers). An already-captured order (422 /
   `ORDER_ALREADY_CAPTURED`) is re-read and reconciled instead of failing.
 - Approved orders with no Gemprint identity and foreign/unknown orders are
-  `ignored` (200, never retried); capture-completed events without our order id
-  and every other event type are likewise `ignored` (200).
+  `ignored` (200, never retried); capture events without our order id and
+  every other event type are likewise `ignored` (200).
 
-Replays are deduped by `(provider, eventId)` in `payment-events`, so a
-redelivery never double-marks an order paid or double-sends a receipt. The
-rail is hidden until `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` and
+Replays are deduped by `(provider, eventId)` in `payment-events` with the same
+claim-before-apply pattern as the Stripe webhook above: an already-`applied`
+redelivery never re-applies or double-sends a receipt, and a `claimed`-but-
+unapplied one retries. The rail is hidden until `PAYPAL_CLIENT_ID`,
+`PAYPAL_CLIENT_SECRET` and
 `PAYPAL_WEBHOOK_ID` are all set, so a captured payment always has the
 verified-webhook backstop.
 
@@ -925,13 +1032,13 @@ keeps its old quote-only behaviour and never breaks.
 | `STRIPE_PAYMENTS_ENABLED` | Stripe-only dark-kill switch. With `STRIPE_SECRET_KEY` set the rail is enabled by default (`true`/`1` or blank); any other non-empty value (e.g. `false`/`0`/`off`) hides the option without removing the key. |
 | `PAYMENTS_ENABLED` | Global dark-kill switch for every payment rail, checked **first**: only `true`/`1` or blank keeps payments on; any other non-empty value (e.g. `false`/`0`/`off`) hides all payment options (Stripe, PayPal and Interac) even when a per-rail flag is `true` and the credentials are set. |
 | `STRIPE_STATEMENT_SUFFIX` | Card-statement descriptor suffix (default `GEMPRINT`). Stripe prepends the account-level prefix, so the statement reads `<account prefix>* GEMPRINT`. Must be 1–22 Latin letters/digits with at least one letter; an invalid value falls back to `GEMPRINT`. The **prefix itself is set in the Stripe Dashboard** (the Stripe account belongs to Gabeyre Global Inc) and is not configured in code — never pass a full static descriptor per charge. |
-| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (`whsec_...`). Required for `/api/payments/webhook/stripe` to verify deliveries; missing secret or an invalid signature answers 400 and is never accepted. Create it in the Stripe Dashboard (Developers > Webhooks) and point the endpoint at `https://gemprint.ca/api/payments/webhook/stripe` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`. |
+| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (`whsec_...`). Required for `/api/payments/webhook/stripe` to verify deliveries; missing secret or an invalid signature answers 400 and is never accepted. Create it in the Stripe Dashboard (Developers > Webhooks) and point the endpoint at `https://gemprint.ca/api/payments/webhook/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `payment_intent.payment_failed`, `checkout.session.async_payment_failed`, and `checkout.session.expired`. |
 | `INTERAC_ETRANSFER_ENABLED` | Interac-only dark-kill switch (default on — no credentials needed). `true`/`1` or blank keeps it on; any other non-empty value (e.g. `false`/`0`/`off`) hides the option; also disabled when `PAYMENTS_ENABLED` is not `true`/`1`/blank. |
 | `INTERAC_ETRANSFER_EMAIL` | Interac e-Transfer receiving address (default `maimuna.gabeyre@gemprint.ca`; auto-deposit is ON). |
 | `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` | PayPal REST app credentials (server-only, from the PayPal Developer Dashboard > Apps & Credentials). When either is unset the "PayPal" option does not appear at checkout and the PayPal webhook route answers 404. |
 | `PAYPAL_PAYMENTS_ENABLED` | PayPal-only dark-kill switch. With both credentials and the webhook id set the rail is enabled by default (`true`/`1` or blank); any other non-empty value (e.g. `false`/`0`/`off`) hides it without removing the credentials; also disabled when `PAYMENTS_ENABLED` is not `true`/`1`/blank. |
 | `PAYPAL_ENVIRONMENT` | PayPal REST environment: `sandbox` (default, `https://api-m.sandbox.paypal.com`) or `live` (`https://api-m.paypal.com`). Staging uses sandbox test credentials. |
-| `PAYPAL_WEBHOOK_ID` | PayPal webhook id from the Developer Dashboard webhook pointing at `https://gemprint.ca/api/payments/webhook/paypal` subscribed to `PAYMENT.CAPTURE.COMPLETED` and `CHECKOUT.ORDER.APPROVED`. Required for the "PayPal" option to appear and for `/api/payments/webhook/paypal` to verify deliveries; missing id, credentials, transmission headers or a non-`SUCCESS` verification answers 400 (fail closed). |
+| `PAYPAL_WEBHOOK_ID` | PayPal webhook id from the Developer Dashboard webhook pointing at `https://gemprint.ca/api/payments/webhook/paypal` subscribed to `PAYMENT.CAPTURE.COMPLETED`, `CHECKOUT.ORDER.APPROVED`, `PAYMENT.CAPTURE.PENDING` and `PAYMENT.CAPTURE.DENIED`. Required for the "PayPal" option to appear and for `/api/payments/webhook/paypal` to verify deliveries; missing id, credentials, transmission headers or a non-`SUCCESS` verification answers 400 (fail closed). |
 
 ### Wave invoicing
 
@@ -997,7 +1104,14 @@ invoice is created on an
 already-paid order, the payment is recorded on Wave via
 `invoicePaymentCreateManual` (amount = order total, payment date = paid date,
 method mapped from the provider: interac → `BANK_TRANSFER`, stripe →
-`CREDIT_CARD`, paypal → `PAYPAL`, otherwise `OTHER`). The order's own paid status is never rolled
+`CREDIT_CARD`, paypal → `PAYPAL`, otherwise `OTHER`). The `markOrderPaid`
+unpaid/pending -> paid transition is a single atomic conditional UPDATE
+(`claim-order-paid.ts`) whose predicate only matches legal pre-paid states, so
+of two concurrent paid deliveries for the same order only the winning one
+records the Wave payment — the loser treats the order as already paid and
+records nothing. `refunded` and `failed` are terminal non-payable states, so a
+stale or replayed paid event on such an order is a no-op (no receipt, no Wave
+record). The order's own paid status is never rolled
 back by a Wave failure; the operator retries with the panel's "Record payment on
 Wave" action.
 
@@ -1342,7 +1456,7 @@ Preview entries for `develop` deployments only; Production entries are never mod
 | `NEXT_PUBLIC_BASE_URL` | `https://staging.gemprint.ca` |
 | `PAYLOAD_SERVER_URL` | `https://staging.gemprint.ca` |
 | `STRIPE_SECRET_KEY` | Stripe **test** key (`sk_test_…`) — never live |
-| `STRIPE_WEBHOOK_SECRET` | signing secret of the test-mode webhook endpoint for `https://staging.gemprint.ca/api/payments/webhook/stripe` (`checkout.session.completed`, `checkout.session.async_payment_succeeded`) |
+| `STRIPE_WEBHOOK_SECRET` | signing secret of the test-mode webhook endpoint for `https://staging.gemprint.ca/api/payments/webhook/stripe` (`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `payment_intent.payment_failed`, `checkout.session.async_payment_failed`, `checkout.session.expired`) |
 | `PAYMENTS_ENABLED` | `true` |
 | `INTERAC_ETRANSFER_ENABLED` | `true` |
 | `STRIPE_PAYMENTS_ENABLED` | `true` |
@@ -1410,6 +1524,141 @@ https://staging.gemprint.ca/api/payments/webhook/stripe?x-vercel-protection-bypa
   Stripe POST returns `400 {"error":"invalid webhook signature"}`).
 - To rotate the secret, regenerate it in Vercel project settings and update the
   Stripe/PayPal webhook URLs.
+
+## End-to-end tests (staging)
+
+An automated Playwright suite (`e2e/`) exercises the storefront, checkout,
+payments and the operator order-status/email-log flow against the staging
+deployment. It is **staging-only by construction** — the Playwright config
+hard-refuses any host other than `staging.gemprint.ca` (never production
+`gemprint.ca`), and the GitHub workflow only triggers on the `develop -> main`
+promotion pull request and manual dispatch (never pushes to `develop`, and a job
+level guard skips any PR whose head is not `develop`). Merging `develop` into
+`main` therefore requires the suite to be green — the `Staging E2E` job must be
+listed as a required status check on `main` in GitHub branch protection for that
+gate to block the merge button; merges into `develop` deploy staging without
+running the suite.
+
+**Staging-only safety rules.**
+
+- Tests run only against `https://staging.gemprint.ca` (or `E2E_BASE_URL`, which
+  is still rejected unless its host is exactly `staging.gemprint.ca`).
+- Payments use Stripe **test mode** only (the `4242…` test card) and Interac's
+  manual rail (confirmed by the operator). No live Stripe/PayPal credentials.
+  PayPal is not covered by the automated suite — verify it manually (see the
+  PayPal manual checklist below) whenever the rail changes.
+- Every run creates its own uniquely named customer/order data (timestamped,
+  random `@example.com` emails) and never edits, emails or depends on existing
+  staging records. Artwork is a throwaway generated PDF.
+- Customer order emails go only to the `ORDER_EMAIL_REDIRECT_TO` test inbox when
+  order emails are enabled; when the switch is off, the suite asserts the
+  `skipped` rows instead. Real customers are never emailed.
+
+**Running locally against staging.**
+
+```bash
+npm i
+npx playwright install chromium
+E2E_STAGING_BYPASS="<vercel automation bypass>" \
+E2E_CUSTOMER_EMAIL="<verified staging customer>" \
+E2E_CUSTOMER_PASSWORD="<its password>" \
+E2E_ADMIN_EMAIL="<staging operator>" \
+E2E_ADMIN_PASSWORD="<its password>" \
+npm run e2e:staging
+```
+
+The Vercel bypass token is read from `E2E_STAGING_BYPASS` (never commit or log
+it). Without the `E2E_CUSTOMER_*` / `E2E_ADMIN_*` fixtures the credential-gated
+specs are skipped and the public smoke/signup specs still exercise the live
+pages — run just those to sanity-check selectors locally.
+
+Selectors must target what the real pages render — form fields via
+`input[name=…]` / labels / roles / `data-testid`, and button/heading/tab text as
+displayed. Helpers key off the rendered `name` attributes because React Hook
+Form always emits them (the forms also render `autoComplete` attributes in
+source; `name` is the stable identifier the helpers select on). Verify any new
+selector against the live staging DOM (with the bypass header) before relying
+on it; the config bounds `actionTimeout`/`navigationTimeout` so a wrong selector
+fails in seconds rather than hanging the whole test.
+
+A few helpers reach across boundaries the pages do not control, and their doc
+comments own the rationale. `payByStripe` (`e2e/support/customer.ts`) drives
+Stripe's hosted Checkout on `checkout.stripe.com`, whose layout is
+Stripe-controlled and cross-origin: it fills the contact/card fields by
+accessible name across the page's iframes, locates the billing postal code by
+placeholder / `autocomplete` / field name with a last-resort unmatched-empty-
+input fallback (the current Stripe layout gives that input no accessible name
+at all), picks the CAD currency option when Stripe's currency selector renders,
+and opts out of Link's "Save my information" enrollment. The operator status
+actions (`changeJobStatus` / `confirmInteracPayment` in `e2e/support/admin.ts`)
+capture the `POST /api/orders/:id/status` response: a click swallowed by the
+panel's post-action reload is retried, and a non-2xx (such as a Vercel 504)
+fails with the server's status and message. Admin API reads
+(`adminApiHeaders` / `apiGet` in `e2e/support/admin.ts`) send the same-origin
+`Origin` / `Sec-Fetch-Site` headers a browser would so Payload's CSRF check
+accepts the admin `payload-token` cookie.
+
+`E2E_ORDER_EMAILS_ENABLED=true` (optional) tells the suite to expect `sent`
+email-log rows instead of `skipped` — set it only when staging is configured
+with `ORDER_EMAILS_ENABLED=true` + `ORDER_EMAIL_REDIRECT_TO` pointed at a Resend
+test inbox (e.g. `delivered@resend.dev`).
+
+**Environment / secrets.**
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `E2E_STAGING_BYPASS` | yes | Vercel Deployment Protection automation bypass token (sent as `x-vercel-protection-bypass`; never committed). |
+| `E2E_BASE_URL` | no | Defaults to `https://staging.gemprint.ca`; any other host is refused. |
+| `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD` | yes (admin specs) | A staging **operator** (`users` role `operator`/`admin`) for the order-status + email-log flow. |
+| `E2E_CUSTOMER_EMAIL` / `E2E_CUSTOMER_PASSWORD` | yes (customer specs) | A pre-created **verified** staging customer (account flow, checkout, payment). |
+| `E2E_ORDER_EMAILS_ENABLED` | no | `true` → assert `sent` email rows; unset/false → assert `skipped`. Mirrors staging's `ORDER_EMAILS_ENABLED`. |
+
+**Staging fixture setup (one-time).** Create two dedicated records in the
+staging `/admin`: (1) a `users` row with role `operator` (or `admin`) — the
+`E2E_ADMIN_*` account; and (2) a `customers` row with `email_verified = true`
+linked to a `clients` row — the `E2E_CUSTOMER_*` account. Store the four
+credentials as the GitHub secrets `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD`,
+`E2E_CUSTOMER_EMAIL`, `E2E_CUSTOMER_PASSWORD`, plus `E2E_STAGING_BYPASS`
+(the Vercel Automation bypass secret) and optionally `E2E_BASE_URL` /
+`E2E_ORDER_EMAILS_ENABLED`.
+
+**Email redirect behaviour.** `ORDER_EMAIL_REDIRECT_TO` (see [Order
+emails](#order-emails)) redirects the *delivery* of every customer order email
+to one address while the `email-log` row keeps the intended customer as
+`recipient` and records the real send status. This lets staging run with
+`ORDER_EMAILS_ENABLED=true` and still never email a real customer. The suite
+asserts `payment-receipt`, `shipped-tracking` and `order-cancelled` rows reach
+`sent` when enabled+redirected, or `skipped` when the switch is off.
+
+**Freshness wait.** The CI workflow waits (bounded, ~10 minutes) for the
+deployment serving staging to report the commit under test before running the
+suite: the public `GET /api/e2e/commit` probe returns the Vercel-injected
+`VERCEL_GIT_COMMIT_SHA`, and `scripts/wait-for-staging-deploy.mjs` polls it
+(with the bypass header) until it equals the expected commit — the PR head SHA
+for the promotion PR (not `github.sha`, which on a `pull_request` event is the
+synthetic merge commit), or the current `develop` head for manual dispatch
+(resolved by the workflow even when dispatched from `main`, so no special ref
+is required; `gh workflow run e2e-staging.yml --ref develop` is also fine) — so
+a stale deployment is never silently tested and a missing deploy fails the
+promotion PR instead of hanging.
+
+**PayPal (manual checklist).** PayPal has no automated E2E spec for now — the
+sandbox guest-card flow was removed from the suite because its approval page is
+test-account/risk-control dependent and cannot be kept green reliably. Verify
+PayPal manually against staging (sandbox) whenever the rail changes:
+
+1. Place an order as a staging customer and choose **PayPal** at checkout.
+2. Complete the sandbox approval with a PayPal **sandbox buyer** account
+   (PayPal Developer Dashboard → Sandbox → Accounts).
+3. You land back on `/checkout/confirmation`; the order converges to `paid`
+   (admin API: `paymentStatus` and `jobStatus` both `paid`, reference the
+   PayPal order id).
+4. A `payment-receipt` email-log row is recorded for the order (status `sent`
+   when staging has `ORDER_EMAILS_ENABLED=true` + `ORDER_EMAIL_REDIRECT_TO`, or
+   `skipped` while the switch is off, like the Stripe flow).
+
+If the sandbox gates the flow behind a captcha/2FA or offers no sandbox buyer
+with a positive balance, note that in the PR instead of skipping silently.
 
 ## SEO: robots.txt, sitemap & reindexing
 

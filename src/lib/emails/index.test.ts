@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
   findByID: vi.fn(),
+  find: vi.fn(),
   count: vi.fn(),
   loggerInfo: vi.fn(),
   loggerWarn: vi.fn(),
@@ -21,8 +22,10 @@ vi.mock("./resend-client", async (importOriginal) => {
 import {
   paymentMethodLabelForProvider,
   sendOrderConfirmation,
+  sendOrderShipped,
   sendPaymentReceipt,
 } from "./index";
+import { EmailLogWriteError } from "./email-log";
 
 const originalEnv = { ...process.env };
 
@@ -76,9 +79,11 @@ function fakePayload(args: {
   mocks.count.mockResolvedValue({ totalDocs: args.loginCount ?? 1 });
   mocks.create.mockResolvedValue({ id: 77 });
   mocks.update.mockResolvedValue({ id: 77 });
+  mocks.find.mockResolvedValue({ docs: [] });
 
   const payload = {
     findByID: mocks.findByID,
+    find: mocks.find,
     count: mocks.count,
     create: mocks.create,
     update: mocks.update,
@@ -142,6 +147,34 @@ describe("sendOrderConfirmation", () => {
       })
     );
     expect(mocks.loggerWarn).not.toHaveBeenCalled();
+  });
+
+  it("redirects delivery to ORDER_EMAIL_REDIRECT_TO but keeps the customer as recipient", async () => {
+    process.env.ORDER_EMAIL_REDIRECT_TO = "delivered@resend.dev";
+    const payload = fakePayload({ order: makeOrder() });
+    mocks.sendEmail.mockResolvedValue({ ok: true, providerId: "msg_2" });
+
+    const outcome = await sendOrderConfirmation(payload, makeOrder());
+
+    expect(outcome).toEqual({ status: "sent", providerId: "msg_2" });
+    // The email-log row records the intended customer…
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          recipient: "amina@harbourline.example",
+        }),
+      })
+    );
+    // …but the actual send goes to the redirect target.
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+    expect(mocks.sendEmail.mock.calls[0][0]).toMatchObject({
+      to: "delivered@resend.dev",
+    });
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "sent", providerId: "msg_2" }),
+      })
+    );
   });
 
   it("skips sending when the key is already claimed (duplicate)", async () => {
@@ -299,6 +332,29 @@ describe("sendPaymentReceipt", () => {
     expect(sent.html).not.toContain("Download invoice (PDF)");
   });
 
+  it("skips sending and warns when the order has no real payment amount", async () => {
+    const amountless = makeOrder({
+      paymentStatus: "paid",
+      paidAt: "2026-12-22T18:30:00.000Z",
+      paymentProvider: "interac",
+      paymentReference: "GEM-1530",
+      paymentGross: null,
+      totals: { subtotal: 0, shipping: 0, tax: 0, total: 0 },
+    } as Partial<Order>);
+    const payload = fakePayload({ order: amountless });
+
+    const outcome = await sendPaymentReceipt(payload, amountless);
+
+    expect(outcome).toEqual({
+      status: "skipped",
+      reason: "order has no positive payment amount; payment receipt not sent",
+    });
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+    expect(mocks.loggerWarn).toHaveBeenCalledWith(
+      expect.stringContaining("skipped payment-receipt for order 1530")
+    );
+  });
+
   it("is a duplicate no-op on a second call for the same order", async () => {
     const payload = fakePayload({ order: paidOrder() });
     mocks.create.mockRejectedValueOnce(
@@ -308,5 +364,82 @@ describe("sendPaymentReceipt", () => {
     const outcome = await sendPaymentReceipt(payload, paidOrder());
     expect(outcome).toEqual({ status: "duplicate" });
     expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("sendOrderShipped transaction forwarding", () => {
+  /**
+   * The afterChange hook runs inside the order update's transaction, which
+   * holds a row lock on the order. Every local-API call the notifier makes
+   * (order/client reads and the `email-log` claim/update writes) must carry
+   * the caller's `req` so it joins that transaction instead of opening a second
+   * connection whose FK check on the locked order row would deadlock.
+   */
+  it("joins the caller's transaction for every local API call", async () => {
+    process.env.ORDER_EMAILS_ENABLED = "false";
+    const payload = fakePayload({ order: makeOrder({ jobStatus: "shipped" }) });
+    const req = { transactionID: "tx-1" } as never;
+
+    const outcome = await sendOrderShipped(
+      payload,
+      makeOrder({ jobStatus: "shipped" }),
+      { req }
+    );
+
+    expect(outcome).toEqual({
+      status: "skipped",
+      reason: "ORDER_EMAILS_ENABLED is off",
+    });
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({ req, collection: "email-log" })
+    );
+    expect(mocks.find).toHaveBeenCalledWith(
+      expect.objectContaining({ req, collection: "email-log" })
+    );
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({ req, collection: "email-log" })
+    );
+    expect(mocks.count).toHaveBeenCalledWith(expect.objectContaining({ req }));
+    for (const call of mocks.findByID.mock.calls) {
+      expect(call[0]).toEqual(expect.objectContaining({ req }));
+    }
+    expect(mocks.findByID).toHaveBeenCalled();
+  });
+
+  it("omits req when the notifier runs outside a transaction", async () => {
+    process.env.ORDER_EMAILS_ENABLED = "false";
+    const payload = fakePayload({ order: makeOrder({ jobStatus: "shipped" }) });
+
+    await sendOrderShipped(payload, makeOrder({ jobStatus: "shipped" }));
+
+    expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("req");
+    expect(mocks.update.mock.calls[0][0]).not.toHaveProperty("req");
+  });
+
+  it("treats an existing claim in the transaction as a duplicate without inserting", async () => {
+    const payload = fakePayload({ order: makeOrder({ jobStatus: "shipped" }) });
+    mocks.find.mockResolvedValueOnce({ docs: [{ id: 77 }] } as never);
+    const req = { transactionID: "tx-1" } as never;
+
+    const outcome = await sendOrderShipped(
+      payload,
+      makeOrder({ jobStatus: "shipped" }),
+      { req }
+    );
+
+    expect(outcome).toEqual({ status: "duplicate" });
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("propagates an email-log write failure that rolled back the caller's transaction", async () => {
+    process.env.ORDER_EMAILS_ENABLED = "false";
+    const payload = fakePayload({ order: makeOrder({ jobStatus: "shipped" }) });
+    mocks.create.mockRejectedValueOnce(new Error("db down"));
+    const req = { transactionID: "tx-1" } as never;
+
+    await expect(
+      sendOrderShipped(payload, makeOrder({ jobStatus: "shipped" }), { req })
+    ).rejects.toBeInstanceOf(EmailLogWriteError);
   });
 });

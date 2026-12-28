@@ -2,6 +2,7 @@
 
 import { placeOrder } from "@/actions/checkout";
 import { startPayment } from "@/actions/payment";
+import { resendCustomerVerification } from "@/actions/account";
 import { useCart } from "@/components/cart/cart-provider";
 import { StepCircle } from "@/components/rebuild-ui";
 import { Button } from "@/components/ui/button";
@@ -664,6 +665,70 @@ function shippingQuotePostalCode(
     : shippingAddress.postalCode;
 }
 
+function ResendVerificationButton({ email }: { email: string }) {
+  const { toast } = useToast();
+  const [resending, setResending] = useState(false);
+
+  async function handleResend() {
+    setResending(true);
+    let result: Awaited<ReturnType<typeof resendCustomerVerification>>;
+    try {
+      result = await resendCustomerVerification({ email });
+    } catch {
+      result = {
+        ok: false,
+        error: "Could not resend the verification email. Please try again.",
+      };
+    }
+    setResending(false);
+    if (result.ok) {
+      toast({
+        title: "Verification email sent",
+        description: result.message,
+      });
+    } else {
+      toast({
+        variant: "destructive",
+        title: "Could not resend verification email",
+        description: result.error,
+      });
+    }
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={handleResend}
+      pending={resending}
+      pendingLabel="Sending…"
+    >
+      Resend verification email
+    </Button>
+  );
+}
+
+function CheckoutErrorNotice({
+  error,
+  emailUnverified,
+  customerEmail,
+}: {
+  error: string | null;
+  emailUnverified: boolean;
+  customerEmail: string;
+}) {
+  if (!error) return null;
+  return (
+    <div className="grid gap-2" role="alert">
+      <p className="text-sm text-destructive">{error}</p>
+      {emailUnverified ? (
+        <ResendVerificationButton email={customerEmail} />
+      ) : null}
+    </div>
+  );
+}
+
 export function CheckoutForm({
   customer,
   savedShipping,
@@ -677,6 +742,7 @@ export function CheckoutForm({
   const [busy, setBusy] = useState(false);
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [emailUnverified, setEmailUnverified] = useState(false);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [notesOpen, setNotesOpen] = useState<Record<string, boolean>>({});
   const [deliveryMethod, setDeliveryMethod] = useState<"shipping" | "pickup">(
@@ -786,6 +852,7 @@ export function CheckoutForm({
     submittingRef.current = true;
     setBusy(true);
     setError(null);
+    setEmailUnverified(false);
 
     const isPickup = deliveryMethod === "pickup";
     const billingSameAsShipping = isPickup
@@ -846,6 +913,7 @@ export function CheckoutForm({
           itemCount: lines.length,
         })
       );
+      setEmailUnverified(result.code === "email_unverified");
       setError(result.error);
       toast({
         variant: "destructive",
@@ -1292,11 +1360,11 @@ export function CheckoutForm({
                 </dd>
               </div>
             </dl>
-            {error && (
-              <p className="text-sm text-destructive" role="alert">
-                {error}
-              </p>
-            )}
+            <CheckoutErrorNotice
+              error={error}
+              emailUnverified={emailUnverified}
+              customerEmail={customer.email}
+            />
             <Button
               type="submit"
               className="h-12 w-full rounded-lg text-base font-bold"

@@ -42,6 +42,35 @@ export function orderEmailsEnabled(
   return normalized !== "false" && normalized !== "0";
 }
 
+/**
+ * The configured redirect target for customer order emails, or `null` when
+ * `ORDER_EMAIL_REDIRECT_TO` is unset/blank.
+ *
+ * This is a staging-safety override: when set, every customer order email is
+ * delivered to this address instead of the real recipient, while the
+ * `email-log` row still records the intended customer as `recipient` and the
+ * real send status. When unset, behaviour is unchanged.
+ */
+export function orderEmailRedirectTarget(
+  env: Record<string, string | undefined> = process.env
+): string | null {
+  const redirect = (env.ORDER_EMAIL_REDIRECT_TO ?? "").trim();
+  return redirect.length > 0 ? redirect : null;
+}
+
+/**
+ * The address a customer order email is actually delivered to: the
+ * `ORDER_EMAIL_REDIRECT_TO` target when configured, else the intended
+ * recipient. The intended recipient is never lost — callers keep it for the
+ * `email-log.recipient` field.
+ */
+export function orderEmailDeliveryAddress(
+  intendedRecipient: string,
+  env: Record<string, string | undefined> = process.env
+): string {
+  return orderEmailRedirectTarget(env) ?? intendedRecipient;
+}
+
 /** `Name <address>` header built from the parsed `EMAIL_FROM` value. */
 export function formatFromAddress(from: EmailFrom): string {
   const name = from.name.trim();
