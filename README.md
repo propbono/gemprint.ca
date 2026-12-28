@@ -865,7 +865,7 @@ Stripe account) are ignored, and the order id never falls back to
 `payment-events` collection, claimed BEFORE the paid outcome is applied: an
 already-`applied` redelivery is a 200 no-op that never double-marks an order
 paid, while a `claimed`-but-unapplied row (a previous apply failed) re-attempts
-the apply instead of being dropped. Other event types are ignored (200).
+the apply instead of being dropped.
 
 **Failed and expired attempts are audited, never terminal.** The same webhook
 also reduces `payment_intent.payment_failed`,
@@ -879,10 +879,11 @@ metadata onto the PaymentIntent). The router records the event in
 calling `markOrderPaid` and **without** changing the order's `paymentStatus`,
 so the order stays `pending` and the customer can retry from the order page
 (a `failed` order would block that pending write). Operators see these attempts
-on the order's **Payment attempts** sidebar panel (also visible in the
-`payment-events` list, filtered to the failure types). A failure event with
-missing or untrusted metadata (another site on the shared account) is
-`ignored` (200, recorded with no `orderId`).
+on the order's **Payment attempts** sidebar panel; the raw rows are also
+visible in the `payment-events` admin list under their raw `type` (filterable
+by that column). A failure event with missing or untrusted metadata (another
+site on the shared account) is `ignored` (200, recorded with no `orderId`).
+Every other event type is likewise `ignored` (200).
 
 **Stripe Dashboard subscription.** In the Stripe Dashboard (Developers >
 Webhooks) create/update the endpoint pointing at
@@ -907,8 +908,8 @@ server-computed `order.totals.total` (formatted 2dp, CAD), with
 order.orderNumber`. The PayPal Order id is stored in `paymentReference` with
 `paymentProvider: "paypal"` and `paymentStatus: "pending"` — but only while the
 order is still `unpaid`/`pending` (the conditional pending write in
-`src/lib/payments/providers/pending-write.ts`); an order that is already paid
-or refunded is left untouched and the start fails cleanly. The customer is
+`src/lib/payments/providers/pending-write.ts`); an order that is already paid,
+refunded or failed is left untouched and the start fails cleanly. The customer is
 redirected to the approve link and returns to
 `/checkout/confirmation?order=<orderNumber>` (cancel: `&cancelled=1`, which
 offers a retry).

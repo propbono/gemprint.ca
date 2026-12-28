@@ -5,11 +5,12 @@
  * `start()` records the rail on the order (`paymentProvider`,
  * `paymentStatus: "pending"`, and for the automatic rails the provider's
  * `paymentReference`) before it returns instructions or a redirect URL. That
- * write must NEVER regress an order that has meanwhile been confirmed paid or
- * refunded — a Stripe/PayPal webhook, or the operator's "confirm payment
- * received", can land between `startPayment`'s read of the order and this
- * write, and an unconditional `update` would then rewrite a paid/refunded
- * order back to `pending` (and replace its paid `paymentReference`).
+ * write must NEVER regress an order that has meanwhile been confirmed paid,
+ * refunded or failed — a Stripe/PayPal webhook, or the operator's "confirm
+ * payment received", can land between `startPayment`'s read of the order and
+ * this write, and an unconditional `update` would then rewrite a
+ * paid/refunded/failed order back to `pending` (and replace its paid
+ * `paymentReference`).
  *
  * A read-then-write check cannot close that race, so the write is a single
  * conditional SQL statement (compare-and-set):
@@ -152,8 +153,8 @@ export async function claimPendingPayment(
 /**
  * Provider entry point: resolve Payload, run the conditional pending write and
  * report the three outcomes without ever throwing, so a provider can decide
- * whether the claim was lost to a paid/refunded order (`rejected`) or simply
- * failed (`failed`).
+ * whether the claim was lost to a paid/refunded/failed order (`rejected`) or
+ * simply failed (`failed`).
  */
 export async function claimPendingOrder(
   claim: PendingPaymentClaim

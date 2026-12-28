@@ -27,7 +27,7 @@ import { claimPendingOrder } from "./pending-write";
  * order is still `unpaid` or `pending`, see `pending-write.ts`) and returns the
  * instructions the confirmation page renders (recipient, exact amount, memo
  * reference, auto-deposit note, and what happens next). An order that is already
- * paid or refunded is left untouched and `start()` fails.
+ * paid, refunded or failed is left untouched and `start()` fails.
  */
 
 export const INTERAC_PROVIDER_ID = "interac";
@@ -112,8 +112,8 @@ export function buildInteracInstructions(
  * Record the manual rail on the order: `paymentProvider: "interac"` and — only
  * while the order is still `unpaid` or `pending` — `paymentStatus: "pending"`.
  * The write is conditional (see `pending-write.ts`), so an order that has been
- * paid or refunded in the meantime keeps its status and its paid reference, and
- * `start()` fails instead. No remote session exists for this rail.
+ * paid, refunded or failed in the meantime keeps its status and its paid
+ * reference, and `start()` fails instead. No remote session exists for this rail.
  */
 async function persistPending(order: PaymentOrder): Promise<boolean> {
   const outcome = await claimPendingOrder({

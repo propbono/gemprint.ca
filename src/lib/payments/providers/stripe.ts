@@ -39,8 +39,8 @@ import { type PendingClaimOutcome, claimPendingOrder } from "./pending-write";
  *
  * `start()` records the pending state on the order only while the order is
  * still `unpaid` or `pending` (`pending-write.ts`): if the order has already
- * been paid or refunded, nothing is written, the freshly created session is
- * expired best-effort, and the start fails with the generic error.
+ * been paid, refunded or failed, nothing is written, the freshly created
+ * session is expired best-effort, and the start fails with the generic error.
  */
 
 export const STRIPE_PROVIDER_ID = "stripe";
@@ -186,9 +186,9 @@ async function persistPending(
 
 /**
  * Best-effort expiry of a Checkout Session we must not leave payable (the
- * pending claim was rejected because the order is already paid/refunded). A
- * failure here changes nothing: no pending state was written and the caller
- * still returns its generic start error.
+ * pending claim was rejected because the order is already
+ * paid/refunded/failed). A failure here changes nothing: no pending state was
+ * written and the caller still returns its generic start error.
  */
 async function expireSessionBestEffort(
   stripe: Stripe,
