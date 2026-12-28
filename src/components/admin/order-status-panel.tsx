@@ -12,6 +12,8 @@ import {
   type JobStatus,
 } from "@/payload/order-status-transition";
 import { useCallback, useState } from "react";
+import { OrderSidebarPanel } from "./sidebar-section";
+import { ORDER_SIDEBAR_SECTION_GAP } from "./sidebar-section-style";
 
 /**
  * Operator-facing job-status actions on the order edit view. It offers only
@@ -107,23 +109,20 @@ export function OrderStatusPanel() {
 
   if (!id) {
     return (
-      <div style={{ fontSize: "13px", color: "var(--theme-elevation-400)" }}>
+      <div
+        style={{
+          fontSize: "13px",
+          color: "var(--theme-elevation-400)",
+          marginBottom: ORDER_SIDEBAR_SECTION_GAP,
+        }}
+      >
         Save the order to work its job status.
       </div>
     );
   }
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: "12px",
-        padding: "16px",
-        border: "1px solid var(--theme-elevation-150, #e2e8f0)",
-        borderRadius: "8px",
-      }}
-    >
+    <OrderSidebarPanel>
       <div style={{ fontSize: "14px", lineHeight: 1.5 }}>
         <strong>Job status</strong>
         {data.jobStatus ? ` · ${data.jobStatus.replace(/_/g, " ")}` : ""}
@@ -186,6 +185,6 @@ export function OrderStatusPanel() {
           </Button>
         </div>
       ) : null}
-    </div>
+    </OrderSidebarPanel>
   );
 }

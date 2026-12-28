@@ -9,6 +9,8 @@ import {
 } from "@payloadcms/ui";
 import type { EmailType } from "@/lib/emails/types";
 import { useCallback, useEffect, useState } from "react";
+import { OrderSidebarPanel } from "./sidebar-section";
+import { ORDER_SIDEBAR_SECTION_GAP } from "./sidebar-section-style";
 import {
   type EmailLogRow,
   emailTypeLabel,
@@ -131,23 +133,20 @@ export function OrderEmailsPanel() {
 
   if (!id) {
     return (
-      <div style={{ fontSize: "13px", color: "var(--theme-elevation-400)" }}>
+      <div
+        style={{
+          fontSize: "13px",
+          color: "var(--theme-elevation-400)",
+          marginBottom: ORDER_SIDEBAR_SECTION_GAP,
+        }}
+      >
         Save the order to see its customer emails.
       </div>
     );
   }
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: "12px",
-        padding: "16px",
-        border: "1px solid var(--theme-elevation-150, #e2e8f0)",
-        borderRadius: "8px",
-      }}
-    >
+    <OrderSidebarPanel>
       <div style={{ fontSize: "14px", lineHeight: 1.5 }}>
         <strong>Emails</strong>
         {loading ? " · loading…" : ""}
@@ -257,6 +256,6 @@ export function OrderEmailsPanel() {
           );
         })}
       </div>
-    </div>
+    </OrderSidebarPanel>
   );
 }
