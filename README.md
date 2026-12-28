@@ -1537,9 +1537,11 @@ suite: the public `GET /api/e2e/commit` probe returns the Vercel-injected
 `VERCEL_GIT_COMMIT_SHA`, and `scripts/wait-for-staging-deploy.mjs` polls it
 (with the bypass header) until it equals the expected commit — the PR head SHA
 for the promotion PR (not `github.sha`, which on a `pull_request` event is the
-synthetic merge commit), or `github.sha` for manual dispatch — so a stale
-deployment is never silently tested and a missing deploy fails the promotion PR
-instead of hanging.
+synthetic merge commit), or the current `develop` head for manual dispatch
+(resolved by the workflow even when dispatched from `main`, so no special ref
+is required; `gh workflow run e2e-staging.yml --ref develop` is also fine) — so
+a stale deployment is never silently tested and a missing deploy fails the
+promotion PR instead of hanging.
 
 **PayPal (manual checklist).** The PayPal sandbox flow is configured on
 staging but not automated (the sandbox approval pages drive a captcha and a

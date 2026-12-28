@@ -1,6 +1,5 @@
-import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { resolveBaseUrl } from "./env";
-import { applyStagingBypass, expect } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { expect } from "./fixtures";
 
 /**
  * Operator/admin-flow helpers. The operator signs in through the Payload admin
@@ -15,14 +14,6 @@ export type EmailLogRow = {
   recipient: string | null;
   attempts: number | null;
 };
-
-export async function newAdminContext(
-  browser: Browser
-): Promise<BrowserContext> {
-  const context = await browser.newContext({ baseURL: resolveBaseUrl() });
-  await applyStagingBypass(context);
-  return context;
-}
 
 /** Sign the operator into the Payload admin panel. */
 export async function adminLogin(

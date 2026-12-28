@@ -262,9 +262,11 @@ export default async function ConfirmationPage({
     order.paymentStatus === "pending" &&
     cancelledParam !== "1" &&
     getPaymentProvider(order.paymentProvider)?.mode === "automatic";
-  const interacDetails = isInterac
-    ? buildInteracDetails({ orderNumber, totals: order.totals })
-    : null;
+  const interacDetails =
+    isInterac &&
+    (order.paymentStatus === "pending" || order.paymentStatus === "paid")
+      ? buildInteracDetails({ orderNumber, totals: order.totals })
+      : null;
 
   return (
     <>

@@ -29,13 +29,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      # Check out the commit that is actually deployed to staging. On a
+      # Resolve the commit that is actually deployed to staging. On a
       # pull_request event `github.sha` is the synthetic merge commit, not the
-      # `develop` head that Vercel builds, so prefer the PR head SHA.
+      # `develop` head that Vercel builds, so prefer the PR head SHA. On manual
+      # dispatch (which defaults to the default branch) resolve the current
+      # `develop` head instead of trusting `github.sha`.
+      - name: Resolve commit under test
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            sha="${{ github.event.pull_request.head.sha }}"
+          else
+            sha="$(gh api "repos/${{ github.repository }}/commits/develop" --jq .sha)"
+          fi
+          if [ -z "$sha" ] || [ "$sha" = "null" ]; then
+            echo "Could not resolve the develop head commit" >&2
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ steps.target.outputs.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -59,7 +77,7 @@ jobs:
         env:
           E2E_BASE_URL: ${{ secrets.E2E_BASE_URL || 'https://staging.gemprint.ca' }}
           E2E_STAGING_BYPASS: ${{ secrets.E2E_STAGING_BYPASS }}
-          EXPECTED_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_COMMIT_SHA: ${{ steps.target.outputs.sha }}
 
       - name: Run staging E2E suite
         run: npm run e2e:staging

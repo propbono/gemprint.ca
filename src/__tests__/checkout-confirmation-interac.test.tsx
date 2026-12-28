@@ -322,6 +322,43 @@ describe("checkout confirmation — failed payment", () => {
       screen.queryByRole("button", { name: /stub pay now/i })
     ).not.toBeInTheDocument();
   });
+
+  it("hides Interac instructions for a failed Interac order", async () => {
+    await renderPage(
+      fakeOrder({
+        id: 7,
+        orderNumber: "GEM-1535",
+        paymentProvider: "interac",
+        paymentStatus: "failed",
+      })
+    );
+
+    expect(document.body).toHaveTextContent(
+      /your payment could not be completed/i
+    );
+    expect(
+      screen.queryByRole("region", { name: /pay by interac e-transfer/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/maimuna\.gabeyre@gemprint\.ca/)
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides Interac instructions for a refunded Interac order", async () => {
+    await renderPage(
+      fakeOrder({
+        id: 8,
+        orderNumber: "GEM-1536",
+        paymentProvider: "interac",
+        paymentStatus: "refunded",
+      })
+    );
+
+    expect(document.body).toHaveTextContent(/refunded/i);
+    expect(
+      screen.queryByRole("region", { name: /pay by interac e-transfer/i })
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("checkout confirmation — oversized artwork email note", () => {
