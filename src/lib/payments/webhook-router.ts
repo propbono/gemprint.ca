@@ -16,7 +16,8 @@ import type { NormalizedPaymentEvent, PaymentProvider } from "./types";
  * already-applied duplicate answers 200 without applying; a claimed-but-
  * unapplied duplicate re-attempts the apply, and a retryable apply failure
  * answers 500 so the provider's redelivery retries instead of being dropped as
- * already seen. Non-paid outcomes are recorded without mutating the order.
+ * already seen. Non-paid outcomes are recorded terminal (`recorded`) with the
+ * audit columns without mutating the order.
  * Unknown/disabled provider → 404, unverifiable event → 400, success
  * (including replays and already-paid orders) → 200.
  */
@@ -144,11 +145,21 @@ async function handlePaidOutcome(
     return { status: 500, error: applied.error };
   }
 
-  await markPaymentEventApplied(claimed.id).catch(() => {});
+  try {
+    await markPaymentEventApplied(claimed.id);
+  } catch {
+    return { status: 500, error: "payment webhook could not be applied" };
+  }
+
   return { status: 200 };
 }
 
-/** Record a non-paid outcome for the audit trail; it mutates nothing. */
+/**
+ * Record a non-paid outcome for the audit trail; it mutates nothing. The row
+ * is written with the terminal `recorded` status (never `applied` — no order
+ * mutation happened), so a replay is answered 200 without marking anything
+ * applied; a failed write answers 500 so the provider redelivers.
+ */
 async function recordNonPaidEvent(
   event: NormalizedPaymentEvent,
   type: string

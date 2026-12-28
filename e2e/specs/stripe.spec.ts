@@ -1,7 +1,6 @@
 import {
   adminLogin,
   lookupOrderId,
-  newAdminContext,
   waitForEmailStatus,
 } from "../support/admin";
 import {
@@ -32,7 +31,7 @@ test.describe("Stripe test-mode payment", () => {
 
   test("pays by card and records a payment-receipt email-log row", async ({
     page,
-    browser,
+    adminContext,
   }) => {
     const creds = customer as { email: string; password: string };
     await login(page, creds.email, creds.password);
@@ -44,23 +43,18 @@ test.describe("Stripe test-mode payment", () => {
       timeout: 60_000,
     });
 
-    const adminContext = await newAdminContext(browser);
     const adminPage = await adminContext.newPage();
-    try {
-      await adminLogin(
-        adminPage,
-        (admin as { email: string; password: string }).email,
-        (admin as { email: string; password: string }).password
-      );
-      const orderId = await lookupOrderId(adminPage, orderNumber);
-      await waitForEmailStatus(
-        adminPage,
-        orderId,
-        "payment-receipt",
-        expectedStatus
-      );
-    } finally {
-      await adminContext.close();
-    }
+    await adminLogin(
+      adminPage,
+      (admin as { email: string; password: string }).email,
+      (admin as { email: string; password: string }).password
+    );
+    const orderId = await lookupOrderId(adminPage, orderNumber);
+    await waitForEmailStatus(
+      adminPage,
+      orderId,
+      "payment-receipt",
+      expectedStatus
+    );
   });
 });

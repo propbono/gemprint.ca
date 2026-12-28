@@ -2,7 +2,6 @@ import {
   adminLogin,
   confirmInteracPayment,
   lookupOrderId,
-  newAdminContext,
   openOrderEdit,
   waitForJobStatus,
 } from "../support/admin";
@@ -31,7 +30,7 @@ test.describe("Interac e-Transfer payment", () => {
 
   test("operator confirms an Interac payment and the order becomes paid", async ({
     page,
-    browser,
+    adminContext,
   }) => {
     const creds = customer as { email: string; password: string };
     await login(page, creds.email, creds.password);
@@ -41,20 +40,15 @@ test.describe("Interac e-Transfer payment", () => {
     const orderNumber = await confirmationOrderNumber(page);
     await expect(page.getByText("Pay by Interac e-Transfer")).toBeVisible();
 
-    const adminContext = await newAdminContext(browser);
     const adminPage = await adminContext.newPage();
-    try {
-      await adminLogin(
-        adminPage,
-        (admin as { email: string; password: string }).email,
-        (admin as { email: string; password: string }).password
-      );
-      const orderId = await lookupOrderId(adminPage, orderNumber);
-      await openOrderEdit(adminPage, orderId, orderNumber);
-      await confirmInteracPayment(adminPage);
-      await waitForJobStatus(adminPage, orderId, "paid");
-    } finally {
-      await adminContext.close();
-    }
+    await adminLogin(
+      adminPage,
+      (admin as { email: string; password: string }).email,
+      (admin as { email: string; password: string }).password
+    );
+    const orderId = await lookupOrderId(adminPage, orderNumber);
+    await openOrderEdit(adminPage, orderId, orderNumber);
+    await confirmInteracPayment(adminPage);
+    await waitForJobStatus(adminPage, orderId, "paid");
   });
 });

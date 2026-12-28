@@ -119,6 +119,23 @@ describe("startPayment with the Interac e-Transfer rail", () => {
     });
   });
 
+  it("refuses to start payment for an order whose payment failed", async () => {
+    mocks.getMyOrder.mockResolvedValue(fakeOrder({ paymentStatus: "failed" }));
+
+    const result = await startPayment({
+      orderId: 1,
+      providerId: "interac",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error:
+        "This order's payment failed — please contact us at orders@gemprint.ca to arrange payment.",
+    });
+    expect(fakeOrders.queries).toHaveLength(0);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
   it("refuses when the Interac rail is switched off", async () => {
     process.env.INTERAC_ETRANSFER_ENABLED = "false";
     mocks.getMyOrder.mockResolvedValue(fakeOrder());
