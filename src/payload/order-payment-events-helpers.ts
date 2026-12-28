@@ -75,6 +75,49 @@ export function isFailureAttemptRow(row: PaymentEventRow): boolean {
   return isPaymentFailureType(row.type) || isPaypalFailureEvent(row);
 }
 
+/**
+ * Whether a row records a PayPal capture that was declined/failed (never a
+ * still-processing `PENDING` capture): the normalized `failed` outcome (a
+ * permanent 4xx capture decline on the return trip or the approved webhook) or
+ * the raw `PAYMENT.CAPTURE.DENIED` webhook type. Used by the confirmation page
+ * to show the failure state and offer a retry while the order stays pending.
+ */
+export function isPaypalDeclinedAttempt(
+  row: PaymentEventRow | null | undefined
+): boolean {
+  if (row?.provider !== "paypal") return false;
+  if (row.outcome === "failed") return true;
+  return row.type === "PAYMENT.CAPTURE.DENIED";
+}
+
+/** The newest PayPal attempt row for one order, or `null` when none. */
+export function latestPaypalAttemptRow(
+  rows: PaymentEventRow[],
+  orderId: number | string
+): PaymentEventRow | null {
+  const orderIdString = String(orderId);
+  let latest: PaymentEventRow | null = null;
+  for (const row of rows ?? []) {
+    if (row.provider !== "paypal" || row.orderId !== orderIdString) continue;
+    if (latest === null || (row.receivedAt ?? "") > (latest.receivedAt ?? "")) {
+      latest = row;
+    }
+  }
+  return latest;
+}
+
+/**
+ * True when the order's newest PayPal attempt was declined/failed (a denied
+ * capture or a synchronously declined capture). `false` when there is no
+ * PayPal attempt or the newest one is still pending/completed.
+ */
+export function lastPaypalAttemptDeclined(
+  rows: PaymentEventRow[],
+  orderId: number | string
+): boolean {
+  return isPaypalDeclinedAttempt(latestPaypalAttemptRow(rows, orderId));
+}
+
 /** Operator-friendly label for a failed/expired attempt's raw event type. */
 export function failureTypeLabel(
   type: unknown,

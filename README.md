@@ -880,7 +880,9 @@ metadata onto the PaymentIntent). The router records the event in
 `payment-events` (`type` = raw event type, `orderId` when known) **without**
 calling `markOrderPaid` and **without** changing the order's `paymentStatus`,
 so the order stays `pending` and the customer can retry from the order page
-(a `failed` order would block that pending write). Operators see these attempts
+(a `failed` order would block that pending write). When the latest attempt
+was declined, the confirmation page shows the failure state and the
+**Pay now** retry button instead of "Confirming…". Operators see these attempts
 on the order's **Payment attempts** sidebar panel; the raw rows are also
 visible in the `payment-events` admin list under their raw `type` (filterable
 by that column). A failure event with missing or untrusted metadata (another
@@ -928,7 +930,12 @@ any mismatch or error leaves the order pending and the webhook remains the
 backstop. A permanent 4xx capture decline on this return trip records a
 terminal `failed` payment-event (deterministic synthetic event id, order id,
 PayPal order reference, attempted amount/currency) so it is auditable on the
-**Payment attempts** panel without marking the order paid. The whole capture/reconcile
+**Payment attempts** panel without marking the order paid. The confirmation
+page reads the order's latest PayPal attempt from `payment-events`
+(`latestPaypalAttemptDeclined`): when the order is still `pending` and the
+latest attempt was declined (a failed/denied capture), the page shows the
+failure state and offers a **Pay now** retry (the order stays retryable); a
+paid/refunded/failed order never offers a retry. The whole capture/reconcile
 sequence shares one 8s overall deadline, so the confirmation page render stays
 bounded even when PayPal is slow.
 
@@ -981,7 +988,9 @@ must be subscribed to all four):
   `PAYER_CANNOT_PAY`/`ORDER_NOT_APPROVED`, or any non-408/429 4xx capture
   error) is recorded as a **failed** non-paid attempt (order id, PayPal order
   reference and amount) shown on the **Payment attempts** panel, leaving the
-  order pending with no retry. A transient capture failure (token/network/408/429/5xx)
+  order pending (the confirmation page shows the failed state and offers a
+  retry when the latest PayPal attempt was declined). A transient capture
+  failure (token/network/408/429/5xx)
   throws in the provider hook, so the router answers a **retryable 500** and
   records nothing (PayPal redelivers). An already-captured order (422 /
   `ORDER_ALREADY_CAPTURED`) is re-read and reconciled instead of failing.

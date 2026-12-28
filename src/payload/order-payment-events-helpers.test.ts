@@ -5,7 +5,10 @@ import {
   formatReceivedAt,
   isFailureAttemptRow,
   isPaymentFailureType,
+  isPaypalDeclinedAttempt,
   isPaypalFailureEvent,
+  lastPaypalAttemptDeclined,
+  latestPaypalAttemptRow,
   providerLabel,
   selectFailureAttempts,
   toPaymentEventRow,
@@ -280,6 +283,82 @@ describe("providerLabel", () => {
     expect(providerLabel("interac")).toBe("Interac e-Transfer");
     expect(providerLabel("other")).toBe("other");
     expect(providerLabel(null)).toBe("");
+  });
+});
+
+describe("isPaypalDeclinedAttempt / latestPaypalAttemptRow / lastPaypalAttemptDeclined", () => {
+  it("treats a failed or DENIED PayPal row as declined, never a pending or paid one", () => {
+    expect(isPaypalDeclinedAttempt(paypalRow({ outcome: "failed" }))).toBe(
+      true
+    );
+    expect(
+      isPaypalDeclinedAttempt(
+        paypalRow({ type: "PAYMENT.CAPTURE.DENIED", outcome: "failed" })
+      )
+    ).toBe(true);
+    expect(
+      isPaypalDeclinedAttempt(
+        paypalRow({ type: "PAYMENT.CAPTURE.PENDING", outcome: "ignored" })
+      )
+    ).toBe(false);
+    expect(
+      isPaypalDeclinedAttempt(
+        paypalRow({ type: "PAYMENT.CAPTURE.COMPLETED", outcome: "paid" })
+      )
+    ).toBe(false);
+    expect(isPaypalDeclinedAttempt(row())).toBe(false);
+    expect(isPaypalDeclinedAttempt(null)).toBe(false);
+  });
+
+  it("picks the newest PayPal attempt for the order", () => {
+    const latest = latestPaypalAttemptRow(
+      [
+        paypalRow({ id: 1, receivedAt: "2026-12-24T10:00:00.000Z" }),
+        paypalRow({ id: 2, receivedAt: "2026-12-24T15:48:00.000Z" }),
+        row({ id: 3, receivedAt: "2026-12-25T00:00:00.000Z" }),
+        paypalRow({
+          id: 4,
+          orderId: "99",
+          receivedAt: "2026-12-26T00:00:00.000Z",
+        }),
+      ],
+      42
+    );
+    expect(latest?.id).toBe(2);
+    expect(latestPaypalAttemptRow([], 42)).toBeNull();
+  });
+
+  it("reports a declined latest attempt and false when a later attempt is pending or paid", () => {
+    expect(
+      lastPaypalAttemptDeclined(
+        [paypalRow({ id: 1, receivedAt: "2026-12-24T15:48:00.000Z" })],
+        42
+      )
+    ).toBe(true);
+
+    // A newer PENDING attempt (still processing) supersedes the decline.
+    expect(
+      lastPaypalAttemptDeclined(
+        [
+          paypalRow({
+            id: 1,
+            type: "PAYMENT.CAPTURE.DENIED",
+            outcome: "failed",
+            receivedAt: "2026-12-24T15:48:00.000Z",
+          }),
+          paypalRow({
+            id: 2,
+            type: "PAYMENT.CAPTURE.PENDING",
+            outcome: "ignored",
+            receivedAt: "2026-12-24T15:50:00.000Z",
+          }),
+        ],
+        42
+      )
+    ).toBe(false);
+
+    expect(lastPaypalAttemptDeclined([], 42)).toBe(false);
+    expect(lastPaypalAttemptDeclined([row()], 42)).toBe(false);
   });
 });
 
