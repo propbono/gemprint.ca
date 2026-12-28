@@ -116,9 +116,9 @@ describe("paypalFailureTypeLabel", () => {
     expect(paypalFailureTypeLabel("PAYMENT.CAPTURE.COMPLETED")).toBe(
       "PAYMENT.CAPTURE.COMPLETED"
     );
-    expect(
-      paypalFailureTypeLabel("CHECKOUT.ORDER.APPROVED", "failed")
-    ).toBe("Capture failed");
+    expect(paypalFailureTypeLabel("CHECKOUT.ORDER.APPROVED", "failed")).toBe(
+      "Capture failed"
+    );
     expect(paypalFailureTypeLabel("failed", "failed")).toBe("Capture failed");
     expect(paypalFailureTypeLabel(null)).toBe("Unknown event");
   });

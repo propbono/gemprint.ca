@@ -41,7 +41,7 @@ export function isPaypalFailureEvent(
 }
 
 /**
- * The latest PayPal pending/denied capture event, or `null` when none. Ties
+ * The latest PayPal pending/denied/failed capture event, or `null` when none. Ties
  * on `receivedAt` are broken by the first row encountered (the endpoint sorts
  * newest first, so that first row is the newer delivery).
  */

@@ -39,7 +39,9 @@ describe("payment events panel wiring", () => {
       "utf8"
     );
     expect(importMap).toContain(PANEL_COMPONENT);
-    expect(importMap).toContain("@/components/admin/order-payment-events-panel");
+    expect(importMap).toContain(
+      "@/components/admin/order-payment-events-panel"
+    );
   });
 
   it("shows the audit columns in the Payment Events list view", () => {

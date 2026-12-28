@@ -15,8 +15,9 @@ import {
  * Operator-facing payment-event visibility on the order Payment view (a `ui`
  * field inside the Payment collapsible). It loads the order's `payment-events`
  * rows from the guarded `GET /api/orders/:id/payment-events` endpoint and
- * surfaces the latest PayPal `PAYMENT.CAPTURE.PENDING` / `PAYMENT.CAPTURE.DENIED`
- * attempt so a failed or still-pending PayPal capture is never a silent no-op.
+ * surfaces the latest PayPal `PAYMENT.CAPTURE.PENDING`, `PAYMENT.CAPTURE.DENIED`
+ * or normalized-`failed` capture attempt so a failed or still-pending PayPal
+ * capture is never a silent no-op.
  * Read-only: it never mutates the order or the events.
  */
 

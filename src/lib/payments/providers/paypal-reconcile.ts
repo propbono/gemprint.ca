@@ -428,8 +428,7 @@ async function recordReturnTripDecline(
       type: "failed",
       orderId: order.id,
       reference: trimmedOrderId,
-      gross:
-        typeof total === "number" && Number.isFinite(total) ? total : null,
+      gross: typeof total === "number" && Number.isFinite(total) ? total : null,
       currency: PAYPAL_ORDER_CURRENCY,
       outcome: "failed",
       status: "recorded",

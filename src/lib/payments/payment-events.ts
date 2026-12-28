@@ -11,6 +11,9 @@ import type { PaymentOutcome } from "./types";
  * persisted status before any side effect. A claimed row whose apply never
  * committed is re-attempted by the duplicate path; `markPaymentEventApplied`
  * records the terminal `applied` state once the order mutation commits.
+ * Non-paid outcomes are written with the terminal `recorded` status instead
+ * and never transition to `applied`; they carry the audit columns (`outcome`,
+ * `reference`, `gross`, `currency`) without mutating the order.
  *
  * Writes go through the local API with `overrideAccess: true` because webhooks
  * are unauthenticated and the collection is operator-only read.

@@ -319,8 +319,10 @@ bottom: **Customer & delivery** (client, billing/shipping addresses, notes),
 optional `trackingUrl`, shown to the customer once the order ships),
 **Items & artwork** (the catalogue cascade described below), **Status & system**
 (`jobStatus`, read-only `statusBeforeHold` / `createdBy`), **Payment** (provider,
-status, read-only reference/gross/fee/`paidAt`, and the read-only Interac
-confirmation flag `operatorPaymentConfirmed`), **Totals** (read-only
+status, read-only reference/gross/fee/`paidAt`, the read-only Interac
+confirmation flag `operatorPaymentConfirmed`, and the read-only payment events
+panel showing the latest PayPal pending/denied/failed capture attempt),
+**Totals** (read-only
 subtotal / HST / total; `shipping` stays operator-editable), and **Invoice
 (Wave)** (the read-only Wave link/status fields, including `invoiceStatus`).
 The Payload **sidebar** carries the two action panels on update — **Job
