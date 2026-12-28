@@ -1537,11 +1537,12 @@ pages — run just those to sanity-check selectors locally.
 
 Selectors must target what the real pages render — form fields via
 `input[name=…]` / labels / roles / `data-testid`, and button/heading/tab text as
-displayed. The account forms do **not** emit `autocomplete` attributes, so
-helpers key off `name` attributes instead. Verify any new selector against the
-live staging DOM (with the bypass header) before relying on it; the config
-bounds `actionTimeout`/`navigationTimeout` so a wrong selector fails in seconds
-rather than hanging the whole test.
+displayed. Helpers key off the rendered `name` attributes because React Hook
+Form always emits them (the forms also render `autoComplete` attributes in
+source; `name` is the stable identifier the helpers select on). Verify any new
+selector against the live staging DOM (with the bypass header) before relying
+on it; the config bounds `actionTimeout`/`navigationTimeout` so a wrong selector
+fails in seconds rather than hanging the whole test.
 
 `E2E_ORDER_EMAILS_ENABLED=true` (optional) tells the suite to expect `sent`
 email-log rows instead of `skipped` — set it only when staging is configured

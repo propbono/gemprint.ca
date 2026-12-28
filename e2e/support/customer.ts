@@ -5,9 +5,9 @@ import { expect } from "./fixtures";
 /**
  * Storefront customer-flow helpers: signup, sign-in/out, add-to-cart,
  * artwork attach and checkout. Selectors target the `name` attributes the
- * storefront forms actually render (React Hook Form), the `data-testid` hooks
- * the components expose, and the button/link/heading text as displayed — not
- * the `autocomplete` attributes the forms do not emit.
+ * storefront forms render via React Hook Form (the stable identifiers — the
+ * forms also emit `autoComplete` attributes in source), the `data-testid`
+ * hooks the components expose, and the button/link/heading text as displayed.
  */
 
 export type AddressInput = Partial<typeof CANADIAN_ADDRESS>;
