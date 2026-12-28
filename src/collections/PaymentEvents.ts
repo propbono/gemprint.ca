@@ -5,8 +5,8 @@ import { isAdminOrOperator } from "../payload/access";
  * Persisted webhook dedupe store.
  *
  * Every automatic payment rail verifies its webhook signature, reduces the
- * event to a `NormalizedPaymentEvent`, applies the paid outcome to the order,
- * and then records the event here. The composite unique index on
+ * event to a `NormalizedPaymentEvent`, and then claims the event row here
+ * BEFORE applying the paid outcome. The composite unique index on
  * `(provider, eventId)` is the dedupe boundary: the first delivery inserts the
  * row; a replay hits the unique constraint and is treated as already seen.
  *

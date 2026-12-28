@@ -1,13 +1,18 @@
-import { getPayload } from "payload";
+import { getPayload, type Payload } from "payload";
 import config from "../../../payload.config";
 
 /**
  * Persisted webhook dedupe (see `src/collections/PaymentEvents.ts`).
  *
- * The first write for a `(provider, eventId)` records the event; a replay hits
- * the composite unique index and is reported as `isNew: false`. Writes go
- * through the local API with `overrideAccess: true` because webhooks are
- * unauthenticated and the collection is operator-only read.
+ * `recordPaymentEvent` claims the `(provider, eventId)` row BEFORE the caller
+ * applies the outcome: the first insert wins the claim, and a concurrent or
+ * replayed delivery hits the composite unique index and is reported as
+ * `isNew: false` before any side effect. A retryable apply failure releases
+ * the claim via `releasePaymentEvent` so the provider's redelivery re-claims
+ * and re-attempts instead of being dropped as already seen.
+ *
+ * Writes go through the local API with `overrideAccess: true` because webhooks
+ * are unauthenticated and the collection is operator-only read.
  */
 
 export type RecordPaymentEventInput = {
@@ -37,15 +42,50 @@ export async function recordPaymentEvent(
     });
     return { isNew: true };
   } catch (error) {
-    if (isUniqueViolation(error)) {
-      // Already recorded — a replayed webhook.
+    // A failed insert is a duplicate only when a row for the same
+    // `(provider, eventId)` already exists. Verifying the row directly is the
+    // reliable signal — it does not depend on the database error text or the
+    // error's shape (which varies across drivers and Payload versions).
+    if (await paymentEventExists(payload, input.provider, input.eventId)) {
       return { isNew: false };
     }
     throw error;
   }
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /duplicate key|unique constraint|already exists/i.test(message);
+/**
+ * Best-effort release of a claim after a retryable apply failure, so the
+ * provider's redelivery re-claims and re-attempts rather than being dropped.
+ */
+export async function releasePaymentEvent(
+  provider: string,
+  eventId: string
+): Promise<void> {
+  const payload = await getPayload({ config });
+  await payload.delete({
+    collection: "payment-events",
+    overrideAccess: true,
+    where: {
+      provider: { equals: provider },
+      eventId: { equals: eventId },
+    },
+  });
+}
+
+async function paymentEventExists(
+  payload: Payload,
+  provider: string,
+  eventId: string
+): Promise<boolean> {
+  const { docs } = await payload.find({
+    collection: "payment-events",
+    overrideAccess: true,
+    where: {
+      provider: { equals: provider },
+      eventId: { equals: eventId },
+    },
+    limit: 1,
+    depth: 0,
+  });
+  return docs.length > 0;
 }

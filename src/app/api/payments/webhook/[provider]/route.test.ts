@@ -1,5 +1,8 @@
 import { markOrderPaid } from "@/lib/payments/mark-order-paid";
-import { recordPaymentEvent } from "@/lib/payments/payment-events";
+import {
+  recordPaymentEvent,
+  releasePaymentEvent,
+} from "@/lib/payments/payment-events";
 import type { Order } from "@/payload-types";
 import Stripe from "stripe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +17,7 @@ vi.mock("@/lib/payments/mark-order-paid", () => ({
 }));
 vi.mock("@/lib/payments/payment-events", () => ({
   recordPaymentEvent: vi.fn(),
+  releasePaymentEvent: vi.fn(),
 }));
 
 const WEBHOOK_SECRET = "whsec_test_123";
@@ -81,6 +85,7 @@ beforeEach(() => {
     alreadyPaid: false,
   });
   vi.mocked(recordPaymentEvent).mockResolvedValue({ isNew: true });
+  vi.mocked(releasePaymentEvent).mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -251,7 +256,7 @@ describe("POST /api/payments/webhook/stripe", () => {
     expect(input.gross).toBe(100);
   });
 
-  it("returns 500 and does not record when reconciliation fails", async () => {
+  it("returns 500 and releases the claim when reconciliation fails", async () => {
     vi.mocked(markOrderPaid).mockResolvedValue({
       ok: false,
       error: "payment amount does not match order total",
@@ -260,10 +265,11 @@ describe("POST /api/payments/webhook/stripe", () => {
     const response = await post(stripeEvent());
 
     expect(response.status).toBe(500);
-    expect(recordPaymentEvent).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledTimes(1);
+    expect(releasePaymentEvent).toHaveBeenCalledTimes(1);
   });
 
-  it("dedupes a replay: 200 on both, applying the idempotent path", async () => {
+  it("dedupes a replay: 200 on both, but the duplicate never re-applies", async () => {
     let first = true;
     vi.mocked(recordPaymentEvent).mockImplementation(async () => {
       if (first) {
@@ -283,11 +289,11 @@ describe("POST /api/payments/webhook/stripe", () => {
 
     expect(firstResponse.status).toBe(200);
     expect(secondResponse.status).toBe(200);
-    expect(markOrderPaid).toHaveBeenCalledTimes(2);
+    expect(markOrderPaid).toHaveBeenCalledTimes(1);
     expect(recordPaymentEvent).toHaveBeenCalledTimes(2);
     expect(recordPaymentEvent).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        type: "checkout.session.completed (duplicate)",
+        type: "checkout.session.completed",
       })
     );
   });

@@ -1,5 +1,8 @@
 import { markOrderPaid } from "@/lib/payments/mark-order-paid";
-import { recordPaymentEvent } from "@/lib/payments/payment-events";
+import {
+  recordPaymentEvent,
+  releasePaymentEvent,
+} from "@/lib/payments/payment-events";
 import type { Order } from "@/payload-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "./route";
@@ -9,6 +12,7 @@ vi.mock("@/lib/payments/mark-order-paid", () => ({
 }));
 vi.mock("@/lib/payments/payment-events", () => ({
   recordPaymentEvent: vi.fn(),
+  releasePaymentEvent: vi.fn(),
 }));
 
 const payloadMocks = vi.hoisted(() => ({
@@ -234,6 +238,7 @@ beforeEach(() => {
     alreadyPaid: false,
   });
   vi.mocked(recordPaymentEvent).mockResolvedValue({ isNew: true });
+  vi.mocked(releasePaymentEvent).mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -284,7 +289,7 @@ describe("POST /api/payments/webhook/paypal", () => {
     expect(recordPaymentEvent).not.toHaveBeenCalled();
   });
 
-  it("returns 500 and does not record when the capture amount mismatches", async () => {
+  it("returns 500 and releases the claim when the capture amount mismatches", async () => {
     vi.mocked(markOrderPaid).mockResolvedValue({
       ok: false,
       error: "payment amount does not match order total",
@@ -293,10 +298,11 @@ describe("POST /api/payments/webhook/paypal", () => {
     const response = await post();
 
     expect(response.status).toBe(500);
-    expect(recordPaymentEvent).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledTimes(1);
+    expect(releasePaymentEvent).toHaveBeenCalledTimes(1);
   });
 
-  it("returns 500 and does not record when the capture currency is not CAD", async () => {
+  it("returns 500 and releases the claim when the capture currency is not CAD", async () => {
     const event = paypalEvent({
       resource: {
         id: "CAP-1",
@@ -316,7 +322,8 @@ describe("POST /api/payments/webhook/paypal", () => {
     expect(response.status).toBe(500);
     const [, input] = vi.mocked(markOrderPaid).mock.calls[0];
     expect(input.currency).toBe("usd");
-    expect(recordPaymentEvent).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledTimes(1);
+    expect(releasePaymentEvent).toHaveBeenCalledTimes(1);
   });
 
   it("answers 200 and marks nothing for a replayed event", async () => {
@@ -583,7 +590,7 @@ describe("POST /api/payments/webhook/paypal — CHECKOUT.ORDER.APPROVED server c
     expect(
       fetchMock.mock.calls.some(([url]) => String(url).endsWith("/capture"))
     ).toBe(false);
-    expect(markOrderPaid).toHaveBeenCalledTimes(1);
+    expect(markOrderPaid).not.toHaveBeenCalled();
     expect(recordPaymentEvent).toHaveBeenCalledTimes(1);
   });
 
