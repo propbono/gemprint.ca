@@ -30,6 +30,7 @@ import {
   buildOrderConfirmationEmail,
 } from "./templates/order-confirmation";
 import {
+  PaymentReceiptDataError,
   buildPaymentReceiptData,
   buildPaymentReceiptEmail,
   paymentMethodLabelForProvider,
@@ -282,15 +283,19 @@ async function prepareEmail(
         })
       );
       break;
-    case "payment-receipt":
-      built = buildPaymentReceiptEmail(
-        buildPaymentReceiptData(full, {
-          siteUrl,
-          hasCustomerLogin,
-          methodLabel: options.methodLabel,
-        })
-      );
+    case "payment-receipt": {
+      const receipt = buildPaymentReceiptData(full, {
+        siteUrl,
+        hasCustomerLogin,
+        methodLabel: options.methodLabel,
+      });
+      if (!receipt.ok) {
+        // Never send a receipt with a fabricated $0.00 amount.
+        throw new PaymentReceiptDataError(receipt.error);
+      }
+      built = buildPaymentReceiptEmail(receipt.data);
       break;
+    }
     case "invoice-ready":
       built = buildInvoiceReadyEmail(
         buildInvoiceReadyData(full, {
@@ -375,10 +380,19 @@ export async function sendPaymentReceipt(
     return await deliver(payload, email, options);
   } catch (error) {
     const message = sanitizeEmailError(error);
+    const orderId = (order as { id?: unknown } | null)?.id ?? "?";
+    if (error instanceof PaymentReceiptDataError) {
+      log(
+        payload,
+        "warn",
+        `[emails] skipped payment-receipt for order ${orderId}: ${message}`
+      );
+      return { status: "skipped", reason: message };
+    }
     log(
       payload,
       "warn",
-      `[emails] payment-receipt failed for order ${(order as { id?: unknown } | null)?.id ?? "?"}: ${message}`
+      `[emails] payment-receipt failed for order ${orderId}: ${message}`
     );
     return { status: "failed", error: message };
   }

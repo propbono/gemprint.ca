@@ -299,6 +299,29 @@ describe("sendPaymentReceipt", () => {
     expect(sent.html).not.toContain("Download invoice (PDF)");
   });
 
+  it("skips sending and warns when the order has no real payment amount", async () => {
+    const amountless = makeOrder({
+      paymentStatus: "paid",
+      paidAt: "2026-12-22T18:30:00.000Z",
+      paymentProvider: "interac",
+      paymentReference: "GEM-1530",
+      paymentGross: null,
+      totals: { subtotal: 0, shipping: 0, tax: 0, total: 0 },
+    } as Partial<Order>);
+    const payload = fakePayload({ order: amountless });
+
+    const outcome = await sendPaymentReceipt(payload, amountless);
+
+    expect(outcome).toEqual({
+      status: "skipped",
+      reason: "order has no positive payment amount; payment receipt not sent",
+    });
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+    expect(mocks.loggerWarn).toHaveBeenCalledWith(
+      expect.stringContaining("skipped payment-receipt for order 1530")
+    );
+  });
+
   it("is a duplicate no-op on a second call for the same order", async () => {
     const payload = fakePayload({ order: paidOrder() });
     mocks.create.mockRejectedValueOnce(

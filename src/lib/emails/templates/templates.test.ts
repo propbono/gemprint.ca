@@ -6,6 +6,7 @@ import {
   buildOrderConfirmationEmail,
 } from "./order-confirmation";
 import {
+  PAYMENT_RECEIPT_MISSING_AMOUNT_ERROR,
   buildPaymentReceiptData,
   buildPaymentReceiptEmail,
   paymentMethodLabelForProvider,
@@ -256,13 +257,29 @@ describe("payment receipt template", () => {
       ...overrides,
     } as Partial<Order>);
 
-  it("renders the amount, method, invoice PDF link and account link", () => {
-    const data = buildPaymentReceiptData(paidOrder(), {
+  const receiptData = (
+    order: Order,
+    ctx: { siteUrl: string; hasCustomerLogin: boolean }
+  ) => {
+    const result = buildPaymentReceiptData(order, ctx);
+    if (!result.ok) throw new Error(result.error);
+    return result.data;
+  };
+
+  const receiptEmail = (
+    order: Order,
+    ctx: { siteUrl: string; hasCustomerLogin: boolean }
+  ) => buildPaymentReceiptEmail(receiptData(order, ctx));
+
+  it("renders the amount, method, paid date, invoice PDF link and account link", () => {
+    const data = receiptData(paidOrder(), {
       siteUrl: SITE_URL,
       hasCustomerLogin: true,
     });
     const email = buildPaymentReceiptEmail(data);
 
+    expect(data.paidAt).toBe("2026-12-22T18:30:00.000Z");
+    expect(data.amount).toBe(249.73);
     expect(email.subject).toContain("Payment receipt");
     expect(email.subject).toContain("GEM-1530");
     expect(email.html).toContain(LOGO_URL);
@@ -276,17 +293,116 @@ describe("payment receipt template", () => {
       expect(body).toContain("wave.example/pdf/GEM-Invoice-0531.pdf");
       expect(body).toContain("https://gemprint.ca/account/orders/GEM-1530");
     }
+    expect(email.html).toContain("Date paid");
+    expect(email.html).toContain("December 22, 2026");
+    expect(email.text).toContain("Date paid: December 22, 2026");
     // Operator-only bearer view link is never rendered.
     expect(email.html).not.toContain("bearer-view-secret");
     expect(email.text).not.toContain("bearer-view-secret");
   });
 
+  it("prefers paymentGross over totals.total", () => {
+    const data = receiptData(
+      paidOrder({
+        paymentGross: 240,
+        totals: { total: 999 } as Order["totals"],
+      }),
+      { siteUrl: SITE_URL, hasCustomerLogin: true }
+    );
+    expect(data.amount).toBe(240);
+    const email = buildPaymentReceiptEmail(data);
+    expect(email.html).toContain("$240.00");
+    expect(email.html).not.toContain("$999.00");
+  });
+
+  it("falls back to a genuine positive totals.total when paymentGross is absent", () => {
+    const data = receiptData(
+      paidOrder({
+        paymentGross: null,
+        totals: { subtotal: 209, shipping: 12, tax: 28.73, total: 249.73 },
+      }),
+      { siteUrl: SITE_URL, hasCustomerLogin: true }
+    );
+    expect(data.amount).toBe(249.73);
+    const email = buildPaymentReceiptEmail(data);
+    expect(email.html).toContain("$249.73");
+  });
+
+  it("refuses to build a receipt when no real amount exists (never $0.00)", () => {
+    for (const order of [
+      paidOrder({ paymentGross: null, totals: {} }),
+      paidOrder({
+        paymentGross: 0,
+        totals: { subtotal: 0, shipping: 0, tax: 0, total: 0 },
+      }),
+      paidOrder({
+        paymentGross: Number.NaN,
+        totals: { total: 0 } as Order["totals"],
+      }),
+      paidOrder({ paymentGross: -5, totals: { total: -1 } as Order["totals"] }),
+    ]) {
+      const result = buildPaymentReceiptData(order, {
+        siteUrl: SITE_URL,
+        hasCustomerLogin: true,
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toBe(PAYMENT_RECEIPT_MISSING_AMOUNT_ERROR);
+      }
+    }
+  });
+
+  it("omits the paid date when paidAt is missing instead of fabricating one", () => {
+    const email = receiptEmail(
+      paidOrder({
+        paidAt: null,
+        updatedAt: "2026-12-29T15:00:00.000Z",
+      }),
+      { siteUrl: SITE_URL, hasCustomerLogin: true }
+    );
+    expect(email.html).toContain("$249.73");
+    expect(email.html).not.toContain("Date paid");
+    expect(email.text).not.toContain("Date paid:");
+    // Neither updatedAt nor the email-build date is presented as the paid date.
+    expect(email.html).not.toContain("December 29, 2026");
+    expect(email.text).not.toContain("December 29, 2026");
+  });
+
+  it("omits the paid date when paidAt is not a valid timestamp", () => {
+    const data = receiptData(
+      paidOrder({
+        paidAt: "not-a-timestamp",
+        updatedAt: "2026-12-29T15:00:00.000Z",
+      }),
+      { siteUrl: SITE_URL, hasCustomerLogin: true }
+    );
+    expect(data.paidAt).toBeNull();
+    const email = buildPaymentReceiptEmail(data);
+    expect(email.html).not.toContain("Date paid");
+    expect(email.text).not.toContain("Date paid:");
+  });
+
+  it("strips CR/LF from the order number in the subject and preheader", () => {
+    const data = receiptData(
+      paidOrder({ orderNumber: "GEM-1530\r\nBcc: attacker@evil.test" }),
+      { siteUrl: SITE_URL, hasCustomerLogin: true }
+    );
+    expect(data.orderNumber).toBe("GEM-1530 Bcc: attacker@evil.test");
+    const email = buildPaymentReceiptEmail(data);
+    expect(email.subject).not.toMatch(/[\r\n]/);
+    expect(email.subject).toContain("GEM-1530");
+    // Preheader is injected into the HTML layout; no CR/LF survives there.
+    expect(email.html).not.toContain("GEM-1530\r");
+    expect(email.html).not.toContain("GEM-1530\n");
+    expect(email.html).toContain("GEM-1530 Bcc: attacker@evil.test");
+    // Plain-text body keeps the order number on a single line.
+    expect(email.text).not.toMatch(/^Bcc:/m);
+  });
+
   it("falls back to the account link when no invoice PDF exists yet", () => {
-    const email = buildPaymentReceiptEmail(
-      buildPaymentReceiptData(
-        paidOrder({ wavePdfUrl: null, waveInvoiceNumber: null }),
-        { siteUrl: SITE_URL, hasCustomerLogin: true }
-      )
+    const email = receiptEmail(
+      paidOrder({ wavePdfUrl: null, waveInvoiceNumber: null }),
+      { siteUrl: SITE_URL, hasCustomerLogin: true }
     );
     expect(email.html).toContain("https://gemprint.ca/account/orders/GEM-1530");
     expect(email.html).not.toContain("Download invoice (PDF)");
@@ -295,12 +411,10 @@ describe("payment receipt template", () => {
   });
 
   it("renders no link CTA for a manual client with no PDF and no login", () => {
-    const email = buildPaymentReceiptEmail(
-      buildPaymentReceiptData(paidOrder({ wavePdfUrl: null }), {
-        siteUrl: SITE_URL,
-        hasCustomerLogin: false,
-      })
-    );
+    const email = receiptEmail(paidOrder({ wavePdfUrl: null }), {
+      siteUrl: SITE_URL,
+      hasCustomerLogin: false,
+    });
     expect(email.html).not.toContain("Download invoice (PDF)");
     expect(email.html).not.toContain("/account/orders/");
     expect(email.html).not.toContain("wave.example");
@@ -309,7 +423,7 @@ describe("payment receipt template", () => {
   });
 
   it("ignores non-http invoice URLs and escapes user data", () => {
-    const data = buildPaymentReceiptData(
+    const data = receiptData(
       paidOrder({
         wavePdfUrl: "javascript:alert(1)",
         paymentReference: '<script>"x"</script>',
