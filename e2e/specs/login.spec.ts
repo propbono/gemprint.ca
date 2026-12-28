@@ -22,13 +22,13 @@ test.describe("customer login/logout", () => {
   test("wrong password shows the generic sign-in error", async ({ page }) => {
     const creds = fixture as { email: string; password: string };
     await page.goto("/account");
-    await page.locator('input[type="email"]').fill(creds.email);
+    await page.locator('input[name="email"]').fill(creds.email);
     await page
-      .locator('input[autocomplete="current-password"]')
+      .locator('input[name="password"]')
       .fill("definitely-not-the-password");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
-    const alert = page.getByRole("alert");
+    const alert = page.locator('p[role="alert"]');
     await expect(alert).toBeVisible({ timeout: 30_000 });
     await expect(alert).not.toBeEmpty();
   });

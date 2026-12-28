@@ -1562,6 +1562,20 @@ E2E_ADMIN_PASSWORD="<its password>" \
 npm run e2e:staging
 ```
 
+The Vercel bypass token is read from `E2E_STAGING_BYPASS` (never commit or log
+it). Without the `E2E_CUSTOMER_*` / `E2E_ADMIN_*` fixtures the credential-gated
+specs are skipped and the public smoke/signup specs still exercise the live
+pages — run just those to sanity-check selectors locally.
+
+Selectors must target what the real pages render — form fields via
+`input[name=…]` / labels / roles / `data-testid`, and button/heading/tab text as
+displayed. Helpers key off the rendered `name` attributes because React Hook
+Form always emits them (the forms also render `autoComplete` attributes in
+source; `name` is the stable identifier the helpers select on). Verify any new
+selector against the live staging DOM (with the bypass header) before relying
+on it; the config bounds `actionTimeout`/`navigationTimeout` so a wrong selector
+fails in seconds rather than hanging the whole test.
+
 `E2E_ORDER_EMAILS_ENABLED=true` (optional) tells the suite to expect `sent`
 email-log rows instead of `skipped` — set it only when staging is configured
 with `ORDER_EMAILS_ENABLED=true` + `ORDER_EMAIL_REDIRECT_TO` pointed at a Resend

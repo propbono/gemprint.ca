@@ -43,8 +43,13 @@ test.describe("signup and email-verification gate", () => {
     await page.getByRole("button", { name: "Continue to payment" }).click();
 
     // The order is refused with the verification message + a resend action.
+    // Scope to the inline checkout error (role="alert") — the same message
+    // also appears in the toast and its aria-live status span, so a bare
+    // getByText matches several elements and fails the strict-mode check.
     await expect(
-      page.getByText(/verify your email address before placing an order/i)
+      page.getByRole("alert").filter({
+        hasText: /verify your email address before placing an order/i,
+      })
     ).toBeVisible({ timeout: 30_000 });
     await expect(
       page.getByRole("button", { name: "Resend verification email" })
