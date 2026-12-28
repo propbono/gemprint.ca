@@ -14,7 +14,9 @@ async function loadWaveService() {
  * Operator-only Wave actions on an order. Called from the admin order view
  * (`src/components/admin/wave-invoice-panel.tsx`) as
  * `POST /api/orders/:id/wave-invoice`, `POST /api/orders/:id/wave-payment`,
- * and `POST /api/orders/:id/wave-status` (refresh the status mirror).
+ * `POST /api/orders/:id/wave-release-claim` (operator-confirmed release of a
+ * stuck invoice claim), and `POST /api/orders/:id/wave-status` (refresh the
+ * status mirror).
  *
  * All are guarded by `isAdminOrOperator` (the request's auth cookie populates
  * `req.user`). Failures return a 400 with a clear operator-visible message —
@@ -72,6 +74,49 @@ export const orderWaveEndpoints: Endpoint[] = [
         ? "Wave payment was already recorded"
         : "Payment recorded on Wave";
 
+      return Response.json({ ok: true, message });
+    },
+  },
+  {
+    method: "post",
+    path: "/:id/wave-release-claim",
+    handler: async (req) => {
+      if (!isAdminOrOperator({ req })) return unauthorized();
+
+      let body: unknown;
+      try {
+        body = await req.json?.();
+      } catch {
+        return Response.json(
+          { ok: false, message: "Invalid request body" },
+          { status: 400 }
+        );
+      }
+      const confirmed =
+        (body as { confirm?: unknown } | null | undefined)?.confirm === true;
+      if (!confirmed) {
+        return Response.json(
+          {
+            ok: false,
+            message:
+              "Releasing a Wave invoice claim requires explicit confirmation",
+          },
+          { status: 400 }
+        );
+      }
+
+      const { releaseWaveInvoiceClaim } = await loadWaveService();
+      const result = await releaseWaveInvoiceClaim(routeId(req));
+      if (!result.ok) {
+        return Response.json(
+          { ok: false, message: result.error },
+          { status: 400 }
+        );
+      }
+
+      const message = result.releasedNumber
+        ? `Released the pending Wave invoice claim for ${result.releasedNumber}`
+        : "Released the pending Wave invoice claim";
       return Response.json({ ok: true, message });
     },
   },

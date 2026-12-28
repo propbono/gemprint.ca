@@ -1223,6 +1223,7 @@ async function reserveInvoiceNumber(
         waveInvoiceId: INVOICE_CLAIM_SENTINEL,
         waveInvoiceNumber: invoiceNumber,
         waveInvoiceNumberClaim: invoiceNumber,
+        waveInvoiceClaimedAt: new Date().toISOString(),
       },
       overrideAccess: true,
     });
@@ -1253,6 +1254,7 @@ async function releaseInvoiceClaim(
       waveInvoiceId: "",
       waveInvoiceNumber: "",
       waveInvoiceNumberClaim: null,
+      waveInvoiceClaimedAt: null,
     },
     overrideAccess: true,
   });
@@ -1302,8 +1304,14 @@ async function reconcileClaimedInvoice(
     // Not present in the list yet: Wave's list can lag a just-created invoice,
     // so this is not proof the number was never created. Keep the claim and
     // surface a retry error instead of creating a second invoice.
+    const orderLabel = nonEmptyString(order.orderNumber)
+      ? order.orderNumber
+      : `Order ${order.id}`;
+    const claimedAt = nonEmptyString(order.waveInvoiceClaimedAt)
+      ? ` (claimed at ${order.waveInvoiceClaimedAt})`
+      : "";
     throw new Error(
-      `Wave invoice ${storedNumber} for this order is still reconciling — retry shortly`
+      `Wave invoice ${storedNumber} for order ${orderLabel}${claimedAt} is still reconciling — it is not in Wave's invoice list yet. Retry in a few minutes; if the invoice was never created, an operator can release the Wave invoice claim from the order.`
     );
   }
 
@@ -1330,6 +1338,80 @@ async function reconcileClaimedInvoice(
   }
 
   return healed;
+}
+
+export type ReleaseWaveInvoiceClaimResult =
+  | { ok: true; released: true; releasedNumber: string | null }
+  | { ok: false; error: string };
+
+/**
+ * Operator-confirmed escape hatch for a stuck invoice claim: re-lists Wave by
+ * the claim's stored number and releases the claim ONLY when no invoice with
+ * that number belongs to this order. If the invoice exists it is adopted
+ * instead of released; if Wave's list cannot be read the claim is left intact.
+ */
+export async function releaseWaveInvoiceClaim(
+  orderId: number | string
+): Promise<ReleaseWaveInvoiceClaimResult> {
+  try {
+    const payload = await getPayload({ config });
+    const order = await loadOrder(payload, orderId);
+    if (!order) return { ok: false, error: "order not found" };
+    if (order.waveInvoiceId !== INVOICE_CLAIM_SENTINEL) {
+      return {
+        ok: false,
+        error: "this order has no pending Wave invoice claim to release",
+      };
+    }
+
+    const storedNumber = order.waveInvoiceNumber;
+    if (nonEmptyString(storedNumber)) {
+      const settings = await loadWaveSettings(payload);
+      const businessId = nonEmptyString(settings?.businessId)
+        ? settings.businessId
+        : waveBusinessId();
+      const entries = await listAllInvoiceEntries(businessId);
+      if (entries.skipped) {
+        return { ok: false, error: "Wave invoicing is not enabled/configured" };
+      }
+      if (!entries.ok) return { ok: false, error: entries.error.message };
+
+      const match = entries.data.find(
+        (entry) => entry.invoiceNumber === storedNumber
+      );
+      const ownsInvoice =
+        nonEmptyString(order.orderNumber) &&
+        match?.poNumber === order.orderNumber;
+      if (match && ownsInvoice) {
+        const healed = await reconcileClaimedInvoice(payload, order);
+        if (healed) {
+          return {
+            ok: false,
+            error: `Wave invoice ${storedNumber} already exists for this order — it was reconciled instead of releasing the claim`,
+          };
+        }
+        return {
+          ok: false,
+          error: `Wave invoice ${storedNumber} exists in Wave — the claim was not released`,
+        };
+      }
+    }
+
+    await releaseInvoiceClaim(payload, orderId);
+    return {
+      ok: true,
+      released: true,
+      releasedNumber: nonEmptyString(storedNumber) ? storedNumber : null,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "failed to release the Wave invoice claim",
+    };
+  }
 }
 
 type ResolvedOrderForCreate =

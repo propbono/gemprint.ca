@@ -539,6 +539,10 @@ export interface Order {
    */
   waveInvoiceNumberClaim?: string | null;
   /**
+   * When the in-flight Wave invoice-number claim was stored (used to spot and release a stale claim).
+   */
+  waveInvoiceClaimedAt?: string | null;
+  /**
    * Wave viewUrl — a bearer link; operators only, never logged.
    */
   waveInvoiceUrl?: string | null;
@@ -1030,6 +1034,7 @@ export interface OrdersSelect<T extends boolean = true> {
   waveInvoiceId?: T;
   waveInvoiceNumber?: T;
   waveInvoiceNumberClaim?: T;
+  waveInvoiceClaimedAt?: T;
   waveInvoiceUrl?: T;
   wavePdfUrl?: T;
   waveInvoicedAt?: T;

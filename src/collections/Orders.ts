@@ -640,6 +640,15 @@ export const Orders: CollectionConfig = {
           },
         },
         {
+          name: "waveInvoiceClaimedAt",
+          type: "date",
+          admin: {
+            readOnly: true,
+            description:
+              "When the in-flight Wave invoice-number claim was stored (used to spot and release a stale claim).",
+          },
+        },
+        {
           name: "waveInvoiceUrl",
           type: "text",
           access: {
