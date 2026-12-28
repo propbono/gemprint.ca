@@ -13,6 +13,7 @@ type AnyField = Field & {
   admin?: {
     condition?: Condition;
     readOnly?: boolean;
+    position?: string;
     components?: { Field?: unknown };
   };
   required?: boolean;
@@ -50,6 +51,21 @@ function collapsibleByLabel(label: string): AnyField {
   return match;
 }
 
+function descendantNames(field: AnyField): string[] {
+  return walk(field.fields ?? [])
+    .map((child) => child.name)
+    .filter((name): name is string => Boolean(name));
+}
+
+/** Mirrors Payload's DocumentFields split: only top-level `position: "sidebar"`
+ * fields move to the right-hand sidebar; everything else stays in the main column. */
+const sidebarFields = fields.filter(
+  (field) => field.admin?.position === "sidebar"
+);
+const mainColumnFields = fields.filter(
+  (field) => field.admin?.position !== "sidebar"
+);
+
 function runCondition(
   field: AnyField,
   operation: "create" | "update"
@@ -79,10 +95,28 @@ describe("orders admin create vs edit visibility", () => {
     expect(fieldByName("channel").admin?.condition).toBeUndefined();
   });
 
-  it("keeps the Totals section visible on create so the operator can set a discount", () => {
-    const section = collapsibleByLabel("Totals");
+  it("keeps the Pricing sidebar section visible on create so the operator can set a discount", () => {
+    const section = collapsibleByLabel("Pricing");
+    expect(section.admin?.position).toBe("sidebar");
     expect(section.admin?.condition).toBeUndefined();
     expect(fieldByName("discountType").defaultValue).toBe("none");
+  });
+
+  it("places the discount inputs and shipping in a sidebar top-level field, not the main column", () => {
+    const pricingInputs = [
+      "discountType",
+      "discountValue",
+      "discountReason",
+      "shipping",
+    ];
+    const sidebarNames = sidebarFields.flatMap(descendantNames);
+    for (const name of pricingInputs) {
+      expect(sidebarNames).toContain(name);
+    }
+    const mainColumnNames = mainColumnFields.flatMap(descendantNames);
+    for (const name of pricingInputs) {
+      expect(mainColumnNames).not.toContain(name);
+    }
   });
 
   it("gives every required field in a hidden section a default", () => {

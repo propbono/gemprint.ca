@@ -43,10 +43,11 @@ import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
  * independently of the JOB axis — an order can be in production while its
  * invoice is still unpaid.
  *
- * ADMIN CREATE vs EDIT: the create form shows intake plus the Totals section
- * (so the operator can set an order-level discount and shipping at create);
- * later-stage sections — Status & system, Payment and Invoice (Wave) — are
- * hidden on create via `admin.condition` (operation !== "create") and shown on
+ * ADMIN CREATE vs EDIT: the create form shows intake plus the sidebar Pricing
+ * section (so the operator can set an order-level discount and shipping at
+ * create); later-stage sections — Status & system, Payment and Invoice (Wave)
+ * — are hidden on create via `admin.condition` (operation !== "create") and
+ * shown on
  * update. All required fields inside those hidden sections have defaults, and
  * `applyOrderCreateDefaults` (`src/payload/order-defaults.ts`) fills
  * `channel/jobStatus/invoiceStatus/paymentStatus/createdBy` before validation.
@@ -532,7 +533,15 @@ export const Orders: CollectionConfig = {
     },
     {
       type: "collapsible",
-      label: "Totals",
+      label: "Pricing",
+      admin: {
+        // Operators set the order-level discount and the manual shipping price
+        // in the right-hand sidebar, next to the action panels. A top-level
+        // collapsible is the only way Payload moves nested fields (the
+        // `totals` group and the discount inputs) into the sidebar while
+        // keeping their data paths unchanged.
+        position: "sidebar",
+      },
       fields: [
         {
           name: "totals",
