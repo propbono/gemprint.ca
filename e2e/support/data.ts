@@ -52,7 +52,7 @@ export const CANADIAN_ADDRESS = {
   recipient: "E2E Recipient",
   line1: "123 Queen Street West",
   city: "Toronto",
-  province: "Ontario",
+  province: "ON",
   postalCode: "M5H 2N2",
   country: "Canada",
 } as const;
