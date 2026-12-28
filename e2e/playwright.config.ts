@@ -12,7 +12,10 @@ assertStagingOnly(BASE_URL);
  * Staging-only E2E suite. Runs serially against the live staging deployment
  * (no `webServer`): every test hits `E2E_BASE_URL` (default
  * `https://staging.gemprint.ca`). The Vercel Deployment Protection bypass
- * header is applied per-request by the fixture in `support/fixtures.ts`.
+ * header is applied per browser request by the fixture in
+ * `support/fixtures.ts`; APIRequestContext calls (`page.request`, which
+ * `context.route` does not intercept) attach it explicitly in
+ * `support/admin.ts`.
  */
 export default defineConfig({
   testDir: "./specs",
