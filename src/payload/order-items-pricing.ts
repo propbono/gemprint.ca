@@ -130,6 +130,7 @@ export const READ_ONLY_ORDER_FIELDS = [
   "wavePdfUrl",
   "waveInvoicedAt",
   "wavePaymentId",
+  "wavePaymentAttemptedAmount",
   "wavePaymentRecordedAt",
   "waveStatusSyncedAt",
 ] as const;

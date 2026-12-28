@@ -849,6 +849,48 @@ describe("recordWavePaymentForOrder idempotency", () => {
     expect(clears).toHaveLength(0);
   });
 
+  it("reconciles against the captured attempted amount when the order total changes after a lost response", async () => {
+    enableWave();
+    mocks.invoicePaymentCreateManual.mockResolvedValue({
+      skipped: false,
+      ok: false,
+      error: new Error("request timed out"),
+    });
+    mocks.getInvoice.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: {
+        invoice: {
+          id: "wave-inv-1",
+          status: "PARTIAL",
+          amountPaid: { value: "113.00" },
+        },
+      },
+    });
+
+    const { payload, updates } = makePayload([
+      PAID_ORDER,
+      fakeOrder({
+        ...PAID_ORDER,
+        wavePaymentId: "__wave_payment_intent__",
+        wavePaymentAttemptedAmount: 113,
+        totals: { subtotal: 115, tax: 15, shipping: 0, total: 130 },
+      }),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const first = await recordWavePaymentForOrder(7);
+    expect(first.ok).toBe(false);
+    const claim = updates.find(
+      (u) => u.where != null && u.data?.wavePaymentId === "__wave_payment_intent__"
+    );
+    expect(claim?.data?.wavePaymentAttemptedAmount).toBe(113);
+
+    const second = await recordWavePaymentForOrder(7);
+    expect(second).toMatchObject({ ok: true, alreadyRecorded: true });
+    expect(mocks.invoicePaymentCreateManual).toHaveBeenCalledTimes(1);
+  });
+
   it("recognizes a lost response as recorded when amountPaid under-fills the invoice total", async () => {
     enableWave();
     mocks.invoicePaymentCreateManual.mockResolvedValue({

@@ -1714,7 +1714,8 @@ async function performPaymentRecord(
 
 async function claimPaymentIntent(
   payload: Payload,
-  orderId: number | string
+  orderId: number | string,
+  attemptedAmount: number
 ): Promise<boolean> {
   const result = await payload.update({
     collection: "orders",
@@ -1729,7 +1730,10 @@ async function claimPaymentIntent(
         },
       ],
     },
-    data: { wavePaymentId: PAYMENT_INTENT_SENTINEL },
+    data: {
+      wavePaymentId: PAYMENT_INTENT_SENTINEL,
+      wavePaymentAttemptedAmount: attemptedAmount,
+    },
     overrideAccess: true,
   });
   return result.docs.length > 0;
@@ -1749,7 +1753,7 @@ async function clearPaymentIntent(
         { wavePaymentId: { equals: PAYMENT_INTENT_SENTINEL } },
       ],
     },
-    data: { wavePaymentId: "" },
+    data: { wavePaymentId: "", wavePaymentAttemptedAmount: 0 },
     overrideAccess: true,
   });
 }
@@ -1790,7 +1794,13 @@ async function reconcilePendingPayment(
 
   const invoice = result.data.invoice;
   const amountPaid = waveMoneyToNumber(invoice?.amountPaid?.value);
-  const attemptTotal = order.totals?.total;
+  const storedAttempt = order.wavePaymentAttemptedAmount;
+  const attemptTotal =
+    typeof storedAttempt === "number" &&
+    Number.isFinite(storedAttempt) &&
+    storedAttempt > 0
+      ? storedAttempt
+      : order.totals?.total;
 
   if (
     amountPaid !== null &&
@@ -1832,6 +1842,7 @@ async function reconcilePaymentIntent(
       overrideAccess: true,
       data: {
         wavePaymentId: "",
+        wavePaymentAttemptedAmount: 0,
         wavePaymentRecordedAt: new Date().toISOString(),
       },
     });
@@ -1862,7 +1873,8 @@ async function recordPaymentToWave(
 ): Promise<RecordWavePaymentResult> {
   // Persist intent BEFORE the remote call so a retry after a lost response
   // reconciles instead of double-recording.
-  const claimed = await claimPaymentIntent(payload, orderId);
+  const attemptedAmount = roundMoney(Number(paymentInput.amount));
+  const claimed = await claimPaymentIntent(payload, orderId, attemptedAmount);
   if (!claimed) {
     const refreshed = await loadOrder(payload, orderId);
     if (refreshed && hasRecordedWavePayment(refreshed)) {
@@ -1905,6 +1917,7 @@ async function recordPaymentToWave(
     overrideAccess: true,
     data: {
       wavePaymentId: recorded.paymentId,
+      wavePaymentAttemptedAmount: 0,
       wavePaymentRecordedAt: new Date().toISOString(),
     },
   });

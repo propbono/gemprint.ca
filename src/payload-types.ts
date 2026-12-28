@@ -559,6 +559,10 @@ export interface Order {
    */
   wavePaymentId?: string | null;
   /**
+   * The payment amount captured when the Wave payment intent was claimed, so a lost-response retry reconciles against the attempted amount.
+   */
+  wavePaymentAttemptedAmount?: number | null;
+  /**
    * When the order's payment was recorded on Wave (the idempotency guard).
    */
   wavePaymentRecordedAt?: string | null;
@@ -1039,6 +1043,7 @@ export interface OrdersSelect<T extends boolean = true> {
   wavePdfUrl?: T;
   waveInvoicedAt?: T;
   wavePaymentId?: T;
+  wavePaymentAttemptedAmount?: T;
   wavePaymentRecordedAt?: T;
   waveStatusSyncedAt?: T;
   updatedAt?: T;

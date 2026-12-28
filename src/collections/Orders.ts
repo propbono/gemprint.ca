@@ -696,6 +696,16 @@ export const Orders: CollectionConfig = {
           },
         },
         {
+          name: "wavePaymentAttemptedAmount",
+          type: "number",
+          admin: {
+            readOnly: true,
+            hidden: true,
+            description:
+              "The payment amount captured when the Wave payment intent was claimed, so a lost-response retry reconciles against the attempted amount.",
+          },
+        },
+        {
           name: "wavePaymentRecordedAt",
           type: "date",
           access: {
