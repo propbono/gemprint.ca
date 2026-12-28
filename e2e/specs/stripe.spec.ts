@@ -36,7 +36,7 @@ test.describe("Stripe test-mode payment", () => {
     const creds = customer as { email: string; password: string };
     await login(page, creds.email, creds.password);
     await checkoutToPaymentStep(page);
-    await payByStripe(page);
+    await payByStripe(page, { email: creds.email });
 
     const orderNumber = await confirmationOrderNumber(page);
     await expect(page.getByText(/Payment received/)).toBeVisible({

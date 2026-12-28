@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { stagingBypassToken } from "./env";
+import { resolveBaseUrl, stagingBypassToken } from "./env";
 import { expect } from "./fixtures";
 
 /**
@@ -33,15 +33,37 @@ export async function adminLogin(
 }
 
 /**
+ * Headers for an admin API read: the Vercel bypass token (when configured)
+ * plus the same-origin fetch metadata a browser would send.
+ *
+ * `payload.config.ts` sets `csrf: [serverURL]`, and Payload's cookie
+ * extraction (`extractJWT`) ignores the admin `payload-token` cookie unless
+ * the request carries either an `Origin` in that allowlist or an acceptable
+ * `Sec-Fetch-Site`. Playwright's APIRequestContext sends neither, so the read
+ * came back 403 ("You are not allowed to perform this action."). Staging's
+ * `PAYLOAD_SERVER_URL` is the site origin, so `resolveBaseUrl()`'s origin is
+ * the allowlisted one.
+ */
+export function adminApiHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {
+    accept: "application/json",
+    origin: new URL(resolveBaseUrl()).origin,
+    "sec-fetch-site": "same-origin",
+  };
+  const bypass = stagingBypassToken();
+  if (bypass) headers["x-vercel-protection-bypass"] = bypass;
+  return headers;
+}
+
+/**
  * Fetch a same-origin endpoint with the page context's admin cookies. Uses the
  * browser context's API request context instead of in-page `fetch` so the read
  * cannot race a client-side reload (which destroys the page execution context).
  */
 async function apiGet<T>(page: Page, path: string): Promise<T> {
-  const bypass = stagingBypassToken();
-  const headers: Record<string, string> = { accept: "application/json" };
-  if (bypass) headers["x-vercel-protection-bypass"] = bypass;
-  const response = await page.request.get(path, { headers });
+  const response = await page.request.get(path, {
+    headers: adminApiHeaders(),
+  });
   if (!response.ok()) {
     throw new Error(`API ${response.status()} for ${path}`);
   }
