@@ -1538,8 +1538,10 @@ running the suite.
 
 - Tests run only against `https://staging.gemprint.ca` (or `E2E_BASE_URL`, which
   is still rejected unless its host is exactly `staging.gemprint.ca`).
-- Payments use Stripe **test mode** only (the `4242…` test card) and Interac's
-  manual rail (confirmed by the operator). No live Stripe/PayPal credentials.
+- Payments use Stripe **test mode** only (the `4242…` test card), the PayPal
+  **sandbox** guest credit-card path (the PayPal sandbox test Visa
+  `4111 1111 1111 1111`, no PayPal login) and Interac's manual rail (confirmed
+  by the operator). No live Stripe/PayPal credentials.
 - Every run creates its own uniquely named customer/order data (timestamped,
   random `@example.com` emails) and never edits, emails or depends on existing
   staging records. Artwork is a throwaway generated PDF.
@@ -1629,12 +1631,31 @@ is required; `gh workflow run e2e-staging.yml --ref develop` is also fine) — s
 a stale deployment is never silently tested and a missing deploy fails the
 promotion PR instead of hanging.
 
-**PayPal (manual checklist).** The PayPal sandbox flow is configured on
-staging but not automated (the sandbox approval pages drive a captcha and a
-shifting multi-step UI that would make the suite flaky; the spec is skipped
-with that reason). Verify manually: place an order → choose PayPal → complete
-the sandbox approval with a PayPal sandbox buyer → return to confirmation → the
-order becomes paid and a `payment-receipt` email-log row is recorded.
+**PayPal (sandbox guest card, automated).** `e2e/specs/paypal.spec.ts` covers
+the PayPal sandbox checkout end to end through the **credit-card guest path**
+(no PayPal account, no extra secrets): choose the PayPal rail → PayPal sandbox
+approval page → "Pay with Debit or Credit Card" → the sandbox test Visa
+(`4111 1111 1111 1111`, future expiry, CVV `123`) plus the throwaway Canadian
+billing address → uncheck any "Create a PayPal account" / "Save my info"
+opt-in (left checked, PayPal requires account creation + 2-step verification,
+which can never pass in sandbox) → Pay → back on `/checkout/confirmation` the
+order converges to `paid` (admin API: `paymentStatus` and `jobStatus` both
+`paid`) and a `payment-receipt` email-log row reaches the expected status
+(sent/skipped, like the Stripe spec).
+
+Preconditions on the PayPal sandbox account: guest checkout ("pay without a
+PayPal account") must be available on the approval page, and the sandbox must
+not gate the flow behind a captcha/2FA. The helper (`e2e/support/paypal.ts`)
+uses flexible accessible-name/label locators across frames with bounded
+timeouts, and re-checks the opt-in right before every Pay click (it can render
+or re-render on a later step, so a checkbox that is absent is not fatal). If a
+captcha/account step appears, if the card form is missing, if a visible opt-in
+refuses to uncheck, or if the redirect back to staging never happens, the spec
+**fails loudly** with a description of the PayPal page it saw (URL, title,
+headings, buttons, text) rather than skipping or silently passing. Verify
+manually only for unusual failures: place an order → choose PayPal → pay with
+the sandbox test card as a guest → return to confirmation → the order becomes
+paid and a `payment-receipt` email-log row is recorded.
 
 ## SEO: robots.txt, sitemap & reindexing
 
