@@ -1,4 +1,5 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
+import { resolveBaseUrl } from "./env";
 import { applyStagingBypass, expect } from "./fixtures";
 
 /**
@@ -18,7 +19,7 @@ export type EmailLogRow = {
 export async function newAdminContext(
   browser: Browser
 ): Promise<BrowserContext> {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ baseURL: resolveBaseUrl() });
   await applyStagingBypass(context);
   return context;
 }

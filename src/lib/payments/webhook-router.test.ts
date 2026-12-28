@@ -200,6 +200,37 @@ describe("handlePaymentWebhook", () => {
       expect.objectContaining({ type: "failed" })
     );
     expect(mocks.markOrderPaid).not.toHaveBeenCalled();
+    expect(mocks.markPaymentEventApplied).toHaveBeenCalledWith(1);
+  });
+
+  it("does not re-mark an already applied non-paid event", async () => {
+    mocks.recordPaymentEvent.mockResolvedValue({
+      isNew: false,
+      id: 1,
+      status: "applied",
+    });
+    registerPaymentProvider(
+      makeProvider(async () => paidEvent({ outcome: "ignored" }))
+    );
+
+    const result = await handlePaymentWebhook("fake", request, "{}");
+
+    expect(result).toEqual({ status: 200 });
+    expect(mocks.markPaymentEventApplied).not.toHaveBeenCalled();
+  });
+
+  it("returns 500 when marking a non-paid event applied fails", async () => {
+    mocks.markPaymentEventApplied.mockRejectedValue(new Error("db down"));
+    registerPaymentProvider(
+      makeProvider(async () => paidEvent({ outcome: "failed" }))
+    );
+
+    const result = await handlePaymentWebhook("fake", request, "{}");
+
+    expect(result).toEqual({
+      status: 500,
+      error: "payment webhook could not be applied",
+    });
   });
 
   it("marks the order paid for a paid outcome", async () => {

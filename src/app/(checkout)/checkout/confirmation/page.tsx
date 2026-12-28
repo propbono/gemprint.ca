@@ -114,7 +114,11 @@ function PaymentStatus({
   if (paymentStatus === "failed") {
     return (
       <p className="rounded-lg bg-muted p-3 text-sm">
-        Your payment could not be completed — you can try again below.
+        Your payment could not be completed. Please{" "}
+        <a className="font-medium underline" href="mailto:orders@gemprint.ca">
+          contact us
+        </a>{" "}
+        and we&apos;ll help you arrange payment.
       </p>
     );
   }
@@ -135,7 +139,6 @@ function resolveRetryProvider(
 ): string | null {
   const payable =
     order.paymentStatus === "unpaid" ||
-    order.paymentStatus === "failed" ||
     (order.paymentStatus === "pending" && cancelled === "1");
   if (!payable) return null;
 

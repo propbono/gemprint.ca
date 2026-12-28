@@ -300,6 +300,30 @@ describe("checkout confirmation — PayPal return capture/reconciliation", () =>
   });
 });
 
+describe("checkout confirmation — failed payment", () => {
+  it("hides the retry button and points the customer to support", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+    vi.stubEnv("PAYMENTS_ENABLED", "");
+    vi.stubEnv("STRIPE_PAYMENTS_ENABLED", "");
+    await renderPage(
+      fakeOrder({
+        id: 6,
+        orderNumber: "GEM-1534",
+        paymentProvider: "stripe",
+        paymentStatus: "failed",
+      })
+    );
+
+    expect(document.body).toHaveTextContent(
+      /your payment could not be completed/i
+    );
+    expect(document.body).toHaveTextContent(/orders@gemprint\.ca/i);
+    expect(
+      screen.queryByRole("button", { name: /stub pay now/i })
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("checkout confirmation — oversized artwork email note", () => {
   it("tells the customer where to email artwork with their order number", async () => {
     await renderPage(
