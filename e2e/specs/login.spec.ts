@@ -28,7 +28,7 @@ test.describe("customer login/logout", () => {
       .fill("definitely-not-the-password");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
-    const alert = page.getByRole("alert");
+    const alert = page.locator('p[role="alert"]');
     await expect(alert).toBeVisible({ timeout: 30_000 });
     await expect(alert).not.toBeEmpty();
   });
