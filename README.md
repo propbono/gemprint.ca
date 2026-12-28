@@ -1470,8 +1470,10 @@ hard-refuses any host other than `staging.gemprint.ca` (never production
 `gemprint.ca`), and the GitHub workflow only triggers on the `develop -> main`
 promotion pull request and manual dispatch (never pushes to `develop`, and a job
 level guard skips any PR whose head is not `develop`). Merging `develop` into
-`main` therefore requires the suite to be green; merges into `develop` deploy
-staging without running the suite.
+`main` therefore requires the suite to be green — the `Staging E2E` job must be
+listed as a required status check on `main` in GitHub branch protection for that
+gate to block the merge button; merges into `develop` deploy staging without
+running the suite.
 
 **Staging-only safety rules.**
 
