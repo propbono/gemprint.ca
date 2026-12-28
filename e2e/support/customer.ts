@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { CANADIAN_ADDRESS, THROWAWAY_PDF } from "./data";
+import { CANADIAN_ADDRESS, THROWAWAY_PDF, uniqueEmail } from "./data";
 import { expect } from "./fixtures";
 
 /**
@@ -170,34 +170,83 @@ export async function payByInterac(page: Page): Promise<void> {
   ).toBeVisible({ timeout: 30_000 });
 }
 
-/** Select the Stripe rail and complete the hosted Checkout with a test card. */
-export async function payByStripe(page: Page): Promise<void> {
+/**
+ * Select the Stripe rail and complete the hosted Checkout with a test card.
+ *
+ * Stripe's hosted page is a cross-origin, Stripe-controlled layout rendered in
+ * untitled iframes: a currency selector, plus one payment form holding the
+ * contact, card and billing fields (the old `iframe[title="Card number"]`
+ * wrappers are gone). `page.frameLocator()` with no selector searches the main
+ * frame and every iframe on the page, and the locators below match the
+ * accessible names the form renders, so they do not depend on the hashed
+ * `elements-inner-*` frame names. Each name is unique across the frames.
+ */
+export async function payByStripe(
+  page: Page,
+  options: { email?: string } = {}
+): Promise<void> {
   await selectPaymentMethod(page, "Card — Stripe");
   await page.getByRole("button", { name: "Pay now" }).click();
 
   // Stripe hosted Checkout (test mode) is an external domain.
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 });
 
-  const cardNumber = page
-    .frameLocator('iframe[title="Card number"]')
-    .getByPlaceholder(/card number|1234/i);
+  const checkout = page.frameLocator();
+
+  // The Checkout Session is billed in CAD, but the currency selector defaults
+  // to the converted US total. Pick the Canadian option when that selector is
+  // shown (it is absent on single-currency layouts); the radio input is
+  // visually hidden behind its label, so click the visible "CA$…" label.
+  const cadOption = checkout.getByRole("radio", { name: /CA\s*CA\$/i });
+  const currencySelectorShown = await cadOption
+    .waitFor({ state: "visible", timeout: 20_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (currencySelectorShown) {
+    await checkout.getByText(/^CA\$/).first().click({ timeout: 15_000 });
+    await expect(cadOption).toBeChecked({ timeout: 15_000 });
+  }
+
+  // Wait for the payment form iframe, then fill the fields by accessible name.
+  const cardNumber = checkout.getByRole("textbox", { name: /card number/i });
+  await cardNumber.waitFor({ state: "visible", timeout: 60_000 });
   await cardNumber.fill("4242 4242 4242 4242", { timeout: 30_000 });
 
-  const expiry = page
-    .frameLocator('iframe[title="Expiration date"]')
-    .getByPlaceholder(/MM \/ YY|expiration/i);
-  await expiry.fill("12 / 34", { timeout: 30_000 });
+  await checkout
+    .getByRole("textbox", { name: /^email$/i })
+    .fill(options.email ?? uniqueEmail(), { timeout: 30_000 });
+  await checkout
+    .getByRole("textbox", { name: /expiration/i })
+    .fill("12 / 34", { timeout: 30_000 });
+  await checkout
+    .getByRole("textbox", { name: /security code/i })
+    .fill("123", { timeout: 30_000 });
+  await checkout
+    .getByRole("textbox", { name: /name on card/i })
+    .fill("E2E Tester", { timeout: 30_000 });
 
-  const cvc = page.frameLocator('iframe[title="CVC"]').getByPlaceholder("CVC");
-  await cvc.fill("123", { timeout: 30_000 });
+  // Stripe defaults billing to the United States; the test customer is in
+  // Canada, so select it and use the Canadian postal code field it swaps in.
+  await checkout
+    .getByRole("combobox", { name: /^country$/i })
+    .selectOption("Canada", { timeout: 30_000 });
+  await checkout
+    .getByRole("textbox", { name: /(zip|postal) code/i })
+    .fill("M5H 2N2", { timeout: 30_000 });
 
-  const postal = page
-    .getByPlaceholder(/ZIP|postal/i)
-    .or(page.getByPlaceholder("Postal code"))
-    .first();
-  await postal.fill("M5H 2N2", { timeout: 30_000 });
+  // "Save my information for faster checkout" (Link enrollment) is checked by
+  // default and then requires a mobile number; the test has no use for a Link
+  // account, so opt out when the checkbox is rendered.
+  const saveInfo = checkout.getByRole("checkbox", {
+    name: /save my information/i,
+  });
+  if ((await saveInfo.count()) > 0 && (await saveInfo.isChecked())) {
+    await saveInfo.uncheck({ timeout: 15_000 });
+  }
 
-  await page.getByRole("button", { name: /pay/i }).click({ timeout: 30_000 });
+  await checkout
+    .getByRole("button", { name: "Pay", exact: true })
+    .click({ timeout: 30_000 });
 
   // Stripe redirects back to the staging confirmation page on success.
   await expect(

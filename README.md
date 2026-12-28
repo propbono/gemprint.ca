@@ -1576,6 +1576,18 @@ selector against the live staging DOM (with the bypass header) before relying
 on it; the config bounds `actionTimeout`/`navigationTimeout` so a wrong selector
 fails in seconds rather than hanging the whole test.
 
+Two helpers reach across boundaries the pages do not control. Stripe's hosted
+Checkout is a Stripe-owned cross-origin page whose layout changes without
+notice: its fields are found by accessible name inside the payment iframes
+(`frameLocator()` with no selector, not the old `iframe[title="Card number"]`
+wrappers or the hashed `elements-inner-*` frame names), the CAD currency option
+is selected when Stripe's currency selector renders, and Link's "Save my
+information" opt-in is unchecked so no mobile number is demanded. Admin API
+reads go through `page.request` with the same-origin `Origin` /
+`Sec-Fetch-Site` headers a browser would send, because `csrf: [serverURL]` in
+`payload.config.ts` makes Payload's cookie extraction ignore the admin
+`payload-token` cookie when neither header is present (textbook 403).
+
 `E2E_ORDER_EMAILS_ENABLED=true` (optional) tells the suite to expect `sent`
 email-log rows instead of `skipped` — set it only when staging is configured
 with `ORDER_EMAILS_ENABLED=true` + `ORDER_EMAIL_REDIRECT_TO` pointed at a Resend
