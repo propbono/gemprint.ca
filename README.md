@@ -605,6 +605,8 @@ npm run seed:products    # idempotently upsert products + product-categories int
   door-hanger product is created and on upsert only when the product has no
   explicit markup yet, so an operator's per-product markup edit is never
   clobbered. Every other category keeps the `pricing` global's `defaultMarkup`.
+  Each door-hanger SKU has its own 1024x1024 product photo and the category has
+  1152x864 hero and card photos, mapped in `src/lib/product-images.data.json`.
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
   existing snapshot untouched — this only affects re-seeding products/`basePrice`;
   runtime prices keep coming from the sparse `product-prices` cache (see
