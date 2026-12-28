@@ -1,6 +1,7 @@
 import type { Frame, Locator, Page } from "@playwright/test";
+import { adminApiHeaders } from "./admin";
 import { CANADIAN_ADDRESS } from "./data";
-import { STAGING_HOST, stagingBypassToken } from "./env";
+import { STAGING_HOST } from "./env";
 import { expect } from "./fixtures";
 
 /**
@@ -711,15 +712,13 @@ export async function waitForOrderPaid(
   adminPage: Page,
   orderId: number
 ): Promise<void> {
-  const bypass = stagingBypassToken();
-  const headers: Record<string, string> = { accept: "application/json" };
-  if (bypass) headers["x-vercel-protection-bypass"] = bypass;
+  // Reuse the shared admin API headers (staging bypass + the same-origin
+  // Origin/Sec-Fetch-Site headers Payload's CSRF check requires for the admin
+  // cookie) so this read cannot drift from the other admin assertions.
   const read = async (): Promise<AdminOrderSnapshot> => {
     const response = await adminPage.request.get(
       `/api/orders/${orderId}?depth=0`,
-      {
-        headers,
-      }
+      { headers: adminApiHeaders() }
     );
     if (!response.ok()) {
       throw new Error(
