@@ -209,6 +209,23 @@ describe("createWaveInvoiceForOrder concurrency", () => {
     });
   });
 
+  it("keeps the invoice-number reservation after finalize so no second order can take it", async () => {
+    enableWave();
+    const { payload, byIdCalls } = makePayload([fakeOrder()]);
+    mocks.getPayload.mockResolvedValue(payload);
+
+    const result = await createWaveInvoiceForOrder(7);
+
+    expect(result).toMatchObject({ ok: true, invoiceId: "wave-inv-1" });
+    const finalize = byIdCalls.find(
+      (u) => u.data?.waveInvoiceId === "wave-inv-1"
+    );
+    expect(finalize?.data).toMatchObject({
+      waveInvoiceNumber: "GEM-Invoice-0527",
+      waveInvoiceNumberClaim: "GEM-Invoice-0527",
+    });
+  });
+
   it("loses the atomic claim and short-circuits without creating", async () => {
     enableWave();
     // First load: no invoice yet (proceeds to claim). Second load: the winner
@@ -314,6 +331,40 @@ describe("createWaveInvoiceForOrder concurrency", () => {
       invoiceId: "wave-inv-1",
     });
     expect(mocks.invoiceCreate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the invoice-number reservation when adopting a reconciled invoice", async () => {
+    enableWave();
+    const { payload, updates } = makePayload([
+      fakeOrder({
+        waveInvoiceId: "__wave_invoice_claim__",
+        waveInvoiceNumber: "GEM-Invoice-0527",
+        waveInvoiceNumberClaim: "GEM-Invoice-0527",
+      }),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+    mocks.listAllInvoiceEntries.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: [
+        {
+          id: "wave-inv-1",
+          invoiceNumber: "GEM-Invoice-0527",
+          poNumber: "GEM-1530",
+        },
+      ],
+    });
+
+    const result = await createWaveInvoiceForOrder(7);
+
+    expect(result).toMatchObject({ ok: true, alreadyInvoiced: true });
+    const adoption = updates.find(
+      (u) => u.id === 7 && u.data?.waveInvoiceId === "wave-inv-1"
+    );
+    expect(adoption?.data).toMatchObject({
+      waveInvoiceNumber: "GEM-Invoice-0527",
+      waveInvoiceNumberClaim: "GEM-Invoice-0527",
+    });
   });
 
   it("reconciles a stuck claim on a paid order and records its payment once", async () => {
@@ -530,7 +581,9 @@ describe("releaseWaveInvoiceClaim operator escape hatch", () => {
       fakeOrder({
         waveInvoiceId: "__wave_invoice_claim__",
         waveInvoiceNumber: "GEM-Invoice-0527",
-        waveInvoiceClaimedAt: "2026-01-02T03:04:05.000Z",
+        waveInvoiceClaimedAt: new Date(
+          Date.now() - 30 * 60 * 1000
+        ).toISOString(),
       }),
     ]);
     mocks.getPayload.mockResolvedValue(payload);
@@ -597,8 +650,67 @@ describe("releaseWaveInvoiceClaim operator escape hatch", () => {
     );
     expect(adoption?.data).toMatchObject({
       waveInvoiceNumber: "GEM-Invoice-0527",
-      waveInvoiceNumberClaim: null,
+      waveInvoiceNumberClaim: "GEM-Invoice-0527",
     });
+  });
+
+  it("refuses to release while the claim is still inside the in-flight grace window", async () => {
+    enableWave();
+    const { payload, updates } = makePayload([
+      fakeOrder({
+        waveInvoiceId: "__wave_invoice_claim__",
+        waveInvoiceNumber: "GEM-Invoice-0527",
+        waveInvoiceClaimedAt: new Date().toISOString(),
+      }),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+    mocks.listAllInvoiceEntries.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: [],
+    });
+
+    const result = await releaseWaveInvoiceClaim(7);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("grace period"),
+    });
+    const releases = updates.filter(
+      (u) => u.where != null && u.data?.waveInvoiceId === ""
+    );
+    expect(releases).toHaveLength(0);
+  });
+
+  it("allows release once the grace window has elapsed and Wave shows the number absent", async () => {
+    enableWave();
+    const { payload, updates } = makePayload([
+      fakeOrder({
+        waveInvoiceId: "__wave_invoice_claim__",
+        waveInvoiceNumber: "GEM-Invoice-0527",
+        waveInvoiceClaimedAt: new Date(
+          Date.now() - 10 * 60 * 1000 - 1000
+        ).toISOString(),
+      }),
+    ]);
+    mocks.getPayload.mockResolvedValue(payload);
+    mocks.listAllInvoiceEntries.mockResolvedValue({
+      skipped: false,
+      ok: true,
+      data: [],
+    });
+
+    const result = await releaseWaveInvoiceClaim(7);
+
+    expect(result).toEqual({
+      ok: true,
+      released: true,
+      releasedNumber: "GEM-Invoice-0527",
+    });
+    const releases = updates.filter(
+      (u) => u.where != null && u.data?.waveInvoiceId === ""
+    );
+    expect(releases).toHaveLength(1);
   });
 
   it("keeps the claim when Wave's invoice list cannot be read", async () => {

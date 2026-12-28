@@ -1144,7 +1144,7 @@ export async function finalizeInvoice(
     data: {
       waveInvoiceId: created.invoiceId,
       waveInvoiceNumber: created.storedNumber,
-      waveInvoiceNumberClaim: null,
+      waveInvoiceNumberClaim: created.storedNumber,
       waveInvoiceUrl: created.viewUrl,
       wavePdfUrl: created.pdfUrl,
       waveInvoicedAt: new Date().toISOString(),
@@ -1322,7 +1322,7 @@ async function reconcileClaimedInvoice(
     data: {
       waveInvoiceId: match.id,
       waveInvoiceNumber: match.invoiceNumber,
-      waveInvoiceNumberClaim: null,
+      waveInvoiceNumberClaim: match.invoiceNumber,
     },
   })) as Order | null;
 
@@ -1343,6 +1343,9 @@ async function reconcileClaimedInvoice(
 export type ReleaseWaveInvoiceClaimResult =
   | { ok: true; released: true; releasedNumber: string | null }
   | { ok: false; error: string };
+
+/** Keep a claim unreleasable while an invoice creation may still be in flight. */
+export const WAVE_INVOICE_CLAIM_RELEASE_GRACE_MS = 10 * 60 * 1000;
 
 /**
  * Operator-confirmed escape hatch for a stuck invoice claim: re-lists Wave by
@@ -1393,6 +1396,22 @@ export async function releaseWaveInvoiceClaim(
         return {
           ok: false,
           error: `Wave invoice ${storedNumber} exists in Wave — the claim was not released`,
+        };
+      }
+
+      const claimedAtMs = nonEmptyString(order.waveInvoiceClaimedAt)
+        ? Date.parse(order.waveInvoiceClaimedAt)
+        : Number.NaN;
+      if (
+        Number.isFinite(claimedAtMs) &&
+        Date.now() - claimedAtMs < WAVE_INVOICE_CLAIM_RELEASE_GRACE_MS
+      ) {
+        const graceMinutes = Math.round(
+          WAVE_INVOICE_CLAIM_RELEASE_GRACE_MS / 60_000
+        );
+        return {
+          ok: false,
+          error: `the Wave invoice claim was stored less than ${graceMinutes} minutes ago (claimed at ${order.waveInvoiceClaimedAt}) and an invoice creation may still be in flight — retry the release after the grace period`,
         };
       }
     }
