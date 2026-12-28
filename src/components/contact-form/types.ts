@@ -22,6 +22,7 @@ export const INQUIRY_TYPES = [
   "Election Signs",
   "Banners & Signage",
   "NCR Forms",
+  "Door Hangers",
   "Promotional Products",
   "Website Design",
   "Other",
