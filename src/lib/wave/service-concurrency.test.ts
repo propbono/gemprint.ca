@@ -212,7 +212,7 @@ function makePayload(
       const holdsSlot = unclaimed
         ? row.waveInvoiceId == null || row.waveInvoiceId === ""
         : row.waveInvoiceId === params[3];
-      if (!claimAllowed() || !holdsSlot) return "unchanged";
+      if (!(claimAllowed() && holdsSlot)) return "unchanged";
       if (claimNumberTaken(invoiceNumber, key)) throw UNIQUE_CLAIM_VIOLATION;
       // Params mirror the SQL placeholders:
       //   unclaimed: [id, sentinel, invoiceNumber, claimedAt]

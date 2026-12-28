@@ -139,6 +139,34 @@ export function computeTotals(subtotal: number, shipping: number): OrderTotals {
   };
 }
 
+export type OrderTotalsWithDiscount = OrderTotals & { discount: number };
+
+/**
+ * Totals with an operator-entered order-level discount. The discount reduces
+ * the merchandise subtotal before HST; shipping is unchanged and remains
+ * taxable, so a zero discount yields exactly the same result as
+ * `computeTotals`. The discount is clamped to `[0, subtotal]`, so the
+ * discounted total can never go negative.
+ */
+export function computeTotalsWithDiscount(
+  subtotal: number,
+  shipping: number,
+  discountAmount: number
+): OrderTotalsWithDiscount {
+  const safeSubtotal = roundMoney(subtotal);
+  const safeShipping = roundMoney(shipping);
+  const rawDiscount = roundMoney(discountAmount);
+  const discount = Math.min(Math.max(rawDiscount, 0), safeSubtotal);
+  const tax = roundMoney((safeSubtotal - discount + safeShipping) * HST_RATE);
+  return {
+    subtotal: safeSubtotal,
+    discount,
+    tax,
+    shipping: safeShipping,
+    total: roundMoney(safeSubtotal - discount + tax + safeShipping),
+  };
+}
+
 /**
  * Last order number used by the legacy order-management system. The Payload
  * storefront continues the same single `GEM-####` series after it, so

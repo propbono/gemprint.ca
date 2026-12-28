@@ -325,8 +325,9 @@ optional `trackingUrl`, shown to the customer once the order ships),
 **Items & artwork** (the catalogue cascade described below), **Status & system**
 (`jobStatus`, read-only `statusBeforeHold` / `createdBy`), **Payment** (provider,
 status, read-only reference/gross/fee/`paidAt`, and the read-only Interac
-confirmation flag `operatorPaymentConfirmed`), **Totals** (read-only
-subtotal / HST / total; `shipping` stays operator-editable), and **Invoice
+confirmation flag `operatorPaymentConfirmed`), **Totals** (read-only subtotal /
+discount / HST / total; `shipping` and the order-level discount fields stay
+operator-editable), and **Invoice
 (Wave)** (the read-only Wave link/status fields, including `invoiceStatus`).
 The Payload **sidebar** carries the action panels on update — **Job
 status** (`OrderStatusPanel`), **Wave invoice** (`WaveInvoicePanel`, with
@@ -336,9 +337,11 @@ PDF link), **Emails** (see "Order emails") and **Payment attempts** (see
 "Payments"). Every existing field is kept addressable — no field was renamed or
 dropped.
 
-**Create vs edit.** On create the form shows intake only — `orderNumber`,
-`channel`, `client`, addresses, `notes` and `items`. The later-stage sections
-(**Shipping & tracking**, **Status & system**, **Payment**, **Totals**,
+**Create vs edit.** On create the form shows intake plus the **Totals** section —
+`orderNumber`, `channel`, `client`, addresses, `notes`, `items`, and the
+operator-editable `shipping` + order-level discount fields — so an operator can
+set a discount (and shipping) while creating a manual order. The later-stage
+sections (**Shipping & tracking**, **Status & system**, **Payment**,
 **Invoice (Wave)**, plus the sidebar panels) are wrapped in
 `admin.condition: (_data, _sibling, { operation }) => operation !== "create"`,
 so they appear only when managing an existing order. Every required field in a
@@ -351,13 +354,16 @@ validation for fields inside a hidden section.
 
 **Read-only system fields.** System-populated fields are `admin.readOnly`:
 `invoiceStatus`, all Wave invoice/payment/sync fields, `paymentReference`,
-`paymentGross`, `paymentFee`, `paidAt`, derived `totals.subtotal` / `tax` /
-`total`, `statusBeforeHold`, `createdBy`, and the per-item `sinaLiteOrderId` /
-`sinaLiteStatus`. `preserveReadOnlyOrderFields`
-(`src/payload/order-items-pricing.ts`) restores any missing/cleared read-only
-value from the existing document on update, so an admin save never wipes
-Wave/payment/system data. `operatorPaymentConfirmed` stays read-only and is set
-only by the Confirm payment endpoint.
+`paymentGross`, `paymentFee`, `paidAt`, derived `totals.subtotal` / `discount` /
+`tax` / `total`, `statusBeforeHold`, `createdBy`, and the per-item
+`sinaLiteOrderId` / `sinaLiteStatus`. `preserveReadOnlyOrderFields`
+(`src/payload/order-items-pricing.ts`) restores any missing/cleared value from
+its preserved read-only field list on update, so an admin save never wipes that
+Wave/payment/system data. The operator-editable discount inputs
+(`discountType` / `discountValue` / `discountReason`) are deliberately not in
+that list, so they are never clobbered on update; only the computed
+`totals.discount` is restored/recomputed. `operatorPaymentConfirmed` stays
+read-only and is set only by the Confirm payment endpoint.
 
 **Manual item entry (catalogue cascade).** The `items` array uses a custom
 field component (`src/components/admin/order-items.tsx`) that feels like the
@@ -421,13 +427,43 @@ combination SinaLite cannot price is rejected with a `ValidationError` telling
 the operator to contact us for a quote. `designFee` is the category's flat fee
 when the design add-on is chosen (0 otherwise), `unitPrice = lineTotal /
 quantity`, and `priceSource` is set to `catalog`. `totals.subtotal` = sum of
-`lineTotal` + `designFee`, HST 13% on subtotal + shipping via the shared
-`computeTotals` math, and `totals.total` are recomputed; `totals.shipping`
-stays the operator's value (0 when blank). Items with `priceSource: "manual"`
+`lineTotal` + `designFee`, the operator order-level discount is subtracted before
+HST, HST 13% on the discounted subtotal + shipping via the shared
+`computeTotalsWithDiscount` math, and `totals.total` = subtotal − discount +
+tax + shipping are recomputed; `totals.shipping` stays the operator's value
+(0 when blank). Items with `priceSource: "manual"`
 are preserved untouched, unchanged historical lines are not revalidated by
 partial status/payment updates, and storefront checkout creates (no operator
 user on the local-API request) are skipped so storefront checkout behaviour is
 unchanged.
+
+**Order-level discount (operator/admin only).** Manual orders carry three
+operator-editable fields in the **Totals** section — `discountType`
+(`none` | `amount` | `percent`, default `none`), `discountValue` (number ≥ 0:
+a CAD amount or a percent 0–100) and `discountReason` (optional operator note,
+shown in admin only) — plus the computed read-only `totals.discount`. All three
+inputs are `access`-restricted to operators/admins (`isAdminOrOperator`), so a
+customer can never read or set them. The server is the single source of truth
+(`computeDiscountAmount` + `computeTotalsWithDiscount`):
+- `none` → discount 0; `amount` → `min(value, subtotal)`; `percent` →
+  `round(subtotal × value / 100)`; all rounded with `roundMoney`.
+- The discount reduces the merchandise subtotal only — **shipping is never
+discounted** and is always added after the discount.
+- HST 13% is charged on `(subtotal − discount + shipping)`; total =
+  `subtotal − discount + tax + shipping`, clamped so it never goes negative
+  (discount capped at the subtotal).
+- `discountValue` is validated: a missing value (when a type is chosen),
+  negative, non-numeric and percent > 100 are rejected with a field error;
+  `none` ignores a stray value.
+The computed amount is persisted as `totals.discount` and shown anywhere order
+totals appear — the admin order view, the customer account order detail page,
+the checkout confirmation page and the order-confirmation / invoice-ready
+emails (a `Discount −$X` line, omitted when zero). The Wave invoice carries a
+taxable negative `Discount` line (capped at the merchandise subtotal) and the
+Stripe Checkout session applies a one-time `amount_off` coupon so charges and
+the invoice match `order.totals.total`. Storefront checkout never sets these
+fields (they default to `none` / null) and checkout-created orders always have
+zero discount.
 
 **Artwork download.** Each item's `printFile` relationship shows the file's
 `displayName` (the `print-files` collection's `useAsTitle`, including files
@@ -831,13 +867,20 @@ creates one `mode: "payment"` Checkout Session per order with per-line
 `price_data` built entirely from the server-computed order totals (`product` +
 options as the line name, the quantity + options as the description, and the
 server's line total as a quantity-1 line). A non-zero shipping total adds a
-"Delivery" line and a non-zero tax total adds an "HST (13%)" line, so the sum
+"Delivery" line and a non-zero tax total adds an "HST (13%)" line; a non-zero
+order-level discount is applied as a one-time `amount_off` coupon, so the net
 of the Checkout line items always equals `order.totals.total`. Stripe
 **Automatic Tax is disabled** (`automatic_tax: { enabled: false }`) because the
 server already adds the HST line item — leaving it on would add a second 13%.
 The session carries `metadata.orderId` / `metadata.orderNumber` /
-`metadata.brand: "gemprint"` and an idempotency key `order-<orderId>` so a
-double click cannot create two sessions. The customer is redirected to
+`metadata.brand: "gemprint"` / `metadata.checkoutFingerprint`. A still-open
+session recorded in `paymentReference` is reused when its fingerprint, order id,
+amount and currency all match the current order, so a double click cannot create
+two sessions; otherwise a fresh session is minted with an idempotency key
+scoped to the order content, revision and prior attempt
+(`order-<orderId>-<sha256>`), the stale previous session is expired best-effort,
+and the discount coupon is created with `order-<orderId>-discount-<cents>`. The
+customer is redirected to
 `session.url`, then back to `/checkout/confirmation?order=<orderNumber>` on
 success (or `/checkout/confirmation?order=<orderNumber>&cancelled=1` on
 cancel, which offers a "Pay now" retry). On return the confirmation page
@@ -910,10 +953,15 @@ or bank credentials touch this server. There is no PayPal SDK dependency: the
 server calls PayPal's REST API with native `fetch`, `POST /v1/oauth2/token`
 (`grant_type=client_credentials`, HTTP Basic with `PAYPAL_CLIENT_ID` /
 `PAYPAL_CLIENT_SECRET`) and then `POST /v2/checkout/orders` with an idempotency
-key `order-<orderId>`. The order amount is built **only** from the
+key scoped to the order content, revision and prior attempt
+(`order-<orderId>-<sha256>`). The order amount is built **only** from the
 server-computed `order.totals.total` (formatted 2dp, CAD), with
 `purchase_units[0].custom_id = String(order.id)` and `invoice_id =
-order.orderNumber`. The PayPal Order id is stored in `paymentReference` with
+order.orderNumber`. When `paymentReference` already holds a PayPal Order for
+this order, that Order is reused only if PayPal still reports it `CREATED` and
+its `custom_id`/`invoice_id`, currency and amount match the current order; an
+edited order mints a fresh Order instead of replaying a stale approve link.
+The PayPal Order id is stored in `paymentReference` with
 `paymentProvider: "paypal"` and `paymentStatus: "pending"` — but only while the
 order is still `unpaid`/`pending` (the conditional pending write in
 `src/lib/payments/providers/pending-write.ts`); an order that is already paid,
@@ -1103,8 +1151,9 @@ explicit error — never a silently truncated number list — is returned if the
 **Creating the invoice (operator, idempotent).** The order edit view's sidebar
 "Wave invoice" panel calls the operator-only `POST /api/orders/:id/wave-invoice`
 endpoint, which resolves (or creates) the Wave customer by email, creates a
-`SAVED` invoice with one line per checkout line plus the design-service and
-delivery lines (HST 13% on each), and stores the invoice id/number/URLs on the
+`SAVED` invoice with one line per checkout line plus the design-service, the
+negative `Discount` line (when the order has an order-level discount) and the
+delivery line (HST 13% on each), and stores the invoice id/number/URLs on the
 order. **Wave does not email invoices by default**: `sendEmail` defaults to
 `false`, so `invoiceSend` is never called unless an operator explicitly turns
 the checkbox on (and the Wave business has `emailSendEnabled`). Gemprint sends

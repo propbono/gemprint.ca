@@ -538,7 +538,7 @@ function readOptionLabels(
 /**
  * Reduce an order to the `WaveOrderLike` shape the invoice builder needs:
  * one line per order item (product name + option labels + quantity), plus the
- * per-line design fee and delivery total.
+ * per-line design fee, order-level discount and delivery total.
  */
 export async function toWaveOrderLike(
   payload: Payload,
@@ -547,6 +547,7 @@ export async function toWaveOrderLike(
   orderNumber: string;
   items: { description: string; lineTotal: number; designFee: number | null }[];
   shipping: number | null;
+  discount: number | null;
 }> {
   const productIds = order.items
     .map((item) =>
@@ -596,6 +597,10 @@ export async function toWaveOrderLike(
     items,
     shipping:
       typeof order.totals?.shipping === "number" ? order.totals.shipping : null,
+    discount:
+      typeof order.totals?.discount === "number"
+        ? roundMoney(order.totals.discount)
+        : null,
   };
 }
 

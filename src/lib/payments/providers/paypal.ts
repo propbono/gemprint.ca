@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { roundMoney } from "@/lib/money";
 import type { Order } from "@/payload-types";
 import { getPayload } from "payload";
@@ -39,15 +40,18 @@ export {
  *
  * `start()` exchanges the REST app credentials for an OAuth2 token, creates a
  * PayPal Order (`intent: CAPTURE`) for the server-computed `order.totals.total`
- * in CAD with the PayPal Order id as an idempotency key (`order-<orderId>`),
- * stores the PayPal Order id in `paymentReference`, and returns the PayPal
- * approve link as a redirect. No amount ever comes from the client. The pending
- * write is conditional (`pending-write.ts`): when the order is no longer
- * `unpaid`/`pending` (already paid, refunded or failed) nothing is written and
- * the start fails with the generic error. PayPal has no endpoint to cancel an
- * unapproved Order, so the freshly created one is simply never recorded (the
- * PayPal Order is never payable without the approve link, which is never
- * returned on that path) and lapses on PayPal's own expiry.
+ * in CAD with an idempotency key scoped to the order content/revision
+ * (`order-<orderId>-<sha256>`), stores the PayPal Order id in
+ * `paymentReference`, and returns the PayPal approve link as a redirect. A
+ * recorded pending Order is reused only when it is still `CREATED` and matches
+ * the current order identity/amount/currency, so an edited order mints a fresh
+ * Order instead of replaying a stale approve link. No amount ever comes from
+ * the client. The pending write is conditional (`pending-write.ts`): when the
+ * order is no longer `unpaid`/`pending` (already paid, refunded or failed)
+ * nothing is written and the start fails with the generic error. PayPal has no
+ * endpoint to cancel an unapproved Order, so the freshly created one is simply
+ * never recorded (the PayPal Order is never payable without the approve link,
+ * which is never returned on that path) and lapses on PayPal's own expiry.
  *
  * Webhook handling verifies every delivery against PayPal's
  * `/v1/notifications/verify-webhook-signature` endpoint (which needs
@@ -101,6 +105,87 @@ async function persistPending(
   });
 }
 
+function sha256Hex(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+type PaypalOrderLookupResponse = {
+  id?: unknown;
+  status?: unknown;
+  links?: PaypalLink[] | null;
+  purchase_units?: PaypalPurchaseUnitShape[] | null;
+};
+
+async function retrieveOrderBestEffort(
+  baseUrl: string,
+  accessToken: string,
+  paypalOrderId: string
+): Promise<PaypalOrderLookupResponse | null> {
+  try {
+    const response = await paypalFetch(
+      `${baseUrl}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json",
+        },
+      },
+      PAYPAL_API_TIMEOUT_MS
+    );
+    if (!response.ok) return null;
+    const data = (await response.json()) as PaypalOrderLookupResponse;
+    return data && typeof data === "object" ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+function isReusableOpenPaypalOrder(
+  data: PaypalOrderLookupResponse,
+  order: PaymentOrder,
+  expectedAmount: string
+): boolean {
+  if (data.status !== "CREATED") return false;
+  const units = Array.isArray(data.purchase_units) ? data.purchase_units : [];
+  const unit = units[0];
+  if (!unit || typeof unit !== "object") return false;
+  const customId =
+    typeof unit.custom_id === "string" ? unit.custom_id.trim() : "";
+  const invoiceId =
+    typeof unit.invoice_id === "string" ? unit.invoice_id.trim() : "";
+  const orderNumber =
+    typeof order.orderNumber === "string" ? order.orderNumber.trim() : "";
+  const identityMatches =
+    customId === String(order.id) ||
+    (orderNumber !== "" && invoiceId === orderNumber);
+  if (!identityMatches) return false;
+  const currency =
+    typeof unit.amount?.currency_code === "string"
+      ? unit.amount.currency_code.trim().toLowerCase()
+      : "";
+  if (currency !== PAYPAL_ORDER_CURRENCY) return false;
+  const amount = parsePaypalAmountValue(unit.amount?.value);
+  return amount != null && formatPaypalAmount(amount) === expectedAmount;
+}
+
+function orderContentFingerprint(input: {
+  order: PaymentOrder;
+  amountValue: string;
+  confirmationUrl: string;
+  cancelUrl: string;
+}): string {
+  return sha256Hex(
+    JSON.stringify({
+      orderId: String(input.order.id),
+      orderNumber: input.order.orderNumber,
+      amountValue: input.amountValue,
+      confirmationUrl: input.confirmationUrl,
+      cancelUrl: input.cancelUrl,
+    })
+  );
+}
+
 const START_ERROR_MESSAGE =
   "We could not start your PayPal payment — please try again.";
 
@@ -127,6 +212,17 @@ async function start(
   const origin = checkoutOrigin(ctx);
   const { confirm: confirmationUrl, cancel: cancelUrl } =
     checkoutConfirmationUrls(origin, order.orderNumber);
+  const amountValue = formatPaypalAmount(total);
+  const fingerprint = orderContentFingerprint({
+    order,
+    amountValue,
+    confirmationUrl,
+    cancelUrl,
+  });
+  const previousReference = order.paymentReference?.trim();
+  const previousIsPaypal =
+    order.paymentProvider == null ||
+    order.paymentProvider === PAYPAL_PROVIDER_ID;
 
   const requestBody = {
     intent: "CAPTURE",
@@ -134,7 +230,7 @@ async function start(
       {
         amount: {
           currency_code: PAYPAL_ORDER_CURRENCY.toUpperCase(),
-          value: formatPaypalAmount(total),
+          value: amountValue,
         },
         custom_id: String(order.id),
         invoice_id: order.orderNumber,
@@ -156,29 +252,50 @@ async function start(
 
   let paypalOrderId = "";
   let approveUrl = "";
-  try {
-    const response = await paypalFetch(
-      `${baseUrl}/v2/checkout/orders`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "PayPal-Request-Id": `order-${order.id}`,
-        },
-        body: JSON.stringify(requestBody),
-      },
-      PAYPAL_API_TIMEOUT_MS
+  if (previousReference && previousIsPaypal) {
+    const existing = await retrieveOrderBestEffort(
+      baseUrl,
+      accessToken,
+      previousReference
     );
-    if (!response.ok) {
+    if (existing && isReusableOpenPaypalOrder(existing, order, amountValue)) {
+      paypalOrderId = typeof existing.id === "string" ? existing.id.trim() : "";
+      approveUrl = approveUrlFromLinks(existing.links);
+    }
+  }
+
+  if (paypalOrderId === "" || approveUrl === "") {
+    paypalOrderId = "";
+    approveUrl = "";
+    const revision = typeof order.updatedAt === "string" ? order.updatedAt : "";
+    const priorAttempt = previousIsPaypal ? (previousReference ?? "") : "";
+    const idempotencyKey = `order-${order.id}-${sha256Hex(
+      JSON.stringify({ fingerprint, revision, priorAttempt })
+    )}`;
+    try {
+      const response = await paypalFetch(
+        `${baseUrl}/v2/checkout/orders`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "PayPal-Request-Id": idempotencyKey,
+          },
+          body: JSON.stringify(requestBody),
+        },
+        PAYPAL_API_TIMEOUT_MS
+      );
+      if (!response.ok) {
+        return { kind: "error", message: START_ERROR_MESSAGE };
+      }
+      const data = (await response.json()) as PaypalOrderCreateResponse;
+      paypalOrderId = typeof data.id === "string" ? data.id.trim() : "";
+      approveUrl = approveUrlFromLinks(data.links);
+    } catch {
       return { kind: "error", message: START_ERROR_MESSAGE };
     }
-    const data = (await response.json()) as PaypalOrderCreateResponse;
-    paypalOrderId = typeof data.id === "string" ? data.id.trim() : "";
-    approveUrl = approveUrlFromLinks(data.links);
-  } catch {
-    return { kind: "error", message: START_ERROR_MESSAGE };
   }
 
   if (paypalOrderId === "" || approveUrl === "") {

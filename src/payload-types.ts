@@ -499,18 +499,34 @@ export interface Order {
      */
     subtotal?: number | null;
     /**
-     * Ontario HST (13%) on subtotal + shipping.
+     * Recomputed on save: the order-level discount applied to the subtotal (0 when none).
+     */
+    discount?: number | null;
+    /**
+     * Ontario HST (13%) on the discounted subtotal + shipping.
      */
     tax?: number | null;
     /**
-     * Operator-entered shipping (0 when blank). Subtotal/tax/total recompute around it on save.
+     * Operator-entered shipping (0 when blank). Subtotal/discount/tax/total recompute around it on save.
      */
     shipping?: number | null;
     /**
-     * Subtotal + HST + shipping.
+     * Subtotal − discount + HST + shipping.
      */
     total?: number | null;
   };
+  /**
+   * Order-level discount applied on save. Operator/admin only; storefront checkout never sets it.
+   */
+  discountType?: ('none' | 'amount' | 'percent') | null;
+  /**
+   * CAD amount or percent (0–100) depending on discount type.
+   */
+  discountValue?: number | null;
+  /**
+   * Operator note for this discount (shown in admin only).
+   */
+  discountReason?: string | null;
   /**
    * Mirrors the linked Wave invoice status.
    */
@@ -1034,10 +1050,14 @@ export interface OrdersSelect<T extends boolean = true> {
     | T
     | {
         subtotal?: T;
+        discount?: T;
         tax?: T;
         shipping?: T;
         total?: T;
       };
+  discountType?: T;
+  discountValue?: T;
+  discountReason?: T;
   invoiceStatus?: T;
   waveInvoiceId?: T;
   waveInvoiceNumber?: T;

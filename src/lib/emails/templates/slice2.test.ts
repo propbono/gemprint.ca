@@ -132,6 +132,42 @@ describe("invoice-ready template — unpaid variant", () => {
   });
 });
 
+describe("invoice-ready template — order discount", () => {
+  it("renders a Discount line in html and text when the order has a discount", () => {
+    const email = buildInvoiceReadyEmail(
+      buildInvoiceReadyData(
+        invoiceOrder({
+          totals: {
+            subtotal: 209,
+            discount: 20.9,
+            shipping: 12,
+            tax: 26.01,
+            total: 226.11,
+          },
+        }),
+        { siteUrl: SITE_URL, hasCustomerLogin: true }
+      )
+    );
+    for (const body of [email.html, email.text]) {
+      expect(body).toContain("Discount");
+      expect(body).toContain("-$20.90");
+    }
+    expect(email.html).toContain("$226.11");
+    expect(email.text).toContain("$226.11");
+  });
+
+  it("omits the Discount line when the order has no discount", () => {
+    const email = buildInvoiceReadyEmail(
+      buildInvoiceReadyData(invoiceOrder(), {
+        siteUrl: SITE_URL,
+        hasCustomerLogin: true,
+      })
+    );
+    expect(email.html).not.toContain("Discount");
+    expect(email.text).not.toContain("Discount");
+  });
+});
+
 describe("invoice-ready template — enabled payment rails in How to pay", () => {
   it("lists PayPal when enabled alongside Interac e-Transfer", () => {
     const email = buildInvoiceReadyEmail(

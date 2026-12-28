@@ -17,6 +17,11 @@ type AnyField = Field & {
   };
   required?: boolean;
   defaultValue?: unknown;
+  access?: {
+    read?: unknown;
+    create?: unknown;
+    update?: unknown;
+  };
 };
 
 const fields = Orders.fields as AnyField[];
@@ -55,12 +60,7 @@ function runCondition(
 }
 
 describe("orders admin create vs edit visibility", () => {
-  const laterStageSections = [
-    "Status & system",
-    "Payment",
-    "Totals",
-    "Invoice (Wave)",
-  ];
+  const laterStageSections = ["Status & system", "Payment", "Invoice (Wave)"];
 
   it("hides later-stage sections on create and shows them on update", () => {
     for (const label of laterStageSections) {
@@ -77,6 +77,12 @@ describe("orders admin create vs edit visibility", () => {
     }
     expect(fieldByName("orderNumber").admin?.condition).toBeUndefined();
     expect(fieldByName("channel").admin?.condition).toBeUndefined();
+  });
+
+  it("keeps the Totals section visible on create so the operator can set a discount", () => {
+    const section = collapsibleByLabel("Totals");
+    expect(section.admin?.condition).toBeUndefined();
+    expect(fieldByName("discountType").defaultValue).toBe("none");
   });
 
   it("gives every required field in a hidden section a default", () => {
@@ -139,7 +145,7 @@ describe("orders admin read-only system fields", () => {
   });
 
   it("marks derived totals read-only but keeps shipping operator-editable", () => {
-    for (const name of ["subtotal", "tax", "total"]) {
+    for (const name of ["subtotal", "discount", "tax", "total"]) {
       expect(fieldByName(name).admin?.readOnly).toBe(true);
     }
     expect(fieldByName("shipping").admin?.readOnly).not.toBe(true);
@@ -156,6 +162,48 @@ describe("orders admin read-only system fields", () => {
     ]) {
       expect(fieldByName(name).admin?.readOnly).not.toBe(true);
     }
+  });
+});
+
+describe("order discount fields", () => {
+  const discountFields = ["discountType", "discountValue", "discountReason"];
+
+  const asReq = (user: unknown) => ({ req: { user } }) as never;
+  const operator = { collection: "users", id: 1, role: "admin" };
+  const customer = { collection: "customers", id: 2, client: 5 };
+
+  it("keeps the editable discount fields operator-editable and the computed amount read-only", () => {
+    for (const name of discountFields) {
+      expect(fieldByName(name).admin?.readOnly).not.toBe(true);
+    }
+    expect(fieldByName("discount").admin?.readOnly).toBe(true);
+  });
+
+  it("restricts reading and writing the discount fields to operators/admin", () => {
+    for (const name of discountFields) {
+      const access = fieldByName(name).access;
+      for (const key of ["read", "create", "update"] as const) {
+        const fn = access?.[key] as ((args: never) => boolean) | undefined;
+        expect(fn).toBeTypeOf("function");
+        expect(fn?.(asReq(operator))).toBe(true);
+        expect(fn?.(asReq(customer))).toBe(false);
+        expect(fn?.(asReq(null))).toBe(false);
+      }
+    }
+  });
+
+  it("validates discountValue and defaults discountType to none", () => {
+    const value = fieldByName("discountValue") as AnyField & {
+      validate?: (v: unknown, o?: unknown) => unknown;
+    };
+    expect(value.validate).toBeTypeOf("function");
+    expect(
+      value.validate?.(-1, { siblingData: { discountType: "amount" } })
+    ).toMatch(/cannot be negative/);
+    expect(
+      value.validate?.(101, { siblingData: { discountType: "percent" } })
+    ).toMatch(/cannot exceed 100/);
+    expect(fieldByName("discountType").defaultValue).toBe("none");
   });
 });
 

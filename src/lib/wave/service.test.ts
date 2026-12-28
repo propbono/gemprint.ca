@@ -11,6 +11,7 @@ import {
   shouldCreateWaveInvoice,
   shouldRecordWavePayment,
   toWaveAddress,
+  toWaveOrderLike,
   waveInvoicingEnabledError,
   wavePaymentMethodForProvider,
 } from "./service";
@@ -182,6 +183,44 @@ describe("idempotency guards", () => {
       false
     );
     expect(shouldRecordWavePayment(null)).toBe(false);
+  });
+});
+
+describe("toWaveOrderLike", () => {
+  it("carries the order-level discount from totals", async () => {
+    const payload = {
+      find: async () => ({
+        docs: [{ id: 1, name: "Business Cards" }],
+      }),
+    };
+    const order = {
+      id: 7,
+      orderNumber: "GEM-1530",
+      items: [
+        {
+          product: 1,
+          quantity: 1,
+          lineTotal: 100,
+          designFee: 0,
+          options: { labels: ["Gloss"] },
+        },
+      ],
+      totals: {
+        subtotal: 100,
+        discount: 20,
+        tax: 10.4,
+        shipping: 5,
+        total: 90.4,
+      },
+    };
+
+    const result = await toWaveOrderLike(payload as never, order as never);
+
+    expect(result.discount).toBe(20);
+    expect(result.shipping).toBe(5);
+    expect(result.items).toEqual([
+      { description: "Business Cards — Gloss", lineTotal: 100, designFee: 0 },
+    ]);
   });
 });
 

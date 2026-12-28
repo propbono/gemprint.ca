@@ -95,6 +95,38 @@ describe("buildInvoiceItems", () => {
     expect(pickup).toHaveLength(3);
   });
 
+  it("adds a taxable negative Discount line when the order has a discount", () => {
+    const items = buildInvoiceItems({ ...ORDER, discount: 20 }, SETTINGS);
+
+    expect(items).toHaveLength(5);
+    expect(items[3]).toEqual({
+      productId: "product-1",
+      description: "Discount",
+      quantity: "1",
+      unitPrice: "-20.00",
+      taxes: [{ salesTaxId: "sales-tax-hst-13" }],
+    });
+    expect(items[4].description).toBe("Delivery");
+    const net = items.reduce(
+      (sum, item) => sum + Number(item.unitPrice) * Number(item.quantity),
+      0
+    );
+    expect(net).toBe(138.5);
+  });
+
+  it("caps the invoice Discount line at the merchandise subtotal", () => {
+    const items = buildInvoiceItems({ ...ORDER, discount: 500 }, SETTINGS);
+
+    expect(items[3].description).toBe("Discount");
+    expect(items[3].unitPrice).toBe("-138.50");
+  });
+
+  it("omits the Discount line when the order has no discount", () => {
+    const items = buildInvoiceItems({ ...ORDER, discount: 0 }, SETTINGS);
+
+    expect(items.map((item) => item.description)).not.toContain("Discount");
+  });
+
   it("omits the design line when every fee is zero", () => {
     const noDesign = buildInvoiceItems(
       {
