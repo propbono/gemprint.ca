@@ -144,6 +144,34 @@ describe("sendOrderConfirmation", () => {
     expect(mocks.loggerWarn).not.toHaveBeenCalled();
   });
 
+  it("redirects delivery to ORDER_EMAIL_REDIRECT_TO but keeps the customer as recipient", async () => {
+    process.env.ORDER_EMAIL_REDIRECT_TO = "delivered@resend.dev";
+    const payload = fakePayload({ order: makeOrder() });
+    mocks.sendEmail.mockResolvedValue({ ok: true, providerId: "msg_2" });
+
+    const outcome = await sendOrderConfirmation(payload, makeOrder());
+
+    expect(outcome).toEqual({ status: "sent", providerId: "msg_2" });
+    // The email-log row records the intended customer…
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          recipient: "amina@harbourline.example",
+        }),
+      })
+    );
+    // …but the actual send goes to the redirect target.
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+    expect(mocks.sendEmail.mock.calls[0][0]).toMatchObject({
+      to: "delivered@resend.dev",
+    });
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "sent", providerId: "msg_2" }),
+      })
+    );
+  });
+
   it("skips sending when the key is already claimed (duplicate)", async () => {
     const payload = fakePayload({ order: makeOrder() });
     mocks.create.mockRejectedValueOnce(

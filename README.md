@@ -232,6 +232,7 @@ notifier helper (`sendOrderConfirmation`, `sendPaymentReceipt`,
 | `EMAIL_FROM` | From header (default `Gemprint <orders@gemprint.ca>`); the sending domain must be verified in Resend. |
 | `EMAIL_TO` | Reply-To on order emails (default `orders@gemprint.ca`). |
 | `ORDER_EMAILS_ENABLED` | Kill switch for all customer order emails; on by default, `false` / `0` disables (skipped rows). Password resets and the contact form are unaffected. |
+| `ORDER_EMAIL_REDIRECT_TO` | Optional staging-safety override: when set, every customer order email is **delivered** to this address instead of the real recipient, while the `email-log` row keeps the intended customer as `recipient` and records the real send status. Unset → behaviour unchanged. Lets staging run `ORDER_EMAILS_ENABLED=true` against a Resend test inbox (e.g. `delivered@resend.dev`) without emailing real customers. |
 | `PAYLOAD_SERVER_URL` / `NEXT_PUBLIC_BASE_URL` | Public site origin for absolute links and the hosted logo URL (falls back to `http://localhost:3000` locally). Set it to `https://gemprint.ca` in production. |
 
 **How to verify.** `npx vitest run src/lib/emails src/actions/checkout.emails.test.ts src/lib/payments/mark-order-paid.email.test.ts src/lib/wave/service-invoice-email.test.ts src/payload/order-status-emails.test.ts src/payload/order-email-endpoints.test.ts src/components/admin/order-emails-panel.test.tsx src/collections/email-log-admin-config.test.ts`
@@ -1448,6 +1449,86 @@ https://staging.gemprint.ca/api/payments/webhook/stripe?x-vercel-protection-bypa
   Stripe POST returns `400 {"error":"invalid webhook signature"}`).
 - To rotate the secret, regenerate it in Vercel project settings and update the
   Stripe/PayPal webhook URLs.
+
+## End-to-end tests (staging)
+
+An automated Playwright suite (`e2e/`) exercises the storefront, checkout,
+payments and the operator order-status/email-log flow against the staging
+deployment. It is **staging-only by construction** — the Playwright config
+hard-refuses any host other than `staging.gemprint.ca` (never production
+`gemprint.ca`), and the GitHub workflow only triggers on pushes to `develop` and
+manual dispatch (never `main` / PRs).
+
+**Staging-only safety rules.**
+
+- Tests run only against `https://staging.gemprint.ca` (or `E2E_BASE_URL`, which
+  is still rejected unless its host is exactly `staging.gemprint.ca`).
+- Payments use Stripe **test mode** only (the `4242…` test card) and Interac's
+  manual rail (confirmed by the operator). No live Stripe/PayPal credentials.
+- Every run creates its own uniquely named customer/order data (timestamped,
+  random `@example.com` emails) and never edits, emails or depends on existing
+  staging records. Artwork is a throwaway generated PDF.
+- Customer order emails go only to the `ORDER_EMAIL_REDIRECT_TO` test inbox when
+  order emails are enabled; when the switch is off, the suite asserts the
+  `skipped` rows instead. Real customers are never emailed.
+
+**Running locally against staging.**
+
+```bash
+npm i
+npx playwright install chromium
+E2E_STAGING_BYPASS="<vercel automation bypass>" \
+E2E_CUSTOMER_EMAIL="<verified staging customer>" \
+E2E_CUSTOMER_PASSWORD="<its password>" \
+E2E_ADMIN_EMAIL="<staging operator>" \
+E2E_ADMIN_PASSWORD="<its password>" \
+npm run e2e:staging
+```
+
+`E2E_ORDER_EMAILS_ENABLED=true` (optional) tells the suite to expect `sent`
+email-log rows instead of `skipped` — set it only when staging is configured
+with `ORDER_EMAILS_ENABLED=true` + `ORDER_EMAIL_REDIRECT_TO` pointed at a Resend
+test inbox (e.g. `delivered@resend.dev`).
+
+**Environment / secrets.**
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `E2E_STAGING_BYPASS` | yes | Vercel Deployment Protection automation bypass token (sent as `x-vercel-protection-bypass`; never committed). |
+| `E2E_BASE_URL` | no | Defaults to `https://staging.gemprint.ca`; any other host is refused. |
+| `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD` | yes (admin specs) | A staging **operator** (`users` role `operator`/`admin`) for the order-status + email-log flow. |
+| `E2E_CUSTOMER_EMAIL` / `E2E_CUSTOMER_PASSWORD` | yes (customer specs) | A pre-created **verified** staging customer (account flow, checkout, payment). |
+| `E2E_ORDER_EMAILS_ENABLED` | no | `true` → assert `sent` email rows; unset/false → assert `skipped`. Mirrors staging's `ORDER_EMAILS_ENABLED`. |
+
+**Staging fixture setup (one-time).** Create two dedicated records in the
+staging `/admin`: (1) a `users` row with role `operator` (or `admin`) — the
+`E2E_ADMIN_*` account; and (2) a `customers` row with `email_verified = true`
+linked to a `clients` row — the `E2E_CUSTOMER_*` account. Store the four
+credentials as the GitHub secrets `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD`,
+`E2E_CUSTOMER_EMAIL`, `E2E_CUSTOMER_PASSWORD`, plus `E2E_STAGING_BYPASS`
+(the Vercel Automation bypass secret) and optionally `E2E_BASE_URL` /
+`E2E_ORDER_EMAILS_ENABLED`.
+
+**Email redirect behaviour.** `ORDER_EMAIL_REDIRECT_TO` (see [Order
+emails](#order-emails)) redirects the *delivery* of every customer order email
+to one address while the `email-log` row keeps the intended customer as
+`recipient` and records the real send status. This lets staging run with
+`ORDER_EMAILS_ENABLED=true` and still never email a real customer. The suite
+asserts `payment-receipt`, `shipped-tracking` and `order-cancelled` rows reach
+`sent` when enabled+redirected, or `skipped` when the switch is off.
+
+**Freshness wait.** The CI workflow waits (bounded) for the deployment serving
+staging to report the triggering commit before running the suite: the public
+`GET /api/e2e/commit` probe returns the Vercel-injected `VERCEL_GIT_COMMIT_SHA`,
+and `scripts/wait-for-staging-deploy.mjs` polls it (with the bypass header)
+until it equals `github.sha`, so a stale deployment is never silently tested.
+
+**PayPal (manual checklist).** The PayPal sandbox flow is configured on
+staging but not automated (the sandbox approval pages drive a captcha and a
+shifting multi-step UI that would make the suite flaky; the spec is skipped
+with that reason). Verify manually: place an order → choose PayPal → complete
+the sandbox approval with a PayPal sandbox buyer → return to confirmation → the
+order becomes paid and a `payment-receipt` email-log row is recorded.
 
 ## SEO: robots.txt, sitemap & reindexing
 

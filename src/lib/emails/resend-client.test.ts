@@ -16,6 +16,8 @@ vi.mock("resend", () => ({
 }));
 
 import {
+  orderEmailDeliveryAddress,
+  orderEmailRedirectTarget,
   orderEmailsEnabled,
   sanitizeEmailError,
   sendEmail,
@@ -48,6 +50,42 @@ describe("orderEmailsEnabled", () => {
     expect(orderEmailsEnabled({ ORDER_EMAILS_ENABLED: "false" })).toBe(false);
     expect(orderEmailsEnabled({ ORDER_EMAILS_ENABLED: " FALSE " })).toBe(false);
     expect(orderEmailsEnabled({ ORDER_EMAILS_ENABLED: "0" })).toBe(false);
+  });
+});
+
+describe("orderEmailRedirectTarget", () => {
+  it("is null when unset, blank or whitespace", () => {
+    expect(orderEmailRedirectTarget({})).toBeNull();
+    expect(
+      orderEmailRedirectTarget({ ORDER_EMAIL_REDIRECT_TO: "" })
+    ).toBeNull();
+    expect(
+      orderEmailRedirectTarget({ ORDER_EMAIL_REDIRECT_TO: "   " })
+    ).toBeNull();
+  });
+
+  it("trims and returns the configured target", () => {
+    expect(
+      orderEmailRedirectTarget({
+        ORDER_EMAIL_REDIRECT_TO: " delivered@resend.dev ",
+      })
+    ).toBe("delivered@resend.dev");
+  });
+});
+
+describe("orderEmailDeliveryAddress", () => {
+  it("keeps the intended recipient when no redirect is set", () => {
+    expect(orderEmailDeliveryAddress("amina@harbourline.example", {})).toBe(
+      "amina@harbourline.example"
+    );
+  });
+
+  it("swaps in the redirect target when set", () => {
+    expect(
+      orderEmailDeliveryAddress("amina@harbourline.example", {
+        ORDER_EMAIL_REDIRECT_TO: "delivered@resend.dev",
+      })
+    ).toBe("delivered@resend.dev");
   });
 });
 
