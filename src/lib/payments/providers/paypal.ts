@@ -41,8 +41,8 @@ export {
  * stores the PayPal Order id in `paymentReference`, and returns the PayPal
  * approve link as a redirect. No amount ever comes from the client. The pending
  * write is conditional (`pending-write.ts`): when the order is no longer
- * `unpaid`/`pending` (already paid or refunded) nothing is written and the
- * start fails with the generic error. PayPal has no endpoint to cancel an
+ * `unpaid`/`pending` (already paid, refunded or failed) nothing is written and
+ * the start fails with the generic error. PayPal has no endpoint to cancel an
  * unapproved Order, so the freshly created one is simply never recorded (the
  * PayPal Order is never payable without the approve link, which is never
  * returned on that path) and lapses on PayPal's own expiry.

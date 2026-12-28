@@ -865,7 +865,36 @@ Stripe account) are ignored, and the order id never falls back to
 `payment-events` collection, claimed BEFORE the paid outcome is applied: an
 already-`applied` redelivery is a 200 no-op that never double-marks an order
 paid, while a `claimed`-but-unapplied row (a previous apply failed) re-attempts
-the apply instead of being dropped. Other event types are ignored (200).
+the apply instead of being dropped.
+
+**Failed and expired attempts are audited, never terminal.** The same webhook
+also reduces `payment_intent.payment_failed`,
+`checkout.session.async_payment_failed`, and `checkout.session.expired` to a
+non-paid (`failed`) event when they carry our trusted order identity
+(`metadata.orderId` + `metadata.brand: "gemprint"` — the same validation the
+paid path uses; a `payment_intent` carries that identity only because `start()`
+sets it in `payment_intent_data.metadata`, since Checkout does not copy Session
+metadata onto the PaymentIntent). The router records the event in
+`payment-events` (`type` = raw event type, `orderId` when known) **without**
+calling `markOrderPaid` and **without** changing the order's `paymentStatus`,
+so the order stays `pending` and the customer can retry from the order page
+(a `failed` order would block that pending write). Operators see these attempts
+on the order's **Payment attempts** sidebar panel; the raw rows are also
+visible in the `payment-events` admin list under their raw `type` (filterable
+by that column). A failure event with missing or untrusted metadata (another
+site on the shared account) is `ignored` (200, recorded with no `orderId`).
+Every other event type is likewise `ignored` (200).
+
+**Stripe Dashboard subscription.** In the Stripe Dashboard (Developers >
+Webhooks) create/update the endpoint pointing at
+`https://gemprint.ca/api/payments/webhook/stripe` and subscribe it to
+**`checkout.session.completed`**, **`checkout.session.async_payment_succeeded`**,
+**`payment_intent.payment_failed`**, **`checkout.session.async_payment_failed`**,
+and **`checkout.session.expired`**. Subscribe the same five events on the
+staging test-mode endpoint (`https://staging.gemprint.ca/api/payments/webhook/stripe`,
+with the Vercel protection-bypass query parameter — see below). The failure
+subscriptions are what make declined/expired card attempts visible to
+operators.
 
 **PayPal Checkout (automatic).** PayPal payments go through **PayPal Checkout**
 (Orders v2, `intent: CAPTURE`), using PayPal's hosted approval page — no card
@@ -879,8 +908,8 @@ server-computed `order.totals.total` (formatted 2dp, CAD), with
 order.orderNumber`. The PayPal Order id is stored in `paymentReference` with
 `paymentProvider: "paypal"` and `paymentStatus: "pending"` — but only while the
 order is still `unpaid`/`pending` (the conditional pending write in
-`src/lib/payments/providers/pending-write.ts`); an order that is already paid
-or refunded is left untouched and the start fails cleanly. The customer is
+`src/lib/payments/providers/pending-write.ts`); an order that is already paid,
+refunded or failed is left untouched and the start fails cleanly. The customer is
 redirected to the approve link and returns to
 `/checkout/confirmation?order=<orderNumber>` (cancel: `&cancelled=1`, which
 offers a retry).
@@ -968,7 +997,7 @@ keeps its old quote-only behaviour and never breaks.
 | `STRIPE_PAYMENTS_ENABLED` | Stripe-only dark-kill switch. With `STRIPE_SECRET_KEY` set the rail is enabled by default (`true`/`1` or blank); any other non-empty value (e.g. `false`/`0`/`off`) hides the option without removing the key. |
 | `PAYMENTS_ENABLED` | Global dark-kill switch for every payment rail, checked **first**: only `true`/`1` or blank keeps payments on; any other non-empty value (e.g. `false`/`0`/`off`) hides all payment options (Stripe, PayPal and Interac) even when a per-rail flag is `true` and the credentials are set. |
 | `STRIPE_STATEMENT_SUFFIX` | Card-statement descriptor suffix (default `GEMPRINT`). Stripe prepends the account-level prefix, so the statement reads `<account prefix>* GEMPRINT`. Must be 1–22 Latin letters/digits with at least one letter; an invalid value falls back to `GEMPRINT`. The **prefix itself is set in the Stripe Dashboard** (the Stripe account belongs to Gabeyre Global Inc) and is not configured in code — never pass a full static descriptor per charge. |
-| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (`whsec_...`). Required for `/api/payments/webhook/stripe` to verify deliveries; missing secret or an invalid signature answers 400 and is never accepted. Create it in the Stripe Dashboard (Developers > Webhooks) and point the endpoint at `https://gemprint.ca/api/payments/webhook/stripe` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`. |
+| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (`whsec_...`). Required for `/api/payments/webhook/stripe` to verify deliveries; missing secret or an invalid signature answers 400 and is never accepted. Create it in the Stripe Dashboard (Developers > Webhooks) and point the endpoint at `https://gemprint.ca/api/payments/webhook/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `payment_intent.payment_failed`, `checkout.session.async_payment_failed`, and `checkout.session.expired`. |
 | `INTERAC_ETRANSFER_ENABLED` | Interac-only dark-kill switch (default on — no credentials needed). `true`/`1` or blank keeps it on; any other non-empty value (e.g. `false`/`0`/`off`) hides the option; also disabled when `PAYMENTS_ENABLED` is not `true`/`1`/blank. |
 | `INTERAC_ETRANSFER_EMAIL` | Interac e-Transfer receiving address (default `maimuna.gabeyre@gemprint.ca`; auto-deposit is ON). |
 | `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` | PayPal REST app credentials (server-only, from the PayPal Developer Dashboard > Apps & Credentials). When either is unset the "PayPal" option does not appear at checkout and the PayPal webhook route answers 404. |
@@ -1392,7 +1421,7 @@ Preview entries for `develop` deployments only; Production entries are never mod
 | `NEXT_PUBLIC_BASE_URL` | `https://staging.gemprint.ca` |
 | `PAYLOAD_SERVER_URL` | `https://staging.gemprint.ca` |
 | `STRIPE_SECRET_KEY` | Stripe **test** key (`sk_test_…`) — never live |
-| `STRIPE_WEBHOOK_SECRET` | signing secret of the test-mode webhook endpoint for `https://staging.gemprint.ca/api/payments/webhook/stripe` (`checkout.session.completed`, `checkout.session.async_payment_succeeded`) |
+| `STRIPE_WEBHOOK_SECRET` | signing secret of the test-mode webhook endpoint for `https://staging.gemprint.ca/api/payments/webhook/stripe` (`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `payment_intent.payment_failed`, `checkout.session.async_payment_failed`, `checkout.session.expired`) |
 | `PAYMENTS_ENABLED` | `true` |
 | `INTERAC_ETRANSFER_ENABLED` | `true` |
 | `STRIPE_PAYMENTS_ENABLED` | `true` |

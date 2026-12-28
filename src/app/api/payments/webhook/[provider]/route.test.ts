@@ -269,6 +269,106 @@ describe("POST /api/payments/webhook/stripe", () => {
     expect(markPaymentEventApplied).not.toHaveBeenCalled();
   });
 
+  it("records an async_payment_failed event and leaves the order unchanged", async () => {
+    const response = await post(
+      stripeEvent({
+        type: "checkout.session.async_payment_failed",
+        data: {
+          object: checkoutSession({
+            payment_intent: "pi_async_fail_1",
+            payment_status: "unpaid",
+          }),
+        },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledTimes(1);
+    expect(recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "stripe",
+        eventId: "evt_test_1",
+        type: "checkout.session.async_payment_failed",
+        orderId: "42",
+      })
+    );
+  });
+
+  it("records a checkout.session.expired event and leaves the order unchanged", async () => {
+    const response = await post(
+      stripeEvent({
+        type: "checkout.session.expired",
+        data: {
+          object: checkoutSession({ payment_status: "unpaid" }),
+        },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "checkout.session.expired",
+        orderId: "42",
+      })
+    );
+  });
+
+  it("records a payment_intent.payment_failed event with our intent metadata", async () => {
+    const response = await post(
+      stripeEvent({
+        type: "payment_intent.payment_failed",
+        data: {
+          object: {
+            id: "pi_failed_1",
+            object: "payment_intent",
+            metadata: {
+              orderId: "42",
+              orderNumber: "GEM-1530",
+              brand: "gemprint",
+            },
+          },
+        },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "stripe",
+        eventId: "evt_test_1",
+        type: "payment_intent.payment_failed",
+        orderId: "42",
+      })
+    );
+  });
+
+  it("ignores a payment_intent.payment_failed event without our brand marker", async () => {
+    const response = await post(
+      stripeEvent({
+        type: "payment_intent.payment_failed",
+        data: {
+          object: {
+            id: "pi_failed_1",
+            object: "payment_intent",
+            metadata: { orderId: "42", orderNumber: "GEM-1530" },
+          },
+        },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(markOrderPaid).not.toHaveBeenCalled();
+    expect(recordPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "payment_intent.payment_failed",
+        orderId: null,
+      })
+    );
+  });
+
   it("dedupes a replay: 200 on both, but the duplicate never re-applies", async () => {
     let first = true;
     vi.mocked(recordPaymentEvent).mockImplementation(async () => {
