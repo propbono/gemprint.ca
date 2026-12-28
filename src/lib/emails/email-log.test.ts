@@ -91,6 +91,35 @@ describe("claimEmail", () => {
       })
     ).rejects.toThrow("connection terminated");
   });
+
+  it("forwards the caller's req so the insert joins its transaction", async () => {
+    const { payload, create } = fakePayload();
+    const req = { transactionID: "tx-1" } as never;
+
+    await claimEmail(
+      payload,
+      {
+        key: "order:1530:shipped-tracking",
+        order: 1530,
+        type: "shipped-tracking",
+      },
+      req
+    );
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: "email-log", req })
+    );
+  });
+
+  it("leaves req off the write when none is supplied", async () => {
+    const { payload, create } = fakePayload();
+    await claimEmail(payload, {
+      key: "order:1530:shipped-tracking",
+      order: 1530,
+      type: "shipped-tracking",
+    });
+    expect(create.mock.calls[0][0]).not.toHaveProperty("req");
+  });
 });
 
 describe("mark helpers", () => {
@@ -132,6 +161,20 @@ describe("mark helpers", () => {
       status: "skipped",
       error: "no valid recipient email on file",
     });
+  });
+
+  it("forwards the caller's req on every outcome write", async () => {
+    const { payload, update } = fakePayload();
+    const req = { transactionID: "tx-1" } as never;
+
+    await markSent(payload, 11, "msg_1", req);
+    await markFailed(payload, 11, "boom", req);
+    await markSkipped(payload, 11, "ORDER_EMAILS_ENABLED is off", req);
+
+    expect(update).toHaveBeenCalledTimes(3);
+    for (const call of update.mock.calls) {
+      expect(call[0]).toEqual(expect.objectContaining({ req }));
+    }
   });
 });
 

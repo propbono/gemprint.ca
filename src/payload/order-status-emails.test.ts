@@ -71,9 +71,47 @@ describe("sendOrderStatusEmails afterChange hook", () => {
     expect(mocks.sendOrderShipped).toHaveBeenCalledTimes(1);
     expect(mocks.sendOrderShipped).toHaveBeenCalledWith(
       expect.objectContaining({ logger: expect.anything() }),
-      doc
+      doc,
+      expect.objectContaining({ req: expect.anything() })
     );
     expect(mocks.sendOrderCancelled).not.toHaveBeenCalled();
+  });
+
+  it("passes the hook's req so the email-log writes join the update transaction", async () => {
+    // The hook runs inside the order update's transaction: without `req` the
+    // email-log insert opens a second connection whose FK check on the locked
+    // order row deadlocks until the function times out.
+    const doc = makeOrder("shipped");
+    const logger = { info: vi.fn(), warn: vi.fn() };
+    const payload = { logger } as unknown as Payload;
+    const req = { payload, context: {}, transactionID: "tx-1" } as never;
+
+    await sendOrderStatusEmails({
+      doc,
+      previousDoc: makeOrder("in_production"),
+      operation: "update",
+      req,
+    } as never);
+
+    expect(mocks.sendOrderShipped).toHaveBeenCalledWith(payload, doc, { req });
+  });
+
+  it("passes the hook's req to the cancelled notifier too", async () => {
+    const doc = makeOrder("cancelled");
+    const logger = { info: vi.fn(), warn: vi.fn() };
+    const payload = { logger } as unknown as Payload;
+    const req = { payload, context: {}, transactionID: "tx-2" } as never;
+
+    await sendOrderStatusEmails({
+      doc,
+      previousDoc: makeOrder("paid"),
+      operation: "update",
+      req,
+    } as never);
+
+    expect(mocks.sendOrderCancelled).toHaveBeenCalledWith(payload, doc, {
+      req,
+    });
   });
 
   it("sends order-cancelled only on the transition into cancelled", async () => {

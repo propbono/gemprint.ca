@@ -1,6 +1,6 @@
 import { isPlausibleAddress } from "@/lib/email";
 import type { Client, Order } from "@/payload-types";
-import type { Payload } from "payload";
+import type { Payload, PayloadRequest } from "payload";
 
 /**
  * Recipient resolution for customer order emails.
@@ -77,10 +77,14 @@ function populatedClient(order: Order): Client | null {
 /**
  * Resolve where an order email goes, or `null` when the order's client has no
  * plausible email address (or the client cannot be loaded).
+ *
+ * `req` joins the caller's Payload transaction when there is one (see the
+ * transaction note in `email-log.ts`) so the reads run on the same connection.
  */
 export async function resolveOrderRecipient(
   payload: Payload,
-  order: Order
+  order: Order,
+  req?: Partial<PayloadRequest>
 ): Promise<ResolvedRecipient | null> {
   let client = populatedClient(order);
   const clientId = clientIdOf(order);
@@ -92,6 +96,7 @@ export async function resolveOrderRecipient(
         depth: 0,
         overrideAccess: true,
         disableErrors: true,
+        ...(req ? { req } : {}),
       })
       .catch(() => null)) as Client | null;
   }
@@ -108,6 +113,7 @@ export async function resolveOrderRecipient(
         collection: "customers",
         where: { client: { equals: clientId } },
         overrideAccess: true,
+        ...(req ? { req } : {}),
       });
       hasCustomerLogin = (count?.totalDocs ?? 0) > 0;
     } catch {

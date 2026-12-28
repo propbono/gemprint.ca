@@ -1,4 +1,4 @@
-import type { Payload } from "payload";
+import type { Payload, PayloadRequest } from "payload";
 import { sanitizeEmailError } from "./resend-client";
 import type { EmailType } from "./types";
 
@@ -13,7 +13,23 @@ import type { EmailType } from "./types";
  *
  * Writes use the local API with `overrideAccess: true` because the collection
  * is operator-only read and has no public create/update.
+ *
+ * `req` (the caller's Payload request) MUST be forwarded when these writes run
+ * inside a Payload hook: the hook executes inside the order update's
+ * transaction, which holds a row lock on the order it is updating. Running the
+ * `email-log` insert on a second connection makes its foreign-key check wait
+ * on that lock while the transaction waits on the hook — a self-deadlock that
+ * hangs the request until the serverless function times out. Joining the
+ * caller's transaction (same connection) avoids the lock wait entirely and
+ * commits the log row atomically with the change that triggered it.
  */
+
+export type EmailLogRequest = Partial<PayloadRequest>;
+
+/** Only attach `req` when the caller passed one (keeps the no-req path identical). */
+function withReq(req?: EmailLogRequest): { req: EmailLogRequest } | null {
+  return req ? { req } : null;
+}
 
 export function emailLogKey(orderId: number | string, type: EmailType): string {
   return `order:${orderId}:${type}`;
@@ -49,12 +65,14 @@ export function orderIdForRelation(
 
 export async function claimEmail(
   payload: Payload,
-  input: ClaimEmailInput
+  input: ClaimEmailInput,
+  req?: EmailLogRequest
 ): Promise<ClaimEmailResult> {
   try {
     const created = await payload.create({
       collection: "email-log",
       overrideAccess: true,
+      ...withReq(req),
       data: {
         key: input.key,
         order: orderIdForRelation(input.order),
@@ -77,12 +95,14 @@ export async function claimEmail(
 export async function markSent(
   payload: Payload,
   id: number | string,
-  providerId?: string | null
+  providerId?: string | null,
+  req?: EmailLogRequest
 ): Promise<void> {
   await payload.update({
     collection: "email-log",
     id,
     overrideAccess: true,
+    ...withReq(req),
     data: {
       status: "sent",
       providerId: providerId ?? null,
@@ -95,12 +115,14 @@ export async function markSent(
 export async function markFailed(
   payload: Payload,
   id: number | string,
-  error: string
+  error: string,
+  req?: EmailLogRequest
 ): Promise<void> {
   await payload.update({
     collection: "email-log",
     id,
     overrideAccess: true,
+    ...withReq(req),
     data: {
       status: "failed",
       error: sanitizeEmailError(error),
@@ -111,12 +133,14 @@ export async function markFailed(
 export async function markSkipped(
   payload: Payload,
   id: number | string,
-  reason: string
+  reason: string,
+  req?: EmailLogRequest
 ): Promise<void> {
   await payload.update({
     collection: "email-log",
     id,
     overrideAccess: true,
+    ...withReq(req),
     data: {
       status: "skipped",
       error: sanitizeEmailError(reason),

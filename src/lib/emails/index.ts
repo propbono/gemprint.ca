@@ -1,7 +1,7 @@
 import { enabledPaymentMethods } from "@/lib/payments/enabled";
 import { resolvePublicSiteUrl } from "@/lib/site-url";
 import type { Order } from "@/payload-types";
-import type { Payload } from "payload";
+import type { Payload, PayloadRequest } from "payload";
 import {
   claimEmail,
   emailLogKey,
@@ -88,6 +88,17 @@ import {
 export type OrderEmailOptions = {
   /** Suppress this email entirely (migrations / seeds / backfills). */
   skip?: boolean;
+  /**
+   * The caller's Payload request, when the notifier runs inside a hook.
+   *
+   * A collection `afterChange` hook runs inside the update's open transaction,
+   * which holds a row lock on the order. Forwarding `req` makes every
+   * `email-log` read/write (and the order/client lookups) join that same
+   * transaction instead of opening a second connection, whose foreign-key
+   * check on the locked order row would otherwise deadlock the request until
+   * the function times out. See `email-log.ts`.
+   */
+  req?: Partial<PayloadRequest>;
 };
 
 export type PaymentReceiptOptions = OrderEmailOptions & {
@@ -134,7 +145,11 @@ function log(payload: unknown, level: LogLevel, message: string): void {
 }
 
 /** Re-fetch the order at depth 2 (products, print files, client, addresses). */
-async function loadFullOrder(payload: Payload, order: Order): Promise<Order> {
+async function loadFullOrder(
+  payload: Payload,
+  order: Order,
+  req?: Partial<PayloadRequest>
+): Promise<Order> {
   const id = (order as { id?: number | string } | null)?.id;
   if (id == null) return order;
   try {
@@ -144,6 +159,7 @@ async function loadFullOrder(payload: Payload, order: Order): Promise<Order> {
       depth: 2,
       overrideAccess: true,
       disableErrors: true,
+      ...(req ? { req } : {}),
     });
     if (full) return full as Order;
   } catch {
@@ -193,20 +209,28 @@ async function deliver(
       ? "no valid recipient email on file"
       : null;
 
-  const claim = await claimEmail(payload, {
-    key: email.key,
-    order: email.orderId,
-    type: email.type,
-    recipient: email.recipient,
-    subject: email.subject,
-  });
+  const req = options.req;
+
+  const claim = await claimEmail(
+    payload,
+    {
+      key: email.key,
+      order: email.orderId,
+      type: email.type,
+      recipient: email.recipient,
+      subject: email.subject,
+    },
+    req
+  );
   if (!claim.claimed) {
     log(payload, "info", `[emails] skipped ${email.key}: already claimed`);
     return { status: "duplicate" };
   }
 
   if (preReason) {
-    await bestEffort(payload, () => markSkipped(payload, claim.id, preReason));
+    await bestEffort(payload, () =>
+      markSkipped(payload, claim.id, preReason, req)
+    );
     log(payload, "warn", `[emails] skipped ${email.key}: ${preReason}`);
     return { status: "skipped", reason: preReason };
   }
@@ -227,7 +251,7 @@ async function deliver(
 
   if (result.ok) {
     await bestEffort(payload, () =>
-      markSent(payload, claim.id, result.providerId)
+      markSent(payload, claim.id, result.providerId, req)
     );
     log(
       payload,
@@ -239,20 +263,21 @@ async function deliver(
 
   if (result.skipped) {
     await bestEffort(payload, () =>
-      markSkipped(payload, claim.id, result.error)
+      markSkipped(payload, claim.id, result.error, req)
     );
     log(payload, "warn", `[emails] skipped ${email.key}: ${result.error}`);
     return { status: "skipped", reason: result.error };
   }
 
   const error = sanitizeEmailError(result.error);
-  await bestEffort(payload, () => markFailed(payload, claim.id, error));
+  await bestEffort(payload, () => markFailed(payload, claim.id, error, req));
   log(payload, "warn", `[emails] failed ${email.key}: ${error}`);
   return { status: "failed", error };
 }
 
 type PrepareOptions = {
   methodLabel?: string;
+  req?: Partial<PayloadRequest>;
 };
 
 async function prepareEmail(
@@ -261,12 +286,14 @@ async function prepareEmail(
   type: EmailType,
   options: PrepareOptions = {}
 ): Promise<{ email: PreparedEmail; recipient: string | null }> {
-  const full = await loadFullOrder(payload, order);
+  const full = await loadFullOrder(payload, order, options.req);
   const orderId = (full as { id?: number | string }).id ?? order.id;
   const key = emailLogKey(orderId, type);
-  const recipient = await resolveOrderRecipient(payload, full).catch(
-    () => null
-  );
+  const recipient = await resolveOrderRecipient(
+    payload,
+    full,
+    options.req
+  ).catch(() => null);
   const siteUrl = resolvePublicSiteUrl();
   const hasCustomerLogin = recipient?.hasCustomerLogin ?? false;
   const recipientName = recipient?.name ?? null;
@@ -354,7 +381,9 @@ export async function sendOrderConfirmation(
   options: OrderEmailOptions = {}
 ): Promise<EmailSendOutcome> {
   try {
-    const { email } = await prepareEmail(payload, order, "order-confirmation");
+    const { email } = await prepareEmail(payload, order, "order-confirmation", {
+      req: options.req,
+    });
     return await deliver(payload, email, options);
   } catch (error) {
     const message = sanitizeEmailError(error);
@@ -379,6 +408,7 @@ export async function sendPaymentReceipt(
   try {
     const { email } = await prepareEmail(payload, order, "payment-receipt", {
       methodLabel: options.methodLabel,
+      req: options.req,
     });
     return await deliver(payload, email, options);
   } catch (error) {
@@ -412,7 +442,9 @@ export async function sendInvoiceReady(
   options: OrderEmailOptions = {}
 ): Promise<EmailSendOutcome> {
   try {
-    const { email } = await prepareEmail(payload, order, "invoice-ready");
+    const { email } = await prepareEmail(payload, order, "invoice-ready", {
+      req: options.req,
+    });
     return await deliver(payload, email, options);
   } catch (error) {
     const message = sanitizeEmailError(error);
@@ -435,7 +467,9 @@ export async function sendOrderShipped(
   options: OrderEmailOptions = {}
 ): Promise<EmailSendOutcome> {
   try {
-    const { email } = await prepareEmail(payload, order, "shipped-tracking");
+    const { email } = await prepareEmail(payload, order, "shipped-tracking", {
+      req: options.req,
+    });
     return await deliver(payload, email, options);
   } catch (error) {
     const message = sanitizeEmailError(error);
@@ -459,7 +493,9 @@ export async function sendOrderCancelled(
   options: OrderEmailOptions = {}
 ): Promise<EmailSendOutcome> {
   try {
-    const { email } = await prepareEmail(payload, order, "order-cancelled");
+    const { email } = await prepareEmail(payload, order, "order-cancelled", {
+      req: options.req,
+    });
     return await deliver(payload, email, options);
   } catch (error) {
     const message = sanitizeEmailError(error);

@@ -21,6 +21,7 @@ vi.mock("./resend-client", async (importOriginal) => {
 import {
   paymentMethodLabelForProvider,
   sendOrderConfirmation,
+  sendOrderShipped,
   sendPaymentReceipt,
 } from "./index";
 
@@ -359,5 +360,52 @@ describe("sendPaymentReceipt", () => {
     const outcome = await sendPaymentReceipt(payload, paidOrder());
     expect(outcome).toEqual({ status: "duplicate" });
     expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("sendOrderShipped transaction forwarding", () => {
+  /**
+   * The afterChange hook runs inside the order update's transaction, which
+   * holds a row lock on the order. Every local-API call the notifier makes
+   * (order/client reads and the `email-log` claim/update writes) must carry
+   * the caller's `req` so it joins that transaction instead of opening a second
+   * connection whose FK check on the locked order row would deadlock.
+   */
+  it("joins the caller's transaction for every local API call", async () => {
+    process.env.ORDER_EMAILS_ENABLED = "false";
+    const payload = fakePayload({ order: makeOrder({ jobStatus: "shipped" }) });
+    const req = { transactionID: "tx-1" } as never;
+
+    const outcome = await sendOrderShipped(
+      payload,
+      makeOrder({ jobStatus: "shipped" }),
+      { req }
+    );
+
+    expect(outcome).toEqual({
+      status: "skipped",
+      reason: "ORDER_EMAILS_ENABLED is off",
+    });
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({ req, collection: "email-log" })
+    );
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({ req, collection: "email-log" })
+    );
+    expect(mocks.count).toHaveBeenCalledWith(expect.objectContaining({ req }));
+    for (const call of mocks.findByID.mock.calls) {
+      expect(call[0]).toEqual(expect.objectContaining({ req }));
+    }
+    expect(mocks.findByID).toHaveBeenCalled();
+  });
+
+  it("omits req when the notifier runs outside a transaction", async () => {
+    process.env.ORDER_EMAILS_ENABLED = "false";
+    const payload = fakePayload({ order: makeOrder({ jobStatus: "shipped" }) });
+
+    await sendOrderShipped(payload, makeOrder({ jobStatus: "shipped" }));
+
+    expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("req");
+    expect(mocks.update.mock.calls[0][0]).not.toHaveProperty("req");
   });
 });

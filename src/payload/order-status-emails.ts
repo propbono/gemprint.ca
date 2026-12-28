@@ -17,6 +17,14 @@ import type { CollectionAfterChangeHook } from "payload";
  * and every ordinary edit to an already-shipped/cancelled order stays silent.
  * Everything is wrapped in try/catch and the hook always returns `doc`, so an
  * email problem can never fail the order update.
+ *
+ * `req` is forwarded to the notifiers on purpose: this hook runs inside the
+ * order update's transaction, which holds a row lock on the order. The
+ * `email-log` writes therefore have to join that transaction (same connection)
+ * — opening a second connection makes the `email_log.order_id -> orders.id`
+ * foreign-key check wait on the lock the still-open transaction holds, which
+ * deadlocks the request until the serverless function times out (a Vercel 504
+ * on every transition into `shipped` / `cancelled`).
  */
 
 type SkipContext = { skipOrderEmails?: unknown };
@@ -47,9 +55,9 @@ export const sendOrderStatusEmails: CollectionAfterChangeHook<Order> = async ({
 
     const payload = req.payload;
     if (next === "shipped" && previous !== "shipped") {
-      await sendOrderShipped(payload, doc);
+      await sendOrderShipped(payload, doc, { req });
     } else if (next === "cancelled" && previous !== "cancelled") {
-      await sendOrderCancelled(payload, doc);
+      await sendOrderCancelled(payload, doc, { req });
     }
   } catch (error) {
     try {
