@@ -319,23 +319,21 @@ bottom: **Customer & delivery** (client, billing/shipping addresses, notes),
 optional `trackingUrl`, shown to the customer once the order ships),
 **Items & artwork** (the catalogue cascade described below), **Status & system**
 (`jobStatus`, read-only `statusBeforeHold` / `createdBy`), **Payment** (provider,
-status, read-only reference/gross/fee/`paidAt`, the read-only Interac
-confirmation flag `operatorPaymentConfirmed`, and the read-only payment events
-panel showing the latest PayPal pending/denied/failed capture attempt),
-**Totals** (read-only
+status, read-only reference/gross/fee/`paidAt`, and the read-only Interac
+confirmation flag `operatorPaymentConfirmed`), **Totals** (read-only
 subtotal / HST / total; `shipping` stays operator-editable), and **Invoice
 (Wave)** (the read-only Wave link/status fields, including `invoiceStatus`).
-The Payload **sidebar** carries the two action panels on update — **Job
-status** (`OrderStatusPanel`) and **Wave invoice** (`WaveInvoicePanel`, with
+The Payload **sidebar** carries the action panels on update — **Job
+status** (`OrderStatusPanel`), **Wave invoice** (`WaveInvoicePanel`, with
 Create Wave invoice / Record payment on Wave / Refresh status and the invoice
-PDF link). Every existing field is kept addressable — no field was renamed or
+PDF link), **Emails** (see "Order emails") and **Payment attempts** (see
+"Payments"). Every existing field is kept addressable — no field was renamed or
 dropped.
 
 **Create vs edit.** On create the form shows intake only — `orderNumber`,
 `channel`, `client`, addresses, `notes` and `items`. The later-stage sections
 (**Shipping & tracking**, **Status & system**, **Payment**, **Totals**,
-**Invoice (Wave)**, plus the
-sidebar Job status and Wave invoice panels) are wrapped in
+**Invoice (Wave)**, plus the sidebar panels) are wrapped in
 `admin.condition: (_data, _sibling, { operation }) => operation !== "create"`,
 so they appear only when managing an existing order. Every required field in a
 hidden section has a default, and `applyOrderCreateDefaults`
@@ -1576,17 +1574,16 @@ selector against the live staging DOM (with the bypass header) before relying
 on it; the config bounds `actionTimeout`/`navigationTimeout` so a wrong selector
 fails in seconds rather than hanging the whole test.
 
-Two helpers reach across boundaries the pages do not control. Stripe's hosted
-Checkout is a Stripe-owned cross-origin page whose layout changes without
-notice: its fields are found by accessible name inside the payment iframes
-(`frameLocator()` with no selector, not the old `iframe[title="Card number"]`
-wrappers or the hashed `elements-inner-*` frame names), the CAD currency option
-is selected when Stripe's currency selector renders, and Link's "Save my
-information" opt-in is unchecked so no mobile number is demanded. Admin API
-reads go through `page.request` with the same-origin `Origin` /
-`Sec-Fetch-Site` headers a browser would send, because `csrf: [serverURL]` in
-`payload.config.ts` makes Payload's cookie extraction ignore the admin
-`payload-token` cookie when neither header is present (textbook 403).
+Two helpers reach across boundaries the pages do not control, and their doc
+comments own the rationale. `payByStripe` (`e2e/support/customer.ts`) drives
+Stripe's hosted Checkout on `checkout.stripe.com`, whose layout is
+Stripe-controlled and cross-origin: it fills the contact/card/billing fields by
+accessible name across the page's iframes, picks the CAD currency option when
+Stripe's currency selector renders, and opts out of Link's "Save my
+information" enrollment. Admin API reads (`adminApiHeaders` / `apiGet` in
+`e2e/support/admin.ts`) send the same-origin `Origin` / `Sec-Fetch-Site` headers
+a browser would so Payload's CSRF check accepts the admin `payload-token`
+cookie.
 
 `E2E_ORDER_EMAILS_ENABLED=true` (optional) tells the suite to expect `sent`
 email-log rows instead of `skipped` — set it only when staging is configured
