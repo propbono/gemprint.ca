@@ -28,6 +28,8 @@ export const PaymentEvents: CollectionConfig = {
       "provider",
       "eventId",
       "type",
+      "outcome",
+      "reference",
       "status",
       "orderId",
       "receivedAt",
