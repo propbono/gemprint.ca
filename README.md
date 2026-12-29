@@ -683,7 +683,8 @@ deleted.
   `/print-products/<category>/<product>` and category cards — no marketing hero.
   Empty results show every category as a suggestion plus a "Browse all
   products" link. `/print-products` is a pure browse page again; an old
-  `/print-products?q=…` link redirects to `/search?q=…` (query preserved).
+  `/print-products?q=…` link (with or without a trailing slash, and with an
+  encoded `q` like `?q=a%20b`) redirects to `/search?q=…` (query preserved).
   The header pill, the mobile header search row (always visible below `md`, so
   phones get search without opening the drawer) and the drawer search are all
   an accessible WAI-ARIA combobox/listbox typeahead: matched products first
@@ -696,7 +697,9 @@ deleted.
   `SearchCatalogueProvider` (derived once from the already-serialised header
   categories via `toSearchIndex`), and only the combobox for the active
   breakpoint mounts (desktop pill or mobile header row; SSR renders the static
-  GET form in both slots), so a page never hydrates two header comboboxes.
+  GET form in both slots), so a page never hydrates two header comboboxes. The
+  combobox keeps its `useSearchParams()` `q` echo behind a tiny inner Suspense
+  boundary, so the mounted combobox never suspends the slot's upgrade.
   `/search` autofocus runs only on fine-pointer (`matchMedia("(pointer: fine)")`)
   devices with `preventScroll`, so a phone does not open the soft keyboard on
   mount. Typeahead matches, the dropdown and keyboard navigation update live

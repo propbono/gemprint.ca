@@ -1,6 +1,5 @@
 "use client";
 
-import { Suspense } from "react";
 import { useSearchCatalogue } from "./search-catalogue";
 import { SearchCombobox } from "./search-combobox";
 import { SearchFormFallback } from "./search-form";
@@ -14,21 +13,12 @@ export function MobileHeaderSearch() {
   return (
     <div className="border-t px-4 py-2.5 md:hidden">
       {isDesktop === false ? (
-        <Suspense
-          fallback={
-            <SearchFormFallback
-              className="mx-0 max-w-none"
-              inputClassName="h-10"
-            />
-          }
-        >
-          <SearchCombobox
-            categories={categories}
-            variant="mobile"
-            id="mobile-header-search"
-            label="Search products"
-          />
-        </Suspense>
+        <SearchCombobox
+          categories={categories}
+          variant="mobile"
+          id="mobile-header-search"
+          label="Search products"
+        />
       ) : (
         <SearchFormFallback className="mx-0 max-w-none" inputClassName="h-10" />
       )}

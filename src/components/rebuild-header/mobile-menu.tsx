@@ -6,7 +6,7 @@ import { responsiveImage } from "@/lib/responsive-image";
 import { cn } from "@/utils/cn";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import { useRouter } from "next/navigation";
-import { Suspense, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { LuChevronRight, LuMenu, LuPhone } from "react-icons/lu";
 import {
   Drawer,
@@ -18,7 +18,6 @@ import {
 import { useHeaderAccount } from "./header-account";
 import { useSearchCatalogue } from "./search-catalogue";
 import { SearchCombobox } from "./search-combobox";
-import { SearchFormFallback } from "./search-form";
 import type { HeaderAccount, RebuildHeaderCategory } from "./types";
 
 /**
@@ -84,25 +83,16 @@ export function MobileMenu({
         </DrawerDescription>
         <div className="flex flex-col overflow-y-auto">
           <div className="flex flex-col gap-1 p-4">
-            <Suspense
-              fallback={
-                <SearchFormFallback
-                  className="mx-0 mb-2 max-w-none"
-                  inputClassName="h-11 rounded-lg border"
-                />
-              }
-            >
-              <SearchCombobox
-                categories={searchCatalogue}
-                variant="drawer"
-                id="drawer-search"
-                label="Search products"
-                placeholder="Search products"
-                className="mb-2"
-                onNavigate={() => setOpen(false)}
-                onEscape={() => setOpen(false)}
-              />
-            </Suspense>
+            <SearchCombobox
+              categories={searchCatalogue}
+              variant="drawer"
+              id="drawer-search"
+              label="Search products"
+              placeholder="Search products"
+              className="mb-2"
+              onNavigate={() => setOpen(false)}
+              onEscape={() => setOpen(false)}
+            />
             <p className="px-1 pb-1 font-mono text-xs uppercase tracking-wider text-muted-foreground">
               Products
             </p>
