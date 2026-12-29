@@ -40,10 +40,8 @@ if (process.env.NODE_ENV === "production" && !isNextBuild()) {
   // Feature preview deployments resolve their own Vercel origin instead of
   // requiring the production `PAYLOAD_SERVER_URL`; production and staging
   // (`develop`) keep the requirement.
-  if (
-    !isPreviewSandboxDeployment(process.env) &&
-    !process.env.PAYLOAD_SERVER_URL
-  ) {
+  const originRequired = !isPreviewSandboxDeployment(process.env);
+  if (originRequired && !process.env.PAYLOAD_SERVER_URL) {
     throw new Error(
       "PAYLOAD_SERVER_URL must be set in production (e.g. https://gemprint.ca)."
     );

@@ -55,7 +55,7 @@ admin user is ever created automatically. Seed the first operator with
 | --- | --- |
 | `DATABASE_URI` | Postgres connection string (a Neon branch or a local Postgres). |
 | `PAYLOAD_SECRET` | Encryption/JWT secret; required in production (at least 32 characters). Generate with `openssl rand -base64 32`. |
-| `PAYLOAD_SERVER_URL` | Absolute app URL; required in production, defaults to `http://localhost:3000` in development. Staging (`develop`) uses its branch-scoped `https://staging.gemprint.ca`; other preview deployments ignore it and resolve their own preview origin from Vercel. |
+| `PAYLOAD_SERVER_URL` | Absolute app URL; required in production, defaults to `http://localhost:3000` in development. Staging (`develop`) uses its branch-scoped `https://staging.gemprint.ca`; every other preview deployment ignores it and resolves its own origin from Vercel (see [PR / feature preview deployments](#pr--feature-preview-deployments)). |
 | `ORDER_NUMBER_FLOOR` | Legacy order number the single `GEM-####` series continues from (default `1529`); the first online order is `GEM-1530` on an empty orders table. |
 
 Local Postgres options: a local `postgres`/Docker container, or a free Neon branch.
@@ -72,9 +72,11 @@ reset link) through a Resend adapter (`@payloadcms/email-resend`), configured in
 `payload.config.ts` when `RESEND_API_KEY` is set. `EMAIL_FROM` (format
 `Name <address>`, default `Gemprint <orders@gemprint.ca>`) supplies the from
 name/address through the pure helpers in `src/lib/email.ts`; the sending domain
-must be verified in Resend. The reset link is built from `PAYLOAD_SERVER_URL`
-(e.g. `https://gemprint.ca/admin/reset-password/<token>`), so set it to the
-public site URL in production.
+must be verified in Resend. The reset link is built from the resolved site origin
+(`PAYLOAD_SERVER_URL` — e.g. `https://gemprint.ca/admin/reset-password/<token>` — or
+the deployment's own origin on a PR preview; see
+[PR / feature preview deployments](#pr--feature-preview-deployments)), so set it to
+the public site URL in production.
 
 When `RESEND_API_KEY` is missing (local dev, CI, builds without runtime envs),
 Payload falls back to its console adapter: `/admin` still works and the forgot
@@ -96,8 +98,10 @@ the same neutral message whether or not an account exists.
 Delivery goes through the same Resend adapter, so **`RESEND_API_KEY` (and a
 verified `EMAIL_FROM` sending domain) is required for reset emails to actually
 send**; without it Payload's console adapter only logs the email. The link is
-built from `PAYLOAD_SERVER_URL` (falling back to `NEXT_PUBLIC_BASE_URL`), so set
-it to the public site URL in production.
+built from the resolved site origin (`PAYLOAD_SERVER_URL`, falling back to
+`NEXT_PUBLIC_BASE_URL`, and the deployment's own origin on a PR preview — see
+[PR / feature preview deployments](#pr--feature-preview-deployments)), so set it
+to the public site URL in production.
 
 ### Customer email verification
 
@@ -246,9 +250,9 @@ notifier helper (`sendOrderConfirmation`, `sendPaymentReceipt`,
 | `RESEND_API_KEY` | Resend key. When unset, order emails resolve to `skipped` (a `skipped` log row is recorded) and nothing is sent. |
 | `EMAIL_FROM` | From header (default `Gemprint <orders@gemprint.ca>`); the sending domain must be verified in Resend. |
 | `EMAIL_TO` | Reply-To on order emails (default `orders@gemprint.ca`). |
-| `ORDER_EMAILS_ENABLED` | Kill switch for all customer order emails; on by default, `false` / `0` disables (skipped rows). Password resets and the contact form are unaffected. |
+| `ORDER_EMAILS_ENABLED` | Kill switch for all customer order emails; on by default, `false` / `0` disables (skipped rows). Always off on a non-`develop` preview deployment (see [PR / feature preview deployments](#pr--feature-preview-deployments)). Password resets and the contact form are unaffected. |
 | `ORDER_EMAIL_REDIRECT_TO` | Optional staging-safety override: when set, every customer order email is **delivered** to this address instead of the real recipient, while the `email-log` row keeps the intended customer as `recipient` and records the real send status. Unset → behaviour unchanged. Lets staging run `ORDER_EMAILS_ENABLED=true` against a Resend test inbox (e.g. `delivered@resend.dev`) without emailing real customers. |
-| `PAYLOAD_SERVER_URL` / `NEXT_PUBLIC_BASE_URL` | Public site origin for absolute links and the hosted logo URL (falls back to `http://localhost:3000` locally). Set it to `https://gemprint.ca` in production. |
+| `PAYLOAD_SERVER_URL` / `NEXT_PUBLIC_BASE_URL` | Public site origin for absolute links and the hosted logo URL. Resolution order (including the preview-deployment override) lives in [Configuration](#configuration) and [PR / feature preview deployments](#pr--feature-preview-deployments). |
 
 **How to verify.** `npx vitest run src/lib/emails src/actions/checkout.emails.test.ts src/lib/payments/mark-order-paid.email.test.ts src/lib/wave/service-invoice-email.test.ts src/payload/order-status-emails.test.ts src/payload/order-email-endpoints.test.ts src/components/admin/order-emails-panel.test.tsx src/collections/email-log-admin-config.test.ts`
 covers the template builders (logo URL, order number, totals, HTML escaping,
@@ -1143,9 +1147,11 @@ serialize remote creates/records), and `types.ts` (Wave schema shapes). The
 token is used **only** in the `Authorization` header and is never logged or stored.
 
 **Safety switch.** Every Wave operation is a no-op returning `{ skipped: true }`
-unless `WAVE_INVOICING_ENABLED` is set **and** a token + business id are present —
-so nothing breaks while the flag is off, and the storefront/account/admin
-behaviour is unchanged. `WAVE_BUSINESS_ID` is only a fallback for the
+unless `WAVE_INVOICING_ENABLED` is set **and** a token + business id are present **and**
+the deployment is not a non-`develop` preview (those force the flag off — see
+[PR / feature preview deployments](#pr--feature-preview-deployments)) — so nothing
+breaks while the flag is off, and the storefront/account/admin behaviour is
+unchanged. `WAVE_BUSINESS_ID` is only a fallback for the
 `waveConfigured()` check; the authoritative ids live in the `wave-settings`
 global (Admin → Payments → Wave Invoicing):
 
@@ -1289,7 +1295,7 @@ untouched). Two triggers keep it in step:
 | Variable | Purpose |
 | --- | --- |
 | `WAVE_ACCESS_TOKEN` | Wave **Full Access** token (server-only). Absent ⇒ every operation is a `{ skipped: true }` no-op. |
-| `WAVE_INVOICING_ENABLED` | Feature switch, **default off**. Set `true`/`1` to allow Wave calls. |
+| `WAVE_INVOICING_ENABLED` | Feature switch, **default off**. Set `true`/`1` to allow Wave calls. Always off on a non-`develop` preview deployment ([PR / feature preview deployments](#pr--feature-preview-deployments)). |
 | `WAVE_BUSINESS_ID` | Fallback business id for `waveConfigured()`; the `wave-settings` global is authoritative. |
 | `WAVE_API_URL` | Override the endpoint (default `https://gql.waveapps.com/graphql/public`). |
 

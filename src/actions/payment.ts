@@ -2,8 +2,8 @@
 
 import { getCurrentCustomer, getMyOrder } from "@/lib/customer-auth";
 import { getPaymentProvider } from "@/lib/payments/registry";
-import { previewDeploymentOrigins } from "@/lib/site-url";
 import type { PaymentOrder } from "@/lib/payments/types";
+import { previewDeploymentOrigins } from "@/lib/site-url";
 import type { Order } from "@/payload-types";
 
 /**
