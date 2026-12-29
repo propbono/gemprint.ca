@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { roundMoney } from "@/lib/money";
 import Stripe from "stripe";
 import { stripeEnabled } from "../enabled";
 import type {
@@ -9,8 +10,8 @@ import type {
   PaymentStartContext,
   PaymentStartResult,
 } from "../types";
-import { type PendingClaimOutcome, claimPendingOrder } from "./pending-write";
 import { checkoutConfirmationUrls, checkoutOrigin } from "./checkout-urls";
+import { type PendingClaimOutcome, claimPendingOrder } from "./pending-write";
 
 /**
  * Stripe Checkout provider — the hosted Checkout Session rail (SAQ A).
@@ -18,10 +19,11 @@ import { checkoutConfirmationUrls, checkoutOrigin } from "./checkout-urls";
  * The server creates one `mode: "payment"` Checkout Session per order with
  * per-line `price_data` (no Stripe catalogue). The browser only ever redirects
  * to `session.url`; no card data touches this server. The session amount is
- * built entirely from the server-computed order totals — line items, plus a
- * delivery line and an HST line when those totals are non-zero, minus a
- * one-time `amount_off` coupon when the order has a discount — and their net
- * must equal `order.totals.total` (asserted before we mint a session).
+ * built entirely from the server-computed order totals — line items, a
+ * "Design service" line for any summed per-line design fees, a delivery line
+ * and an HST line when those totals are non-zero, minus a one-time
+ * `amount_off` coupon when the order has a discount — and their net must
+ * equal `order.totals.total` (asserted before we mint a session).
  *
  * Webhook handling verifies the `Stripe-Signature` header against the raw
  * request body with `stripe.webhooks.constructEvent` and reduces the
@@ -110,10 +112,12 @@ export type StripeCheckoutLineItem = {
 
 /**
  * Build the Checkout line items from the server-computed order. Each order
- * item is a quantity-1 line priced at its `lineTotal` (the server's price for
- * that quantity break); a non-zero shipping total adds a delivery line and a
- * non-zero tax total adds an HST line. Any order-level discount is applied as
- * a coupon in `start()`.
+ * item is a quantity-1 line priced at its `lineTotal` (the print price for
+ * that quantity break); a non-zero summed design fee (`items[].designFee`,
+ * kept separate from `lineTotal` on the order) adds a single "Design service"
+ * line, a non-zero shipping total adds a delivery line and a non-zero tax
+ * total adds an HST line. Any order-level discount is applied as a coupon in
+ * `start()`.
  */
 export function buildCheckoutLineItems(
   order: PaymentOrder
@@ -131,6 +135,21 @@ export function buildCheckoutLineItems(
       },
     })
   );
+
+  const designFeeCents = orderDesignFeeCents(order);
+  if (designFeeCents > 0) {
+    lineItems.push({
+      quantity: 1,
+      price_data: {
+        currency: "cad",
+        unit_amount: designFeeCents,
+        product_data: {
+          name: "Design service",
+          description: "Custom artwork created by our designers",
+        },
+      },
+    });
+  }
 
   const shipping = order.totals?.shipping;
   if (typeof shipping === "number" && shipping > 0) {
@@ -163,6 +182,17 @@ export function buildCheckoutLineItems(
   }
 
   return lineItems;
+}
+
+/** Summed per-line "Design it for me" fees (CAD, rounded) in Stripe cents. */
+function orderDesignFeeCents(order: PaymentOrder): number {
+  const total = (order.items ?? []).reduce((sum, item) => {
+    const fee = item.designFee;
+    return typeof fee === "number" && Number.isFinite(fee) && fee > 0
+      ? sum + fee
+      : sum;
+  }, 0);
+  return toCents(roundMoney(total));
 }
 
 function orderDiscountCents(order: PaymentOrder): number {
