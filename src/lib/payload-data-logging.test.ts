@@ -197,6 +197,9 @@ describe("payload-data strict catalogue reads (cached storefront pages)", () => 
     await expect(getPricing(true)).rejects.toThrow(
       "connection terminated unexpectedly"
     );
+    await expect(
+      getActiveProductBySlug("business-cards", true)
+    ).rejects.toThrow("connection terminated unexpectedly");
   });
 
   it("still degrades gracefully in strict mode without a configured database (builds/CI)", async () => {
@@ -206,5 +209,8 @@ describe("payload-data strict catalogue reads (cached storefront pages)", () => 
     await expect(getActiveCategories(true)).resolves.toEqual([]);
     await expect(getActiveProducts(true)).resolves.toEqual([]);
     await expect(getPricing(true)).resolves.toBeNull();
+    await expect(
+      getActiveProductBySlug("business-cards", true)
+    ).resolves.toBeNull();
   });
 });
