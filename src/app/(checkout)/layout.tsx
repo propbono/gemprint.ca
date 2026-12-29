@@ -9,13 +9,22 @@ import "../globals.css";
 import { defaultMetadata } from "../metadata";
 
 // Match the storefront layout: preload only Ubuntu 400/700 and load Ubuntu
-// Mono (and the removed 300/500 faces) without a high-priority preload.
+// 500 and Ubuntu Mono without a high-priority preload.
 const ubuntu = Ubuntu({
   weight: ["400", "700"],
   display: "swap",
   style: "normal",
   subsets: ["latin"],
   variable: "--font-ubuntu",
+});
+
+const ubuntuMedium = Ubuntu({
+  weight: "500",
+  display: "swap",
+  style: "normal",
+  subsets: ["latin"],
+  variable: "--font-ubuntu-medium",
+  preload: false,
 });
 
 const ubuntuMono = Ubuntu_Mono({
@@ -44,6 +53,7 @@ export default function CheckoutLayout({
           "layout-grid rebuild",
           ubuntu.className,
           ubuntu.variable,
+          ubuntuMedium.variable,
           ubuntuMono.variable
         )}
       >

@@ -706,8 +706,8 @@ deleted.
   `Critical-CH` forced Chrome to restart the first navigation). Storefront
   links set `prefetch={false}` so RSC prefetches neither fetch large payloads
   nor trigger high-priority image preloads for destination pages. The `(public)`
-  layout preloads only Ubuntu 400/700 (Ubuntu Mono loads with
-  `display: "swap"` but is not preloaded), and the desktop-only QuickQuote
+  layout preloads only Ubuntu 400/700 (Ubuntu 500 and Ubuntu Mono load with
+  `display: "swap"` but are not preloaded), and the desktop-only QuickQuote
   hero photo preloads behind `media="(min-width: 768px)"` so mobile does not
   fetch a hidden image.
 - **Caching & session.** The `(public)` shell is cacheable

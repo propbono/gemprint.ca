@@ -23,6 +23,7 @@ import {
   DEFAULT_PAYMENT_METHODS_SUMMARY,
   NO_ENABLED_PAYMENT_METHODS_COPY,
 } from "@/lib/payments/copy";
+import { responsiveImage } from "@/lib/responsive-image";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -223,6 +224,8 @@ function CartLineItem({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={line.image}
+            srcSet={responsiveImage(line.image).srcSet}
+            sizes="(min-width: 640px) 112px, 80px"
             alt=""
             className="absolute inset-0 h-full w-full object-cover"
           />
