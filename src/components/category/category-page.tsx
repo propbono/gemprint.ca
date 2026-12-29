@@ -155,6 +155,7 @@ export function CategoryPage({
                 <li key={card.key}>
                   <Link
                     href={card.href}
+                    prefetch={false}
                     className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                   >
                     <div className="relative aspect-[4/3] overflow-hidden bg-muted">
