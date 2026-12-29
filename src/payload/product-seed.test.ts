@@ -90,7 +90,7 @@ describe("buildSeedPlan", () => {
     expect(seedMarkupFor("door-hangers")).toBe(1.9);
     expect(seedMarkupFor("business-cards")).toBe(2.5);
     expect(seedMarkupFor("ncr-forms")).toBeNull();
-    const seeded = {
+    const seeded: Record<string, number> = {
       "business-cards": 2.5,
       "door-hangers": 1.9,
     };
@@ -570,7 +570,7 @@ describe("runProductSeed (create-missing)", () => {
     // every other category keeps the global default (no `markup` key).
     const doorHangerIds = new Set(["69", "70", "71", "72"]);
     const doorHangerCreates = productCreates.filter((call) =>
-      doorHangerIds.has(call.data.sinaLiteProductId)
+      doorHangerIds.has(String(call.data.sinaLiteProductId))
     );
     expect(doorHangerCreates).toHaveLength(4);
     for (const call of doorHangerCreates) {
