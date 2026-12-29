@@ -690,7 +690,13 @@ deleted.
   plus a `See all results for “…”` row to `/search?q=…`. Arrow keys move the
   active row, Enter opens it (or submits to `/search?q=…` with no active row),
   Escape or moving focus out of the field closes the dropdown, and
-  Cmd/Ctrl/Shift-click keeps native new-tab link behaviour. The `/search`
+  Cmd/Ctrl/Shift-click keeps native new-tab link behaviour. Typeahead matches,
+  the dropdown and keyboard navigation update live from the local catalogue on
+  every keystroke; only the network warm-up of the top result route is
+  debounced (150 ms quiet period). Each keystroke cancels the pending timer, so
+  rapid typing fires no per-keystroke prefetch and at most one prefetch fires
+  after typing pauses. Next's `router.prefetch` is fire-and-forget, so a
+  prefetch that has already been dispatched runs to completion. The `/search`
   page matches on the server from a slim search index (`toSearchIndex` — only
   the fields search reads, no price option groups), only the first result image
   loads eagerly at high priority as the route's LCP candidate and every later

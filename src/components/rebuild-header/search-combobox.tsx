@@ -1,5 +1,8 @@
 "use client";
 
+import { StorefrontLink } from "@/components/storefront-link";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { usePrefetch } from "@/hooks/use-prefetch";
 import {
   FUNNEL_EVENTS,
   type SearchSelectResultType,
@@ -21,9 +24,6 @@ import {
   typeaheadRows,
 } from "@/lib/search";
 import { cn } from "@/utils/cn";
-import { useCancellablePrefetch } from "@/hooks/use-cancellable-prefetch";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   type FocusEvent,
@@ -99,7 +99,7 @@ const ICON_CLASS: Record<string, string> = {
 const FOOTER_ROW_CLASS =
   "flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4";
 
-/** Quiet period before the typed query drives results, rows and prefetching. */
+/** Quiet period before the typeahead warms its top result route. */
 export const SEARCH_DEBOUNCE_MS = 150;
 
 function rowHref<
@@ -366,45 +366,45 @@ export function SearchCombobox<
   const [value, setValue] = useState(echoedQuery);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const debouncedValue = useDebouncedValue(value, SEARCH_DEBOUNCE_MS);
-  const querySettled = debouncedValue === value;
+  const settledValue = useDebouncedValue(value, SEARCH_DEBOUNCE_MS);
+  const querySettled = settledValue === value;
 
   // Echo the URL query into the field (changes on client-side navigation).
   useEffect(() => {
     setValue(echoedQuery);
   }, [echoedQuery]);
 
-  // A settled query invalidates the previous row selection so keyboard nav
-  // starts from a clean slate for the new result list.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the active row whenever the settled query changes.
+  // A new query invalidates the previous row selection so keyboard nav starts
+  // from a clean slate for the new result list.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the active row whenever the query changes.
   useEffect(() => {
     setActiveIndex(-1);
-  }, [debouncedValue]);
+  }, [value]);
 
   useEffect(() => {
     if (focusOnMount) inputRef.current?.focus();
   }, [focusOnMount]);
 
   const results = useMemo(
-    () => searchCatalog(categories, debouncedValue),
-    [categories, debouncedValue]
+    () => searchCatalog(categories, value),
+    [categories, value]
   );
   const rows = useMemo(
     () => typeaheadRows(results, TYPEAHEAD_LIMIT),
     [results]
   );
-  const trimmed = debouncedValue.trim();
-  const seeAllHref = useMemo(
-    () => searchResultsHref(debouncedValue),
-    [debouncedValue]
-  );
-  const dropdownOpen = open && querySettled && trimmed.length > 0;
+  const trimmed = value.trim();
+  const seeAllHref = useMemo(() => searchResultsHref(value), [value]);
+  const dropdownOpen = open && trimmed.length > 0;
 
-  // Once typing pauses, warm at most one result route (the top match). Rows
-  // themselves stay `prefetch={false}` so keystrokes never trigger per-link
-  // prefetches, and a new keystroke before the pause cancels this one.
-  const topResultHref = rows.length > 0 ? rowHref(rows[0]) : null;
-  useCancellablePrefetch(dropdownOpen ? topResultHref : null, (href) => {
+  // Matches render live from the local catalogue; only the network warm-up is
+  // debounced. A keystroke before the pause clears the pending timer, so rapid
+  // typing fires at most one prefetch after the quiet period. Once dispatched,
+  // Next's fire-and-forget `router.prefetch` runs to completion. Rows stay
+  // `prefetch={false}` so keystrokes never trigger per-link prefetches.
+  const topResultHref =
+    querySettled && dropdownOpen && rows.length > 0 ? rowHref(rows[0]) : null;
+  usePrefetch(topResultHref, (href) => {
     router.prefetch?.(href);
   });
 
@@ -469,13 +469,13 @@ export function SearchCombobox<
   }
 
   function onEnterKey(event: KeyboardEvent<HTMLInputElement>) {
-    if (!dropdownOpen || activeOption < 0 || !querySettled) return;
+    if (!dropdownOpen || activeOption < 0) return;
     event.preventDefault();
     choose(activeOption);
   }
 
   function onArrowKey(event: KeyboardEvent<HTMLInputElement>) {
-    if (!(trimmed && querySettled)) return;
+    if (!trimmed) return;
     event.preventDefault();
     const delta = event.key === "ArrowDown" ? 1 : -1;
     if (!open) {

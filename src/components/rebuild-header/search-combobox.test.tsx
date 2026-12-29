@@ -389,8 +389,29 @@ describe("SearchCombobox submit path", () => {
   });
 });
 
-describe("SearchCombobox debounce and cancellation", () => {
-  it("collapses rapid typing into one settled match list and one result prefetch", () => {
+describe("SearchCombobox prefetch debounce", () => {
+  it("keeps matches, dropdown and keyboard navigation live while prefetch waits", () => {
+    renderCombobox();
+    const input = combobox();
+
+    fireEvent.change(input, { target: { value: "16pt" } });
+
+    // No debounce elapsed: local matches and keyboard nav are immediate.
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(3);
+    expect(options[0]).toHaveTextContent("Business Cards 16pt + AQ");
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(input).toHaveAttribute("aria-activedescendant", options[0].id);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(mocks.push).toHaveBeenCalledWith(
+      "/print-products/business-cards/business-cards-16pt-aq"
+    );
+    expect(mocks.prefetch).not.toHaveBeenCalled();
+  });
+
+  it("fires no prefetch during rapid typing and one after the pause", () => {
     renderCombobox();
     const input = combobox();
 
@@ -407,7 +428,7 @@ describe("SearchCombobox debounce and cancellation", () => {
       act(() => {
         vi.advanceTimersByTime(30);
       });
-      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
       expect(mocks.prefetch).not.toHaveBeenCalled();
     }
 
@@ -431,7 +452,7 @@ describe("SearchCombobox debounce and cancellation", () => {
     );
   });
 
-  it("cancels a pending update when another keystroke arrives", () => {
+  it("cancels a pending prefetch when another keystroke arrives", () => {
     renderCombobox();
     const input = combobox();
 
@@ -439,30 +460,29 @@ describe("SearchCombobox debounce and cancellation", () => {
     act(() => {
       vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS - 10);
     });
-    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(mocks.prefetch).not.toHaveBeenCalled();
 
     fireEvent.change(input, { target: { value: "flyers" } });
-    // Past the first keystroke's original deadline: "fl" must never render.
+    // Past the first keystroke's original deadline: "fl" must never prefetch.
     act(() => {
       vi.advanceTimersByTime(20);
     });
-    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(mocks.prefetch).not.toHaveBeenCalled();
-
-    act(() => {
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS - 20);
-    });
     const options = screen.getAllByRole("option");
     expect(options[options.length - 1]).toHaveTextContent(
       "See all results for “flyers”"
     );
+
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS - 20);
+    });
     expect(mocks.prefetch).toHaveBeenCalledTimes(1);
     expect(mocks.prefetch).toHaveBeenCalledWith(
       "/print-products/flyers/flyers-100lb-gloss-text"
     );
   });
 
-  it("resets the active option when a new query settles", () => {
+  it("resets the active option when the query changes", () => {
     renderCombobox();
     const input = combobox();
 
@@ -478,7 +498,7 @@ describe("SearchCombobox debounce and cancellation", () => {
     );
   });
 
-  it("submits the latest keystroke to /search even before the debounce settles", () => {
+  it("submits the latest keystroke to /search before the debounce settles", () => {
     renderCombobox();
     const input = combobox();
 

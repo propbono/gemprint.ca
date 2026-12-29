@@ -13,11 +13,7 @@ vi.mock("@/actions/account-session", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    refresh: mocks.refresh,
-    push: mocks.push,
-    prefetch: vi.fn(),
-  }),
+  useRouter: () => ({ refresh: mocks.refresh, push: mocks.push }),
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -48,7 +44,7 @@ beforeEach(() => {
 });
 
 describe("MobileMenu search", () => {
-  it("renders the typeahead combobox targeting /search with matched products", async () => {
+  it("renders the typeahead combobox targeting /search with matched products", () => {
     render(
       <MobileMenu
         categories={[
@@ -80,7 +76,7 @@ describe("MobileMenu search", () => {
     expect(input.closest("form")).toHaveAttribute("action", "/search");
 
     fireEvent.change(input, { target: { value: "100lb" } });
-    const options = await waitFor(() => screen.getAllByRole("option"));
+    const options = screen.getAllByRole("option");
     expect(options[0]).toHaveTextContent("Flyers 100lb Gloss Text");
     expect(options[0]).toHaveAttribute(
       "href",
