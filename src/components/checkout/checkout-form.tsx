@@ -57,7 +57,7 @@ import {
   PHONE_TEL,
 } from "@/utils/constants";
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { type Control, useForm } from "react-hook-form";
@@ -445,13 +445,12 @@ function CheckoutBlockedNotice({ empty }: { empty: boolean }) {
         <p className="mt-2 text-muted-foreground">
           Add a print product before checking out.
         </p>
-        <Link
-          prefetch={false}
+        <StorefrontLink
           href="/print-products"
           className="mt-5 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
         >
           Browse print products
-        </Link>
+        </StorefrontLink>
       </div>
     );
   }
@@ -468,13 +467,12 @@ function CheckoutBlockedNotice({ empty }: { empty: boolean }) {
         for me&rdquo;. If your file is over 64 MB, select it in the cart and
         we&apos;ll show you how to email it after ordering.
       </p>
-      <Link
-        prefetch={false}
+      <StorefrontLink
         href="/cart"
         className="mt-6 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
       >
         Back to cart
-      </Link>
+      </StorefrontLink>
     </div>
   );
 }

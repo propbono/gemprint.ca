@@ -1,5 +1,5 @@
 import { cn } from "@/utils/cn";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import type { ReactNode } from "react";
 import { Heading } from "../heading";
 
@@ -24,9 +24,9 @@ export const LinkCard = ({ card, className }: LinkCardProps) => {
   };
   if (card.to) {
     return (
-      <Link prefetch={false} href={card.to} className={styles.wrapper}>
+      <StorefrontLink href={card.to} className={styles.wrapper}>
         <Card card={card} />
-      </Link>
+      </StorefrontLink>
     );
   }
   return (

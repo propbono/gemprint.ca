@@ -12,7 +12,7 @@ import {
   truncateQuery,
 } from "@/lib/search";
 import { cn } from "@/utils/cn";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useState } from "react";
 import { LuArrowRight, LuArrowUpRight } from "react-icons/lu";
 
@@ -108,9 +108,8 @@ function SearchProductCard({
   const image = product.image ?? category.image;
   const isFirst = index === 0;
   return (
-    <Link
+    <StorefrontLink
       href={href}
-      prefetch={false}
       className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-muted">
@@ -146,7 +145,7 @@ function SearchProductCard({
           />
         </span>
       </div>
-    </Link>
+    </StorefrontLink>
   );
 }
 
@@ -210,9 +209,8 @@ function CategoryResults({
             const isFirst = prioritiseFirst && index === 0;
             return (
               <li key={category.slug}>
-                <Link
+                <StorefrontLink
                   href={href}
-                  prefetch={false}
                   className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                 >
                   <div className="relative aspect-[4/3] overflow-hidden bg-background">
@@ -255,7 +253,7 @@ function CategoryResults({
                       />
                     </span>
                   </div>
-                </Link>
+                </StorefrontLink>
               </li>
             );
           })}
@@ -294,24 +292,22 @@ function EmptySearchState({
       <ul className="flex flex-wrap gap-2">
         {categories.map((category) => (
           <li key={category.slug}>
-            <Link
+            <StorefrontLink
               href={`/print-products/${category.slug}`}
-              prefetch={false}
               className="inline-flex rounded-full border px-3.5 py-1.5 text-sm font-medium hover:bg-muted"
             >
               {category.name}
-            </Link>
+            </StorefrontLink>
           </li>
         ))}
       </ul>
-      <Link
+      <StorefrontLink
         href="/print-products"
-        prefetch={false}
         className="inline-flex items-center gap-2 self-start text-sm font-medium underline decoration-primary decoration-2 underline-offset-4"
       >
         Browse all products
         <LuArrowRight className="size-4" aria-hidden="true" />
-      </Link>
+      </StorefrontLink>
     </section>
   );
 }

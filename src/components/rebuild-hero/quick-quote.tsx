@@ -20,7 +20,7 @@ import {
 import { responsiveImage } from "@/lib/responsive-image";
 import { priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuArrowRight, LuBadgeCheck } from "react-icons/lu";
 
@@ -318,8 +318,6 @@ function QuoteImage({
   const imageSizes = "(min-width: 1024px) 340px, 300px";
   return (
     <div className="relative hidden p-5 md:block">
-      {/* The hero photo is desktop-only (`hidden md:block`): preload it only on
-          md+ so phones do not fetch a hidden image while their text LCP paints. */}
       {image && responsive?.srcSet && (
         <link
           rel="preload"
@@ -408,15 +406,14 @@ function PriceFooter({
         )}
       </div>
       <div className="flex flex-col gap-2 sm:items-end">
-        <Link
+        <StorefrontLink
           href={orderHref}
-          prefetch={false}
           onClick={onStartOrder}
           className="flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
         >
           Start this order
           <LuArrowRight className="size-4" aria-hidden="true" />
-        </Link>
+        </StorefrontLink>
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <LuBadgeCheck className="size-3.5 text-primary" aria-hidden="true" />
           Free file check before we print

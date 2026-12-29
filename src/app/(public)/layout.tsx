@@ -14,15 +14,13 @@ import type { ReactNode } from "react";
 import "../globals.css";
 import { defaultMetadata } from "../metadata";
 
-// Preload only the two above-the-fold Ubuntu faces (400 body + 700 headings).
-// Ubuntu 500 and Ubuntu Mono are still loaded with `display: "swap"` but not
-// preloaded, so they stay off the high-priority critical path.
 const ubuntu = Ubuntu({
   weight: ["400", "700"],
   display: "swap",
   style: "normal",
   subsets: ["latin"],
   variable: "--font-ubuntu",
+  preload: true,
 });
 
 const ubuntuMedium = Ubuntu({

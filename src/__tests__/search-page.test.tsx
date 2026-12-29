@@ -272,12 +272,10 @@ describe("/search results page", () => {
     });
     expect(productLinks.length).toBeGreaterThanOrEqual(3);
     const imgs = productLinks.map((link) => link.querySelector("img"));
-    // First card is the LCP candidate: eager + high priority, preloaded alone.
     expect(imgs[0]).toHaveAttribute("fetchpriority", "high");
     expect(imgs[0]).not.toHaveAttribute("loading", "lazy");
     expect(imgs[0]?.getAttribute("sizes")).toContain("240px");
     expect(imgs[0]?.getAttribute("srcset")).toContain("-600.webp 600w");
-    // Other result images must not preload/contend with the LCP image.
     expect(imgs[1]).toHaveAttribute("loading", "lazy");
     expect(imgs[1]).not.toHaveAttribute("fetchpriority");
     expect(imgs[2]).toHaveAttribute("loading", "lazy");
@@ -304,7 +302,6 @@ describe("/search results page", () => {
     const imgs = productLinks.map((link) => link.querySelector("img"));
     expect(imgs[0]).toHaveAttribute("fetchpriority", "high");
     expect(imgs[0]).not.toHaveAttribute("loading", "lazy");
-    // Every card after the first is lazy so it does not preload/contend.
     expect(imgs[2]).toHaveAttribute("loading", "lazy");
     expect(imgs[3]).toHaveAttribute("loading", "lazy");
     expect(imgs[3]).not.toHaveAttribute("fetchpriority");

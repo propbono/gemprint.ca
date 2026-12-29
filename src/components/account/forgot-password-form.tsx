@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -60,13 +60,12 @@ export function ForgotPasswordForm() {
             Check your inbox (and spam folder) for the reset link. It can only
             be used once and expires after a short time.
           </p>
-          <Link
-            prefetch={false}
+          <StorefrontLink
             href="/account"
             className="text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
           >
             Back to sign in
-          </Link>
+          </StorefrontLink>
         </div>
       ) : (
         <Form {...form}>
@@ -100,13 +99,12 @@ export function ForgotPasswordForm() {
             >
               Send reset link
             </Button>
-            <Link
-              prefetch={false}
+            <StorefrontLink
               href="/account"
               className="text-center text-sm font-medium text-muted-foreground underline decoration-primary decoration-2 underline-offset-4 hover:text-foreground"
             >
               Back to sign in
-            </Link>
+            </StorefrontLink>
           </form>
         </Form>
       )}

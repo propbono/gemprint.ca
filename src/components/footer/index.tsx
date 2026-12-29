@@ -10,7 +10,7 @@ import {
   PHONE_TEL,
 } from "@/utils/constants";
 import Image from "next/image";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 
 type FooterProps = {
   links?: {
@@ -62,9 +62,9 @@ export const Footer = ({ links, className }: FooterProps) => {
                     className="my-1 hover:text-cyan-300 lg:my-0 lg:ml-4 lg:before:mr-4 lg:before:opacity-40 lg:before:content-['/']"
                   >
                     {link.href.startsWith("/") ? (
-                      <Link href={link.href} prefetch={false}>
+                      <StorefrontLink href={link.href}>
                         {link.title}
-                      </Link>
+                      </StorefrontLink>
                     ) : (
                       <a
                         href={link.href}

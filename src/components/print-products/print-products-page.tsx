@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import type { CatalogCategory } from "@/lib/catalog";
 import { formatCount, fromPriceLabel } from "@/lib/catalog-display";
 import { responsiveImage } from "@/lib/responsive-image";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import {
   LuArrowRight,
   LuArrowUpRight,
@@ -54,9 +54,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
               </a>
             </Button>
             <Button asChild variant="outline" className="h-11">
-              <Link href="/about" prefetch={false}>
-                Meet Gemprint
-              </Link>
+              <StorefrontLink href="/about">Meet Gemprint</StorefrontLink>
             </Button>
           </div>
           <ul
@@ -75,9 +73,8 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
         </div>
 
         {featured ? (
-          <Link
+          <StorefrontLink
             href={`/print-products/${featured.slug}`}
-            prefetch={false}
             className="group relative flex min-h-[25rem] overflow-hidden rounded-2xl bg-muted focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring sm:min-h-[30rem]"
           >
             {featured.image ? (
@@ -115,7 +112,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
                 <LuArrowUpRight className="size-5" />
               </span>
             </div>
-          </Link>
+          </StorefrontLink>
         ) : null}
       </section>
 
@@ -144,9 +141,8 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {categories.map((category) => (
               <li key={category.slug}>
-                <Link
+                <StorefrontLink
                   href={`/print-products/${category.slug}`}
-                  prefetch={false}
                   className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                 >
                   <div className="relative aspect-[4/3] overflow-hidden bg-background">
@@ -193,7 +189,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
                       />
                     </span>
                   </div>
-                </Link>
+                </StorefrontLink>
               </li>
             ))}
           </ul>
@@ -216,19 +212,19 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
           </div>
           <div className="flex flex-wrap gap-3">
             <Button asChild variant="outline" className="gap-2">
-              <Link href="/about" prefetch={false}>
+              <StorefrontLink href="/about">
                 How we work{" "}
                 <LuArrowRight className="size-4" aria-hidden="true" />
-              </Link>
+              </StorefrontLink>
             </Button>
             <Button
               asChild
               variant="ghost"
               className="underline decoration-primary decoration-2 underline-offset-4"
             >
-              <Link href="/contact-us" prefetch={false}>
+              <StorefrontLink href="/contact-us">
                 Request a quote
-              </Link>
+              </StorefrontLink>
             </Button>
           </div>
         </section>
