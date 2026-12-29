@@ -345,10 +345,8 @@ function CategoryOption({ row }: { row: TypeaheadRow }) {
 }
 
 /**
- * Echoes the `q` URL param into the field. Kept as the single `useSearchParams()`
- * reader behind its own tiny Suspense boundary so the combobox markup itself
- * never suspends: cached pages prerender the real combobox (a working GET form
- * without JS) instead of a fallback that swaps after hydration.
+ * Echoes the `q` URL param; isolated so only this read suspends and the
+ * combobox itself never suspends.
  */
 function UrlQueryEcho({ onQuery }: { onQuery: (query: string) => void }) {
   const searchParams = useSearchParams();

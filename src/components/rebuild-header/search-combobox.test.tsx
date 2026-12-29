@@ -136,8 +136,7 @@ describe("SearchCombobox prerender shell", () => {
     mocks.suspendUrlQuery = true;
     renderCombobox();
 
-    // The no-JS GET form is part of the prerendered combobox itself, so cached
-    // pages no longer emit a fallback form that swaps after hydration.
+    // The no-JS GET form ships in the prerendered combobox, not a fallback.
     const input = combobox();
     expect(input).toHaveAttribute("name", "q");
     expect(input.closest("form")).toHaveAttribute("action", "/search");
