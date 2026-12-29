@@ -26,7 +26,7 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
    DO $$
    DECLARE
      match_clause text := NULL;
-     is_18pt_clause text := NULL;
+     is_18pt_clause text := 'FALSE';
    BEGIN
      IF to_regclass('public.products') IS NULL THEN
        RETURN;
@@ -41,6 +41,9 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
      IF to_regclass('public.product_categories') IS NOT NULL AND EXISTS (
        SELECT 1 FROM information_schema.columns
        WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'category_id'
+     ) AND EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'product_categories' AND column_name = 'slug'
      ) THEN
        match_clause := '"category_id" IN (SELECT "id" FROM "product_categories" WHERE "slug" = ''business-cards'')';
      END IF;
@@ -72,12 +75,10 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
        );
      END IF;
 
-     IF is_18pt_clause IS NOT NULL THEN
-       EXECUTE format(
-         'UPDATE "products" SET "markup" = 2 WHERE "markup" IS DISTINCT FROM 2 AND (%s)',
-         is_18pt_clause
-       );
-     END IF;
+     EXECUTE format(
+       'UPDATE "products" SET "markup" = 2 WHERE "markup" IS DISTINCT FROM 2 AND (%s)',
+       is_18pt_clause
+     );
 
      IF match_clause IS NOT NULL THEN
        EXECUTE format(
@@ -101,7 +102,7 @@ export async function down({ db }: MigrateDownArgs): Promise<void> {
    DO $$
    DECLARE
      match_clause text := NULL;
-     is_18pt_clause text := NULL;
+     is_18pt_clause text := 'FALSE';
    BEGIN
      IF to_regclass('public.products') IS NULL THEN
        RETURN;
@@ -116,6 +117,9 @@ export async function down({ db }: MigrateDownArgs): Promise<void> {
      IF to_regclass('public.product_categories') IS NOT NULL AND EXISTS (
        SELECT 1 FROM information_schema.columns
        WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'category_id'
+     ) AND EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'product_categories' AND column_name = 'slug'
      ) THEN
        match_clause := '"category_id" IN (SELECT "id" FROM "product_categories" WHERE "slug" = ''business-cards'')';
      END IF;
@@ -147,12 +151,10 @@ export async function down({ db }: MigrateDownArgs): Promise<void> {
        );
      END IF;
 
-     IF is_18pt_clause IS NOT NULL THEN
-       EXECUTE format(
-         'UPDATE "products" SET "markup" = NULL WHERE "markup" = 2 AND (%s)',
-         is_18pt_clause
-       );
-     END IF;
+     EXECUTE format(
+       'UPDATE "products" SET "markup" = NULL WHERE "markup" = 2 AND (%s)',
+       is_18pt_clause
+     );
 
      IF match_clause IS NOT NULL THEN
        EXECUTE format(
