@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -17,6 +23,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => mocks.pathname,
 }));
 
+import { notifyAccountChanged } from "@/lib/account-events";
 import { AccountMenu } from "./account-menu";
 import { HeaderAccountProvider } from "./header-account";
 
@@ -133,5 +140,42 @@ describe("HeaderAccountProvider", () => {
       ).toBeInTheDocument()
     );
     expect(mocks.refresh).toHaveBeenCalled();
+  });
+});
+
+describe("HeaderAccountProvider session change events", () => {
+  it("re-reads the session when an auth flow signals a change on the same pathname", async () => {
+    mocks.fetch.mockResolvedValueOnce(jsonResponse({ account: null }));
+
+    render(
+      <HeaderAccountProvider>
+        <AccountMenu />
+      </HeaderAccountProvider>
+    );
+
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(1));
+    expect(
+      screen.getByRole("button", { name: /sign in/i })
+    ).toBeInTheDocument();
+
+    // Signing in on /account keeps the same pathname; the auth form emits the
+    // account-changed event instead of relying on a route change.
+    mocks.fetch.mockResolvedValueOnce(
+      jsonResponse({
+        account: {
+          signedIn: true,
+          name: "Jane Doe",
+          email: "jane@example.com",
+        },
+      })
+    );
+    act(() => {
+      notifyAccountChanged();
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /jane/i })).toBeInTheDocument()
+    );
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
   });
 });

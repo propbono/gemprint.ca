@@ -198,3 +198,30 @@ describe("AccountAuth sign-up", () => {
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/checkout"));
   });
 });
+
+describe("AccountAuth header session sync", () => {
+  it("notifies the header when signing in (same-pathname auth update)", async () => {
+    const { ACCOUNT_CHANGED_EVENT } = await import("@/lib/account-events");
+    const onChanged = vi.fn();
+    window.addEventListener(ACCOUNT_CHANGED_EVENT, onChanged);
+    vi.mocked(loginCustomer).mockResolvedValue({ ok: true });
+    mockPush.mockClear();
+
+    render(<AccountAuth returnTo="/account" />);
+    fireEvent.change(screen.getByLabelText(/email/i), {
+      target: { value: "jane@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password/i), {
+      target: { value: "secret123" },
+    });
+    fireEvent.submit(
+      screen
+        .getByRole("button", { name: "Sign in" })
+        .closest("form") as HTMLFormElement
+    );
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/account"));
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    window.removeEventListener(ACCOUNT_CHANGED_EVENT, onChanged);
+  });
+});

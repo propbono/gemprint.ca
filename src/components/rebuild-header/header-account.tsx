@@ -1,5 +1,6 @@
 "use client";
 
+import { ACCOUNT_CHANGED_EVENT } from "@/lib/account-events";
 import { usePathname } from "next/navigation";
 import {
   type ReactNode,
@@ -16,9 +17,11 @@ import type { HeaderAccount } from "./types";
  * Client-side header session state.
  *
  * The header shell is cacheable (no cookie read during SSR), so the signed-in
- * customer is fetched from `/api/account/me` after paint and re-read after
- * client-side navigations (signing in or out on `/account` updates the header).
- * Consumers fall back to "signed out" until the fetch resolves.
+ * customer is fetched from `/api/account/me` after paint, re-read after
+ * client-side navigations, and refreshed whenever an auth flow emits
+ * `ACCOUNT_CHANGED_EVENT` (signing in/out on `/account` stays on the same
+ * pathname, so a route change alone would miss it). Consumers fall back to
+ * "signed out" until the fetch resolves.
  */
 type HeaderAccountState = {
   account: HeaderAccount;
@@ -54,6 +57,18 @@ export function HeaderAccountProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refresh().catch(() => {});
   }, [pathname, refresh]);
+
+  // Sign-in/out on /account keeps the same pathname and calls router.refresh(),
+  // which does not re-run the effect above — the auth flows emit this event so
+  // the header updates immediately.
+  useEffect(() => {
+    const onAccountChanged = () => {
+      refresh().catch(() => {});
+    };
+    window.addEventListener(ACCOUNT_CHANGED_EVENT, onAccountChanged);
+    return () =>
+      window.removeEventListener(ACCOUNT_CHANGED_EVENT, onAccountChanged);
+  }, [refresh]);
 
   const value = useMemo<HeaderAccountState>(
     () => ({

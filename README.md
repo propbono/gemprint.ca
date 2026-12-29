@@ -701,8 +701,11 @@ deleted.
   (`export const revalidate = 300` in `src/app/(public)/layout.tsx`): the
   header no longer reads the session cookie during SSR. `HeaderAccountProvider`
   (`src/components/rebuild-header/header-account.tsx`) fetches
-  `/api/account/me` (no-store) after paint and re-reads it after client-side
-  navigations, so the `/account` sign-in/out flows still update the header menu.
+  `/api/account/me` (no-store) after paint, re-reads it after client-side
+  navigations, and refreshes when an auth flow emits `ACCOUNT_CHANGED_EVENT`
+  (`src/lib/account-events.ts` — sign-in/sign-up on `/account` keeps the same
+  pathname, so the route-change effect alone would miss it), so the
+  `/account` sign-in/out flows update the header menu immediately.
   Operator edits in Payload admin invalidate the cached pages immediately via
   `revalidateStorefrontCache()` in the `Products`, `ProductCategories` and
   `Pricing` hooks (`revalidatePath("/", "layout")`), otherwise they refresh

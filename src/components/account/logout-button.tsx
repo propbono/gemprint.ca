@@ -2,6 +2,7 @@
 
 import { logoutCustomer } from "@/actions/account";
 import { Button } from "@/components/ui/button";
+import { notifyAccountChanged } from "@/lib/account-events";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
@@ -20,6 +21,7 @@ export function LogoutButton() {
     } catch {
       // Best-effort: still take the customer back to the storefront.
     }
+    notifyAccountChanged();
     router.push("/");
     router.refresh();
   }
