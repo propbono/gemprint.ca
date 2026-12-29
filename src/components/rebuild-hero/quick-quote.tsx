@@ -315,7 +315,7 @@ function QuoteImage({
     image: product.image,
   });
   const responsive = image ? responsiveImage(image) : null;
-  const imageSizes = "(min-width: 1024px) 340px, 300px";
+  const imageSizes = "(min-width: 1024px) 240px, 340px";
   return (
     <div className="relative hidden p-5 md:block">
       {image && responsive?.srcSet && (

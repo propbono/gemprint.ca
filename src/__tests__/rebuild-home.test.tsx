@@ -320,10 +320,15 @@ describe("QuickQuote (instant price widget)", () => {
     expect(preload?.getAttribute("imagesrcset")).toContain(
       "/images/products/business-cards-800.webp 800w"
     );
+    expect(preload).toHaveAttribute(
+      "imagesizes",
+      "(min-width: 1024px) 240px, 340px"
+    );
 
     const hero = screen.getByAltText(
       "Business Cards 14pt + AQ printed by Gemprint"
     );
+    expect(hero).toHaveAttribute("sizes", "(min-width: 1024px) 240px, 340px");
     expect(hero).toHaveAttribute("loading", "lazy");
     expect(hero).not.toHaveAttribute("fetchpriority");
   });
