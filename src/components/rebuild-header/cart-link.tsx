@@ -22,14 +22,13 @@ export function RebuildCartLink() {
     >
       <LuShoppingCart className="size-5" aria-hidden="true" />
       <span className="hidden sm:inline">Cart</span>
-      {count > 0 && (
-        <span
-          data-testid="cart-badge"
-          className="flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1 font-mono text-xs text-background"
-        >
-          {count}
-        </span>
-      )}
+      <span
+        data-testid={count > 0 ? "cart-badge" : undefined}
+        aria-hidden={count > 0 ? undefined : true}
+        className={`flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1 font-mono text-xs text-background ${count > 0 ? "" : "invisible"}`}
+      >
+        {count > 0 ? count : 0}
+      </span>
     </StorefrontLink>
   );
 }
