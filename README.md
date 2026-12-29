@@ -835,7 +835,7 @@ deleted.
 
   Payload stays the token authority: `loginCustomer` in
   `src/actions/account.ts` (with the other account actions) and
-  `logoutCustomer` in `src/actions/account-session.ts` (re-exported from
+  `logoutCustomer` in `src/actions/account-session.ts` (delegated from
   `account.ts`; kept zod-free so the header does not pull zod into the
   client bundle) are server actions that call Payload's local `login`
   operation (or just clear this cookie) and only ever touch
@@ -1375,11 +1375,11 @@ The round-2 audit measured 349–387 KB gz (median ~377 KB) across 18–22 reque
 this round lands around ~336 KB gz by removing the 31 KB gz zod chunk from the
 every-route initial bundle (schemas split into dedicated modules, direct
 `CartProvider` import, zod-free client contact rules with server zod validation)
-and blocking PostHog's ~10 KB gz `dead-clicks-autocapture.js` (`capture_heatmaps:
-false`). Remaining large chunks are vaul/radix header UI (~24 KB gz) and late UI
-chunks (~26 KB gz); lazy-loading the header UI is deferred as a follow-up. Zod
-still validates on the routes that use it client-side (`/checkout`, account
-auth/reset forms).
+and blocking PostHog's ~10 KB gz `dead-clicks-autocapture.js` (see the lazy
+PostHog client below). Remaining large chunks are vaul/radix header UI (~24 KB
+gz) and late UI chunks (~26 KB gz); lazy-loading the header UI is deferred as a
+follow-up. Zod still validates on the routes that use it client-side
+(`/checkout`, account auth/reset forms).
 
 ### Storefront conversion funnel analytics
 
