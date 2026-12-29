@@ -22,9 +22,9 @@ import { gzipSync } from "node:zlib";
  * Measured by this script against the built prerendered HTML (`npm run build`
  * then `npm run perf:budget`, summing the gzipped `/_next/static/**.js`
  * scripts tagged in each route's HTML): 241–261 KB gz across the routes, worst
- * ~261 KB gz. The enforced ceiling is the measured worst plus ~5% headroom so
- * the current bundle passes and a regression fails CI. The 200 KB gz stretch
- * goal (issue #160) stays a documented target, not the gate.
+ * ~261 KB gz (`/contact-us`). The enforced ceiling is the measured worst plus
+ * ~5% headroom so the current bundle passes and a regression fails CI. The
+ * 200 KB gz stretch goal (issue #160) stays a documented target, not the gate.
  */
 export const DEFAULT_JS_BUDGET_KB = 275;
 
