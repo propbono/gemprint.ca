@@ -6,7 +6,7 @@ import { responsiveImage } from "@/lib/responsive-image";
 import { cn } from "@/utils/cn";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LuChevronRight, LuMenu, LuPhone } from "react-icons/lu";
 import {
   Drawer,
@@ -42,6 +42,12 @@ export function MobileMenu({
   // otherwise a prop-supplied account stays signed in when there is no
   // provider (or the provider's context clears but the override wins).
   const [overrideSignedOut, setOverrideSignedOut] = useState(false);
+  // A new explicit account prop (e.g. a fresh sign-in) clears the local
+  // sign-out latch; the same prop stays suppressed after signing out.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the explicit prop changes
+  useEffect(() => {
+    setOverrideSignedOut(false);
+  }, [accountOverride]);
   const account =
     accountOverride !== undefined && !overrideSignedOut
       ? accountOverride

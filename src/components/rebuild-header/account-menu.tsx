@@ -30,6 +30,12 @@ export function AccountMenu({
   // otherwise a prop-supplied account stays signed in when there is no
   // provider (or the provider's context clears but the override wins).
   const [overrideSignedOut, setOverrideSignedOut] = useState(false);
+  // A new explicit account prop (e.g. a fresh sign-in) clears the local
+  // sign-out latch; the same prop stays suppressed after signing out.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the explicit prop changes
+  useEffect(() => {
+    setOverrideSignedOut(false);
+  }, [accountOverride]);
   const account =
     accountOverride !== undefined && !overrideSignedOut
       ? accountOverride

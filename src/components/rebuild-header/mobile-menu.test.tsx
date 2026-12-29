@@ -133,7 +133,7 @@ describe("MobileMenu account entry", () => {
   });
 
   it("signed in shows My account and a working Sign out action", async () => {
-    renderMenu([], {
+    const { rerender } = renderMenu([], {
       signedIn: true,
       name: "Jane Doe",
       email: "jane@example.com",
@@ -159,6 +159,23 @@ describe("MobileMenu account entry", () => {
     );
     expect(
       screen.getByRole("link", { name: "Sign in / Create account" })
+    ).toBeInTheDocument();
+
+    // A later explicit account prop can still show a fresh sign-in.
+    rerender(
+      <SearchCatalogueProvider categories={[]}>
+        <MobileMenu
+          categories={[]}
+          account={{
+            signedIn: true,
+            name: "John Smith",
+            email: "john@example.com",
+          }}
+        />
+      </SearchCatalogueProvider>
+    );
+    expect(
+      screen.getByRole("button", { name: "Sign out" })
     ).toBeInTheDocument();
   });
 });
