@@ -1,27 +1,24 @@
 import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const mocks = vi.hoisted(() => ({
-  getCurrentCustomer: vi.fn(),
-}));
-
-vi.mock("@/lib/customer-auth", () => ({
-  getCurrentCustomer: mocks.getCurrentCustomer,
-}));
+import type { ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/image", () => ({
   default: () => null,
 }));
 
 vi.mock("./account-menu", () => ({
-  AccountMenu: ({ account }: { account: unknown }) => (
-    <div data-testid="account-menu">{JSON.stringify(account)}</div>
-  ),
+  AccountMenu: () => <div data-testid="account-menu" />,
 }));
 
 vi.mock("./mobile-menu", () => ({
-  MobileMenu: ({ account }: { account: unknown }) => (
-    <div data-testid="mobile-menu">{JSON.stringify(account)}</div>
+  MobileMenu: ({ categories }: { categories: unknown[] }) => (
+    <div data-testid="mobile-menu">{categories.length}</div>
+  ),
+}));
+
+vi.mock("./header-account", () => ({
+  HeaderAccountProvider: ({ children }: { children: ReactNode }) => (
+    <div data-testid="account-provider">{children}</div>
   ),
 }));
 
@@ -47,8 +44,9 @@ vi.mock("./mobile-header-search", () => ({
 }));
 
 import { RebuildHeader } from "./rebuild-header";
+import type { RebuildHeaderCategory } from "./types";
 
-const CATEGORY = {
+const CATEGORY: RebuildHeaderCategory = {
   slug: "flyers",
   name: "Flyers",
   description: null,
@@ -59,39 +57,22 @@ const CATEGORY = {
   products: [],
 };
 
-const CUSTOMER = {
-  id: 10,
-  name: "Jane Doe",
-  email: "jane@example.com",
-};
+describe("RebuildHeader shell", () => {
+  it("renders the cacheable, session-free shell with both search surfaces", () => {
+    render(<RebuildHeader categories={[CATEGORY]} />);
 
-beforeEach(() => {
-  vi.clearAllMocks();
-});
-
-describe("RebuildHeader account session", () => {
-  it("passes a serialisable signed-in account to the header menus", async () => {
-    mocks.getCurrentCustomer.mockResolvedValue(CUSTOMER);
-
-    render(await RebuildHeader({ categories: [CATEGORY] }));
-
-    const expected = JSON.stringify({
-      signedIn: true,
-      name: "Jane Doe",
-      email: "jane@example.com",
-    });
-    expect(screen.getByTestId("account-menu")).toHaveTextContent(expected);
-    expect(screen.getByTestId("mobile-menu")).toHaveTextContent(expected);
+    expect(screen.getByTestId("account-provider")).toBeInTheDocument();
+    expect(screen.getByTestId("account-menu")).toBeInTheDocument();
+    expect(screen.getByTestId("mobile-menu")).toHaveTextContent("1");
     expect(screen.getByTestId("search-form")).toHaveTextContent("1");
     expect(screen.getByTestId("mobile-header-search")).toHaveTextContent("1");
+    expect(screen.getByTestId("category-nav")).toBeInTheDocument();
   });
 
-  it("passes null when signed out", async () => {
-    mocks.getCurrentCustomer.mockResolvedValue(null);
+  it("renders without any categories", () => {
+    render(<RebuildHeader categories={[]} />);
 
-    render(await RebuildHeader({ categories: [] }));
-
-    expect(screen.getByTestId("account-menu")).toHaveTextContent("null");
-    expect(screen.getByTestId("mobile-menu")).toHaveTextContent("null");
+    expect(screen.getByTestId("mobile-menu")).toHaveTextContent("0");
+    expect(screen.getByTestId("search-form")).toHaveTextContent("0");
   });
 });

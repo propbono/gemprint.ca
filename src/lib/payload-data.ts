@@ -45,8 +45,20 @@ export const getActiveProductBySlug = cache(
   }
 );
 
+/**
+ * Shared failure policy for the catalogue reads: log and degrade to
+ * `[]`/`null` so the public site still builds and serves without a database.
+ * When `strict` is set (the cached storefront pages pass it) and
+ * `DATABASE_URI` is configured, the error is rethrown instead — Next then
+ * keeps serving the previous cached (good) render and retries, rather than
+ * caching an empty catalogue for the whole revalidate window.
+ */
+function degradeOrRethrow(error: unknown, strict: boolean): void {
+  if (strict && process.env.DATABASE_URI) throw error;
+}
+
 export const getActiveCategories = cache(
-  async (): Promise<ProductCategory[]> => {
+  async (strict = false): Promise<ProductCategory[]> => {
     try {
       const payload = await getPayload({ config });
       const result = await payload.find({
@@ -63,33 +75,37 @@ export const getActiveCategories = cache(
         { operation: "getActiveCategories", collection: "product-categories" },
         error
       );
+      degradeOrRethrow(error, strict);
       return [];
     }
   }
 );
 
 /** All active products, depth 0 (category as an id), sorted by name. */
-export const getActiveProducts = cache(async (): Promise<Product[]> => {
-  try {
-    const payload = await getPayload({ config });
-    const result = await payload.find({
-      collection: "products",
-      where: { active: { equals: true } },
-      depth: 0,
-      limit: 1000,
-      sort: "name",
-      overrideAccess: true,
-    });
-    return result.docs;
-  } catch (error) {
-    logger.error(
-      "payload read failed",
-      { operation: "getActiveProducts", collection: "products" },
-      error
-    );
-    return [];
+export const getActiveProducts = cache(
+  async (strict = false): Promise<Product[]> => {
+    try {
+      const payload = await getPayload({ config });
+      const result = await payload.find({
+        collection: "products",
+        where: { active: { equals: true } },
+        depth: 0,
+        limit: 1000,
+        sort: "name",
+        overrideAccess: true,
+      });
+      return result.docs;
+    } catch (error) {
+      logger.error(
+        "payload read failed",
+        { operation: "getActiveProducts", collection: "products" },
+        error
+      );
+      degradeOrRethrow(error, strict);
+      return [];
+    }
   }
-});
+);
 
 export const getActiveProductsByCategory = cache(
   async (categorySlug: string): Promise<Product[]> => {
@@ -128,19 +144,25 @@ export const getActiveProductsByCategory = cache(
   }
 );
 
-export const getPricing = cache(async (): Promise<Pricing | null> => {
-  try {
-    const payload = await getPayload({ config });
-    return await payload.findGlobal({ slug: "pricing", overrideAccess: true });
-  } catch (error) {
-    logger.error(
-      "payload read failed",
-      { operation: "getPricing", collection: "pricing" },
-      error
-    );
-    return null;
+export const getPricing = cache(
+  async (strict = false): Promise<Pricing | null> => {
+    try {
+      const payload = await getPayload({ config });
+      return await payload.findGlobal({
+        slug: "pricing",
+        overrideAccess: true,
+      });
+    } catch (error) {
+      logger.error(
+        "payload read failed",
+        { operation: "getPricing", collection: "pricing" },
+        error
+      );
+      degradeOrRethrow(error, strict);
+      return null;
+    }
   }
-});
+);
 
 /** Operator-only category record read (local API) — used for the design fee. */
 export async function getProductCategoryById(

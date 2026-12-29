@@ -39,6 +39,7 @@ export function CategoryDropdown({
             <li key={product.slug}>
               <Link
                 href={`/print-products/${category.slug}/${product.slug}`}
+                prefetch={false}
                 onClick={onNavigate}
                 className="group/item flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
               >
@@ -79,6 +80,7 @@ export function CategoryDropdown({
         <li className="border-t pt-1">
           <Link
             href={`/print-products/${category.slug}`}
+            prefetch={false}
             onClick={onNavigate}
             className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
           >

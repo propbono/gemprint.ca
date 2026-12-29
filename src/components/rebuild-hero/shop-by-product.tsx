@@ -56,6 +56,7 @@ export function ShopByProduct({
           >
             <Link
               href={`/print-products/${category.slug}`}
+              prefetch={false}
               className="group flex flex-col gap-2"
             >
               <span className="relative block aspect-square overflow-hidden rounded-xl bg-card ring-1 ring-border">

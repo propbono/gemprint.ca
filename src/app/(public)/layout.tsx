@@ -9,7 +9,6 @@ import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import { cn } from "@/utils/cn";
 import { DEFAULT_LD_SCHEMA, FOOTER_LINKS } from "@/utils/constants";
 import type { Metadata } from "next";
-import { unstable_noStore } from "next/cache";
 import { Ubuntu, Ubuntu_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 import "../globals.css";
@@ -32,6 +31,17 @@ const ubuntuMono = Ubuntu_Mono({
 });
 
 export const metadata: Metadata = defaultMetadata;
+
+/**
+ * The catalogue shell is cacheable: the header no longer reads the session
+ * cookie during SSR (`HeaderAccountProvider` fetches `/api/account/me` on the
+ * client), so these pages can be served from the CDN / ISR cache. Operator
+ * edits invalidate it immediately via `revalidateStorefrontCache()` in the
+ * Payload hooks; otherwise it refreshes every 5 minutes. Routes that read
+ * per-request state (`/search` searchParams, cart/checkout/account cookies)
+ * stay dynamic on their own.
+ */
+export const revalidate = 300;
 
 function toHeaderCategories(
   catalog: Awaited<ReturnType<typeof getStorefrontCatalog>>
@@ -59,7 +69,6 @@ export default async function RootLayout({
 }: Readonly<{
   children: ReactNode;
 }>) {
-  unstable_noStore();
   const headerCategories = toHeaderCategories(await getStorefrontCatalog());
 
   return (

@@ -30,7 +30,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LuClock, LuFileCheck2, LuMapPin } from "react-icons/lu";
 
-export const dynamic = "force-dynamic";
+// Note: this route reads `searchParams` (the configurator seed), so it still
+// renders per request; the cached browse routes live in the same `(public)`
+// layout with `revalidate = 300`.
 
 const BASE_URL = "https://gemprint.ca";
 

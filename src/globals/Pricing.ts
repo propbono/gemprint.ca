@@ -1,5 +1,6 @@
 import type { GlobalConfig } from "payload";
 import { DEFAULT_MARKUP } from "../lib/storefront";
+import { revalidateStorefrontCache } from "../lib/storefront-revalidate";
 import { isAdminOrOperator } from "../payload/access";
 
 /**
@@ -18,6 +19,9 @@ import { isAdminOrOperator } from "../payload/access";
  */
 export const Pricing: GlobalConfig = {
   slug: "pricing",
+  hooks: {
+    afterChange: [async () => revalidateStorefrontCache()],
+  },
   label: "Pricing & Shipping",
   admin: {
     group: "Settings",

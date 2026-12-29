@@ -14,16 +14,6 @@ import type { Product, ProductCategory } from "@/payload-types";
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const redirectMock = vi.hoisted(() =>
-  vi.fn((url: string) => {
-    throw new Error(`NEXT_REDIRECT:${url}`);
-  })
-);
-
-vi.mock("next/navigation", () => ({
-  redirect: redirectMock,
-}));
-
 vi.mock("@/images/about.webp", () => ({
   default: {
     src: "/images/about.webp",
@@ -113,9 +103,7 @@ afterEach(() => {
 
 describe("print products index (rebuild kit v3)", () => {
   it("renders the kit hero, featured category card, category grid and help band", async () => {
-    const element = await PrintProducts({
-      searchParams: Promise.resolve({}),
-    });
+    const element = await PrintProducts();
     render(element);
 
     // Hero copy, CTAs and trust line.
@@ -220,41 +208,6 @@ describe("print products index (rebuild kit v3)", () => {
         { position: 2, item: { name: "Flyers" } },
       ],
     });
-  });
-
-  it("redirects old `/print-products?q=` searches to /search with the query preserved", async () => {
-    await expect(
-      PrintProducts({ searchParams: Promise.resolve({ q: "business cards" }) })
-    ).rejects.toThrow("NEXT_REDIRECT:/search?q=business%20cards");
-  });
-
-  it("redirects a repeated q param safely to /search (no 500)", async () => {
-    await expect(
-      PrintProducts({
-        searchParams: Promise.resolve({ q: ["flyers", "cards"] }),
-      })
-    ).rejects.toThrow("NEXT_REDIRECT:/search?q=flyers");
-  });
-
-  it("stays on the browse page when q is blank", async () => {
-    const element = await PrintProducts({
-      searchParams: Promise.resolve({ q: "   " }),
-    });
-    render(element);
-
-    expect(redirectMock).not.toHaveBeenCalled();
-    const categoriesSection = screen.getByRole("region", {
-      name: "Explore print products",
-    });
-    expect(
-      within(categoriesSection).getByRole("heading", {
-        level: 3,
-        name: "Business Cards",
-      })
-    ).toBeInTheDocument();
-    expect(
-      within(categoriesSection).queryByText(/Showing results for/)
-    ).not.toBeInTheDocument();
   });
 
   it("uses the kit metadata", async () => {

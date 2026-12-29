@@ -1,4 +1,5 @@
 import type { CollectionConfig } from "payload";
+import { revalidateStorefrontCache } from "../lib/storefront-revalidate";
 import { isAdminOrOperator } from "../payload/access";
 
 /**
@@ -31,6 +32,10 @@ export const Products: CollectionConfig = {
     create: isAdminOrOperator,
     update: isAdminOrOperator,
     delete: isAdminOrOperator,
+  },
+  hooks: {
+    afterChange: [async () => revalidateStorefrontCache()],
+    afterDelete: [async () => revalidateStorefrontCache()],
   },
   fields: [
     {

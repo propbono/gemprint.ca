@@ -1,4 +1,3 @@
-import { getCurrentCustomer } from "@/lib/customer-auth";
 import { cn } from "@/utils/cn";
 import { EMAIL, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Image from "next/image";
@@ -7,10 +6,11 @@ import { LuMail, LuMessageSquare, LuPhone, LuTruck } from "react-icons/lu";
 import { AccountMenu } from "./account-menu";
 import { RebuildCartLink } from "./cart-link";
 import { CategoryNav } from "./category-nav";
+import { HeaderAccountProvider } from "./header-account";
 import { MobileHeaderSearch } from "./mobile-header-search";
 import { MobileMenu } from "./mobile-menu";
 import { SearchForm } from "./search-form";
-import type { HeaderAccount, RebuildHeaderProps } from "./types";
+import type { RebuildHeaderProps } from "./types";
 
 /**
  * The site header: ink announcement bar (scrolls away) → sticky white header
@@ -18,22 +18,17 @@ import type { HeaderAccount, RebuildHeaderProps } from "./types";
  * "Request quote", account dropdown and a ghost cart with an ink count badge.
  * Search is visible at every width: the pill on md+, a compact row below it on
  * phones and the same combobox inside the mobile drawer.
+ *
+ * The shell is synchronous and session-free so storefront pages can be cached:
+ * the signed-in account is fetched client-side by `HeaderAccountProvider`
+ * (`/api/account/me`) after paint.
  */
-export const RebuildHeader = async ({
+export const RebuildHeader = ({
   categories,
   className,
 }: RebuildHeaderProps) => {
-  const customer = await getCurrentCustomer();
-  const account: HeaderAccount = customer
-    ? {
-        signedIn: true,
-        name: customer.name ?? customer.email,
-        email: customer.email,
-      }
-    : null;
-
   return (
-    <>
+    <HeaderAccountProvider>
       {/* Ink announcement bar — scrolls away. */}
       <div className="bg-foreground text-background">
         <div className="mx-auto flex h-9 max-w-7xl items-center justify-between gap-6 px-4 text-xs sm:px-6 sm:text-sm">
@@ -72,11 +67,7 @@ export const RebuildHeader = async ({
         className={cn("sticky top-0 z-50 border-b bg-background", className)}
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
-          <MobileMenu
-            categories={categories}
-            account={account}
-            className="lg:hidden"
-          />
+          <MobileMenu categories={categories} className="lg:hidden" />
           <Link href="/" aria-label="Gemprint" className="shrink-0">
             <Image
               alt="Logo of Gemprint - experts in print"
@@ -97,13 +88,13 @@ export const RebuildHeader = async ({
               <LuMessageSquare className="size-4" aria-hidden="true" />
               Request quote
             </Link>
-            <AccountMenu account={account} />
+            <AccountMenu />
             <RebuildCartLink />
           </div>
         </div>
         <MobileHeaderSearch categories={categories} />
         <CategoryNav categories={categories} />
       </div>
-    </>
+    </HeaderAccountProvider>
   );
 };
