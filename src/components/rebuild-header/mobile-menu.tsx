@@ -1,6 +1,7 @@
 "use client";
 
 import { logoutCustomer } from "@/actions/account";
+import { responsiveImage } from "@/lib/responsive-image";
 import { cn } from "@/utils/cn";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Link from "next/link";
@@ -106,6 +107,8 @@ export function MobileMenu({
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={category.image}
+                      srcSet={responsiveImage(category.image).srcSet}
+                      sizes="40px"
                       alt=""
                       className="absolute inset-0 h-full w-full object-cover"
                     />

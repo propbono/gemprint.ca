@@ -1,6 +1,7 @@
 import { ShopByProduct } from "@/components/rebuild-hero/shop-by-product";
 import { Button } from "@/components/ui/button";
 import type { CatalogCategory } from "@/lib/catalog";
+import { responsiveImage } from "@/lib/responsive-image";
 import Link from "next/link";
 import { LuArrowRight, LuCheck, LuClock, LuMapPin } from "react-icons/lu";
 
@@ -160,6 +161,8 @@ export function CategoryPage({
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={card.image}
+                        srcSet={responsiveImage(card.image).srcSet}
+                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
                         alt={card.title}
                         width={1152}
                         height={864}

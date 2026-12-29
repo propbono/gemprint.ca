@@ -1,3 +1,4 @@
+import { responsiveImage } from "@/lib/responsive-image";
 import Link from "next/link";
 import { LuArrowRight } from "react-icons/lu";
 import type { RebuildHeaderCategory } from "./types";
@@ -44,6 +45,8 @@ export function MegaMenu({
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={category.image}
+                        srcSet={responsiveImage(category.image).srcSet}
+                        sizes="320px"
                         alt=""
                         width={1024}
                         height={1024}

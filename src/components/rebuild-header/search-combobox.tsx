@@ -7,6 +7,7 @@ import {
 } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
 import { formatCount, fromPriceLabel } from "@/lib/catalog-display";
+import { responsiveImage } from "@/lib/responsive-image";
 import {
   MAX_QUERY_LENGTH,
   type SearchableCategory,
@@ -281,10 +282,11 @@ function ProductOption({ row }: { row: TypeaheadRow }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={image}
+            srcSet={responsiveImage(image).srcSet}
+            sizes="40px"
             alt=""
             width={40}
             height={40}
-            loading="lazy"
             decoding="async"
             className="absolute inset-0 size-full object-cover"
           />
@@ -311,10 +313,11 @@ function CategoryOption({ row }: { row: TypeaheadRow }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={category.image}
+            srcSet={responsiveImage(category.image).srcSet}
+            sizes="40px"
             alt=""
             width={40}
             height={40}
-            loading="lazy"
             decoding="async"
             className="absolute inset-0 size-full object-cover"
           />

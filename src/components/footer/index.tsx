@@ -1,5 +1,6 @@
 "use client";
 
+import { captureEvent } from "@/lib/capture";
 import { cn } from "@/utils/cn";
 import {
   ADDRESS,
@@ -10,7 +11,6 @@ import {
 } from "@/utils/constants";
 import Image from "next/image";
 import Link from "next/link";
-import posthog from "posthog-js";
 
 type FooterProps = {
   links?: {
@@ -69,7 +69,7 @@ export const Footer = ({ links, className }: FooterProps) => {
                         target="_blank"
                         rel="noreferrer"
                         onClick={() =>
-                          posthog.capture("social link click", {
+                          captureEvent("social link click", {
                             $current_url: link.href,
                           })
                         }

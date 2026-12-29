@@ -1,4 +1,5 @@
 import type { CatalogCategory } from "@/lib/catalog";
+import { responsiveImage } from "@/lib/responsive-image";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
 import { LuArrowRight } from "react-icons/lu";
@@ -62,6 +63,8 @@ export function ShopByProduct({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={category.image}
+                    srcSet={responsiveImage(category.image).srcSet}
+                    sizes="(min-width: 768px) 20vw, 160px"
                     alt=""
                     width={1024}
                     height={1024}

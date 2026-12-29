@@ -262,3 +262,29 @@ export function searchResultsHref(rawQuery: string): string {
   const clean = cleanQuery(rawQuery);
   return clean ? `/search?q=${encodeURIComponent(clean)}` : "/search";
 }
+
+/**
+ * Slim, serialisable projection of the catalogue for the search surfaces (the
+ * `/search` page and the header typeahead): only the fields matching and the
+ * result cards actually read. Keeps price tables and `optionGroups` out of the
+ * RSC payload / HTML.
+ */
+export function toSearchIndex(
+  categories: SearchableCategory[]
+): SearchableCategory[] {
+  return categories.map((category) => ({
+    slug: category.slug,
+    name: category.name,
+    description: category.description ?? null,
+    blurb: category.blurb ?? null,
+    image: category.image ?? null,
+    fromPrice: category.fromPrice ?? null,
+    products: category.products.map((product) => ({
+      slug: product.slug,
+      name: product.name,
+      description: product.description ?? null,
+      image: product.image ?? null,
+      fromPrice: product.fromPrice ?? null,
+    })),
+  }));
+}

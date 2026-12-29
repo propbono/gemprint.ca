@@ -48,6 +48,18 @@ describe("next.config security headers", () => {
     expect(adminHeaders["Content-Security-Policy"]).toContain("worker-src");
   });
 
+  it("caches image assets and their responsive variants for a week", async () => {
+    const rules = await nextConfig.headers();
+
+    const images = rules.find((rule) => rule.source === "/images/:path*");
+    expect(images).toBeDefined();
+
+    const imagesHeaders = headersByKey(images);
+    expect(imagesHeaders["Cache-Control"]).toContain("public");
+    expect(imagesHeaders["Cache-Control"]).toContain("max-age=604800");
+    expect(imagesHeaders["Cache-Control"]).toContain("stale-while-revalidate");
+  });
+
   it("does not emit an X-Powered-By header anywhere", async () => {
     const rules = await nextConfig.headers();
     for (const rule of rules) {

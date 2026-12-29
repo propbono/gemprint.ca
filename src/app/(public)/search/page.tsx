@@ -1,15 +1,23 @@
 import { SearchResultsView } from "@/components/search/search-results-view";
 import { firstQueryValue } from "@/lib/query-params";
-import { capQuery, truncateQuery } from "@/lib/search";
+import {
+  capQuery,
+  searchCatalog,
+  toSearchIndex,
+  truncateQuery,
+} from "@/lib/search";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import type { Metadata } from "next";
-import { unstable_noStore } from "next/cache";
 
 /**
  * Dedicated search results page (Option B). Always `noindex, follow` — a
  * search-results URL is not a landing page — with canonical `/search`, and it
  * is deliberately not listed in the sitemap. `/print-products?q=…` redirects
  * here so old search links keep working.
+ *
+ * Matching runs on the server against a slim search index (`toSearchIndex`),
+ * so the RSC payload carries only the matched hits + the searchable fields —
+ * never the full catalogue with its price option groups.
  */
 type SearchPageSearchParams = Promise<{ q?: string | string[] }>;
 
@@ -43,10 +51,11 @@ export default async function SearchPage({
 }: {
   searchParams: SearchPageSearchParams;
 }) {
-  unstable_noStore();
   const params = await searchParams;
   const query = capQuery(firstQueryValue(params.q));
   const catalog = await getStorefrontCatalog();
+  const index = toSearchIndex(catalog);
+  const results = searchCatalog(index, query);
 
-  return <SearchResultsView query={query} catalog={catalog} />;
+  return <SearchResultsView query={query} index={index} results={results} />;
 }
