@@ -1,18 +1,18 @@
 "use client";
 
 import { SearchCombobox } from "@/components/rebuild-header/search-combobox";
-import type { CatalogCategory, CatalogProduct } from "@/lib/catalog";
 import { formatCount, fromPriceLabel } from "@/lib/catalog-display";
 import {
   type CategorySearchHit,
   type ProductSearchHit,
+  type SearchResults,
+  type SearchableCategory,
   capQuery,
-  searchCatalog,
   truncateQuery,
 } from "@/lib/search";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { LuArrowRight, LuArrowUpRight } from "react-icons/lu";
 
 /**
@@ -22,6 +22,12 @@ import { LuArrowRight, LuArrowUpRight } from "react-icons/lu";
  * matching product + category cards all sit on the first screen. Empty results
  * show a clear state with every category as a suggestion plus a browse-all
  * link. Rendered inside the `(public)` group, so site header/nav are unchanged.
+ *
+ * Results are computed on the server (`search/page.tsx`) from the slim search
+ * index; this component only renders them (plus the header-style combobox fed
+ * by that same index). The first row of cards is above the fold, so its images
+ * load eagerly — the first one at high priority — instead of lazy-loading the
+ * route's LCP image.
  */
 export type SearchTab = "all" | "products" | "categories";
 
@@ -30,6 +36,9 @@ const TABS: { id: SearchTab; label: string }[] = [
   { id: "products", label: "Products" },
   { id: "categories", label: "Categories" },
 ];
+
+/** Number of result cards in the first grid row (eager image loading). */
+const ABOVE_THE_FOLD_CARDS = 3;
 
 function plural(count: number, singular: string, pluralForm: string): string {
   return `${count} ${count === 1 ? singular : pluralForm}`;
@@ -91,9 +100,16 @@ function ResultTabs({
   );
 }
 
-function SearchProductCard({ hit }: { hit: ProductSearchHit<CatalogProduct> }) {
+function SearchProductCard({
+  hit,
+  index,
+}: {
+  hit: ProductSearchHit;
+  index: number;
+}) {
   const { product, category, href } = hit;
   const image = product.image ?? category.image;
+  const aboveTheFold = index < ABOVE_THE_FOLD_CARDS;
   return (
     <Link
       href={href}
@@ -107,7 +123,8 @@ function SearchProductCard({ hit }: { hit: ProductSearchHit<CatalogProduct> }) {
             alt={`${product.name} printed by Gemprint`}
             width={1152}
             height={864}
-            loading="lazy"
+            loading={aboveTheFold ? undefined : "lazy"}
+            fetchPriority={index === 0 ? "high" : undefined}
             decoding="async"
             className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
           />
@@ -133,11 +150,7 @@ function SearchProductCard({ hit }: { hit: ProductSearchHit<CatalogProduct> }) {
   );
 }
 
-function ProductResults({
-  hits,
-}: {
-  hits: ProductSearchHit<CatalogProduct>[];
-}) {
+function ProductResults({ hits }: { hits: ProductSearchHit[] }) {
   return (
     <section
       aria-labelledby="search-products-heading"
@@ -156,9 +169,9 @@ function ProductResults({
         </p>
       ) : (
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {hits.map((hit) => (
+          {hits.map((hit, index) => (
             <li key={hit.href}>
-              <SearchProductCard hit={hit} />
+              <SearchProductCard hit={hit} index={index} />
             </li>
           ))}
         </ul>
@@ -169,7 +182,12 @@ function ProductResults({
 
 function CategoryResults({
   hits,
-}: { hits: CategorySearchHit<CatalogCategory>[] }) {
+  prioritiseFirst,
+}: {
+  hits: CategorySearchHit[];
+  /** When no product cards precede the categories, the first card is the LCP. */
+  prioritiseFirst: boolean;
+}) {
   return (
     <section
       aria-labelledby="search-categories-heading"
@@ -188,52 +206,58 @@ function CategoryResults({
         </p>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {hits.map(({ category, href }) => (
-            <li key={category.slug}>
-              <Link
-                href={href}
-                className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-              >
-                <div className="relative aspect-[4/3] overflow-hidden bg-background">
-                  {category.image ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={category.image}
-                      alt={`${category.name} print examples`}
-                      width={1152}
-                      height={864}
-                      loading="lazy"
-                      decoding="async"
-                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-                    />
-                  ) : null}
-                </div>
-                <div className="flex flex-1 flex-col gap-3 p-5">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex flex-col gap-1">
-                      <h3 className="text-lg font-bold leading-snug">
-                        {category.name}
-                      </h3>
-                      <p className="text-sm text-muted-foreground">
-                        {formatCount(category.products.length)} to explore
-                      </p>
-                    </div>
-                    <LuArrowUpRight
-                      className="mt-1 size-5 shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    />
+          {hits.map(({ category, href }, index) => {
+            const aboveTheFold = index < ABOVE_THE_FOLD_CARDS;
+            return (
+              <li key={category.slug}>
+                <Link
+                  href={href}
+                  className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+                >
+                  <div className="relative aspect-[4/3] overflow-hidden bg-background">
+                    {category.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={category.image}
+                        alt={`${category.name} print examples`}
+                        width={1152}
+                        height={864}
+                        loading={aboveTheFold ? undefined : "lazy"}
+                        fetchPriority={
+                          prioritiseFirst && index === 0 ? "high" : undefined
+                        }
+                        decoding="async"
+                        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                      />
+                    ) : null}
                   </div>
-                  <span className="mt-auto flex items-center gap-2 pt-2 text-sm font-medium underline decoration-primary decoration-2 underline-offset-4">
-                    View {category.name.toLowerCase()}{" "}
-                    <LuArrowRight
-                      className="size-4 transition-transform group-hover:translate-x-1"
-                      aria-hidden="true"
-                    />
-                  </span>
-                </div>
-              </Link>
-            </li>
-          ))}
+                  <div className="flex flex-1 flex-col gap-3 p-5">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex flex-col gap-1">
+                        <h3 className="text-lg font-bold leading-snug">
+                          {category.name}
+                        </h3>
+                        <p className="text-sm text-muted-foreground">
+                          {formatCount(category.products.length)} to explore
+                        </p>
+                      </div>
+                      <LuArrowUpRight
+                        className="mt-1 size-5 shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <span className="mt-auto flex items-center gap-2 pt-2 text-sm font-medium underline decoration-primary decoration-2 underline-offset-4">
+                      View {category.name.toLowerCase()}{" "}
+                      <LuArrowRight
+                        className="size-4 transition-transform group-hover:translate-x-1"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
@@ -241,11 +265,11 @@ function CategoryResults({
 }
 
 function EmptySearchState({
-  catalog,
+  categories,
   displayQuery,
   hasQuery,
 }: {
-  catalog: CatalogCategory[];
+  categories: SearchableCategory[];
   displayQuery: string;
   hasQuery: boolean;
 }) {
@@ -267,7 +291,7 @@ function EmptySearchState({
           : "Search business cards, flyers, signs and more — or browse a category:"}
       </p>
       <ul className="flex flex-wrap gap-2">
-        {catalog.map((category) => (
+        {categories.map((category) => (
           <li key={category.slug}>
             <Link
               href={`/print-products/${category.slug}`}
@@ -291,11 +315,15 @@ function EmptySearchState({
 
 export function SearchResultsView({
   query,
-  catalog,
+  results,
+  index,
 }: {
   /** Trimmed, original-case query (safe to echo). */
   query: string;
-  catalog: CatalogCategory[];
+  /** Server-computed matches for `query`. */
+  results: SearchResults;
+  /** Slim searchable catalogue for the typeahead + empty-state suggestions. */
+  index: SearchableCategory[];
 }) {
   const echoQuery = capQuery(query);
   const [tabState, setTabState] = useState<{
@@ -308,10 +336,6 @@ export function SearchResultsView({
   const tab = tabState.query === echoQuery ? tabState.tab : "all";
   const setTab = (next: SearchTab) =>
     setTabState({ query: echoQuery, tab: next });
-  const results = useMemo(
-    () => searchCatalog<CatalogProduct, CatalogCategory>(catalog, echoQuery),
-    [catalog, echoQuery]
-  );
   const displayQuery = truncateQuery(echoQuery);
   const hasQuery = echoQuery.length > 0;
   const summary = summaryText({
@@ -338,7 +362,7 @@ export function SearchResultsView({
           )}
         </h1>
         <SearchCombobox
-          categories={catalog}
+          categories={index}
           variant="page"
           id="search-page-field"
           initialQuery={echoQuery}
@@ -363,7 +387,7 @@ export function SearchResultsView({
       </header>
       {results.total === 0 ? (
         <EmptySearchState
-          catalog={catalog}
+          categories={index}
           displayQuery={displayQuery}
           hasQuery={hasQuery}
         />
@@ -373,7 +397,10 @@ export function SearchResultsView({
             <ProductResults hits={results.products} />
           ) : null}
           {tab !== "products" ? (
-            <CategoryResults hits={results.categories} />
+            <CategoryResults
+              hits={results.categories}
+              prioritiseFirst={results.products.length === 0}
+            />
           ) : null}
         </>
       )}

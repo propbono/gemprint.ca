@@ -1,6 +1,7 @@
 import SearchPage, { generateMetadata } from "@/app/(public)/search/page";
 import { SearchResultsView } from "@/components/search/search-results-view";
 import type { CatalogCategory, CatalogProduct } from "@/lib/catalog";
+import { searchCatalog, toSearchIndex } from "@/lib/search";
 import {
   cleanup,
   fireEvent,
@@ -233,9 +234,15 @@ describe("/search results page", () => {
   });
 
   it("resets the filter tab when the query changes on the same route", () => {
-    const { rerender } = render(
-      <SearchResultsView query="flyers" catalog={CATALOG} />
+    const index = toSearchIndex(CATALOG);
+    const viewFor = (query: string) => (
+      <SearchResultsView
+        query={query}
+        index={index}
+        results={searchCatalog(index, query)}
+      />
     );
+    const { rerender } = render(viewFor("flyers"));
 
     fireEvent.click(screen.getByRole("button", { name: /^Categories/ }));
     expect(screen.getByRole("button", { name: /^Categories/ })).toHaveAttribute(
@@ -246,7 +253,7 @@ describe("/search results page", () => {
       screen.queryByRole("region", { name: "Products" })
     ).not.toBeInTheDocument();
 
-    rerender(<SearchResultsView query="16pt" catalog={CATALOG} />);
+    rerender(viewFor("16pt"));
 
     expect(screen.getByRole("button", { name: /^All/ })).toHaveAttribute(
       "aria-pressed",
@@ -255,6 +262,77 @@ describe("/search results page", () => {
     expect(
       screen.getByRole("region", { name: "Products" })
     ).toBeInTheDocument();
+  });
+
+  it("eager-loads the first result row and prioritises the first product image", async () => {
+    await renderSearchPage({ q: "business cards" });
+
+    const productLinks = screen.getAllByRole("link", {
+      name: /Business Cards (16pt|14pt)/,
+    });
+    expect(productLinks.length).toBeGreaterThanOrEqual(3);
+    const imgs = productLinks.map((link) => link.querySelector("img"));
+    // First card is the above-the-fold LCP candidate: eager + high priority.
+    expect(imgs[0]).toHaveAttribute("fetchpriority", "high");
+    expect(imgs[0]).not.toHaveAttribute("loading", "lazy");
+    // Rest of the first row is eager too (no lazy), no extra high-priority preload.
+    expect(imgs[1]).not.toHaveAttribute("loading", "lazy");
+    expect(imgs[1]).not.toHaveAttribute("fetchpriority");
+    expect(imgs[2]).not.toHaveAttribute("loading", "lazy");
+  });
+
+  it("lazy-loads result images below the first row", async () => {
+    mocks.getStorefrontCatalog.mockResolvedValue([
+      {
+        ...CATALOG[1],
+        products: [
+          ...CATALOG[1].products,
+          product(23, 2, "flyers-80lb-gloss", "Flyers 80lb Gloss", 25),
+          product(24, 2, "flyers-100lb-silk", "Flyers 100lb Silk", 45),
+        ],
+      },
+    ]);
+    await renderSearchPage({ q: "flyers" });
+
+    const productLinks = screen.getAllByRole("link", {
+      name: /Flyers (100lb|80lb)/,
+    });
+    expect(productLinks).toHaveLength(4);
+    const imgs = productLinks.map((link) => link.querySelector("img"));
+    expect(imgs[0]).toHaveAttribute("fetchpriority", "high");
+    expect(imgs[0]).not.toHaveAttribute("loading", "lazy");
+    expect(imgs[2]).not.toHaveAttribute("loading", "lazy");
+    // 4th card is below the fold row: lazy.
+    expect(imgs[3]).toHaveAttribute("loading", "lazy");
+    expect(imgs[3]).not.toHaveAttribute("fetchpriority");
+  });
+
+  it("gives the first category card high priority only when no products match", async () => {
+    await renderSearchPage({ q: "gloss" });
+    // Products match "gloss" (Flyers 100lb Gloss Text), so the category card
+    // below them must not add a second high-priority image preload.
+    const categoryLink = screen.getByRole("link", {
+      name: /View business cards/,
+    });
+    expect(categoryLink.querySelector("img")).not.toHaveAttribute(
+      "fetchpriority"
+    );
+    expect(categoryLink.querySelector("img")).not.toHaveAttribute(
+      "loading",
+      "lazy"
+    );
+    cleanup();
+
+    cleanup();
+
+    await renderSearchPage({ q: "double sided" });
+    // No product hits for "double sided" — only the Flyers category blurb
+    // matches, so the first category card is the LCP and gets high priority.
+    const onlyCategory = screen.getByRole("link", { name: /View flyers/ });
+    expect(onlyCategory.querySelector("img")).toHaveAttribute(
+      "fetchpriority",
+      "high"
+    );
   });
 
   it("shows an inline hint when a section has no matches", async () => {

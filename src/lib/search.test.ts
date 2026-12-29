@@ -8,6 +8,7 @@ import {
   normalizeQuery,
   searchCatalog,
   searchResultsHref,
+  toSearchIndex,
   truncateQuery,
   typeaheadRows,
 } from "./search";
@@ -300,5 +301,73 @@ describe("searchResultsHref", () => {
       "/search?q=business%20cards"
     );
     expect(searchResultsHref("  ")).toBe("/search");
+  });
+});
+
+describe("toSearchIndex", () => {
+  it("projects the catalogue to the fields search reads and drops pricing tables", () => {
+    const catalog = [
+      {
+        id: 1,
+        name: "Business Cards",
+        slug: "business-cards",
+        description: null,
+        blurb: "Matte, gloss UV & laminated",
+        image: "/images/categories/business-cards.webp",
+        fromPrice: 19,
+        featured: true,
+        products: [
+          {
+            ...product("business-cards-16pt-aq", "Business Cards 16pt + AQ", {
+              fromPrice: 49,
+              image: "/images/products/business-cards-16pt-aq.webp",
+            }),
+            id: 11,
+            sinaLiteProductId: "11",
+            basePrice: 49,
+            minQuantity: 250,
+            maxQuantity: 5000,
+            markup: 2.5,
+            optionGroups: [
+              {
+                group: "qty",
+                label: "Quantity",
+                values: [
+                  { optionId: 1, value: "250" },
+                  { optionId: 2, value: "500" },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const index = toSearchIndex(catalog);
+
+    expect(index).toEqual([
+      {
+        slug: "business-cards",
+        name: "Business Cards",
+        description: null,
+        blurb: "Matte, gloss UV & laminated",
+        image: "/images/categories/business-cards.webp",
+        fromPrice: 19,
+        products: [
+          {
+            slug: "business-cards-16pt-aq",
+            name: "Business Cards 16pt + AQ",
+            description: null,
+            image: "/images/products/business-cards-16pt-aq.webp",
+            fromPrice: 49,
+          },
+        ],
+      },
+    ]);
+    // The slim index must not carry price option groups into the RSC payload.
+    expect(JSON.stringify(index)).not.toContain("optionGroups");
+    expect(JSON.stringify(index)).not.toContain("basePrice");
+    // ...and still matches the same way the full catalogue did.
+    expect(searchCatalog(index, "16pt").products).toHaveLength(1);
   });
 });
