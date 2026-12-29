@@ -130,7 +130,8 @@
 }
 
 @layer utilities {
-  .font-medium:not(.font-mono) {
+  .font-medium:not(.font-mono),
+  .file\:font-medium:not(.font-mono)::file-selector-button {
     font-family: var(--font-ubuntu-medium, var(--font-ubuntu)),
       var(--font-ubuntu), ui-sans-serif, system-ui, sans-serif;
   }
