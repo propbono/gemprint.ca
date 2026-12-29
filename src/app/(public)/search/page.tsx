@@ -1,4 +1,7 @@
-import { SearchResultsView } from "@/components/search/search-results-view";
+import {
+  SearchResultsStream,
+  type SearchPageData,
+} from "@/components/search/search-results-stream";
 import { firstQueryValue } from "@/lib/query-params";
 import {
   capQuery,
@@ -8,6 +11,7 @@ import {
 } from "@/lib/search";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 /**
  * Dedicated search results page (Option B). Always `noindex, follow` — a
@@ -46,6 +50,67 @@ export async function generateMetadata({
   };
 }
 
+/**
+ * The result index comes from the live catalogue (Payload), so it is awaited
+ * inside a Suspense boundary: the route stays dynamic by `searchParams` (the
+ * query and noindex/canonical metadata are per-query) while the shell streams
+ * immediately and the results fill in once the catalogue read resolves.
+ */
+async function loadSearchPageData(query: string): Promise<SearchPageData> {
+  const catalog = await getStorefrontCatalog();
+  const index = toSearchIndex(catalog);
+  const results = searchCatalog(index, query);
+  return { index, results };
+}
+
+function SearchPageFallback({ query }: { query: string }) {
+  const displayQuery = truncateQuery(query);
+  const hasQuery = query.length > 0;
+  return (
+    <div
+      aria-busy="true"
+      className="mx-auto flex max-w-5xl flex-col gap-7 px-4 py-8 md:px-6 md:py-10"
+    >
+      <header className="flex flex-col gap-4">
+        <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">
+          Search Gemprint
+        </p>
+        <h1 className="text-balance text-3xl font-bold leading-[1.1] tracking-tight sm:text-4xl">
+          {hasQuery ? (
+            <>
+              Search results for <span title={query}>“{displayQuery}”</span>
+            </>
+          ) : (
+            "Search Gemprint products"
+          )}
+        </h1>
+        <div
+          aria-hidden="true"
+          className="h-11 w-full rounded-full border bg-muted"
+        />
+        <p className="text-sm text-muted-foreground">Searching…</p>
+      </header>
+      <div
+        aria-hidden="true"
+        className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        {[0, 1, 2].map((index) => (
+          <div
+            key={index}
+            className="flex flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border"
+          >
+            <div className="aspect-[4/3] bg-muted" />
+            <div className="flex flex-col gap-3 p-5">
+              <div className="h-3 w-20 rounded bg-muted" />
+              <div className="h-5 w-3/4 rounded bg-muted" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default async function SearchPage({
   searchParams,
 }: {
@@ -53,9 +118,12 @@ export default async function SearchPage({
 }) {
   const params = await searchParams;
   const query = capQuery(firstQueryValue(params.q));
-  const catalog = await getStorefrontCatalog();
-  const index = toSearchIndex(catalog);
-  const results = searchCatalog(index, query);
 
-  return <SearchResultsView query={query} index={index} results={results} />;
+  const data = loadSearchPageData(query);
+
+  return (
+    <Suspense fallback={<SearchPageFallback query={query} />}>
+      <SearchResultsStream query={query} data={data} />
+    </Suspense>
+  );
 }

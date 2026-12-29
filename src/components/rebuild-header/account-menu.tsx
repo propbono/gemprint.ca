@@ -73,11 +73,14 @@ export function AccountMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm font-medium hover:bg-muted"
+        className="flex h-9 min-h-9 items-center gap-2 rounded-lg px-2.5 text-sm font-medium hover:bg-muted"
       >
         <LuUser className="size-5" aria-hidden="true" />
-        <span className="hidden flex-col items-start leading-tight lg:flex">
-          <span className="max-w-[9rem] truncate text-xs font-normal text-muted-foreground">
+        {/* Fixed-width label column: swapping "Sign in" for the customer's
+            first name after /api/account/me resolves must not shift the
+            header actions. */}
+        <span className="hidden w-24 flex-col items-start leading-tight lg:flex">
+          <span className="w-full max-w-[9rem] truncate text-xs font-normal text-muted-foreground">
             {signedIn ? accountLabel(account) : "Sign in"}
           </span>
           <span className="text-sm leading-none">Account</span>
