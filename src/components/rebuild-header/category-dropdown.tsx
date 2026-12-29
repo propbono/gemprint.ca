@@ -59,11 +59,11 @@ export function CategoryDropdown({
                   <span className="truncate text-sm font-medium">
                     {product.name}
                   </span>
-                  {product.description && (
+                  {(product.description ?? category.blurb) ? (
                     <span className="line-clamp-1 text-xs text-muted-foreground">
-                      {product.description}
+                      {product.description ?? category.blurb}
                     </span>
-                  )}
+                  ) : null}
                 </span>
               </Link>
             </li>

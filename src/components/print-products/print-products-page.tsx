@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import type { CatalogCategory } from "@/lib/catalog";
+import { formatCount, fromPriceLabel } from "@/lib/catalog-display";
 import Link from "next/link";
 import {
   LuArrowRight,
@@ -20,16 +21,6 @@ import {
  * catalogue search lives on `/search` (Old `/print-products?q=…` links redirect
  * there).
  */
-
-function formatFromPrice(price: number | null): string {
-  return price == null
-    ? "Price on request"
-    : `from $${price.toLocaleString("en-CA")}`;
-}
-
-function formatCount(count: number): string {
-  return `${count} ${count === 1 ? "format" : "formats"}`;
-}
 
 export type PrintProductsPageProps = {
   categories: CatalogCategory[];
@@ -107,8 +98,8 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
                 </span>
                 <span className="text-sm text-background/80">
                   {featured.products.length > 0
-                    ? `${formatCount(featured.products.length)} · ${formatFromPrice(featured.fromPrice)}`
-                    : formatFromPrice(featured.fromPrice)}
+                    ? `${formatCount(featured.products.length)} · ${fromPriceLabel(featured.fromPrice)}`
+                    : fromPriceLabel(featured.fromPrice)}
                 </span>
               </span>
               <span

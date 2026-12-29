@@ -230,8 +230,9 @@ describe("SearchCombobox typeahead dropdown", () => {
     );
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(mocks.captureEvent).toHaveBeenCalledWith(
-      "search select",
+      "search_select",
       expect.objectContaining({
+        query_length: 4,
         result_type: "product",
         result_slug: "business-cards-16pt-aq",
       })
@@ -274,7 +275,7 @@ describe("SearchCombobox typeahead dropdown", () => {
       "/print-products/flyers/flyers-100lb-matte"
     );
     expect(mocks.captureEvent).toHaveBeenCalledWith(
-      "search select",
+      "search_select",
       expect.objectContaining({ result_slug: "flyers-100lb-matte" })
     );
   });
@@ -362,5 +363,9 @@ describe("SearchCombobox submit path", () => {
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(mocks.push).toHaveBeenCalledWith("/search?q=zzzz");
+    expect(mocks.captureEvent).toHaveBeenCalledWith("search_select", {
+      query_length: 4,
+      result_type: "see_all",
+    });
   });
 });

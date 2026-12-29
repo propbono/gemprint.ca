@@ -1,4 +1,4 @@
-import type { SearchableCategory } from "@/lib/search";
+import { MAX_QUERY_LENGTH, type SearchableCategory } from "@/lib/search";
 import { cn } from "@/utils/cn";
 import { Suspense } from "react";
 import { LuSearch } from "react-icons/lu";
@@ -67,7 +67,7 @@ export function SearchFormFallback({
         name="q"
         placeholder="Search business cards, flyers, signs…"
         aria-label="Search products"
-        maxLength={100}
+        maxLength={MAX_QUERY_LENGTH}
         autoComplete="off"
         className={cn(
           "h-10 w-full rounded-full border-transparent bg-muted pl-10 pr-4 text-sm shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring",

@@ -51,6 +51,7 @@ import { RebuildHeader } from "./rebuild-header";
 const CATEGORY = {
   slug: "flyers",
   name: "Flyers",
+  description: null,
   image: null,
   fromPrice: 29,
   blurb: null,

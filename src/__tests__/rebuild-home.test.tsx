@@ -326,6 +326,7 @@ describe("CategoryNav mega menu and category dropdowns", () => {
   const headerCategories = catalogCategories().map((category) => ({
     slug: category.slug,
     name: category.name,
+    description: category.description,
     image: category.image,
     fromPrice: category.fromPrice,
     blurb: category.blurb,
@@ -333,7 +334,7 @@ describe("CategoryNav mega menu and category dropdowns", () => {
     products: category.products.map((product) => ({
       slug: product.slug,
       name: product.name,
-      description: product.description ?? category.blurb,
+      description: product.description,
       image: product.image ?? category.image,
       fromPrice: product.fromPrice ?? null,
     })),

@@ -1,6 +1,12 @@
 "use client";
 
+import {
+  FUNNEL_EVENTS,
+  type SearchSelectResultType,
+  buildSearchSelectProps,
+} from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
+import { formatCount, fromPriceLabel } from "@/lib/catalog-display";
 import {
   MAX_QUERY_LENGTH,
   type SearchableCategory,
@@ -90,16 +96,42 @@ const ICON_CLASS: Record<string, string> = {
 const FOOTER_ROW_CLASS =
   "flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4";
 
-function fromPriceLabel(value: number | null | undefined): string {
-  if (value == null) return "Price on request";
-  return `from $${value.toLocaleString("en-CA")}`;
-}
-
 function rowHref<
   TProduct extends SearchableProduct,
   TCategory extends SearchableCategory<TProduct>,
 >(row: TypeaheadRow<TProduct, TCategory>): string {
   return row.hit.href;
+}
+
+function selectionFor<
+  TProduct extends SearchableProduct,
+  TCategory extends SearchableCategory<TProduct>,
+>(args: {
+  rows: TypeaheadRow<TProduct, TCategory>[];
+  index: number;
+  seeAllHref: string;
+}): {
+  href: string;
+  resultType: SearchSelectResultType;
+  resultSlug: string | null;
+} {
+  const { rows, index, seeAllHref } = args;
+  const row = rows[index];
+  if (!row || index >= rows.length) {
+    return { href: seeAllHref, resultType: "see_all", resultSlug: null };
+  }
+  if (row.kind === "product") {
+    return {
+      href: rowHref(row),
+      resultType: "product",
+      resultSlug: row.hit.product.slug,
+    };
+  }
+  return {
+    href: rowHref(row),
+    resultType: "category",
+    resultSlug: row.hit.category.slug,
+  };
 }
 
 function nextActiveIndex(
@@ -115,6 +147,14 @@ function nextActiveIndex(
 
 function optionDomId(listboxId: string, index: number): string {
   return `${listboxId}-option-${index}`;
+}
+
+function resolveActiveIndex(
+  open: boolean,
+  index: number,
+  count: number
+): number {
+  return open && index >= 0 && index < count ? index : -1;
 }
 
 type DropdownProps<
@@ -283,7 +323,7 @@ function CategoryOption({ row }: { row: TypeaheadRow }) {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-sm font-medium">{category.name}</span>
         <span className="truncate text-xs text-muted-foreground">
-          {category.blurb ?? `${count} ${count === 1 ? "format" : "formats"}`}
+          {category.blurb ?? formatCount(count)}
         </span>
       </span>
     </>
@@ -340,10 +380,13 @@ export function SearchCombobox<
   const seeAllHref = useMemo(() => searchResultsHref(value), [value]);
   const dropdownOpen = open && trimmed.length > 0;
   const optionCount = rows.length + 1;
+  const activeOption = resolveActiveIndex(
+    dropdownOpen,
+    activeIndex,
+    optionCount
+  );
   const activeId =
-    dropdownOpen && activeIndex >= 0 && activeIndex < optionCount
-      ? optionDomId(listboxId, activeIndex)
-      : undefined;
+    activeOption >= 0 ? optionDomId(listboxId, activeOption) : undefined;
 
   useEffect(() => {
     if (!open) return;
@@ -357,21 +400,19 @@ export function SearchCombobox<
   }, [open]);
 
   function choose(index: number, modified = false) {
-    const isSeeAll = index >= rows.length;
-    const row = rows[index];
-    const href = isSeeAll || !row ? seeAllHref : rowHref(row);
-    const resultType = isSeeAll ? "see_all" : (row?.kind ?? "see_all");
-    const resultSlug =
-      row && !isSeeAll
-        ? row.kind === "product"
-          ? row.hit.product.slug
-          : row.hit.category.slug
-        : null;
-    captureEvent("search select", {
-      query_length: trimmed.length,
-      result_type: resultType,
-      result_slug: resultSlug,
+    const { href, resultType, resultSlug } = selectionFor({
+      rows,
+      index,
+      seeAllHref,
     });
+    captureEvent(
+      FUNNEL_EVENTS.searchSelect,
+      buildSearchSelectProps({
+        queryLength: trimmed.length,
+        resultType,
+        resultSlug,
+      })
+    );
     setOpen(false);
     setActiveIndex(-1);
     if (modified) return;
@@ -399,9 +440,9 @@ export function SearchCombobox<
   }
 
   function onEnterKey(event: KeyboardEvent<HTMLInputElement>) {
-    if (!dropdownOpen || activeIndex < 0 || activeIndex >= optionCount) return;
+    if (!dropdownOpen || activeOption < 0) return;
     event.preventDefault();
-    choose(activeIndex);
+    choose(activeOption);
   }
 
   function onArrowKey(event: KeyboardEvent<HTMLInputElement>) {
@@ -434,11 +475,6 @@ export function SearchCombobox<
     onNavigate?.();
     router.push(href);
   }
-
-  const activeOption =
-    dropdownOpen && activeIndex >= 0 && activeIndex < optionCount
-      ? activeIndex
-      : -1;
 
   return (
     <div

@@ -1,4 +1,5 @@
 import SearchPage, { generateMetadata } from "@/app/(public)/search/page";
+import { SearchResultsView } from "@/components/search/search-results-view";
 import type { CatalogCategory, CatalogProduct } from "@/lib/catalog";
 import {
   cleanup,
@@ -229,6 +230,31 @@ describe("/search results page", () => {
     expect(
       screen.queryByRole("region", { name: "Categories" })
     ).not.toBeInTheDocument();
+  });
+
+  it("resets the filter tab when the query changes on the same route", () => {
+    const { rerender } = render(
+      <SearchResultsView query="flyers" catalog={CATALOG} />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Categories/ }));
+    expect(screen.getByRole("button", { name: /^Categories/ })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(
+      screen.queryByRole("region", { name: "Products" })
+    ).not.toBeInTheDocument();
+
+    rerender(<SearchResultsView query="16pt" catalog={CATALOG} />);
+
+    expect(screen.getByRole("button", { name: /^All/ })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(
+      screen.getByRole("region", { name: "Products" })
+    ).toBeInTheDocument();
   });
 
   it("shows an inline hint when a section has no matches", async () => {

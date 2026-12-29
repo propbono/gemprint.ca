@@ -51,6 +51,7 @@ describe("MobileMenu search", () => {
           {
             slug: "flyers",
             name: "Flyers",
+            description: null,
             image: null,
             fromPrice: 29,
             blurb: "Full colour, single or double sided",

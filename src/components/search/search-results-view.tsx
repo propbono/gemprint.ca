@@ -2,6 +2,7 @@
 
 import { SearchCombobox } from "@/components/rebuild-header/search-combobox";
 import type { CatalogCategory, CatalogProduct } from "@/lib/catalog";
+import { formatCount, fromPriceLabel } from "@/lib/catalog-display";
 import {
   type CategorySearchHit,
   type ProductSearchHit,
@@ -29,16 +30,6 @@ const TABS: { id: SearchTab; label: string }[] = [
   { id: "products", label: "Products" },
   { id: "categories", label: "Categories" },
 ];
-
-function fromPriceLabel(value: number | null | undefined): string {
-  return value == null
-    ? "Price on request"
-    : `from $${value.toLocaleString("en-CA")}`;
-}
-
-function formatCount(count: number): string {
-  return `${count} ${count === 1 ? "format" : "formats"}`;
-}
 
 function plural(count: number, singular: string, pluralForm: string): string {
   return `${count} ${count === 1 ? singular : pluralForm}`;
@@ -306,8 +297,17 @@ export function SearchResultsView({
   query: string;
   catalog: CatalogCategory[];
 }) {
-  const [tab, setTab] = useState<SearchTab>("all");
   const echoQuery = capQuery(query);
+  const [tabState, setTabState] = useState<{
+    query: string;
+    tab: SearchTab;
+  }>({ query: echoQuery, tab: "all" });
+  if (tabState.query !== echoQuery) {
+    setTabState({ query: echoQuery, tab: "all" });
+  }
+  const tab = tabState.query === echoQuery ? tabState.tab : "all";
+  const setTab = (next: SearchTab) =>
+    setTabState({ query: echoQuery, tab: next });
   const results = useMemo(
     () => searchCatalog<CatalogProduct, CatalogCategory>(catalog, echoQuery),
     [catalog, echoQuery]
