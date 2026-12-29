@@ -49,14 +49,8 @@ export const getActiveProductBySlug = cache(
 const STAGING_DB_NOT_CONFIGURED_MARKER = "staging-db-not-configured";
 
 /**
- * Shared failure policy for the catalogue reads: log and degrade to
- * `[]`/`null` so the public site still builds and serves without a database.
- * When `strict` is set (the cached storefront pages pass it) and a real
- * `DATABASE_URI` is configured, the error is rethrown at request time — Next
- * then keeps serving the previous cached (good) render and retries, rather
- * than caching an empty catalogue for the whole revalidate window. During a
- * production build (and with the staging not-configured sentinel) there is no
- * previous render to preserve, so degrade instead of failing the deploy.
+ * Shared failure policy for catalogue reads: log and degrade to `[]`/`null`.
+ * `strict` rethrows at request time so cached pages keep serving; builds degrade.
  */
 function degradeOrRethrow(error: unknown, strict: boolean): void {
   const databaseUri = process.env.DATABASE_URI;

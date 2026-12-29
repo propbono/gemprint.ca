@@ -1,12 +1,4 @@
-/**
- * Client-side parser for the product configurator's `?config=<JSON>` seed.
- *
- * Links that deep-link into a specific configuration (cart "edit" and the home
- * QuickQuote "Start this order" link) encode option ids and quantity as a JSON
- * query param. The product page itself no longer reads `?config=` on the
- * server so it stays ISR-cacheable; the client wrapper parses the seed after
- * hydration instead, while still accepting the legacy JSON shape.
- */
+/** Parses the legacy `?config=<JSON>` product configurator seed. */
 export type ConfigSeed = {
   options?: Record<string, number>;
   quantity?: number | null;

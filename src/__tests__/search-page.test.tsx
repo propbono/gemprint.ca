@@ -92,8 +92,7 @@ async function renderSearchPage(params: {
   const element = await SearchPage({
     searchParams: Promise.resolve(params),
   });
-  // The page streams a shell first and the result index fills in after the
-  // catalogue read resolves; await the Suspense update before asserting.
+  // Wait for the streamed results before asserting.
   await act(async () => {
     render(element);
   });

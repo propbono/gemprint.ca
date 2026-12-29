@@ -9,11 +9,7 @@ export type SearchPageData = {
   results: SearchResults;
 };
 
-/**
- * Client boundary that unwraps the streamed search index/result promise for
- * the results view. `/search` stays dynamic by query, but the catalogue read
- * runs behind a Suspense boundary so the page shell can stream first.
- */
+/** Unwraps the streamed search data promise for the results view. */
 export function SearchResultsStream({
   query,
   data,

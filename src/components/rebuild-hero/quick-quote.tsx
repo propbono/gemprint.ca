@@ -386,8 +386,7 @@ function PriceFooter({
   const price = priceState.status === "ready" ? priceState.price : null;
   return (
     <div className="flex flex-col gap-4 border-t bg-muted/60 p-4 sm:flex-row sm:items-end sm:justify-between md:px-5">
-      {/* Fixed height + always-reserved per-unit line: the footer (and the
-          centred hero grid beside it) must not grow when the price arrives. */}
+      {/* Reserve footer height so the late price cannot shift the hero column. */}
       <div
         aria-live="polite"
         className="flex min-h-[4.25rem] flex-col justify-end"

@@ -8,17 +8,7 @@ import {
   type ProductConfiguratorProps,
 } from "./product-configurator";
 
-/**
- * Client wrapper that applies the optional `?config=<JSON>` seed to the
- * configurator without reading `searchParams` in the server page, keeping the
- * product route statically prerenderable / ISR-cached.
- *
- * The `Suspense` fallback renders the configurator with its default
- * selections (the same tree the server prerenders), so there is no hydration
- * mismatch; once the client knows the URL query, the seeded configurator
- * mounts with the requested option ids/quantity. Invalid or legacy-absent
- * seeds fall back to the defaults.
- */
+/** Applies the client-side `?config=` seed behind Suspense so the page stays ISR. */
 export function ProductConfiguratorWithSeed(props: ProductConfiguratorProps) {
   return (
     <Suspense fallback={<ProductConfigurator {...props} />}>

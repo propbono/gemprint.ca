@@ -5,9 +5,7 @@
  * The kit's prototype product slugs (e.g. `classic-matte`) are NOT catalogue
  * SKUs, so `cardCopy` is keyed by our live Payload product slug instead: the
  * page renders the live catalogue products (with live `fromPrice`) and layers
- * the kit's product photo / description onto each matching SKU. Card links
- * are plain product URLs — no `?config=<JSON>` query is embedded — so the
- * configurator uses its default selections and the product route stays ISR.
+ * the kit's product photo / description onto each matching SKU.
  *
  * Copy for the kit categories is taken verbatim from the kit (category
  * eyebrows, descriptions, feature bands and product card descriptions) — no

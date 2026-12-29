@@ -29,11 +29,8 @@ import { StorefrontLink } from "@/components/storefront-link";
 import { notFound } from "next/navigation";
 import { LuClock, LuFileCheck2, LuMapPin } from "react-icons/lu";
 
-// Product pages are cacheable ISR like the category pages: the optional
-// `?config=` seed is parsed client-side by `ProductConfiguratorWithSeed`
-// (inside a Suspense boundary), so the server render reads no searchParams.
-// Unknown slugs still 404 via notFound() in the page/metadata; Payload edits
-// invalidate the route through `revalidateStorefrontCache()`.
+// ISR: the configurator seed is read client-side, so the server page has no
+// searchParams dependency.
 export const revalidate = 300;
 
 export async function generateStaticParams() {

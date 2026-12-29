@@ -84,8 +84,7 @@ type CategoryInfo = (typeof CATEGORIES)[number];
 
 /**
  * Category page (rebuild kit v2): live Payload catalogue with live `fromPrice`,
- * kit v2 editorial copy/hero banners and plain product links (no `?config=`
- * seeds are embedded, so links stay short and the product route stays ISR).
+ * kit v2 editorial copy/hero banners and plain product links.
  */
 async function StorefrontCategory({
   category,

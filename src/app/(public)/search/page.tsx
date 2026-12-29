@@ -54,12 +54,7 @@ export async function generateMetadata({
   };
 }
 
-/**
- * The result index comes from the live catalogue (Payload), so it is awaited
- * inside a Suspense boundary: the route stays dynamic by `searchParams` (the
- * query and noindex/canonical metadata are per-query) while the shell streams
- * immediately and the results fill in once the catalogue read resolves.
- */
+/** Runs inside Suspense so the shell can stream while the catalogue loads. */
 async function loadSearchPageData(query: string): Promise<SearchPageData> {
   const catalog = await getStorefrontCatalog();
   const index = toSearchIndex(catalog);
