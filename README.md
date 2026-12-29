@@ -688,6 +688,15 @@ deleted.
   60 chars + ellipsis, and repeated params (`?q=a&q=b`) take their first value
   instead of crashing. Choosing a typeahead row emits `search_select` (see
   "Storefront conversion funnel analytics").
+- **Responsive card images.** `scripts/optimize-images.mjs`
+  (`npm run optimize:images`, idempotent) writes `-400.webp` / `-800.webp`
+  variants next to every master under `public/images/products/` and
+  `public/images/categories/`; card, menu, gallery and typeahead `<img>` tags
+  get their `srcSet`/`sizes` from `responsiveImage()` in
+  `src/lib/responsive-image.ts` (hero banners and remote URLs pass through
+  unchanged). `next.config.mjs` caches `/images/:path*` for a week
+  (`public, max-age=604800, stale-while-revalidate=86400`) instead of Next's
+  default `max-age=0`.
 - Prices come from the sparse write-through `product-prices` cache via
   `POST /api/storefront/price` (see "Price catalogue") — both the live quote
   used by the configurator/cart and the "From $X" prices on product, category,

@@ -140,6 +140,21 @@ const nextConfig = {
           { key: "Content-Security-Policy", value: adminCsp() },
         ],
       },
+      {
+        // Card photography and its responsive width variants
+        // (`scripts/optimize-images.mjs`) are static and replaced by new
+        // filenames rather than edited in place; cache them for a week with a
+        // stale-while-revalidate tail instead of Next's default
+        // `max-age=0, must-revalidate` (which revalidated 20+ images on every
+        // repeat view).
+        source: "/images/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=604800, stale-while-revalidate=86400",
+          },
+        ],
+      },
     ];
   },
   async rewrites() {

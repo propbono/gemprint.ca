@@ -1,5 +1,6 @@
 "use client";
 
+import { responsiveImage } from "@/lib/responsive-image";
 import { cn } from "@/utils/cn";
 import { useState } from "react";
 
@@ -38,6 +39,8 @@ export function ProductGallery({
         <img
           key={current}
           src={current}
+          srcSet={responsiveImage(current).srcSet}
+          sizes="(min-width: 1024px) 50vw, 100vw"
           alt={alt}
           width={1024}
           height={1024}
