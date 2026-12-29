@@ -15,7 +15,7 @@ import { cn } from "@/utils/cn";
 import { StorefrontLink } from "@/components/storefront-link";
 import { useState } from "react";
 import { LuArrowRight, LuArrowUpRight } from "react-icons/lu";
-import { SearchPageHeader, SearchPageShell } from "./search-page-chrome";
+import { SearchPageHeader, SearchPageShell } from "./search-page-shell";
 
 /**
  * Dedicated `/search` results page (Option B): no marketing hero — a large
