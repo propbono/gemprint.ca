@@ -1371,24 +1371,15 @@ Create token).
 
 ### Client JS payload
 
-The 2026-12-29 production round-2 audit measured 349–387 KB gz (median ~377 KB
-gz desktop) across 18–22 requests, with a ~330 KB gz target. This round removes
-the 31 KB gz `zod` chunk from the every-route initial graph (zod schemas split
-into their own modules so shared client-imported modules no longer pull zod,
-`CartProvider` imported directly instead of through the `@/components/cart`
-barrel, and the contact form validated with zod-free shared rules in
-`src/components/contact-form/types.ts`) and blocks PostHog's ~10 KB
-gz `dead-clicks-autocapture.js` request (`capture_heatmaps: false` alongside
-`capture_dead_clicks: false`), landing around ~336 KB gz.
-
-The remaining largest client chunks are the vaul/radix header UI (~24 KB gz —
-the header drawer, form, button and toast render on every public route) and
-~26 KB gz of late UI chunks. Lazy-loading the header's vaul/radix UI is
-deferred as a follow-up: deferring UI that mounts on every public route was not
-judged worth the hydration risk this round, and the ~330 KB goal was
-approximate. The zod runtime still ships on the routes that validate with it
-client-side (`/checkout`, account auth/reset forms), which only affects those
-per-route payloads, not the shared initial bundle.
+The round-2 audit measured 349–387 KB gz (median ~377 KB) across 18–22 requests;
+this round lands around ~336 KB gz by removing the 31 KB gz zod chunk from the
+every-route initial bundle (schemas split into dedicated modules, direct
+`CartProvider` import, zod-free client contact rules with server zod validation)
+and blocking PostHog's ~10 KB gz `dead-clicks-autocapture.js` (`capture_heatmaps:
+false`). Remaining large chunks are vaul/radix header UI (~24 KB gz) and late UI
+chunks (~26 KB gz); lazy-loading the header UI is deferred as a follow-up. Zod
+still validates on the routes that use it client-side (`/checkout`, account
+auth/reset forms).
 
 ### Storefront conversion funnel analytics
 

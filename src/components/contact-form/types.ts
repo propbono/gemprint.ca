@@ -55,11 +55,6 @@ export const CONTACT_MESSAGES = {
   honeypotMax: "Invalid submission",
 } as const;
 
-/**
- * Contact form values. Validation lives on the server (`@/lib/contact-schema`)
- * and in the client form's field rules — kept zod-free here so client routes
- * and header prefetches never pull the zod runtime into the browser bundle.
- */
 export type ContactFormData = {
   firstName: string;
   lastName?: string;

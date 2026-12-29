@@ -7,11 +7,7 @@ import {
 } from "@/components/contact-form/types";
 import z from "zod";
 
-/**
- * Server-side contact form validation schema. Kept out of
- * `@/components/contact-form/types` so the client contact form (and the header
- * prefetch of `/contact-us`) does not ship zod in the browser bundle.
- */
+// Server-only schema: the client form uses the zod-free rules in contact-form/types.
 export const formSchema = z.object({
   firstName: z
     .string()
@@ -42,9 +38,7 @@ export const formSchema = z.object({
     .min(1, { message: CONTACT_MESSAGES.messageRequired })
     .max(CONTACT_LIMITS.message, { message: CONTACT_MESSAGES.messageMax }),
   sendCopy: z.boolean().default(false).optional(),
-  // Honeypot field: accepting a bounded value here lets the server action
-  // recognise bot submissions and answer a silent success (no email sent)
-  // instead of surfacing a validation error that tells the bot it was caught.
+  // Honeypot: bounded value lets bots get a silent success.
   requiredInformation: z
     .string()
     .max(CONTACT_LIMITS.honeypot, { message: CONTACT_MESSAGES.honeypotMax })

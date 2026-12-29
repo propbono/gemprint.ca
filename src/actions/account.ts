@@ -256,10 +256,7 @@ export async function loginCustomer(input: unknown): Promise<LoginResult> {
   }
 }
 
-// Sign-out lives in a zod-free server-action module so the header (rendered on
-// every route) does not pull this module's zod schemas into the client bundle.
-// This thin action keeps `logoutCustomer` exported from `@/actions/account`
-// for existing importers.
+// Delegates to the zod-free session action used by the header.
 export async function logoutCustomer(): Promise<void> {
   return logoutCustomerFromSession();
 }
