@@ -34,8 +34,7 @@ describe("revalidateStorefrontCache", () => {
       "/print-products",
       "layout"
     );
-    // Not the root layout: that would also invalidate /about, /faq,
-    // /contact-us and the sitemap on every catalogue edit.
+    // Not the root layout, which would also purge /about, /faq, /contact-us, sitemap.
     expect(mocks.revalidatePath).not.toHaveBeenCalledWith("/", "layout");
   });
 

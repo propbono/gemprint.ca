@@ -49,8 +49,7 @@ export const metadata: Metadata = defaultMetadata;
  * cookie during SSR (`HeaderAccountProvider` fetches `/api/account/me` on the
  * client), so these pages can be served from the CDN / ISR cache. Operator
  * catalogue/pricing edits invalidate the home page and the `/print-products`
- * layout immediately via `revalidateStorefrontCache()` in the Payload hooks;
- * the marketing pages in this shell refresh on their own 5-minute window.
+ * layout immediately; the marketing pages refresh on their own 5-minute window.
  * Routes that read per-request state (`/search` searchParams,
  * cart/checkout/account cookies) stay dynamic on their own.
  */

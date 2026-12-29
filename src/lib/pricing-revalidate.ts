@@ -1,12 +1,7 @@
 /**
- * Which `Pricing` global updates actually change what the storefront renders.
- *
- * The nightly SinaLite price refresh rewrites the global several times a night
- * with bookkeeping only (`lastPriceRefreshAt`, `lastPriceRefreshSummary`,
- * `priceRefreshCursor`, `priceFromCursor`) while it batches through the
- * catalogue. Those writes do not change any storefront-facing price or
- * shipping setting, so the `afterChange` hook skips the cache invalidation for
- * them instead of purging the cached storefront pages on every batch.
+ * Fields of the `Pricing` global the storefront renders. The nightly price
+ * refresh rewrites the global with bookkeeping only (timestamp, summary,
+ * cursors), so `afterChange` skips revalidation for those writes.
  */
 export const PRICING_STOREFRONT_FIELDS = [
   "defaultMarkup",
@@ -20,11 +15,7 @@ export const PRICING_STOREFRONT_FIELDS = [
 
 type PricingDoc = Record<string, unknown> | null | undefined;
 
-/**
- * True when a storefront-facing field changed (or when there is no previous
- * document to compare against, e.g. the first save) — false for bookkeeping-only
- * writes such as the nightly refresh cursors and timestamp.
- */
+/** True when a storefront-facing field changed (or on the first save). */
 export function pricingAffectsStorefront(
   previousDoc: PricingDoc,
   doc: PricingDoc
