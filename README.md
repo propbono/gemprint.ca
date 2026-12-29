@@ -909,10 +909,12 @@ domain and never touches this server. There is no Stripe catalogue: the server
 creates one `mode: "payment"` Checkout Session per order with per-line
 `price_data` built entirely from the server-computed order totals (`product` +
 options as the line name, the quantity + options as the description, and the
-server's line total as a quantity-1 line). A non-zero shipping total adds a
-"Delivery" line and a non-zero tax total adds an "HST (13%)" line; a non-zero
-order-level discount is applied as a one-time `amount_off` coupon, so the net
-of the Checkout line items always equals `order.totals.total`. Stripe
+server's line total as a quantity-1 line). A non-zero summed design fee
+(`items[].designFee`, kept separate from the print `lineTotal`) adds a
+"Design service" line, a non-zero shipping total adds a "Delivery" line and a
+non-zero tax total adds an "HST (13%)" line; a non-zero order-level discount
+is applied as a one-time `amount_off` coupon, so the net of the Checkout line
+items always equals `order.totals.total`. Stripe
 **Automatic Tax is disabled** (`automatic_tax: { enabled: false }`) because the
 server already adds the HST line item — leaving it on would add a second 13%.
 The session carries `metadata.orderId` / `metadata.orderNumber` /

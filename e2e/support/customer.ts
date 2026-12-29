@@ -127,12 +127,24 @@ export async function fillCheckoutAddress(
 
 /**
  * Full happy-path checkout up to the payment step: add a product, attach the
- * PDF and place the order. Returns after the payment-method step is visible.
+ * PDF (or choose "Design it for me") and place the order. Returns after the
+ * payment-method step is visible.
  */
-export async function checkoutToPaymentStep(page: Page): Promise<void> {
+export async function checkoutToPaymentStep(
+  page: Page,
+  options: { artwork?: "attach" | "design" } = {}
+): Promise<void> {
+  const artwork = options.artwork ?? "attach";
   await openFirstProduct(page);
+  if (artwork === "design") {
+    await page.getByTestId("artwork-option-design").click();
+  }
   await addToCart(page);
-  await attachArtwork(page);
+  if (artwork === "attach") {
+    await attachArtwork(page);
+  } else {
+    await page.goto("/cart");
+  }
   await page.getByRole("link", { name: "Checkout" }).click();
   await expect(
     page.getByRole("button", { name: "Continue to payment" })

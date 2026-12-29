@@ -118,6 +118,7 @@ function toPaymentOrder(order: Order): PaymentOrder {
             : `Quantity ${quantity}`,
         quantity,
         lineTotal: item.lineTotal ?? 0,
+        designFee: item.designFee ?? 0,
       };
     }),
   };
