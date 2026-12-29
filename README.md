@@ -745,8 +745,9 @@ deleted.
   pathname, so the route-change effect alone would miss it), so the
   `/account` sign-in/out flows update the header menu immediately. The same
   signal is mirrored to `localStorage` (and the provider also re-reads on
-  `visibilitychange` → visible and `pageshow`), so a sign-in/out in one tab
-  updates the header in the customer's other open tabs too.
+  `visibilitychange` → visible and on a bfcache `pageshow` restore), so a
+  sign-in/out in one tab updates the header in the customer's other open tabs
+  too.
   Operator edits in Payload admin invalidate the cached pages immediately via
   `revalidateStorefrontCache()` in the `Products`, `ProductCategories` and
   `Pricing` hooks. The invalidation is scoped to the catalogue surfaces — the
