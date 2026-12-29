@@ -21,6 +21,8 @@ import {
   typeaheadRows,
 } from "@/lib/search";
 import { cn } from "@/utils/cn";
+import { useCancellablePrefetch } from "@/hooks/use-cancellable-prefetch";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -96,6 +98,9 @@ const ICON_CLASS: Record<string, string> = {
 
 const FOOTER_ROW_CLASS =
   "flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4";
+
+/** Quiet period before the typed query drives results, rows and prefetching. */
+export const SEARCH_DEBOUNCE_MS = 150;
 
 function rowHref<
   TProduct extends SearchableProduct,
@@ -361,27 +366,48 @@ export function SearchCombobox<
   const [value, setValue] = useState(echoedQuery);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const debouncedValue = useDebouncedValue(value, SEARCH_DEBOUNCE_MS);
+  const querySettled = debouncedValue === value;
 
   // Echo the URL query into the field (changes on client-side navigation).
   useEffect(() => {
     setValue(echoedQuery);
   }, [echoedQuery]);
 
+  // A settled query invalidates the previous row selection so keyboard nav
+  // starts from a clean slate for the new result list.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the active row whenever the settled query changes.
+  useEffect(() => {
+    setActiveIndex(-1);
+  }, [debouncedValue]);
+
   useEffect(() => {
     if (focusOnMount) inputRef.current?.focus();
   }, [focusOnMount]);
 
   const results = useMemo(
-    () => searchCatalog(categories, value),
-    [categories, value]
+    () => searchCatalog(categories, debouncedValue),
+    [categories, debouncedValue]
   );
   const rows = useMemo(
     () => typeaheadRows(results, TYPEAHEAD_LIMIT),
     [results]
   );
-  const trimmed = value.trim();
-  const seeAllHref = useMemo(() => searchResultsHref(value), [value]);
-  const dropdownOpen = open && trimmed.length > 0;
+  const trimmed = debouncedValue.trim();
+  const seeAllHref = useMemo(
+    () => searchResultsHref(debouncedValue),
+    [debouncedValue]
+  );
+  const dropdownOpen = open && querySettled && trimmed.length > 0;
+
+  // Once typing pauses, warm at most one result route (the top match). Rows
+  // themselves stay `prefetch={false}` so keystrokes never trigger per-link
+  // prefetches, and a new keystroke before the pause cancels this one.
+  const topResultHref = rows.length > 0 ? rowHref(rows[0]) : null;
+  useCancellablePrefetch(dropdownOpen ? topResultHref : null, (href) => {
+    router.prefetch?.(href);
+  });
+
   const optionCount = rows.length + 1;
   const activeOption = resolveActiveIndex(
     dropdownOpen,
@@ -443,13 +469,13 @@ export function SearchCombobox<
   }
 
   function onEnterKey(event: KeyboardEvent<HTMLInputElement>) {
-    if (!dropdownOpen || activeOption < 0) return;
+    if (!dropdownOpen || activeOption < 0 || !querySettled) return;
     event.preventDefault();
     choose(activeOption);
   }
 
   function onArrowKey(event: KeyboardEvent<HTMLInputElement>) {
-    if (!trimmed) return;
+    if (!(trimmed && querySettled)) return;
     event.preventDefault();
     const delta = event.key === "ArrowDown" ? 1 : -1;
     if (!open) {

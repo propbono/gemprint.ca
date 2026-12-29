@@ -1,14 +1,15 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
+  prefetch: vi.fn(),
   captureEvent: vi.fn(),
   urlQuery: "",
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mocks.push }),
+  useRouter: () => ({ push: mocks.push, prefetch: mocks.prefetch }),
   useSearchParams: () =>
     new URLSearchParams(mocks.urlQuery ? `q=${mocks.urlQuery}` : ""),
 }));
@@ -17,7 +18,7 @@ vi.mock("@/lib/capture", () => ({
   captureEvent: mocks.captureEvent,
 }));
 
-import { SearchCombobox } from "./search-combobox";
+import { SEARCH_DEBOUNCE_MS, SearchCombobox } from "./search-combobox";
 
 type TestProduct = {
   slug: string;
@@ -92,6 +93,18 @@ function combobox(): HTMLInputElement {
   }) as HTMLInputElement;
 }
 
+function typeQuery(
+  input: HTMLInputElement,
+  value: string,
+  settle = true
+): void {
+  fireEvent.change(input, { target: { value } });
+  if (!settle) return;
+  act(() => {
+    vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+  });
+}
+
 function focusOut(target: Element, relatedTarget: Element | null) {
   const event = new FocusEvent("focusout", {
     bubbles: true,
@@ -106,8 +119,14 @@ function focusOut(target: Element, relatedTarget: Element | null) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   vi.clearAllMocks();
   mocks.urlQuery = "";
+});
+
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
 });
 
 describe("SearchCombobox basics", () => {
@@ -156,7 +175,7 @@ describe("SearchCombobox basics", () => {
 describe("SearchCombobox typeahead dropdown", () => {
   it("opens on typing and lists matched products with name, category and from-price", () => {
     renderCombobox();
-    fireEvent.change(combobox(), { target: { value: "16pt" } });
+    typeQuery(combobox(), "16pt");
 
     expect(combobox()).toHaveAttribute("aria-expanded", "true");
     const options = screen.getAllByRole("option");
@@ -179,7 +198,7 @@ describe("SearchCombobox typeahead dropdown", () => {
 
   it("lists products before categories, capped at six rows plus see-all", () => {
     renderCombobox();
-    fireEvent.change(combobox(), { target: { value: "gloss" } });
+    typeQuery(combobox(), "gloss");
     let options = screen.getAllByRole("option");
     // Flyers 100lb Gloss Text (product) → Business Cards (category via blurb) → see-all.
     expect(options[0]).toHaveTextContent("Flyers 100lb Gloss Text");
@@ -188,7 +207,7 @@ describe("SearchCombobox typeahead dropdown", () => {
 
     // "cards" matches 3 products + Business Cards category + Flyers category?
     // (only categories whose text matches) — total rows must stay capped.
-    fireEvent.change(combobox(), { target: { value: "cards" } });
+    typeQuery(combobox(), "cards");
     options = screen.getAllByRole("option");
     expect(options.length).toBeLessThanOrEqual(7);
     const seeAll = options[options.length - 1];
@@ -197,7 +216,7 @@ describe("SearchCombobox typeahead dropdown", () => {
 
   it("shows an inline empty message plus the see-all row for an unmatched query", () => {
     renderCombobox();
-    fireEvent.change(combobox(), { target: { value: "zzzz" } });
+    typeQuery(combobox(), "zzzz");
 
     expect(screen.getByRole("status")).toHaveTextContent(
       "No products match “zzzz”."
@@ -211,7 +230,7 @@ describe("SearchCombobox typeahead dropdown", () => {
   it("navigates with arrow keys and Enter on the active row", () => {
     renderCombobox();
     const input = combobox();
-    fireEvent.change(input, { target: { value: "16pt" } });
+    typeQuery(input, "16pt");
     const options = screen.getAllByRole("option");
 
     fireEvent.keyDown(input, { key: "ArrowDown" });
@@ -242,7 +261,7 @@ describe("SearchCombobox typeahead dropdown", () => {
   it("wraps keyboard navigation from last row to first and back", () => {
     renderCombobox();
     const input = combobox();
-    fireEvent.change(input, { target: { value: "16pt" } });
+    typeQuery(input, "16pt");
     const options = screen.getAllByRole("option");
 
     fireEvent.keyDown(input, { key: "ArrowUp" });
@@ -257,7 +276,7 @@ describe("SearchCombobox typeahead dropdown", () => {
   it("opens the dropdown on ArrowDown when a query is already present", () => {
     renderCombobox();
     const input = combobox();
-    fireEvent.change(input, { target: { value: "flyers" } });
+    typeQuery(input, "flyers");
     fireEvent.keyDown(input, { key: "Escape" });
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
@@ -268,7 +287,7 @@ describe("SearchCombobox typeahead dropdown", () => {
 
   it("navigates on click of a product row", () => {
     renderCombobox();
-    fireEvent.change(combobox(), { target: { value: "flyers 100lb" } });
+    typeQuery(combobox(), "flyers 100lb");
     const options = screen.getAllByRole("option");
     fireEvent.click(options[1]);
     expect(mocks.push).toHaveBeenCalledWith(
@@ -284,7 +303,7 @@ describe("SearchCombobox typeahead dropdown", () => {
     const onEscape = vi.fn();
     renderCombobox({ onEscape });
     const input = combobox();
-    fireEvent.change(input, { target: { value: "flyers" } });
+    typeQuery(input, "flyers");
     expect(screen.getByRole("listbox")).toBeInTheDocument();
 
     fireEvent.keyDown(input, { key: "Escape" });
@@ -297,7 +316,7 @@ describe("SearchCombobox typeahead dropdown", () => {
 
   it("closes when clicking outside", () => {
     renderCombobox();
-    fireEvent.change(combobox(), { target: { value: "flyers" } });
+    typeQuery(combobox(), "flyers");
     expect(screen.getByRole("listbox")).toBeInTheDocument();
 
     fireEvent.mouseDown(document.body);
@@ -307,7 +326,7 @@ describe("SearchCombobox typeahead dropdown", () => {
   it("closes when focus moves outside the combobox", () => {
     renderCombobox();
     const input = combobox();
-    fireEvent.change(input, { target: { value: "flyers" } });
+    typeQuery(input, "flyers");
     expect(screen.getByRole("listbox")).toBeInTheDocument();
 
     focusOut(input, document.body);
@@ -317,7 +336,7 @@ describe("SearchCombobox typeahead dropdown", () => {
   it("stays open when focus moves to a row inside the combobox", () => {
     renderCombobox();
     const input = combobox();
-    fireEvent.change(input, { target: { value: "flyers" } });
+    typeQuery(input, "flyers");
     const options = screen.getAllByRole("option");
 
     focusOut(input, options[0]);
@@ -326,7 +345,7 @@ describe("SearchCombobox typeahead dropdown", () => {
 
   it("keeps native link behaviour for modified clicks", () => {
     renderCombobox();
-    fireEvent.change(combobox(), { target: { value: "flyers 100lb" } });
+    typeQuery(combobox(), "flyers 100lb");
     const options = screen.getAllByRole("option");
     const event = new MouseEvent("click", {
       bubbles: true,
@@ -348,7 +367,7 @@ describe("SearchCombobox submit path", () => {
     const onNavigate = vi.fn();
     renderCombobox({ onNavigate });
     const input = combobox();
-    fireEvent.change(input, { target: { value: "  business cards " } });
+    typeQuery(input, "  business cards ", false);
 
     fireEvent.submit(input.closest("form") as HTMLFormElement);
 
@@ -359,7 +378,7 @@ describe("SearchCombobox submit path", () => {
   it("navigates to the see-all row with the keyboard", () => {
     renderCombobox();
     const input = combobox();
-    fireEvent.change(input, { target: { value: "zzzz" } });
+    typeQuery(input, "zzzz");
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(mocks.push).toHaveBeenCalledWith("/search?q=zzzz");
@@ -367,5 +386,104 @@ describe("SearchCombobox submit path", () => {
       query_length: 4,
       result_type: "see_all",
     });
+  });
+});
+
+describe("SearchCombobox debounce and cancellation", () => {
+  it("collapses rapid typing into one settled match list and one result prefetch", () => {
+    renderCombobox();
+    const input = combobox();
+
+    for (const query of [
+      "b",
+      "bu",
+      "bus",
+      "busi",
+      "busin",
+      "busines",
+      "business",
+    ]) {
+      fireEvent.change(input, { target: { value: query } });
+      act(() => {
+        vi.advanceTimersByTime(30);
+      });
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(mocks.prefetch).not.toHaveBeenCalled();
+    }
+
+    // 30 ms already elapsed since the last keystroke.
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS - 30);
+    });
+
+    const options = screen.getAllByRole("option");
+    expect(options[0]).toHaveTextContent("Business Cards 16pt + AQ");
+    expect(options[options.length - 1]).toHaveTextContent(
+      "See all results for “business”"
+    );
+    expect(options[options.length - 1]).toHaveAttribute(
+      "href",
+      "/search?q=business"
+    );
+    expect(mocks.prefetch).toHaveBeenCalledTimes(1);
+    expect(mocks.prefetch).toHaveBeenCalledWith(
+      "/print-products/business-cards/business-cards-16pt-aq"
+    );
+  });
+
+  it("cancels a pending update when another keystroke arrives", () => {
+    renderCombobox();
+    const input = combobox();
+
+    fireEvent.change(input, { target: { value: "fl" } });
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS - 10);
+    });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: "flyers" } });
+    // Past the first keystroke's original deadline: "fl" must never render.
+    act(() => {
+      vi.advanceTimersByTime(20);
+    });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(mocks.prefetch).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS - 20);
+    });
+    const options = screen.getAllByRole("option");
+    expect(options[options.length - 1]).toHaveTextContent(
+      "See all results for “flyers”"
+    );
+    expect(mocks.prefetch).toHaveBeenCalledTimes(1);
+    expect(mocks.prefetch).toHaveBeenCalledWith(
+      "/print-products/flyers/flyers-100lb-gloss-text"
+    );
+  });
+
+  it("resets the active option when a new query settles", () => {
+    renderCombobox();
+    const input = combobox();
+
+    typeQuery(input, "16pt");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(input).toHaveAttribute("aria-activedescendant");
+
+    typeQuery(input, "flyers");
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+    const options = screen.getAllByRole("option");
+    expect(options.every((option) => option.ariaSelected !== "true")).toBe(
+      true
+    );
+  });
+
+  it("submits the latest keystroke to /search even before the debounce settles", () => {
+    renderCombobox();
+    const input = combobox();
+
+    typeQuery(input, "business cards", false);
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    expect(mocks.push).toHaveBeenCalledWith("/search?q=business%20cards");
   });
 });
