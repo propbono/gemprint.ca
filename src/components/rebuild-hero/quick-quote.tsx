@@ -68,7 +68,7 @@ function seededPriceState(
   optionIds: number[],
   quantity: number | null
 ): PriceState | null {
-  if (!initialQuote) return null;
+  if (!initialQuote || initialQuote.price == null) return null;
   if (!product) return null;
   if (quantity == null) return null;
   const optionKey = optionIds.join(",");

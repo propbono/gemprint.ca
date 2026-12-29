@@ -28,7 +28,7 @@ export async function getQuickQuoteInitialQuote(
       quantity: selection.quantity,
       pricing: await getPricing(true),
     });
-    if (!result.ok) return null;
+    if (!result.ok || result.price == null) return null;
     return {
       productId: first.product.id,
       quantity: selection.quantity,

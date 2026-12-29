@@ -365,7 +365,7 @@ describe("QuickQuote (instant price widget)", () => {
     expect(html).not.toContain("Updating…");
   });
 
-  it("renders a server-provided on-request default price immediately", () => {
+  it("ignores a null server price and falls back to the client quote fetch", async () => {
     const products = quickQuoteProducts();
     const selection = quickQuoteDefaultSelection(products[0]);
     render(
@@ -380,8 +380,8 @@ describe("QuickQuote (instant price widget)", () => {
       />
     );
 
-    expect(screen.getByText("Price on request")).toBeInTheDocument();
-    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(await screen.findByText("$49.50")).toBeInTheDocument();
+    expect(globalThis.fetch).toHaveBeenCalled();
   });
 
   it("preloads the desktop-only hero photo behind a media query and keeps the img lazy", () => {

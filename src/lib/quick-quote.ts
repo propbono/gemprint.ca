@@ -31,8 +31,9 @@ export function quickQuoteDefaultSelection(
 
 /**
  * Server-rendered default quote for the widget's first product. `optionKey` is
- * the joined option ids the client uses to trust the seeded price; `price`
- * may be `null` (SinaLite returned no price → "Price on request").
+ * the joined option ids the client uses to trust the seeded price. A quote
+ * that could not be priced on the server is not seeded (the helper returns
+ * `null`), so the client falls back to its own fetch/retry path.
  */
 export type QuickQuoteInitialQuote = {
   productId: number;

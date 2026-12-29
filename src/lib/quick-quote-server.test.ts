@@ -84,6 +84,17 @@ describe("getQuickQuoteInitialQuote", () => {
     expect(resolveCombinationRetailPrice).not.toHaveBeenCalled();
   });
 
+  it("returns null when SinaLite cannot price the default combination", async () => {
+    vi.mocked(resolveCombinationRetailPrice).mockResolvedValueOnce({
+      price: null,
+      source: null,
+    });
+
+    await expect(
+      getQuickQuoteInitialQuote([quickQuoteProduct()])
+    ).resolves.toBeNull();
+  });
+
   it("returns null when the quote service throws so the page still renders", async () => {
     vi.mocked(resolveCombinationRetailPrice).mockRejectedValueOnce(
       new Error("upstream down")

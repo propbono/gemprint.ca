@@ -1,5 +1,6 @@
 import type { CollectionConfig } from "payload";
 import { isAdminOrOperator } from "../payload/access";
+import { revalidateStorefrontCache } from "../lib/storefront-revalidate";
 
 /**
  * SinaLite price cache, one sparse row per (product × option combination) that
@@ -20,6 +21,44 @@ import { isAdminOrOperator } from "../payload/access";
  * Access is admin/operator only; the storefront/admin readers use the local API
  * with `overrideAccess: true` in a later slice.
  */
+type PriceRowPriceFields = {
+  priceOverride?: number | null;
+  manuallyEdited?: boolean | null;
+};
+
+function priceFields(value: unknown): PriceRowPriceFields {
+  return value && typeof value === "object"
+    ? (value as PriceRowPriceFields)
+    : {};
+}
+
+function shouldRevalidatePriceChange({
+  doc,
+  previousDoc,
+  req,
+}: {
+  doc?: unknown;
+  previousDoc?: unknown;
+  req?: unknown;
+}): boolean {
+  if (doc === undefined && previousDoc === undefined && req === undefined) {
+    return true;
+  }
+  const next = priceFields(doc);
+  const previous = priceFields(previousDoc);
+  if ((next.priceOverride ?? null) !== (previous.priceOverride ?? null)) {
+    return true;
+  }
+  if ((next.manuallyEdited ?? false) !== (previous.manuallyEdited ?? false)) {
+    return true;
+  }
+  const user =
+    req && typeof req === "object"
+      ? (req as { user?: unknown }).user
+      : undefined;
+  return user != null;
+}
+
 export const ProductPrices: CollectionConfig = {
   slug: "product-prices",
   labels: {
@@ -44,6 +83,20 @@ export const ProductPrices: CollectionConfig = {
     delete: isAdminOrOperator,
   },
   hooks: {
+    afterChange: [
+      async ({ doc, previousDoc, req }) => {
+        if (shouldRevalidatePriceChange({ doc, previousDoc, req })) {
+          await revalidateStorefrontCache();
+        }
+      },
+    ],
+    afterDelete: [
+      async ({ doc, req }) => {
+        if (shouldRevalidatePriceChange({ doc, previousDoc: undefined, req })) {
+          await revalidateStorefrontCache();
+        }
+      },
+    ],
     beforeChange: [
       ({ data, originalDoc }) => {
         const priceOverride =
