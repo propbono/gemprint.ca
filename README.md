@@ -673,7 +673,11 @@ deleted.
   plus a `See all results for “…”` row to `/search?q=…`. Arrow keys move the
   active row, Enter opens it (or submits to `/search?q=…` with no active row),
   Escape or moving focus out of the field closes the dropdown, and
-  Cmd/Ctrl/Shift-click keeps native new-tab link behaviour. One pure matcher
+  Cmd/Ctrl/Shift-click keeps native new-tab link behaviour. The `/search`
+  page matches on the server from a slim search index (`toSearchIndex` — only
+  the fields search reads, no price option groups), the first result row loads
+  eagerly and the first product image is the route's high-priority LCP
+  candidate. One pure matcher
   (`src/lib/search.ts`) serves the page and the typeahead: trim/lowercase/
   collapse whitespace, token AND-match over product name + description +
   category name and category name + description + blurb, ranked name-prefix >
@@ -1366,6 +1370,14 @@ URL's `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` and
 - `gemprint:attribution:session` — the current session's most recent tagged
   touch, updated whenever a newer tagged URL is opened and kept for 30
   minutes before falling back to the first-touch record.
+
+**Lazy, once-only PostHog client.** `posthog-js` (~79 KB gz) is not in the
+initial JS bundle: `src/lib/posthog-client.ts` dynamic-imports it on the first
+`getPostHog()` call (the provider waits for the page to go idle; the footer,
+posthog button and `captureEvent` queue their capture until the client is
+ready), calls `posthog.init` exactly once (no duplicate-init warning), and
+disables features this storefront does not use (`disable_surveys`,
+`capture_dead_clicks`) which would otherwise pull extra remote scripts.
 
 Absent/empty params are omitted. Every funnel event above and each `$pageview`
 carry the stored values as top-level properties (`utm_source`, `utm_medium`,

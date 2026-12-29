@@ -16,7 +16,7 @@ import "../globals.css";
 import { defaultMetadata } from "../metadata";
 
 const ubuntu = Ubuntu({
-  weight: ["300", "400", "500", "700"],
+  weight: ["400", "500", "700"],
   display: "swap",
   style: "normal",
   subsets: ["latin"],
