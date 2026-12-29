@@ -1,7 +1,7 @@
 "use client";
 
 import { logoutCustomer } from "@/actions/account";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { LuChevronDown, LuUser } from "react-icons/lu";
@@ -101,15 +101,14 @@ export function AccountMenu({
           >
             {signedIn ? (
               <>
-                <Link
+                <StorefrontLink
                   href="/account"
-                  prefetch={false}
                   role="menuitem"
                   onClick={() => setOpen(false)}
                   className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted"
                 >
                   My account &amp; orders
-                </Link>
+                </StorefrontLink>
                 <button
                   type="button"
                   role="menuitem"
@@ -121,15 +120,14 @@ export function AccountMenu({
                 </button>
               </>
             ) : (
-              <Link
+              <StorefrontLink
                 href="/account"
-                prefetch={false}
                 role="menuitem"
                 onClick={() => setOpen(false)}
                 className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted"
               >
                 Sign in / Create account
-              </Link>
+              </StorefrontLink>
             )}
           </div>
         </>

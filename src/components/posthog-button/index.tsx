@@ -1,6 +1,6 @@
 "use client";
 import { captureEvent } from "@/lib/capture";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { Button, type ButtonProps } from "../ui";
 
 type PostHogEvent = "contact us click" | "see the products click";
@@ -19,9 +19,7 @@ export const PostHogButton = ({
 }: PostHogButtonProps) => {
   return (
     <Button {...rest} asChild onClick={() => captureEvent(eventName)}>
-      <Link prefetch={false} href={url}>
-        {text}
-      </Link>
+      <StorefrontLink href={url}>{text}</StorefrontLink>
     </Button>
   );
 };

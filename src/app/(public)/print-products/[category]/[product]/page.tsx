@@ -26,7 +26,7 @@ import type { Product } from "@/payload-types";
 import { FAQ_ITEMS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { notFound } from "next/navigation";
 import { LuClock, LuFileCheck2, LuMapPin } from "react-icons/lu";
 
@@ -323,33 +323,31 @@ export default async function ProductPage({
         <nav aria-label="Breadcrumb">
           <ol className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
             <li>
-              <Link className="hover:text-foreground" href="/" prefetch={false}>
+              <StorefrontLink className="hover:text-foreground" href="/">
                 Home
-              </Link>
+              </StorefrontLink>
             </li>
             <li aria-hidden="true" className="text-muted-foreground/60">
               /
             </li>
             <li>
-              <Link
+              <StorefrontLink
                 className="hover:text-foreground"
                 href="/print-products"
-                prefetch={false}
               >
                 Print Products
-              </Link>
+              </StorefrontLink>
             </li>
             <li aria-hidden="true" className="text-muted-foreground/60">
               /
             </li>
             <li>
-              <Link
+              <StorefrontLink
                 className="hover:text-foreground"
                 href={`/print-products/${category}`}
-                prefetch={false}
               >
                 {categoryName}
-              </Link>
+              </StorefrontLink>
             </li>
             <li aria-hidden="true" className="text-muted-foreground/60">
               /

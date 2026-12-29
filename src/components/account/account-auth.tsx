@@ -15,7 +15,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { useToast } from "@/components/ui/use-toast";
 import { notifyAccountChanged } from "@/lib/account-events";
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -237,13 +237,12 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
               )}
             />
             <div className="flex justify-end">
-              <Link
-                prefetch={false}
+              <StorefrontLink
                 href="/account/forgot-password"
                 className="text-sm font-medium text-muted-foreground underline decoration-primary decoration-2 underline-offset-4 hover:text-foreground"
               >
                 Forgot password?
-              </Link>
+              </StorefrontLink>
             </div>
             <Button type="submit" pending={busy} pendingLabel="Signing in…">
               Sign in

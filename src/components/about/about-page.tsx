@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { TESTIMONIALS } from "@/utils/constants";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import {
   LuArrowRight,
   LuCheck,
@@ -73,15 +73,15 @@ export function AboutPage() {
           </p>
           <div className="flex flex-wrap gap-3">
             <Button asChild className="h-11 gap-2 font-bold">
-              <Link href="/print-products" prefetch={false}>
+              <StorefrontLink href="/print-products">
                 Explore print products{" "}
                 <LuArrowRight className="size-4" aria-hidden="true" />
-              </Link>
+              </StorefrontLink>
             </Button>
             <Button asChild variant="outline" className="h-11">
-              <Link href="/contact-us" prefetch={false}>
+              <StorefrontLink href="/contact-us">
                 Talk to our team
-              </Link>
+              </StorefrontLink>
             </Button>
           </div>
           <ul
@@ -249,10 +249,10 @@ export function AboutPage() {
             </p>
           </div>
           <Button asChild className="h-11 shrink-0 gap-2 font-bold">
-            <Link href="/print-products" prefetch={false}>
+            <StorefrontLink href="/print-products">
               Browse print products{" "}
               <LuArrowRight className="size-4" aria-hidden="true" />
-            </Link>
+            </StorefrontLink>
           </Button>
         </div>
       </section>

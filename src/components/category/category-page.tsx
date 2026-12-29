@@ -2,7 +2,7 @@ import { ShopByProduct } from "@/components/rebuild-hero/shop-by-product";
 import { Button } from "@/components/ui/button";
 import type { CatalogCategory } from "@/lib/catalog";
 import { responsiveImage } from "@/lib/responsive-image";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { LuArrowRight, LuCheck, LuClock, LuMapPin } from "react-icons/lu";
 
 export type CategoryPageCard = {
@@ -56,25 +56,23 @@ export function CategoryPage({
         <nav aria-label="Breadcrumb">
           <ol className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
             <li>
-              <Link
+              <StorefrontLink
                 className="transition-colors hover:text-foreground"
                 href="/"
-                prefetch={false}
               >
                 Home
-              </Link>
+              </StorefrontLink>
             </li>
             <li aria-hidden="true" className="text-muted-foreground/60">
               /
             </li>
             <li>
-              <Link
+              <StorefrontLink
                 className="transition-colors hover:text-foreground"
                 href="/print-products"
-                prefetch={false}
               >
                 Print products
-              </Link>
+              </StorefrontLink>
             </li>
             <li aria-hidden="true" className="text-muted-foreground/60">
               /
@@ -106,9 +104,9 @@ export function CategoryPage({
                 </a>
               </Button>
               <Button asChild variant="outline" className="h-11">
-                <Link href="/contact-us" prefetch={false}>
+                <StorefrontLink href="/contact-us">
                   Request a custom quote
-                </Link>
+                </StorefrontLink>
               </Button>
             </div>
             <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
@@ -159,9 +157,8 @@ export function CategoryPage({
             <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {cards.map((card) => (
                 <li key={card.key}>
-                  <Link
+                  <StorefrontLink
                     href={card.href}
-                    prefetch={false}
                     className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                   >
                     <div className="relative aspect-[4/3] overflow-hidden bg-muted">
@@ -198,7 +195,7 @@ export function CategoryPage({
                         />
                       </span>
                     </div>
-                  </Link>
+                  </StorefrontLink>
                 </li>
               ))}
             </ul>
@@ -206,13 +203,12 @@ export function CategoryPage({
             <div className="rounded-xl border bg-card p-8 text-center">
               <p className="text-muted-foreground">
                 We are adding more products. In the meantime{" "}
-                <Link
+                <StorefrontLink
                   href="/contact-us"
-                  prefetch={false}
                   className="font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
                 >
                   request a quote
-                </Link>
+                </StorefrontLink>
                 .
               </p>
             </div>

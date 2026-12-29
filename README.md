@@ -704,8 +704,9 @@ deleted.
   `Critical-CH` and `Vary: Sec-CH-Prefers-Color-Scheme` headers that
   `@payloadcms/next`'s `withPayload` adds (the storefront theme is client-side;
   `Critical-CH` forced Chrome to restart the first navigation). Storefront
-  links set `prefetch={false}` so RSC prefetches neither fetch large payloads
-  nor trigger high-priority image preloads for destination pages. The
+  links use `StorefrontLink`, which disables viewport prefetching and
+  prefetches on hover/focus instead, so destination RSC payloads and their
+  hero-image preloads are not fetched until the user shows intent. The
   `(public)` and `(checkout)` layouts preload only Ubuntu 400/700 (Ubuntu 500
   and Ubuntu Mono are configured with `preload: false` and
   `display: "swap"`), and the desktop-only QuickQuote hero photo preloads behind
@@ -725,9 +726,8 @@ deleted.
   within 5 minutes. Routes that read per-request state stay dynamic on their
   own: `/search` (`searchParams`), `/cart`, `/account/*`, `/checkout/*`
   (`cookies()`/`force-dynamic`), and product pages (the configurator seed is a
-  `searchParams` read). Storefront links set `prefetch={false}` (see
-  **Performance guards**), so no link fires an RSC prefetch against these
-  dynamic routes.
+  `searchParams` read). Storefront links prefetch only on hover/focus (see
+  **Performance guards**), so no link fires an RSC prefetch on page load.
 - Prices come from the sparse write-through `product-prices` cache via
   `POST /api/storefront/price` (see "Price catalogue") — both the live quote
   used by the configurator/cart and the "From $X" prices on product, category,

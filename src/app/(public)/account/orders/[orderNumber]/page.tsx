@@ -16,7 +16,7 @@ import { orderItemProductId } from "@/lib/reorder";
 import { safeTrackingUrl } from "@/lib/tracking";
 import type { Address, Order } from "@/payload-types";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { notFound, redirect } from "next/navigation";
 import { LuArrowLeft } from "react-icons/lu";
 
@@ -211,14 +211,13 @@ export default async function AccountOrderDetailPage({
   return (
     <Container>
       <div className="mx-auto max-w-3xl">
-        <Link
-          prefetch={false}
+        <StorefrontLink
           href="/account"
           className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
           <LuArrowLeft className="size-4" aria-hidden="true" />
           Back to my orders
-        </Link>
+        </StorefrontLink>
 
         <p className="mb-2 font-mono text-sm text-muted-foreground">
           Order details

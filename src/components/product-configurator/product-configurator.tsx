@@ -12,7 +12,7 @@ import { STEP_TITLES, configuratorSteps } from "@/lib/configurator-steps";
 import { formatDesignFee, normalizeDesignFee } from "@/lib/design-service";
 import { type StorefrontOptionGroup, priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { LuBadgeCheck, LuChevronDown, LuShoppingCart } from "react-icons/lu";
 
@@ -781,9 +781,7 @@ export function ProductConfigurator({
         description: `${productName} × ${qty.toLocaleString("en-CA")}`,
         action: (
           <ToastAction asChild altText="View cart">
-            <Link href="/cart" prefetch={false}>
-              View cart
-            </Link>
+            <StorefrontLink href="/cart">View cart</StorefrontLink>
           </ToastAction>
         ),
       });

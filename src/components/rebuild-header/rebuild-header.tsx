@@ -1,7 +1,7 @@
 import { cn } from "@/utils/cn";
 import { EMAIL, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Image from "next/image";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { LuMail, LuMessageSquare, LuPhone, LuTruck } from "react-icons/lu";
 import { AccountMenu } from "./account-menu";
 import { RebuildCartLink } from "./cart-link";
@@ -68,12 +68,7 @@ export const RebuildHeader = ({
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
           <MobileMenu categories={categories} className="lg:hidden" />
-          <Link
-            href="/"
-            aria-label="Gemprint"
-            prefetch={false}
-            className="shrink-0"
-          >
+          <StorefrontLink href="/" aria-label="Gemprint" className="shrink-0">
             <Image
               alt="Logo of Gemprint - experts in print"
               src="/images/gemprint-logo.svg"
@@ -83,17 +78,16 @@ export const RebuildHeader = ({
               priority
               className="h-7 w-auto sm:h-8"
             />
-          </Link>
+          </StorefrontLink>
           <SearchForm categories={categories} className="hidden md:block" />
           <div className="ml-auto flex items-center gap-1">
-            <Link
+            <StorefrontLink
               href="/contact-us"
-              prefetch={false}
               className="hidden h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-foreground hover:bg-muted lg:inline-flex"
             >
               <LuMessageSquare className="size-4" aria-hidden="true" />
               Request quote
-            </Link>
+            </StorefrontLink>
             <AccountMenu />
             <RebuildCartLink />
           </div>

@@ -1,5 +1,5 @@
 import { responsiveImage } from "@/lib/responsive-image";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import type { RebuildHeaderCategory } from "./types";
 
 /**
@@ -37,9 +37,8 @@ export function CategoryDropdown({
         {category.products.length > 0 ? (
           category.products.map((product) => (
             <li key={product.slug}>
-              <Link
+              <StorefrontLink
                 href={`/print-products/${category.slug}/${product.slug}`}
-                prefetch={false}
                 onClick={onNavigate}
                 className="group/item flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
               >
@@ -69,7 +68,7 @@ export function CategoryDropdown({
                     </span>
                   ) : null}
                 </span>
-              </Link>
+              </StorefrontLink>
             </li>
           ))
         ) : (
@@ -78,15 +77,14 @@ export function CategoryDropdown({
           </li>
         )}
         <li className="border-t pt-1">
-          <Link
+          <StorefrontLink
             href={`/print-products/${category.slug}`}
-            prefetch={false}
             onClick={onNavigate}
             className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
           >
             Browse all {category.name.toLowerCase()}
             <span aria-hidden="true">→</span>
-          </Link>
+          </StorefrontLink>
         </li>
       </ul>
     </div>
