@@ -22,6 +22,7 @@ import {
   getEnabledPaymentProviders,
   getPaymentProvider,
 } from "@/lib/payments/registry";
+import { firstQueryValue } from "@/lib/query-params";
 import type { Customer, Order } from "@/payload-types";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -260,9 +261,14 @@ async function reconcileReturnedAutomaticOrder(
 export default async function ConfirmationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ order?: string; cancelled?: string }>;
+  searchParams: Promise<{
+    order?: string | string[];
+    cancelled?: string | string[];
+  }>;
 }) {
-  const { order: orderParam, cancelled: cancelledParam } = await searchParams;
+  const params = await searchParams;
+  const orderParam = firstQueryValue(params.order).trim() || undefined;
+  const cancelledParam = firstQueryValue(params.cancelled).trim() || undefined;
   const customer = await getCurrentCustomer();
 
   if (!customer) notFound();

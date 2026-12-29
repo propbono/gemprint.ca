@@ -22,6 +22,7 @@ export const FUNNEL_EVENTS = {
   orderPlaced: "order_placed",
   checkoutFailed: "checkout_failed",
   contactSubmit: "contact_submit",
+  searchSelect: "search_select",
 } as const;
 
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[keyof typeof FUNNEL_EVENTS];
@@ -203,5 +204,24 @@ export function buildContactSubmitProps(
   return compact({
     referral_source: input.referralSource,
     inquiry_type: input.inquiryType,
+  });
+}
+
+export type SearchSelectResultType = "product" | "category" | "see_all";
+
+export type SearchSelectInput = {
+  queryLength: number;
+  resultType: SearchSelectResultType;
+  resultSlug?: string | null;
+};
+
+/** Search combobox: a suggestion row or the see-all row was chosen. */
+export function buildSearchSelectProps(
+  input: SearchSelectInput
+): Record<string, unknown> {
+  return compact({
+    query_length: input.queryLength,
+    result_type: input.resultType,
+    result_slug: input.resultSlug,
   });
 }

@@ -39,6 +39,7 @@ function toHeaderCategories(
   return catalog.map((category) => ({
     slug: category.slug,
     name: category.name,
+    description: category.description,
     image: category.image,
     fromPrice: category.fromPrice,
     blurb: category.blurb,
@@ -46,7 +47,7 @@ function toHeaderCategories(
     products: category.products.map((product) => ({
       slug: product.slug,
       name: product.name,
-      description: product.description ?? category.blurb,
+      description: product.description,
       image: product.image ?? category.image,
       fromPrice: product.fromPrice ?? null,
     })),

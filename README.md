@@ -658,6 +658,32 @@ deleted.
 - Product pages live at `/print-products/<category>/<product>` and read the
   seeded `products` collection (active products only). Category pages list
   those products with a "from" price.
+- **Catalogue search** lives on its own `/search` results page (inside the
+  `(public)` group, so the site header/nav are unchanged): a large prefilled,
+  autofocused field, `h1` echoing the query, an `aria-live` result count,
+  `All · Products · Categories` filter tabs, product cards linking straight to
+  `/print-products/<category>/<product>` and category cards — no marketing hero.
+  Empty results show every category as a suggestion plus a "Browse all
+  products" link. `/print-products` is a pure browse page again; an old
+  `/print-products?q=…` link redirects to `/search?q=…` (query preserved).
+  The header pill, the mobile header search row (always visible below `md`, so
+  phones get search without opening the drawer) and the drawer search are all
+  an accessible WAI-ARIA combobox/listbox typeahead: matched products first
+  (thumbnail, name, `Category · from $X`) then categories, capped at 6 rows,
+  plus a `See all results for “…”` row to `/search?q=…`. Arrow keys move the
+  active row, Enter opens it (or submits to `/search?q=…` with no active row),
+  Escape or moving focus out of the field closes the dropdown, and
+  Cmd/Ctrl/Shift-click keeps native new-tab link behaviour. One pure matcher
+  (`src/lib/search.ts`) serves the page and the typeahead: trim/lowercase/
+  collapse whitespace, token AND-match over product name + description +
+  category name and category name + description + blurb, ranked name-prefix >
+  name-contains > all tokens in the name > description/blurb, ties keep
+  catalogue order. URL and input queries are capped at 100 chars
+  (`maxLength=100` also bounds the `title` attribute and the prefilled field,
+  so an overlong `?q=` never inflates the response), headings/copy echo up to
+  60 chars + ellipsis, and repeated params (`?q=a&q=b`) take their first value
+  instead of crashing. Choosing a typeahead row emits `search_select` (see
+  "Storefront conversion funnel analytics").
 - Prices come from the sparse write-through `product-prices` cache via
   `POST /api/storefront/price` (see "Price catalogue") — both the live quote
   used by the configurator/cart and the "From $X" prices on product, category,
@@ -1329,6 +1355,7 @@ names, emails, phones, addresses or artwork file names.
 | `order_placed` | `/checkout` order accepted | `order_number`, `item_count`, `subtotal`, `hst`, `shipping`, `total`, `currency` |
 | `checkout_failed` | `/checkout` order rejected or request failed | `reason`, `item_count` |
 | `contact_submit` | Contact form accepted | `referral_source`, `inquiry_type` |
+| `search_select` | Header pill, mobile header row, mobile drawer and `/search` search fields: a suggestion row or the "See all results" row is chosen | `query_length`, `result_type` (`product` / `category` / `see_all`), `result_slug` — never the free-text query |
 
 **UTM / attribution.** On every page load `src/lib/attribution.ts` reads the
 URL's `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` and
@@ -1866,6 +1893,10 @@ crawlers; customers can still reach every one of those routes.
 - Private pages (account, cart, checkout, confirmation) are never included. `lastModified` uses the
   record's real `updatedAt`/`createdAt` (falling back to the current time), and if the database is
   unreachable at build/request time the sitemap degrades to the main pages instead of failing.
+- Search results (`/search`) are deliberately **not** in the sitemap: the page sets
+  `robots: { index: false, follow: true }` and canonical `/search` for every query, and the title
+  echoes the truncated query (URL queries are capped at 100 chars first), e.g.
+  `Search results for “business cards” | Gemprint Toronto`.
 
 ### Post-deploy reindex steps (Google Search Console)
 

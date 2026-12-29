@@ -9,6 +9,7 @@ import {
   orderDetailHref,
 } from "@/lib/account-orders";
 import { getCurrentCustomer, getMyOrders } from "@/lib/customer-auth";
+import { firstQueryValue } from "@/lib/query-params";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -26,9 +27,10 @@ export function generateMetadata(): Metadata {
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ returnTo?: string }>;
+  searchParams: Promise<{ returnTo?: string | string[] }>;
 }) {
-  const { returnTo } = await searchParams;
+  const params = await searchParams;
+  const returnTo = firstQueryValue(params.returnTo).trim() || undefined;
   const customer = await getCurrentCustomer();
 
   if (!customer) {

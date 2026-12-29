@@ -5,8 +5,8 @@ import { cn } from "@/utils/cn";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import { LuChevronRight, LuMenu, LuPhone, LuSearch } from "react-icons/lu";
+import { Suspense, useRef, useState } from "react";
+import { LuChevronRight, LuMenu, LuPhone } from "react-icons/lu";
 import {
   Drawer,
   DrawerContent,
@@ -14,10 +14,13 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "../ui/drawer";
+import { SearchCombobox } from "./search-combobox";
+import { SearchFormFallback } from "./search-form";
 import type { HeaderAccount, RebuildHeaderCategory } from "./types";
 
 /**
- * Mobile left sheet: pill search, the product list, company links and a call
+ * Mobile left sheet: combobox search (same typeahead as the header pill,
+ * submitting to `/search?q=…`), the product list, company links and a call
  * button. Reuses the repo's vaul `Drawer` primitive (no new deps).
  */
 export function MobileMenu({
@@ -30,6 +33,7 @@ export function MobileMenu({
   className?: string;
 }) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const signingOutRef = useRef(false);
   const signedIn = account?.signedIn === true;
@@ -50,7 +54,7 @@ export function MobileMenu({
   }
 
   return (
-    <Drawer direction="left">
+    <Drawer direction="left" open={open} onOpenChange={setOpen}>
       <DrawerTrigger
         aria-label="Open menu"
         className={cn(
@@ -69,23 +73,25 @@ export function MobileMenu({
         </DrawerDescription>
         <div className="flex flex-col overflow-y-auto">
           <div className="flex flex-col gap-1 p-4">
-            <form
-              action="/print-products"
-              method="get"
-              className="relative mb-2"
+            <Suspense
+              fallback={
+                <SearchFormFallback
+                  className="mx-0 mb-2 max-w-none"
+                  inputClassName="h-11 rounded-lg border"
+                />
+              }
             >
-              <LuSearch
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                name="q"
+              <SearchCombobox
+                categories={categories}
+                variant="drawer"
+                id="drawer-search"
+                label="Search products"
                 placeholder="Search products"
-                aria-label="Search products"
-                className="h-11 w-full rounded-lg border bg-muted pl-9 pr-3 text-base outline-none"
+                className="mb-2"
+                onNavigate={() => setOpen(false)}
+                onEscape={() => setOpen(false)}
               />
-            </form>
+            </Suspense>
             <p className="px-1 pb-1 font-mono text-xs uppercase tracking-wider text-muted-foreground">
               Products
             </p>
