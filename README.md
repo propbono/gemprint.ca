@@ -369,7 +369,10 @@ validation for fields inside a hidden section.
 `invoiceStatus`, all Wave invoice/payment/sync fields, `paymentReference`,
 `paymentGross`, `paymentFee`, `paidAt`, derived `totals.subtotal` / `discount` /
 `tax` / `total`, `statusBeforeHold`, `createdBy`, and the per-item
-`sinaLiteOrderId` / `sinaLiteStatus`. `preserveReadOnlyOrderFields`
+`sinaLiteOrderId` / `sinaLiteStatus`. The main-column `totals.shipping`
+value is also `admin.readOnly` — the operator edits shipping through the
+sidebar **Discount & shipping** shipping input — so it is deliberately not
+in `preserveReadOnlyOrderFields`. `preserveReadOnlyOrderFields`
 (`src/payload/order-items-pricing.ts`) restores any missing/cleared value from
 its preserved read-only field list on update, so an admin save never wipes that
 Wave/payment/system data. The operator-editable discount inputs
