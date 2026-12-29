@@ -23,7 +23,10 @@ vi.mock("next/navigation", () => ({
   usePathname: () => mocks.pathname,
 }));
 
-import { notifyAccountChanged } from "@/lib/account-events";
+import {
+  ACCOUNT_STORAGE_SIGNAL_KEY,
+  notifyAccountChanged,
+} from "@/lib/account-events";
 import { AccountMenu } from "./account-menu";
 import { HeaderAccountProvider } from "./header-account";
 
@@ -317,6 +320,108 @@ describe("HeaderAccountProvider request sequencing", () => {
       expect(
         screen.getByRole("button", { name: /sign in/i })
       ).toBeInTheDocument()
+    );
+  });
+});
+
+describe("HeaderAccountProvider cross-tab sync", () => {
+  const SIGNED_IN = {
+    account: {
+      signedIn: true,
+      name: "Jane Doe",
+      email: "jane@example.com",
+    },
+  };
+
+  it("re-reads the session when another tab writes the storage signal", async () => {
+    mocks.fetch.mockResolvedValueOnce(jsonResponse({ account: null }));
+
+    render(
+      <HeaderAccountProvider>
+        <AccountMenu />
+      </HeaderAccountProvider>
+    );
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(1));
+
+    mocks.fetch.mockResolvedValueOnce(jsonResponse(SIGNED_IN));
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: ACCOUNT_STORAGE_SIGNAL_KEY,
+          newValue: "1",
+        })
+      );
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /jane/i })).toBeInTheDocument()
+    );
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores storage writes for unrelated keys", async () => {
+    mocks.fetch.mockResolvedValue(jsonResponse({ account: null }));
+
+    render(
+      <HeaderAccountProvider>
+        <AccountMenu />
+      </HeaderAccountProvider>
+    );
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "cart", newValue: "[]" })
+      );
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-reads the session when the tab becomes visible again", async () => {
+    mocks.fetch.mockResolvedValueOnce(jsonResponse({ account: null }));
+
+    render(
+      <HeaderAccountProvider>
+        <AccountMenu />
+      </HeaderAccountProvider>
+    );
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(1));
+
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    visibility.mockReturnValue("visible");
+    mocks.fetch.mockResolvedValueOnce(jsonResponse(SIGNED_IN));
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /jane/i })).toBeInTheDocument()
+    );
+    visibility.mockRestore();
+  });
+
+  it("broadcasts the local sign-out to other tabs", async () => {
+    mocks.fetch.mockResolvedValue(jsonResponse(SIGNED_IN));
+
+    render(
+      <HeaderAccountProvider>
+        <AccountMenu />
+      </HeaderAccountProvider>
+    );
+    const trigger = await screen.findByRole("button", { name: /jane/i });
+    window.localStorage.removeItem(ACCOUNT_STORAGE_SIGNAL_KEY);
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+
+    await waitFor(() => expect(mocks.logoutCustomer).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(
+        window.localStorage.getItem(ACCOUNT_STORAGE_SIGNAL_KEY)
+      ).not.toBeNull()
     );
   });
 });

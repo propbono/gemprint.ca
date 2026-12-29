@@ -682,7 +682,8 @@ deleted.
   `/print-products/<category>/<product>` and category cards — no marketing hero.
   Empty results show every category as a suggestion plus a "Browse all
   products" link. `/print-products` is a pure browse page again; an old
-  `/print-products?q=…` link redirects to `/search?q=…` (query preserved).
+  `/print-products?q=…` link (with or without a trailing slash, and with an
+  encoded `q` like `?q=a%20b`) redirects to `/search?q=…` (query preserved).
   The header pill, the mobile header search row (always visible below `md`, so
   phones get search without opening the drawer) and the drawer search are all
   an accessible WAI-ARIA combobox/listbox typeahead: matched products first
@@ -690,7 +691,11 @@ deleted.
   plus a `See all results for “…”` row to `/search?q=…`. Arrow keys move the
   active row, Enter opens it (or submits to `/search?q=…` with no active row),
   Escape or moving focus out of the field closes the dropdown, and
-  Cmd/Ctrl/Shift-click keeps native new-tab link behaviour. The `/search`
+  Cmd/Ctrl/Shift-click keeps native new-tab link behaviour. The combobox is
+  server-rendered on the cached pages (only its `useSearchParams()` read for
+  echoing `q` sits behind a tiny inner Suspense boundary), so its plain GET
+  form — which still works without JS — is already in the prerendered HTML
+  instead of a fallback form that swapped after hydration. The `/search`
   page matches on the server from a slim search index (`toSearchIndex` — only
   the fields search reads, no price option groups), only the first result image
   loads eagerly at high priority as the route's LCP candidate and every later
@@ -738,15 +743,30 @@ deleted.
   navigations, and refreshes when an auth flow emits `ACCOUNT_CHANGED_EVENT`
   (`src/lib/account-events.ts` — sign-in/sign-up on `/account` keeps the same
   pathname, so the route-change effect alone would miss it), so the
-  `/account` sign-in/out flows update the header menu immediately.
+  `/account` sign-in/out flows update the header menu immediately. The same
+  signal is mirrored to `localStorage` (and the provider also re-reads on
+  `visibilitychange` → visible and `pageshow`), so a sign-in/out in one tab
+  updates the header in the customer's other open tabs too.
   Operator edits in Payload admin invalidate the cached pages immediately via
   `revalidateStorefrontCache()` in the `Products`, `ProductCategories` and
-  `Pricing` hooks (`revalidatePath("/", "layout")`), otherwise they refresh
-  within 5 minutes. Routes that read per-request state stay dynamic on their
+  `Pricing` hooks. The invalidation is scoped to the catalogue surfaces — the
+  home page (`revalidatePath("/", "page")`) and the `/print-products` layout
+  (browse + every nested category/product page) — instead of the root layout,
+  so a catalogue edit does not also purge `/about`, `/faq`, `/contact-us` or the
+  sitemap (those still refresh on their own 300 s / hourly ISR windows). The
+  `Pricing` hook skips bookkeeping-only writes (the nightly price refresh's
+  `lastPriceRefreshAt`, summary and cursors) and only revalidates when a
+  storefront-facing field changes. Payload runs `afterChange` inside the update
+  transaction with no post-commit hook, so there is a tiny window where a
+  request can re-cache pre-edit data; the next revalidate (or the 5-minute
+  window) fixes it. Unexpected revalidation failures are logged at warn level
+  (a missing Next request context in CLI/seeding stays a silent no-op).
+  Routes that read per-request state stay dynamic on their
   own: `/search` (`searchParams`), `/cart`, `/account/*`, `/checkout/*`
   (`cookies()`/`force-dynamic`), and product pages (the configurator seed is a
-  `searchParams` read). Storefront links prefetch only on hover/focus (see
-  **Performance guards**), so no link fires an RSC prefetch on page load.
+  `searchParams` read). Storefront links (header/nav, mega menu, cart lines)
+  prefetch only on hover/focus (see **Performance guards**), so no link fires
+  an RSC prefetch on page load.
 - Prices come from the sparse write-through `product-prices` cache via
   `POST /api/storefront/price` (see "Price catalogue") — both the live quote
   used by the configurator/cart and the "From $X" prices on product, category,

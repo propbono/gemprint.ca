@@ -6,7 +6,7 @@ import { cn } from "@/utils/cn";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter } from "next/navigation";
-import { Suspense, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { LuChevronRight, LuMenu, LuPhone } from "react-icons/lu";
 import {
   Drawer,
@@ -17,7 +17,6 @@ import {
 } from "../ui/drawer";
 import { useHeaderAccount } from "./header-account";
 import { SearchCombobox } from "./search-combobox";
-import { SearchFormFallback } from "./search-form";
 import type { HeaderAccount, RebuildHeaderCategory } from "./types";
 
 /**
@@ -37,8 +36,12 @@ export function MobileMenu({
 }) {
   const router = useRouter();
   const headerAccount = useHeaderAccount();
+  // Explicit `account` is a test seam: signing out must clear it locally too,
+  // otherwise a prop-supplied account stays signed in when there is no
+  // provider (or the provider's context clears but the override wins).
+  const [overrideSignedOut, setOverrideSignedOut] = useState(false);
   const account =
-    accountOverride !== undefined
+    accountOverride !== undefined && !overrideSignedOut
       ? accountOverride
       : (headerAccount?.account ?? null);
   const [open, setOpen] = useState(false);
@@ -52,7 +55,11 @@ export function MobileMenu({
     setSigningOut(true);
     try {
       await logoutCustomer();
+      setOverrideSignedOut(true);
       headerAccount?.setSignedOut();
+      // Close the drawer like the desktop menu does; the content has already
+      // swapped to the signed-out links.
+      setOpen(false);
       router.refresh();
     } catch {
       // Stay signed in so the customer can retry.
@@ -82,25 +89,16 @@ export function MobileMenu({
         </DrawerDescription>
         <div className="flex flex-col overflow-y-auto">
           <div className="flex flex-col gap-1 p-4">
-            <Suspense
-              fallback={
-                <SearchFormFallback
-                  className="mx-0 mb-2 max-w-none"
-                  inputClassName="h-11 rounded-lg border"
-                />
-              }
-            >
-              <SearchCombobox
-                categories={categories}
-                variant="drawer"
-                id="drawer-search"
-                label="Search products"
-                placeholder="Search products"
-                className="mb-2"
-                onNavigate={() => setOpen(false)}
-                onEscape={() => setOpen(false)}
-              />
-            </Suspense>
+            <SearchCombobox
+              categories={categories}
+              variant="drawer"
+              id="drawer-search"
+              label="Search products"
+              placeholder="Search products"
+              className="mb-2"
+              onNavigate={() => setOpen(false)}
+              onEscape={() => setOpen(false)}
+            />
             <p className="px-1 pb-1 font-mono text-xs uppercase tracking-wider text-muted-foreground">
               Products
             </p>

@@ -34,7 +34,6 @@ vi.mock("./search-form", () => ({
   SearchForm: ({ categories }: { categories: unknown[] }) => (
     <div data-testid="search-form">{categories.length}</div>
   ),
-  SearchFormFallback: () => <div data-testid="search-form-fallback" />,
 }));
 
 vi.mock("./mobile-header-search", () => ({

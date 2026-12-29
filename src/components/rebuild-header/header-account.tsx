@@ -1,6 +1,10 @@
 "use client";
 
-import { ACCOUNT_CHANGED_EVENT } from "@/lib/account-events";
+import {
+  ACCOUNT_CHANGED_EVENT,
+  ACCOUNT_STORAGE_SIGNAL_KEY,
+  broadcastAccountChanged,
+} from "@/lib/account-events";
 import { usePathname } from "next/navigation";
 import {
   type ReactNode,
@@ -21,8 +25,11 @@ import type { HeaderAccount } from "./types";
  * customer is fetched from `/api/account/me` after paint, re-read after
  * client-side navigations, and refreshed whenever an auth flow emits
  * `ACCOUNT_CHANGED_EVENT` (signing in/out on `/account` stays on the same
- * pathname, so a route change alone would miss it). Consumers fall back to
- * "signed out" until the fetch resolves.
+ * pathname, so a route change alone would miss it). It also re-reads when
+ * another tab signs in/out (the `storage` signal from `account-events.ts`) or
+ * when the tab becomes visible again after the session may have changed
+ * elsewhere — a hidden tab otherwise keeps a stale session until navigation.
+ * Consumers fall back to "signed out" until the fetch resolves.
  */
 type HeaderAccountState = {
   account: HeaderAccount;
@@ -95,10 +102,34 @@ export function HeaderAccountProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("pageshow", onPageShow);
   }, [refresh]);
 
+  // Signing in/out in another tab writes the storage signal; the browser fires
+  // `storage` here (never in the tab that wrote it). Coming back to a tab that
+  // was backgrounded while the session changed is covered by the same refresh
+  // on `visibilitychange`.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== ACCOUNT_STORAGE_SIGNAL_KEY) {
+        return;
+      }
+      refresh().catch(() => {});
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refresh().catch(() => {});
+    };
+    window.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [refresh]);
+
   const setSignedOut = useCallback(() => {
     // Invalidate any in-flight refresh so it cannot restore the old account.
     requestIdRef.current += 1;
     setAccount(null);
+    // Let the customer's other open tabs drop their session too.
+    broadcastAccountChanged();
   }, []);
 
   const value = useMemo<HeaderAccountState>(
