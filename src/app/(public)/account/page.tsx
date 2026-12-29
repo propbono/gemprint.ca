@@ -3,6 +3,7 @@ import { LogoutButton } from "@/components/account/logout-button";
 import { VerifyEmailNotice } from "@/components/account/verify-email-notice";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
+import { StorefrontLink } from "@/components/storefront-link";
 import {
   formatOrderDate,
   jobStatusLabel,
@@ -11,7 +12,6 @@ import {
 import { getCurrentCustomer, getMyOrders } from "@/lib/customer-auth";
 import { firstQueryValue } from "@/lib/query-params";
 import type { Metadata } from "next";
-import { StorefrontLink } from "@/components/storefront-link";
 
 export const dynamic = "force-dynamic";
 

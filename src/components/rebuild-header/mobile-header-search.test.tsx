@@ -6,8 +6,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import { SearchCatalogueProvider } from "./search-catalogue";
 import { MobileHeaderSearch } from "./mobile-header-search";
+import { SearchCatalogueProvider } from "./search-catalogue";
 
 function renderSearch() {
   return render(

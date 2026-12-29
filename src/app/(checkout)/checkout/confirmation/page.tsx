@@ -3,6 +3,7 @@ import { InteracInstructions } from "@/components/checkout/interac-instructions"
 import { PayNowButton } from "@/components/checkout/pay-now-button";
 import { PaymentStatusPoller } from "@/components/checkout/payment-status-poller";
 import { StepCircle } from "@/components/rebuild-ui";
+import { StorefrontLink } from "@/components/storefront-link";
 import {
   getCurrentCustomer,
   getMyOrder,
@@ -25,7 +26,6 @@ import {
 import { firstQueryValue } from "@/lib/query-params";
 import type { Customer, Order } from "@/payload-types";
 import type { Metadata } from "next";
-import { StorefrontLink } from "@/components/storefront-link";
 import { notFound } from "next/navigation";
 import { LuBadgeCheck, LuClock } from "react-icons/lu";
 

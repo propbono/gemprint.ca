@@ -1,10 +1,10 @@
 "use client";
 
 import { logoutCustomer } from "@/actions/account-session";
+import { StorefrontLink } from "@/components/storefront-link";
 import { responsiveImage } from "@/lib/responsive-image";
 import { cn } from "@/utils/cn";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
-import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
 import { LuChevronRight, LuMenu, LuPhone } from "react-icons/lu";

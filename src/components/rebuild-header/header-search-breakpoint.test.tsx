@@ -73,9 +73,7 @@ describe("header search breakpoint gating", () => {
     setMatchMedia(false);
     renderHeaderSearch();
 
-    expect(
-      document.getElementById("mobile-header-search")
-    ).toBeInTheDocument();
+    expect(document.getElementById("mobile-header-search")).toBeInTheDocument();
     expect(document.getElementById("header-search")).not.toBeInTheDocument();
     expect(screen.getAllByRole("combobox")).toHaveLength(1);
   });

@@ -5,6 +5,7 @@ import { placeOrder } from "@/actions/checkout";
 import { startPayment } from "@/actions/payment";
 import { useCart } from "@/components/cart/cart-provider";
 import { StepCircle } from "@/components/rebuild-ui";
+import { StorefrontLink } from "@/components/storefront-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -43,13 +44,13 @@ import {
 } from "@/lib/checkout";
 import { checkoutAddressSchema } from "@/lib/checkout-schemas";
 import { formatDesignFee } from "@/lib/design-service";
-import { responsiveImage } from "@/lib/responsive-image";
 import { roundMoney } from "@/lib/money";
 import {
   joinPaymentMethods,
   paymentMethodCopyLabel,
 } from "@/lib/payments/copy";
 import type { PaymentMethodOption } from "@/lib/payments/types";
+import { responsiveImage } from "@/lib/responsive-image";
 import type { Address } from "@/payload-types";
 import {
   ADDRESS,
@@ -58,7 +59,6 @@ import {
   PHONE_TEL,
 } from "@/utils/constants";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { type Control, useForm } from "react-hook-form";

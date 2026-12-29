@@ -1,5 +1,6 @@
 "use client";
 
+import { StorefrontLink } from "@/components/storefront-link";
 import { captureEvent } from "@/lib/capture";
 import { cn } from "@/utils/cn";
 import {
@@ -10,7 +11,6 @@ import {
   PHONE_TEL,
 } from "@/utils/constants";
 import Image from "next/image";
-import { StorefrontLink } from "@/components/storefront-link";
 
 type FooterProps = {
   links?: {

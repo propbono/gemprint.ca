@@ -676,8 +676,9 @@ deleted.
   seeded `products` collection (active products only). Category pages list
   those products with a "from" price.
 - **Catalogue search** lives on its own `/search` results page (inside the
-  `(public)` group, so the site header/nav are unchanged): a large prefilled,
-  autofocused field, `h1` echoing the query, an `aria-live` result count,
+  `(public)` group, so the site header/nav are unchanged): a large prefilled
+  field (autofocused on fine-pointer devices), `h1` echoing the query, an
+  `aria-live` result count,
   `All · Products · Categories` filter tabs, product cards linking straight to
   `/print-products/<category>/<product>` and category cards — no marketing hero.
   Empty results show every category as a suggestion plus a "Browse all

@@ -2,6 +2,7 @@
 
 import { useCart } from "@/components/cart/cart-provider";
 import { StepCircle } from "@/components/rebuild-ui";
+import { StorefrontLink } from "@/components/storefront-link";
 import { Spinner } from "@/components/ui/spinner";
 import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/components/ui/use-toast";
@@ -12,7 +13,6 @@ import { STEP_TITLES, configuratorSteps } from "@/lib/configurator-steps";
 import { formatDesignFee, normalizeDesignFee } from "@/lib/design-service";
 import { type StorefrontOptionGroup, priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
-import { StorefrontLink } from "@/components/storefront-link";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { LuBadgeCheck, LuChevronDown, LuShoppingCart } from "react-icons/lu";
 

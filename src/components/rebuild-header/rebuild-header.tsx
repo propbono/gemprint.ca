@@ -1,7 +1,7 @@
+import { StorefrontLink } from "@/components/storefront-link";
 import { cn } from "@/utils/cn";
 import { EMAIL, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Image from "next/image";
-import { StorefrontLink } from "@/components/storefront-link";
 import { LuMail, LuMessageSquare, LuPhone, LuTruck } from "react-icons/lu";
 import { AccountMenu } from "./account-menu";
 import { RebuildCartLink } from "./cart-link";

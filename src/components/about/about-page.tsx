@@ -1,7 +1,7 @@
-import { Button } from "@/components/ui/button";
-import { TESTIMONIALS } from "@/utils/constants";
 import { StorefrontLink } from "@/components/storefront-link";
+import { Button } from "@/components/ui/button";
 import { responsiveImage } from "@/lib/responsive-image";
+import { TESTIMONIALS } from "@/utils/constants";
 import {
   LuArrowRight,
   LuCheck,
