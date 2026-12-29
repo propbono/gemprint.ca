@@ -129,10 +129,13 @@
   transform: none;
 }
 
-@layer utilities {
-  .font-medium:not(.font-mono),
-  .file\:font-medium:not(.font-mono)::file-selector-button {
-    font-family: var(--font-ubuntu-medium, var(--font-ubuntu)),
-      var(--font-ubuntu), ui-sans-serif, system-ui, sans-serif;
-  }
+.font-medium:not(.font-mono),
+.file\:font-medium::file-selector-button {
+  font-family: var(--font-ubuntu-medium, var(--font-ubuntu)), var(--font-ubuntu),
+    ui-sans-serif, system-ui, sans-serif;
+}
+
+.font-mono .file\:font-medium::file-selector-button,
+.font-mono.file\:font-medium::file-selector-button {
+  font-family: inherit;
 }

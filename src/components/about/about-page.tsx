@@ -122,9 +122,8 @@ export function AboutPage() {
               <img
                 src="/images/products/business-cards-detail.webp"
                 srcSet={
-                  responsiveImage(
-                    "/images/products/business-cards-detail.webp"
-                  ).srcSet
+                  responsiveImage("/images/products/business-cards-detail.webp")
+                    .srcSet
                 }
                 sizes="(min-width: 1024px) 260px, 42vw"
                 alt="Close-up detail of a thick, finished business card"
