@@ -1540,13 +1540,28 @@ are inherited from shared config (see below).
 
 ### Database
 
-Staging uses a dedicated **Neon branch** named `staging` (branched from the production
-primary branch), never the production branch/database. Its connection string lives
-only in Vercel as the `DATABASE_URI` environment variable scoped to Preview → git
-branch `develop` — never in this repository or its docs. Because `npm run build` runs
-`scripts/db-setup.mjs`, each staging deploy applies pending Payload migrations and runs
-the non-destructive bootstrap seed against the staging Neon branch automatically (see
-[Migrations](#migrations)).
+Staging uses a dedicated **Neon branch** named `staging` in the Neon project
+`gemprint-db` (the Vercel-managed Neon org that also holds production), never the
+production branch/database. The branch is created from `main`, but its schema is
+emptied before first use (`DROP SCHEMA public CASCADE; CREATE SCHEMA public`), so no
+production customer data lives in the staging branch; the bootstrap seed run by the
+first staging deploy rebuilds only the catalogue — it does not recreate `users`. Its
+connection string lives only in Vercel as the `DATABASE_URI` environment variable scoped
+to Preview → git branch `develop` — never in this repository or its docs. Because
+`npm run build` runs `scripts/db-setup.mjs`, each staging deploy applies pending Payload
+migrations and runs the non-destructive bootstrap seed against the staging Neon branch
+automatically (see [Migrations](#migrations)).
+
+Because emptying the schema also drops the `users` collection, re-create the staging
+admin login in the emptied branch with the same credentials as before (and, if the
+branch already has a `users` row — for example restored from a `pg_dump` of `users`
+taken before the wipe — skip this step): run `npm run create-first-user` against the
+staging branch (with `DATABASE_URI` pointing at it and `PAYLOAD_ADMIN_EMAIL` /
+`PAYLOAD_ADMIN_PASSWORD` set to the existing staging admin credentials; it refuses to
+run once any user exists), then re-create the staging E2E fixture accounts
+(`E2E_ADMIN_*` operator and `E2E_CUSTOMER_*` customer — see
+[End-to-end tests (staging)](#end-to-end-tests-staging)) so the stored GitHub secrets
+keep working.
 
 **Never reach production.** The shared Preview `DATABASE_URI` is left **unset**, so
 feature-branch/PR previews run `db-setup` as a no-op and build the public site without
