@@ -1,6 +1,6 @@
 "use client";
+import { captureEvent } from "@/lib/capture";
 import Link from "next/link";
-import posthog from "posthog-js";
 import { Button, type ButtonProps } from "../ui";
 
 type PostHogEvent = "contact us click" | "see the products click";
@@ -18,7 +18,7 @@ export const PostHogButton = ({
   ...rest
 }: PostHogButtonProps) => {
   return (
-    <Button {...rest} asChild onClick={() => posthog.capture(eventName)}>
+    <Button {...rest} asChild onClick={() => captureEvent(eventName)}>
       <Link href={url}>{text}</Link>
     </Button>
   );

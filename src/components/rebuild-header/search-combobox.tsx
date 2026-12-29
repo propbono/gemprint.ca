@@ -284,7 +284,6 @@ function ProductOption({ row }: { row: TypeaheadRow }) {
             alt=""
             width={40}
             height={40}
-            loading="lazy"
             decoding="async"
             className="absolute inset-0 size-full object-cover"
           />
@@ -314,7 +313,6 @@ function CategoryOption({ row }: { row: TypeaheadRow }) {
             alt=""
             width={40}
             height={40}
-            loading="lazy"
             decoding="async"
             className="absolute inset-0 size-full object-cover"
           />
