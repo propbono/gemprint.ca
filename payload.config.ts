@@ -59,6 +59,10 @@ export default buildConfig({
       titleSuffix: " | Gemprint Admin",
     },
     components: {
+      graphics: {
+        Logo: "@/components/admin/gemprint-logo#GemprintLogo",
+        Icon: "@/components/admin/gemprint-icon#GemprintIcon",
+      },
       views: {
         dashboard: {
           Component:

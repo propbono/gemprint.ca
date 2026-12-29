@@ -6,6 +6,8 @@ import { OrderPaymentEventsPanel as OrderPaymentEventsPanel_11a453e55407df07c0b0
 import { OrderItemArtworkDownload as OrderItemArtworkDownload_3a78fc34ffe4deb1c0983615b6756ef6 } from '@/components/admin/order-item-artwork'
 import { OrderItemsField as OrderItemsField_48eac9e77776761aec8398609aebfea5 } from '@/components/admin/order-items'
 import { SidebarShippingField as SidebarShippingField_009a3b4793a2854ed1d84d7c48e02134 } from '@/components/admin/sidebar-shipping-field'
+import { GemprintIcon as GemprintIcon_1e6615766e24a4524134cbab0de730cb } from '@/components/admin/gemprint-icon'
+import { GemprintLogo as GemprintLogo_7288d5afac333ea234a27a740bd57f6b } from '@/components/admin/gemprint-logo'
 import { OperatorDashboard as OperatorDashboard_9ce83d52ffd256443c5fe36afe9c029b } from '@/components/admin/dashboard/OperatorDashboard'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 
@@ -19,6 +21,8 @@ export const importMap = {
   "@/components/admin/order-item-artwork#OrderItemArtworkDownload": OrderItemArtworkDownload_3a78fc34ffe4deb1c0983615b6756ef6,
   "@/components/admin/order-items#OrderItemsField": OrderItemsField_48eac9e77776761aec8398609aebfea5,
   "@/components/admin/sidebar-shipping-field#SidebarShippingField": SidebarShippingField_009a3b4793a2854ed1d84d7c48e02134,
+  "@/components/admin/gemprint-icon#GemprintIcon": GemprintIcon_1e6615766e24a4524134cbab0de730cb,
+  "@/components/admin/gemprint-logo#GemprintLogo": GemprintLogo_7288d5afac333ea234a27a740bd57f6b,
   "@/components/admin/dashboard/OperatorDashboard#OperatorDashboard": OperatorDashboard_9ce83d52ffd256443c5fe36afe9c029b,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
 }

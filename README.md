@@ -32,6 +32,11 @@ The repo embeds [Payload 3](https://payloadcms.com/) in the same Next app. The a
 panel lives at `/admin` and the REST/GraphQL API at `/api`; every existing public page
 is untouched.
 
+Admin branding is Gemprint's, not Payload's: the login page wordmark and the
+navigation gem icon are inlined SVGs wired through `admin.components.graphics`
+(`src/components/admin/gemprint-logo.tsx`, `gemprint-icon.tsx`), drawn with
+`currentColor` so they follow the admin light/dark theme.
+
 `/admin` **always requires a normal operator login** — there is no auto-login and no
 admin user is ever created automatically. Seed the first operator with
 `npm run create-first-user` (see [Common commands](#common-commands)).
@@ -547,7 +552,7 @@ math), `src/lib/admin/dashboard-data.ts` (server loader) and
 components, `styles.ts`, `format.ts`). After changing admin component wiring,
 run `npm run generate:importmap` and commit
 `src/app/(payload)/admin/importMap.js` — a stale import map silently falls back
-to the default Payload dashboard.
+to Payload's default admin components (dashboard and graphics).
 
 ### SinaLite catalogue snapshot & product seed
 
