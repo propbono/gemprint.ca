@@ -37,6 +37,7 @@ export function MegaMenu({
               <li key={category.slug}>
                 <Link
                   href={`/print-products/${category.slug}`}
+                  prefetch={false}
                   onClick={onNavigate}
                   className="group/card flex flex-col gap-2 rounded-lg p-2 hover:bg-muted"
                 >
@@ -76,6 +77,7 @@ export function MegaMenu({
                   <li key={category.slug}>
                     <Link
                       href={`/print-products/${category.slug}`}
+                      prefetch={false}
                       onClick={onNavigate}
                       className="block rounded-md px-2 py-1.5 hover:bg-background"
                     >

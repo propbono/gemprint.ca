@@ -10,7 +10,6 @@ import { SectionHeader } from "@/components/section-header";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import { LINK_CARD_ITEMS, TESTIMONIALS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
-import { unstable_noStore } from "next/cache";
 
 export async function generateMetadata() {
   const title = "Printing in Toronto & the GTA | Gemprint";
@@ -47,7 +46,6 @@ export async function generateMetadata() {
 }
 
 export default async function Home() {
-  unstable_noStore();
   const catalog = await getStorefrontCatalog();
 
   return (

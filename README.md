@@ -697,6 +697,21 @@ deleted.
   unchanged). `next.config.mjs` caches `/images/:path*` for a week
   (`public, max-age=604800, stale-while-revalidate=86400`) instead of Next's
   default `max-age=0`.
+- **Caching & session.** The `(public)` shell is cacheable
+  (`export const revalidate = 300` in `src/app/(public)/layout.tsx`): the
+  header no longer reads the session cookie during SSR. `HeaderAccountProvider`
+  (`src/components/rebuild-header/header-account.tsx`) fetches
+  `/api/account/me` (no-store) after paint and re-reads it after client-side
+  navigations, so the `/account` sign-in/out flows still update the header menu.
+  Operator edits in Payload admin invalidate the cached pages immediately via
+  `revalidateStorefrontCache()` in the `Products`, `ProductCategories` and
+  `Pricing` hooks (`revalidatePath("/", "layout")`), otherwise they refresh
+  within 5 minutes. Routes that read per-request state stay dynamic on their
+  own: `/search` (`searchParams`), `/cart`, `/account/*`, `/checkout/*`
+  (`cookies()`/`force-dynamic`), and product pages (the configurator seed is a
+  `searchParams` read). Cards and menu product/category links set
+  `prefetch={false}` so the page does not fire a full RSC prefetch per link
+  against these routes; primary nav entry points keep the default prefetch.
 - Prices come from the sparse write-through `product-prices` cache via
   `POST /api/storefront/price` (see "Price catalogue") — both the live quote
   used by the configurator/cart and the "From $X" prices on product, category,

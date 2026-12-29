@@ -15,6 +15,7 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "../ui/drawer";
+import { useHeaderAccount } from "./header-account";
 import { SearchCombobox } from "./search-combobox";
 import { SearchFormFallback } from "./search-form";
 import type { HeaderAccount, RebuildHeaderCategory } from "./types";
@@ -26,14 +27,20 @@ import type { HeaderAccount, RebuildHeaderCategory } from "./types";
  */
 export function MobileMenu({
   categories,
-  account = null,
+  account: accountOverride,
   className,
 }: {
   categories: RebuildHeaderCategory[];
+  /** Explicit account (tests); otherwise read from the header session context. */
   account?: HeaderAccount;
   className?: string;
 }) {
   const router = useRouter();
+  const headerAccount = useHeaderAccount();
+  const account =
+    accountOverride !== undefined
+      ? accountOverride
+      : (headerAccount?.account ?? null);
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const signingOutRef = useRef(false);
@@ -45,6 +52,7 @@ export function MobileMenu({
     setSigningOut(true);
     try {
       await logoutCustomer();
+      headerAccount?.setSignedOut();
       router.refresh();
     } catch {
       // Stay signed in so the customer can retry.

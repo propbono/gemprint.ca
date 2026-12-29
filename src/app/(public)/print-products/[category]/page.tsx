@@ -19,6 +19,16 @@ import { notFound } from "next/navigation";
 const cta1 = "See available products";
 const cta2 = "Learn More";
 
+// Catalogue category pages are cacheable ISR: prerendered for every known
+// storefront category and refreshed every 5 minutes (operator edits
+// invalidate them immediately through the Payload hooks). Unknown slugs still
+// 404 via notFound() in the page/metadata.
+export const revalidate = 300;
+
+export function generateStaticParams() {
+  return CATEGORIES.map((category) => ({ category: category.category }));
+}
+
 export async function generateMetadata({
   params,
 }: {
