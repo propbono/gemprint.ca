@@ -4,7 +4,8 @@
 // storefront pages (`.next/server/app/**/*.html` script tags) and fails when
 // the largest route exceeds the enforced budget. The runbook budgets for lab
 // LCP / TTFB / hydration long tasks are recorded here for the post-promotion
-// audit (`scripts/perf-audit-prod.sh` + README "Performance budgets & RUM").
+// audit (`scripts/perf-audit-prod.sh` + README "Performance budgets, RUM &
+// re-audit").
 //
 // Usage: npm run build && npm run perf:budget
 // Override the budget: PERF_JS_BUDGET_KB=300 npm run perf:budget -- --budget-kb=300

@@ -1448,7 +1448,7 @@ attribution, capped per page and no-op in unsupported browsers):
 | --- | --- | --- |
 | `perf_loaf` | `PerformanceObserver({ type: "long-animation-frame" })`, `longtask` fallback; frames ≥ 50 ms, max 20/page | `duration_ms`, `blocking_ms`, `render_start_ms`, `style_layout_ms`, `script_ms`, `script_url` (origin-less path), `invoker` |
 | `perf_interaction` | Event Timing (`event`, `durationThreshold: 40`) with `interactionId > 0`, max 20/page, correlated with the overlapping LoAF frame | `interaction_type`, `duration_ms`, `input_delay_ms`, `processing_ms`, `presentation_delay_ms`, plus the frame's `script_url` / `render_start_ms` / `style_layout_ms` |
-| `perf_soft_navigation` | Route change after a search selection/submit (`markSoftNavigationStart`) or link interaction; stale marks ignored | `trigger`, `from_path`, `to_path` (pathname only — query/search terms stripped), `duration_ms` |
+| `perf_soft_navigation` | Route change after a search selection/submit (`markSoftNavigationStart`, triggers `search_select` / `search_submit`) or a click/keydown interaction (`interaction`); marks older than 10 s are ignored | `trigger`, `from_path`, `to_path` (pathname only — query/search terms stripped), `duration_ms` |
 | `perf_lcp` | Buffered LCP observation, flushed once when the page is hidden | `value_ms`, `size`, `element_tag`, `element_url` |
 | `perf_cls` | Layout-shift entries (`hadRecentInput` excluded), flushed once when the page is hidden | `value`, `worst_shift_value`, `target_tag` |
 
@@ -1560,7 +1560,8 @@ npx vitest run         # unit tests (no DB/env required)
 ```
 
 A separate `perf-budget` CI job builds the public site without a database and
-runs `npm run perf:budget` (the built initial client JS must stay ≤ 275 KB gz).
+runs `npm run perf:budget` (see [Performance budgets, RUM &
+re-audit](#performance-budgets-rum--re-audit)).
 
 `npm run test:coverage` additionally enforces the coverage floors declared in
 `vitest.config.ts`. The pre-push hook runs `lint:check`, `format:check` and

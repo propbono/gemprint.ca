@@ -118,11 +118,12 @@ describe("perf budget script helpers", () => {
   });
 
   it("accepts both --budget-kb= and space-separated --budget-kb overrides", () => {
-    expect(parseBudgetKb(["--budget-kb=300"], {})).toBe(300);
-    expect(parseBudgetKb(["--budget-kb", "300"], {})).toBe(300);
-    expect(parseBudgetKb([], { PERF_JS_BUDGET_KB: "290" })).toBe(290);
-    expect(parseBudgetKb([], {})).toBe(DEFAULT_JS_BUDGET_KB);
-    expect(Number.isNaN(parseBudgetKb(["--budget-kb"], {}))).toBe(true);
+    const env = { ...process.env, PERF_JS_BUDGET_KB: undefined };
+    expect(parseBudgetKb(["--budget-kb=300"], env)).toBe(300);
+    expect(parseBudgetKb(["--budget-kb", "300"], env)).toBe(300);
+    expect(parseBudgetKb([], { ...env, PERF_JS_BUDGET_KB: "290" })).toBe(290);
+    expect(parseBudgetKb([], env)).toBe(DEFAULT_JS_BUDGET_KB);
+    expect(Number.isNaN(parseBudgetKb(["--budget-kb"], env))).toBe(true);
   });
 
   it("formats a report with the enforced budget, stretch goal and audit budgets", async () => {

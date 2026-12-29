@@ -5,7 +5,7 @@
  * - `long-animation-frame` (with a `longtask` fallback) → `perf_loaf`
  * - Event Timing interaction candidates (INP) → `perf_interaction`, with the
  *   correlated frame's script URL and render/style-layout split
- * - Soft navigations (search typeahead/submit and normal link navigations)
+ * - Soft navigations (search typeahead/submit and click/keydown interactions)
  *   → `perf_soft_navigation`
  * - LCP / CLS attribution flushed once when the page is hidden → `perf_lcp`,
  *   `perf_cls`
