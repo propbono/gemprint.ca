@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import type { CatalogCategory } from "@/lib/catalog";
 import { formatCount, fromPriceLabel } from "@/lib/catalog-display";
+import { responsiveImage } from "@/lib/responsive-image";
 import Link from "next/link";
 import {
   LuArrowRight,
@@ -80,6 +81,8 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={featured.image}
+                srcSet={responsiveImage(featured.image).srcSet}
+                sizes="(min-width: 1024px) 55vw, 100vw"
                 alt={`${featured.name} printed by Gemprint`}
                 width={1152}
                 height={864}
@@ -147,6 +150,8 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={category.image}
+                        srcSet={responsiveImage(category.image).srcSet}
+                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
                         alt={`${category.name} print examples`}
                         width={1152}
                         height={864}

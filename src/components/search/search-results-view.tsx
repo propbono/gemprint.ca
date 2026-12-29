@@ -2,6 +2,7 @@
 
 import { SearchCombobox } from "@/components/rebuild-header/search-combobox";
 import { formatCount, fromPriceLabel } from "@/lib/catalog-display";
+import { responsiveImage } from "@/lib/responsive-image";
 import {
   type CategorySearchHit,
   type ProductSearchHit,
@@ -120,6 +121,8 @@ function SearchProductCard({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={image}
+            srcSet={responsiveImage(image).srcSet}
+            sizes="(min-width: 1024px) 340px, (min-width: 640px) 45vw, 100vw"
             alt={`${product.name} printed by Gemprint`}
             width={1152}
             height={864}
@@ -219,6 +222,8 @@ function CategoryResults({
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={category.image}
+                        srcSet={responsiveImage(category.image).srcSet}
+                        sizes="(min-width: 1024px) 340px, (min-width: 640px) 45vw, 100vw"
                         alt={`${category.name} print examples`}
                         width={1152}
                         height={864}

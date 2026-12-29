@@ -19,6 +19,7 @@
     "payload": "payload",
     "generate:types": "payload generate:types",
     "sync:catalog": "node scripts/sync-sinalite-catalog.mjs",
+    "optimize:images": "node scripts/optimize-images.mjs",
     "db:setup": "node scripts/db-setup.mjs",
     "seed:products": "payload seed-products",
     "generate:importmap": "payload generate:importmap",

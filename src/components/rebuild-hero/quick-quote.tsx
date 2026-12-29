@@ -17,6 +17,7 @@ import {
   widgetDefaultOptions,
   widgetDefaultQuantity,
 } from "@/lib/catalog";
+import { responsiveImage } from "@/lib/responsive-image";
 import { priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
@@ -250,6 +251,8 @@ function ProductThumb({ entry }: { entry: QuickQuoteProduct }) {
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={image}
+      srcSet={responsiveImage(image).srcSet}
+      sizes="48px"
       alt=""
       width={1024}
       height={1024}
@@ -336,6 +339,8 @@ function QuoteImage({
             <img
               key={product.slug}
               src={image}
+              srcSet={responsiveImage(image).srcSet}
+              sizes="(min-width: 1024px) 340px, 100vw"
               alt={`${product.name} printed by Gemprint`}
               width={1024}
               height={1024}

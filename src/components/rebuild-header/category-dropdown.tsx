@@ -1,3 +1,4 @@
+import { responsiveImage } from "@/lib/responsive-image";
 import Link from "next/link";
 import type { RebuildHeaderCategory } from "./types";
 
@@ -46,6 +47,8 @@ export function CategoryDropdown({
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={product.image}
+                      srcSet={responsiveImage(product.image).srcSet}
+                      sizes="48px"
                       alt=""
                       width={48}
                       height={48}
