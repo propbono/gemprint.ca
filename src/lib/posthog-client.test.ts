@@ -46,6 +46,7 @@ describe("getPostHog (lazy, init-once client)", () => {
         save_campaign_params: false,
         disable_surveys: true,
         capture_dead_clicks: false,
+        capture_heatmaps: false,
       })
     );
   });

@@ -1,10 +1,10 @@
 "use client";
 
-import { logoutCustomer } from "@/actions/account";
+import { logoutCustomer } from "@/actions/account-session";
 import { responsiveImage } from "@/lib/responsive-image";
 import { cn } from "@/utils/cn";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
 import { LuChevronRight, LuMenu, LuPhone } from "react-icons/lu";
@@ -105,10 +105,9 @@ export function MobileMenu({
               Products
             </p>
             {categories.map((category) => (
-              <Link
+              <StorefrontLink
                 key={category.slug}
                 href={`/print-products/${category.slug}`}
-                prefetch={false}
                 className="flex items-center gap-3 rounded-lg p-2 hover:bg-muted"
               >
                 <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
@@ -135,17 +134,17 @@ export function MobileMenu({
                   className="size-4 text-muted-foreground"
                   aria-hidden="true"
                 />
-              </Link>
+              </StorefrontLink>
             ))}
             <div className="my-2 border-t" />
             {signedIn ? (
               <>
-                <Link
+                <StorefrontLink
                   href="/account"
                   className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
                 >
                   My account
-                </Link>
+                </StorefrontLink>
                 <button
                   type="button"
                   onClick={handleSignOut}
@@ -156,37 +155,37 @@ export function MobileMenu({
                 </button>
               </>
             ) : (
-              <Link
+              <StorefrontLink
                 href="/account"
                 className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
               >
                 Sign in / Create account
-              </Link>
+              </StorefrontLink>
             )}
-            <Link
+            <StorefrontLink
               href="/contact-us"
               className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
             >
               Request quote
-            </Link>
-            <Link
+            </StorefrontLink>
+            <StorefrontLink
               href="/about"
               className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
             >
               About
-            </Link>
-            <Link
+            </StorefrontLink>
+            <StorefrontLink
               href="/faq"
               className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
             >
               FAQs
-            </Link>
-            <Link
+            </StorefrontLink>
+            <StorefrontLink
               href="/contact-us"
               className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
             >
               Contact us
-            </Link>
+            </StorefrontLink>
           </div>
           <div className="border-t p-4">
             <a

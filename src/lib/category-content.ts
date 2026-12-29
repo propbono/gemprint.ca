@@ -48,14 +48,14 @@ export const CATEGORY_CONTENT: Record<string, CategoryContent> = {
     eyebrow: "Make your first impression count",
     description:
       "Premium business cards printed in Toronto on substantial stocks, with finishes that make every introduction feel considered.",
-    heroImage: "/images/category-business-cards.webp",
+    heroImage: "/images/categories/category-business-cards.webp",
     featureTitle: "A card worth keeping",
     featureDescription:
       "Pick your stock, finish and format. Every order is checked by a real person, and you approve a digital proof before we print.",
     cardCopy: {
       "business-cards-14pt-aq": {
         description: "Vivid colour with a polished, high-shine coating.",
-        image: "/images/category-business-cards.webp",
+        image: "/images/categories/category-business-cards.webp",
         seed: {
           size: "3.5 × 2 in",
           stock: "16pt Gloss UV",
@@ -96,14 +96,14 @@ export const CATEGORY_CONTENT: Record<string, CategoryContent> = {
     eyebrow: "Put your message in hand",
     description:
       "Full-colour flyers for launches, events, menus and local campaigns — printed sharply and ready to share.",
-    heroImage: "/images/category-flyers.webp",
+    heroImage: "/images/categories/category-flyers.webp",
     featureTitle: "Made to move your message",
     featureDescription:
       "Choose a size, stock and print treatment to suit the way you will hand out, display or deliver your flyers.",
     cardCopy: {
       "flyers-100lb-gloss-text": {
         description: "The familiar 8.5 × 11 format for promotions and menus.",
-        image: "/images/category-flyers.webp",
+        image: "/images/categories/category-flyers.webp",
         seed: {
           size: "8.5 × 11 in",
           stock: "100lb Gloss Text",
@@ -126,14 +126,14 @@ export const CATEGORY_CONTENT: Record<string, CategoryContent> = {
     eyebrow: "Arrive in the mailbox, stay on the desk",
     description:
       "Sturdy, full-colour postcards for direct mail, thank-yous and promotions, printed on substantial card stock.",
-    heroImage: "/images/category-postcards.webp",
+    heroImage: "/images/categories/category-postcards.webp",
     featureTitle: "Mail-ready, display-worthy",
     featureDescription:
       "Find the size and finish that fits your campaign. Add a reverse side for your message, address details or a response prompt.",
     cardCopy: {
       "postcards-14pt-aq": {
         description: "A classic postcard size for mailers and thank-you notes.",
-        image: "/images/category-postcards.webp",
+        image: "/images/categories/category-postcards.webp",
         seed: {
           size: "4 × 6 in",
           stock: "16pt Matte",
@@ -156,14 +156,14 @@ export const CATEGORY_CONTENT: Record<string, CategoryContent> = {
     eyebrow: "More room for the whole story",
     description:
       "Folded brochures give your products, services and destinations room to unfold — with crisp colour and precise finishing.",
-    heroImage: "/images/category-brochures.webp",
+    heroImage: "/images/categories/category-brochures.webp",
     featureTitle: "The right fold for your story",
     featureDescription:
       "Select your format and finish, then send us your print-ready file. Our team checks the artwork and shares a proof before production.",
     cardCopy: {
       "brochures-100lb-gloss-text": {
         description: "A clean four-panel format for concise product stories.",
-        image: "/images/category-brochures.webp",
+        image: "/images/categories/category-brochures.webp",
       },
     },
   },
@@ -172,7 +172,7 @@ export const CATEGORY_CONTENT: Record<string, CategoryContent> = {
     eyebrow: "Get noticed from across the room",
     description:
       "Large-format banners and display signs built for storefronts, events, trade shows and busy public spaces.",
-    heroImage: "/images/category-banners.webp",
+    heroImage: "/images/categories/category-banners.webp",
     featureTitle: "Signage for every kind of space",
     featureDescription:
       "Choose portable displays or durable panels in a format that fits your space. Need another size? Ask our Toronto print team for a custom quote.",
@@ -180,11 +180,11 @@ export const CATEGORY_CONTENT: Record<string, CategoryContent> = {
       "banners-13oz-matte-vinyl": {
         description:
           "Bold, flexible signage for indoor and outdoor promotions.",
-        image: "/images/category-banners.webp",
+        image: "/images/categories/category-banners.webp",
       },
       "pull-up-banners-13oz-matte-vinyl-silverbase": {
         description: "Portable roll-up displays for events and retail spaces.",
-        image: "/images/category-banners.webp",
+        image: "/images/categories/category-banners.webp",
       },
     },
   },
@@ -193,7 +193,7 @@ export const CATEGORY_CONTENT: Record<string, CategoryContent> = {
     eyebrow: "Make every listing easy to find",
     description:
       "Professional real estate signs, riders and open-house displays that keep your name visible from the curb to the showing.",
-    heroImage: "/images/category-real-estate-signs.webp",
+    heroImage: "/images/categories/category-real-estate-signs.webp",
     featureTitle: "A complete property sign system",
     featureDescription:
       "Pair a durable main sign with riders and directional signs. All artwork receives a free file check before production.",
@@ -201,7 +201,7 @@ export const CATEGORY_CONTENT: Record<string, CategoryContent> = {
       "4mm-coroplast-yard-signs": {
         description:
           "Crisp, weather-ready panels for listings and property promotions.",
-        image: "/images/category-real-estate-signs.webp",
+        image: "/images/categories/category-real-estate-signs.webp",
       },
     },
   },
@@ -210,7 +210,7 @@ export const CATEGORY_CONTENT: Record<string, CategoryContent> = {
     eyebrow: "Reach every door on the block",
     description:
       "Full-colour door hangers with a doorknob cut-out, printed in Toronto on sturdy card stock for local campaigns, service calls and neighbourhood outreach.",
-    heroImage: "/images/category-door-hangers.webp",
+    heroImage: "/images/categories/category-door-hangers.webp",
     featureTitle: "Hangs on, gets noticed",
     featureDescription:
       "Choose your size, finish and sides. Every hanger is die-cut with a doorknob hole and slit so it stays put, and every order gets a free file check before we print.",

@@ -17,9 +17,10 @@ vi.mock("@/lib/capture", () => ({
   captureEvent: mocks.captureEvent,
 }));
 
+import { formSchema } from "@/lib/contact-schema";
 import { buildContactFormEmailHtml } from "@/lib/emails/templates/contact-form";
 import { ContactForm } from "./index";
-import { INQUIRY_TYPES, REFERRAL_SOURCES, formSchema } from "./types";
+import { INQUIRY_TYPES, REFERRAL_SOURCES } from "./types";
 
 const VALID_FORM_VALUES = {
   firstName: "Jane",
@@ -129,6 +130,37 @@ describe("contact form referral source", () => {
 
     await waitFor(() => expect(mocks.captureEvent).toHaveBeenCalledTimes(1));
     expect(mocks.captureEvent).toHaveBeenCalledWith("contact_submit", {});
+  });
+
+  it("validates required fields inline before calling the action", async () => {
+    render(<ContactForm />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Send Message" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("First name is required")).toBeInTheDocument()
+    );
+    expect(screen.getByText("Email is required")).toBeInTheDocument();
+    expect(screen.getByText("Phone number is required")).toBeInTheDocument();
+    expect(screen.getByText("Message is required")).toBeInTheDocument();
+    expect(mocks.sendContactEmail).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid email inline", async () => {
+    render(<ContactForm />);
+
+    fillRequiredFields();
+    fireEvent.change(screen.getByLabelText(/Email Address/), {
+      target: { value: "not-an-email" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send Message" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("Please enter a valid email address")
+      ).toBeInTheDocument()
+    );
+    expect(mocks.sendContactEmail).not.toHaveBeenCalled();
   });
 
   it("does not capture contact_submit when sending fails", async () => {

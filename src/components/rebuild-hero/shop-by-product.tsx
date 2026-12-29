@@ -1,7 +1,7 @@
 import type { CatalogCategory } from "@/lib/catalog";
 import { responsiveImage } from "@/lib/responsive-image";
 import { cn } from "@/utils/cn";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { LuArrowRight } from "react-icons/lu";
 
 /**
@@ -35,13 +35,13 @@ export function ShopByProduct({
         <h2 className="text-xl font-bold tracking-tight md:text-2xl">
           {title}
         </h2>
-        <Link
+        <StorefrontLink
           href="/print-products"
           className="flex items-center gap-1 text-sm font-medium underline decoration-primary decoration-2 underline-offset-4"
         >
           View all
           <LuArrowRight className="size-3.5" aria-hidden="true" />
-        </Link>
+        </StorefrontLink>
       </div>
       <ul
         className={cn(
@@ -54,9 +54,8 @@ export function ShopByProduct({
             key={category.slug}
             className="w-40 shrink-0 snap-start md:w-auto"
           >
-            <Link
+            <StorefrontLink
               href={`/print-products/${category.slug}`}
-              prefetch={false}
               className="group flex flex-col gap-2"
             >
               <span className="relative block aspect-square overflow-hidden rounded-xl bg-card ring-1 ring-border">
@@ -92,7 +91,7 @@ export function ShopByProduct({
                   </span>
                 )}
               </span>
-            </Link>
+            </StorefrontLink>
           </li>
         ))}
       </ul>

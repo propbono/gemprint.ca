@@ -32,6 +32,7 @@ import { cookies } from "next/headers";
 import { getPayload } from "payload";
 import { z } from "zod";
 import config from "../../payload.config";
+import { logoutCustomer as logoutCustomerFromSession } from "./account-session";
 
 type Payload = Awaited<ReturnType<typeof getPayload>>;
 
@@ -255,10 +256,9 @@ export async function loginCustomer(input: unknown): Promise<LoginResult> {
   }
 }
 
-/** Clears only the storefront customer cookie; the admin session is untouched. */
+// Delegates to the zod-free session action used by the header.
 export async function logoutCustomer(): Promise<void> {
-  const cookieStore = await cookies();
-  cookieStore.set(CUSTOMER_AUTH_COOKIE_NAME, "", customerAuthCookieOptions(0));
+  return logoutCustomerFromSession();
 }
 
 const forgotPasswordSchema = z.object({

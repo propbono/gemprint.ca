@@ -1,6 +1,6 @@
 import { Highlight } from "@/components/rebuild-ui";
 import { type CatalogCategory, buildQuickQuoteProducts } from "@/lib/catalog";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { LuClock, LuFileCheck2, LuMapPin, LuTruck } from "react-icons/lu";
 import { QuickQuote } from "./quick-quote";
 import { ShopByProduct } from "./shop-by-product";
@@ -56,18 +56,18 @@ export function HomeHero({ catalog }: { catalog: CatalogCategory[] }) {
             </p>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Link
+              <StorefrontLink
                 href="/print-products"
                 className="flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
               >
                 Shop all products
-              </Link>
-              <Link
+              </StorefrontLink>
+              <StorefrontLink
                 href="/contact-us"
                 className="flex h-12 items-center px-4 text-base font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
               >
                 No design yet? We&apos;ll make it
-              </Link>
+              </StorefrontLink>
             </div>
 
             <ul className="grid gap-4 border-t border-foreground/10 pt-6 sm:grid-cols-3">

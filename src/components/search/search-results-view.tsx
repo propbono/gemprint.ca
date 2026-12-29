@@ -12,7 +12,7 @@ import {
   truncateQuery,
 } from "@/lib/search";
 import { cn } from "@/utils/cn";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useState } from "react";
 import { LuArrowRight, LuArrowUpRight } from "react-icons/lu";
 
@@ -26,9 +26,8 @@ import { LuArrowRight, LuArrowUpRight } from "react-icons/lu";
  *
  * Results are computed on the server (`search/page.tsx`) from the slim search
  * index; this component only renders them (plus the header-style combobox fed
- * by that same index). The first row of cards is above the fold, so its images
- * load eagerly — the first one at high priority — instead of lazy-loading the
- * route's LCP image.
+ * by that same index). Only the first result image loads eagerly at high
+ * priority as the route's LCP candidate; all later cards lazy-load.
  */
 export type SearchTab = "all" | "products" | "categories";
 
@@ -37,9 +36,6 @@ const TABS: { id: SearchTab; label: string }[] = [
   { id: "products", label: "Products" },
   { id: "categories", label: "Categories" },
 ];
-
-/** Number of result cards in the first grid row (eager image loading). */
-const ABOVE_THE_FOLD_CARDS = 3;
 
 function plural(count: number, singular: string, pluralForm: string): string {
   return `${count} ${count === 1 ? singular : pluralForm}`;
@@ -110,11 +106,10 @@ function SearchProductCard({
 }) {
   const { product, category, href } = hit;
   const image = product.image ?? category.image;
-  const aboveTheFold = index < ABOVE_THE_FOLD_CARDS;
+  const isFirst = index === 0;
   return (
-    <Link
+    <StorefrontLink
       href={href}
-      prefetch={false}
       className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-muted">
@@ -123,12 +118,12 @@ function SearchProductCard({
           <img
             src={image}
             srcSet={responsiveImage(image).srcSet}
-            sizes="(min-width: 1024px) 340px, (min-width: 640px) 45vw, 100vw"
+            sizes="(min-width: 1024px) 340px, (min-width: 640px) 45vw, 240px"
             alt={`${product.name} printed by Gemprint`}
             width={1152}
             height={864}
-            loading={aboveTheFold ? undefined : "lazy"}
-            fetchPriority={index === 0 ? "high" : undefined}
+            loading={isFirst ? undefined : "lazy"}
+            fetchPriority={isFirst ? "high" : undefined}
             decoding="async"
             className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
           />
@@ -150,7 +145,7 @@ function SearchProductCard({
           />
         </span>
       </div>
-    </Link>
+    </StorefrontLink>
   );
 }
 
@@ -211,12 +206,11 @@ function CategoryResults({
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {hits.map(({ category, href }, index) => {
-            const aboveTheFold = index < ABOVE_THE_FOLD_CARDS;
+            const isFirst = prioritiseFirst && index === 0;
             return (
               <li key={category.slug}>
-                <Link
+                <StorefrontLink
                   href={href}
-                  prefetch={false}
                   className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                 >
                   <div className="relative aspect-[4/3] overflow-hidden bg-background">
@@ -225,14 +219,12 @@ function CategoryResults({
                       <img
                         src={category.image}
                         srcSet={responsiveImage(category.image).srcSet}
-                        sizes="(min-width: 1024px) 340px, (min-width: 640px) 45vw, 100vw"
+                        sizes="(min-width: 1024px) 340px, (min-width: 640px) 45vw, 240px"
                         alt={`${category.name} print examples`}
                         width={1152}
                         height={864}
-                        loading={aboveTheFold ? undefined : "lazy"}
-                        fetchPriority={
-                          prioritiseFirst && index === 0 ? "high" : undefined
-                        }
+                        loading={isFirst ? undefined : "lazy"}
+                        fetchPriority={isFirst ? "high" : undefined}
                         decoding="async"
                         className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                       />
@@ -261,7 +253,7 @@ function CategoryResults({
                       />
                     </span>
                   </div>
-                </Link>
+                </StorefrontLink>
               </li>
             );
           })}
@@ -300,22 +292,22 @@ function EmptySearchState({
       <ul className="flex flex-wrap gap-2">
         {categories.map((category) => (
           <li key={category.slug}>
-            <Link
+            <StorefrontLink
               href={`/print-products/${category.slug}`}
               className="inline-flex rounded-full border px-3.5 py-1.5 text-sm font-medium hover:bg-muted"
             >
               {category.name}
-            </Link>
+            </StorefrontLink>
           </li>
         ))}
       </ul>
-      <Link
+      <StorefrontLink
         href="/print-products"
         className="inline-flex items-center gap-2 self-start text-sm font-medium underline decoration-primary decoration-2 underline-offset-4"
       >
         Browse all products
         <LuArrowRight className="size-4" aria-hidden="true" />
-      </Link>
+      </StorefrontLink>
     </section>
   );
 }

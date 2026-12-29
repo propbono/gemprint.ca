@@ -5,7 +5,7 @@ import { getCurrentCustomer, getSavedAddresses } from "@/lib/customer-auth";
 import { getPaymentMethodOptions } from "@/lib/payments/registry";
 import { getPricing } from "@/lib/payload-data";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 
 export const dynamic = "force-dynamic";
 
@@ -35,12 +35,12 @@ export default async function CheckoutPage() {
               You need an account to place an order. Sign in or create an
               account, then resume your checkout.
             </p>
-            <Link
+            <StorefrontLink
               href="/account?returnTo=/checkout"
               className="mt-6 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
             >
               Sign in or create an account
-            </Link>
+            </StorefrontLink>
           </div>
         ) : (
           <CheckoutForm

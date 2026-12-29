@@ -629,7 +629,8 @@ npm run seed:products    # idempotently upsert products + product-categories int
   of **1.9** (`SEED_MARKUPS` in `src/payload/product-seed.mjs`), applied when a
   door-hanger product is created and on upsert only when the product has no
   explicit markup yet, so an operator's per-product markup edit is never
-  clobbered. Every other category keeps the `pricing` global's `defaultMarkup`.
+  clobbered. Business Cards seed their own markup (below) and every other
+  category keeps the `pricing` global's `defaultMarkup`.
   Each door-hanger SKU has its own 1024x1024 product photo and the category has
   1152x864 hero and card photos, mapped in `src/lib/product-images.data.json`.
   The product photos show SinaLite's actual die-cut (per
@@ -639,6 +640,22 @@ npm run seed:products    # idempotently upsert products + product-categories int
   one horizontal slit at the hole's vertical centre running from the hole to a
   side edge (left or right depending on front/back) — not a slot from the top
   edge.
+- **Business Cards seeded markup (2.5, 18pt = 2).** `src/payload/product-seed.mjs`
+  carries a per-category `SEED_MARKUPS` map and a per-product
+  `SEED_PRODUCT_MARKUPS` override map: Business Cards are seeded with
+  `markup: 2.5` (14pt and 16pt products, `retail = round(basePrice × 2.5)`), while
+  the 18pt products (`business-cards-18pt-gloss-lamination`,
+  `business-cards-18pt-matte-silk-lamination`, SinaLite SKUs 9 and 10) seed
+  `markup: 2`. Every other category (except Door Hangers at 1.9) gets no seeded
+  markup and keeps the pricing global's `defaultMarkup` (1.6). The create path
+  always applies the seeded markup; the upsert path only applies it when the
+  product has no explicit markup yet, so an operator's per-product markup edit is
+  never clobbered. On an existing database the migration
+  `src/migrations/20270109_000000_business_cards_markup.ts` sets 2 on the 18pt
+  business-card rows and 2.5 on the rest of the business-cards rows (and
+  `npm run seed:products` writes it too). No `product_prices` cache wipe is
+  needed — the markup is applied at read time — and operator
+  `product_prices.priceOverride` rows remain authoritative.
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
   existing snapshot untouched — this only affects re-seeding products/`basePrice`;
   runtime prices keep coming from the sparse `product-prices` cache (see
@@ -675,9 +692,9 @@ deleted.
   Escape or moving focus out of the field closes the dropdown, and
   Cmd/Ctrl/Shift-click keeps native new-tab link behaviour. The `/search`
   page matches on the server from a slim search index (`toSearchIndex` — only
-  the fields search reads, no price option groups), the first result row loads
-  eagerly and the first product image is the route's high-priority LCP
-  candidate. One pure matcher
+  the fields search reads, no price option groups), only the first result image
+  loads eagerly at high priority as the route's LCP candidate and every later
+  card is lazy. One pure matcher
   (`src/lib/search.ts`) serves the page and the typeahead: trim/lowercase/
   collapse whitespace, token AND-match over product name + description +
   category name and category name + description + blurb, ranked name-prefix >
@@ -689,14 +706,30 @@ deleted.
   instead of crashing. Choosing a typeahead row emits `search_select` (see
   "Storefront conversion funnel analytics").
 - **Responsive card images.** `scripts/optimize-images.mjs`
-  (`npm run optimize:images`, idempotent) writes `-400.webp` / `-800.webp`
-  variants next to every master under `public/images/products/` and
-  `public/images/categories/`; card, menu, gallery and typeahead `<img>` tags
-  get their `srcSet`/`sizes` from `responsiveImage()` in
-  `src/lib/responsive-image.ts` (hero banners and remote URLs pass through
-  unchanged). `next.config.mjs` caches `/images/:path*` for a week
-  (`public, max-age=604800, stale-while-revalidate=86400`) instead of Next's
-  default `max-age=0`.
+  (`npm run optimize:images`, idempotent) writes `-160` / `-240` / `-400` /
+  `-600` / `-800.webp` variants next to every master under
+  `public/images/products/` and `public/images/categories/`; card, menu,
+  category hero, product gallery/detail, search and typeahead `<img>` tags get
+  their `srcSet`/`sizes` from `responsiveImage()` in
+  `src/lib/responsive-image.ts` (non-card hero art and remote URLs pass through
+  unchanged). The 160/240 variants cover 40–48 px thumbnails and mobile card
+  `sizes` are capped at 240 px so DPR-3 phones pick the 600/800w variants
+  instead of full 1024/1152w masters. `next.config.mjs` caches
+  `/images/:path*` for a week (`public, max-age=604800,
+  stale-while-revalidate=86400`) instead of Next's default `max-age=0`.
+- **Performance guards.** `next.config.mjs` strips the global `Accept-CH`,
+  `Critical-CH` and `Vary: Sec-CH-Prefers-Color-Scheme` headers that
+  `@payloadcms/next`'s `withPayload` adds (the storefront theme is client-side;
+  `Critical-CH` forced Chrome to restart the first navigation). Storefront
+  links use `StorefrontLink`, which disables viewport prefetching and
+  prefetches on hover/focus instead, so destination RSC payloads and their
+  hero-image preloads are not fetched until the user shows intent. The
+  `(public)` and `(checkout)` layouts preload only Ubuntu 400/700 (Ubuntu 500
+  and Ubuntu Mono are configured with `preload: false` and
+  `display: "swap"`; `.font-medium` in `globals.css` maps to the
+  `--font-ubuntu-medium` variable so the real 500 weight still renders), and the
+  desktop-only QuickQuote hero photo preloads behind
+  `media="(min-width: 768px)"` so mobile does not fetch a hidden image.
 - **Caching & session.** The `(public)` shell is cacheable
   (`export const revalidate = 300` in `src/app/(public)/layout.tsx`): the
   header no longer reads the session cookie during SSR. `HeaderAccountProvider`
@@ -712,9 +745,8 @@ deleted.
   within 5 minutes. Routes that read per-request state stay dynamic on their
   own: `/search` (`searchParams`), `/cart`, `/account/*`, `/checkout/*`
   (`cookies()`/`force-dynamic`), and product pages (the configurator seed is a
-  `searchParams` read). Cards and menu product/category links set
-  `prefetch={false}` so the page does not fire a full RSC prefetch per link
-  against these routes; primary nav entry points keep the default prefetch.
+  `searchParams` read). Storefront links prefetch only on hover/focus (see
+  **Performance guards**), so no link fires an RSC prefetch on page load.
 - Prices come from the sparse write-through `product-prices` cache via
   `POST /api/storefront/price` (see "Price catalogue") — both the live quote
   used by the configurator/cart and the "From $X" prices on product, category,
@@ -833,9 +865,12 @@ deleted.
     (`httpOnly`, `sameSite=lax`, `secure` in production, path `/`, 14-day
     `maxAge` matching `Customers.auth.tokenExpiration`).
 
-  Payload stays the token authority: `loginCustomer` / `logoutCustomer` in
-  `src/actions/account.ts` are server actions that call Payload's local
-  `login` operation (or just clear this cookie) and only ever touch
+  Payload stays the token authority: `loginCustomer` in
+  `src/actions/account.ts` (with the other account actions) and
+  `logoutCustomer` in `src/actions/account-session.ts` (delegated from
+  `account.ts`; kept zod-free so the header does not pull zod into the
+  client bundle) are server actions that call Payload's local `login`
+  operation (or just clear this cookie) and only ever touch
   `gemprint-customer-token`; `src/lib/customer-auth.ts` reads that cookie and
   verifies the JWT through `payload.auth({ headers: { Authorization: "JWT …" } })`,
   requiring `user.collection === "customers"`. Signing in as a customer never
@@ -1366,6 +1401,18 @@ number, invoice template), create the **HST 13%** sales tax with the tax number 
 create a **Full Access** token in the Wave Developer Portal (Manage applications →
 Create token).
 
+### Client JS payload
+
+The round-2 audit measured 349–387 KB gz (median ~377 KB) across 18–22 requests;
+this round lands around ~336 KB gz by removing the 31 KB gz zod chunk from the
+every-route initial bundle (schemas split into dedicated modules, direct
+`CartProvider` import, zod-free client contact rules with server zod validation)
+and blocking PostHog's ~10 KB gz `dead-clicks-autocapture.js` (see the lazy
+PostHog client below). Remaining large chunks are vaul/radix header UI (~24 KB
+gz) and late UI chunks (~26 KB gz); lazy-loading the header UI is deferred as a
+follow-up. Zod still validates on the routes that use it client-side
+(`/checkout`, account auth/reset forms).
+
 ### Storefront conversion funnel analytics
 
 The storefront captures conversion-funnel events with PostHog (capture wrapper
@@ -1404,7 +1451,9 @@ initial JS bundle: `src/lib/posthog-client.ts` dynamic-imports it on the first
 posthog button and `captureEvent` queue their capture until the client is
 ready), calls `posthog.init` exactly once (no duplicate-init warning), and
 disables features this storefront does not use (`disable_surveys`,
-`capture_dead_clicks`) which would otherwise pull extra remote scripts.
+`capture_dead_clicks`, `capture_heatmaps` — PostHog's heatmaps extension
+also loads the dead-clicks remote script even when `capture_dead_clicks` is
+false) which would otherwise pull extra remote scripts.
 
 Absent/empty params are omitted. Every funnel event above and each `$pageview`
 carry the stored values as top-level properties (`utm_source`, `utm_medium`,

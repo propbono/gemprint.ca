@@ -8,7 +8,10 @@ describe("responsiveImage", () => {
     ).toEqual({
       src: "/images/products/business-cards-16pt-aq.webp",
       srcSet:
+        "/images/products/business-cards-16pt-aq-160.webp 160w, " +
+        "/images/products/business-cards-16pt-aq-240.webp 240w, " +
         "/images/products/business-cards-16pt-aq-400.webp 400w, " +
+        "/images/products/business-cards-16pt-aq-600.webp 600w, " +
         "/images/products/business-cards-16pt-aq-800.webp 800w, " +
         "/images/products/business-cards-16pt-aq.webp 1024w",
     });
@@ -19,7 +22,16 @@ describe("responsiveImage", () => {
       "/images/categories/category-business-cards.webp"
     );
     expect(result.srcSet).toContain(
+      "/images/categories/category-business-cards-160.webp 160w"
+    );
+    expect(result.srcSet).toContain(
+      "/images/categories/category-business-cards-240.webp 240w"
+    );
+    expect(result.srcSet).toContain(
       "/images/categories/category-business-cards-400.webp 400w"
+    );
+    expect(result.srcSet).toContain(
+      "/images/categories/category-business-cards-600.webp 600w"
     );
     expect(result.srcSet).toContain(
       "/images/categories/category-business-cards-800.webp 800w"
@@ -45,5 +57,6 @@ describe("responsiveImage", () => {
 
   it("only advertises generated widths below the intrinsic size", () => {
     expect(RESPONSIVE_WIDTHS.every((width) => width < 1024)).toBe(true);
+    expect(RESPONSIVE_WIDTHS).toEqual([160, 240, 400, 600, 800]);
   });
 });

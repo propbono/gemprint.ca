@@ -5,7 +5,7 @@ import {
   verifyCustomerEmail,
 } from "@/actions/account";
 import { Button } from "@/components/ui/button";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type VerifyState = "verifying" | "success" | "invalid" | "error";
@@ -86,12 +86,12 @@ export function VerifyEmailForm({
       ) : state === "success" ? (
         <div className="grid gap-4">
           <output className="block text-sm text-foreground">{message}</output>
-          <Link
+          <StorefrontLink
             href="/account"
             className="text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
           >
             Continue to sign in
-          </Link>
+          </StorefrontLink>
         </div>
       ) : (
         <div className="grid gap-4">
@@ -117,12 +117,12 @@ export function VerifyEmailForm({
               {resendError}
             </p>
           )}
-          <Link
+          <StorefrontLink
             href="/account"
             className="text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
           >
             Sign in
-          </Link>
+          </StorefrontLink>
         </div>
       )}
     </div>

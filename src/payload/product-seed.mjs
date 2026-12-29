@@ -219,18 +219,37 @@ export function seedDesignFeeFor(categorySlug) {
 
 /**
  * Per-category seeded markup (price multiplier) applied when products are
- * seeded. Door hangers launch at 1.9 (captain's launch decision); every other
- * category keeps the `pricing` global's `defaultMarkup` (no per-product
- * override). The create path always applies it; the upsert path only applies
- * it when the existing product has no explicit markup yet, so an operator's
- * per-product markup edit is never clobbered.
+ * seeded. Business Cards launch at 2.5 (`retail = round(basePrice x 2.5)`) and
+ * door hangers launch at 1.9 (captain's launch decision); every other category
+ * keeps the `pricing` global's `defaultMarkup` (1.6, no per-product override).
+ * The create path always applies it; the upsert path only applies it when the
+ * existing product has no explicit markup yet, so an operator's per-product
+ * markup edit is never clobbered.
  */
 const SEED_MARKUPS = {
+  "business-cards": 2.5,
   "door-hangers": 1.9,
 };
 
-/** Seeded per-product markup for a category slug, or null (use the global default). */
-export function seedMarkupFor(categorySlug) {
+/**
+ * Per-product seeded markup overrides, keyed by product slug, applied on top of
+ * the category map. The 18pt business cards launch at 2 while the 14pt/16pt
+ * variants keep the category's 2.5. Same create/upsert preservation rules as
+ * `SEED_MARKUPS`.
+ */
+const SEED_PRODUCT_MARKUPS = {
+  "business-cards-18pt-gloss-lamination": 2,
+  "business-cards-18pt-matte-silk-lamination": 2,
+};
+
+/**
+ * Seeded markup for a product (slug optional), or null to use the global
+ * default: the per-product override wins over the category entry.
+ */
+export function seedMarkupFor(categorySlug, productSlug) {
+  if (productSlug != null && SEED_PRODUCT_MARKUPS[productSlug] != null) {
+    return SEED_PRODUCT_MARKUPS[productSlug];
+  }
   return SEED_MARKUPS[categorySlug] ?? null;
 }
 
@@ -380,7 +399,7 @@ export function buildSeedPlan(snapshot) {
       productPlan.push({
         slug,
         categorySlug: group.category,
-        seedMarkup: seedMarkupFor(group.category),
+        seedMarkup: seedMarkupFor(group.category, slug),
         data: {
           name: mapped.name,
           slug,

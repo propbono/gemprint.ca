@@ -194,6 +194,14 @@ it("always shows the rebuild-kit gallery, even when the product image is stale",
   expect(
     screen.getByRole("button", { name: "View image 4" })
   ).toBeInTheDocument();
+
+  const thumbnail = screen
+    .getByRole("button", { name: "View image 2" })
+    .querySelector("img");
+  expect(thumbnail?.getAttribute("srcset")).toContain(
+    "/images/products/business-cards-flatlay-240.webp 240w"
+  );
+  expect(thumbnail).toHaveAttribute("sizes", "80px");
   expect(document.body.innerHTML).not.toContain("old-photo.webp");
 });
 

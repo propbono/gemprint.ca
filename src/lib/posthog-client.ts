@@ -27,6 +27,8 @@ function initPostHog(posthog: PostHog, key: string): void {
     // (surveys.js ~52 KB, dead-clicks-autocapture.js ~10 KB).
     disable_surveys: true,
     capture_dead_clicks: false,
+    // Heatmaps also pull dead-clicks-autocapture.js; unused here.
+    capture_heatmaps: false,
     debug: process.env.NODE_ENV === "development",
   });
 }

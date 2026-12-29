@@ -1,10 +1,4 @@
-// Generates the responsive width variants for card photography.
-//
-// Card/product/category photos under `public/images/products/` and
-// `public/images/categories/` are 1024² / 1152×864 masters (up to 220 KB) that
-// were being downloaded in full into 40–360 px slots. This script writes
-// `-400.webp` / `-800.webp` variants next to each master (never upscaling) so
-// the card components can offer a `srcSet` (`src/lib/responsive-image.ts`).
+// Generates responsive width variants for product/category images.
 //
 // Usage: npm run optimize:images   (idempotent — skips variants newer than the
 // master; re-run after replacing a source image or changing the widths).
@@ -15,7 +9,7 @@ import sharp from "sharp";
 
 const IMAGES_ROOT = path.resolve(process.cwd(), "public/images");
 const DIRS = ["products", "categories"];
-const WIDTHS = [400, 800];
+const WIDTHS = [160, 240, 400, 600, 800];
 const QUALITY = 72;
 const VARIANT_PATTERN = /-\d+\.webp$/;
 

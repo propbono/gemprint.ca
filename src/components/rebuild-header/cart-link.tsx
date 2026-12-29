@@ -1,7 +1,7 @@
 "use client";
 
 import { cartCount } from "@/lib/cart";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { LuShoppingCart } from "react-icons/lu";
 import { useCart } from "../cart/cart-provider";
 
@@ -13,7 +13,7 @@ export function RebuildCartLink() {
   const { state } = useCart();
   const count = cartCount(state);
   return (
-    <Link
+    <StorefrontLink
       href="/cart"
       aria-label={
         count > 0 ? `Cart, ${count} item${count === 1 ? "" : "s"}` : "Cart"
@@ -30,6 +30,6 @@ export function RebuildCartLink() {
           {count}
         </span>
       )}
-    </Link>
+    </StorefrontLink>
   );
 }

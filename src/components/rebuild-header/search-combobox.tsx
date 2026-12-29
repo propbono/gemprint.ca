@@ -21,7 +21,7 @@ import {
   typeaheadRows,
 } from "@/lib/search";
 import { cn } from "@/utils/cn";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   type FocusEvent,
@@ -209,7 +209,7 @@ function SearchDropdown<
       >
         {rows.map((row, index) => (
           <div key={rowHref(row)}>
-            <Link
+            <StorefrontLink
               id={optionDomId(listboxId, index)}
               // biome-ignore lint/a11y/useSemanticElements: each combobox option is an anchor so rows keep real product hrefs.
               role="option"
@@ -235,11 +235,11 @@ function SearchDropdown<
               ) : (
                 <CategoryOption row={row} />
               )}
-            </Link>
+            </StorefrontLink>
           </div>
         ))}
         <div>
-          <Link
+          <StorefrontLink
             id={optionDomId(listboxId, seeAllIndex)}
             // biome-ignore lint/a11y/useSemanticElements: the see-all combobox option is an anchor to `/search?q=…`.
             role="option"
@@ -264,7 +264,7 @@ function SearchDropdown<
               See all results for “{shortQuery}”
             </span>
             <LuArrowRight className="size-4 shrink-0" aria-hidden="true" />
-          </Link>
+          </StorefrontLink>
         </div>
       </div>
     </div>

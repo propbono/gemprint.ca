@@ -23,8 +23,9 @@ import {
   DEFAULT_PAYMENT_METHODS_SUMMARY,
   NO_ENABLED_PAYMENT_METHODS_COPY,
 } from "@/lib/payments/copy";
+import { responsiveImage } from "@/lib/responsive-image";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useEffect, useRef, useState } from "react";
 import {
   LuArrowRight,
@@ -214,7 +215,7 @@ function CartLineItem({
 
   return (
     <li className="flex gap-5 py-6 first:pt-0" data-testid="cart-line">
-      <Link
+      <StorefrontLink
         href={line.productHref}
         className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-muted ring-1 ring-border sm:size-28"
       >
@@ -222,6 +223,8 @@ function CartLineItem({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={line.image}
+            srcSet={responsiveImage(line.image).srcSet}
+            sizes="(min-width: 640px) 112px, 80px"
             alt=""
             className="absolute inset-0 h-full w-full object-cover"
           />
@@ -230,15 +233,18 @@ function CartLineItem({
             <LuMapPin className="size-5" aria-hidden="true" />
           </span>
         )}
-      </Link>
+      </StorefrontLink>
 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
             <h3 className="font-medium leading-snug">
-              <Link href={line.productHref} className="hover:text-primary">
+              <StorefrontLink
+                href={line.productHref}
+                className="hover:text-primary"
+              >
                 {line.productName}
-              </Link>
+              </StorefrontLink>
             </h3>
             {spec && (
               <p className="font-mono text-xs text-muted-foreground">{spec}</p>
@@ -283,13 +289,13 @@ function CartLineItem({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <QuantityPicker line={line} />
           <div className="flex items-center gap-1">
-            <Link
+            <StorefrontLink
               href={editHref(line)}
               className="flex items-center gap-1.5 px-2 py-1 text-sm text-muted-foreground hover:text-foreground"
             >
               <LuPencil className="size-3.5" aria-hidden="true" />
               Edit
-            </Link>
+            </StorefrontLink>
             <button
               type="button"
               className="flex items-center gap-1.5 px-2 py-1 text-sm text-muted-foreground hover:text-foreground"
@@ -363,12 +369,12 @@ export function CartView({
         <p className="mt-2 text-muted-foreground">
           Configure a print product to see your live price and add it here.
         </p>
-        <Link
+        <StorefrontLink
           href="/print-products"
           className="mt-5 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
         >
           Browse print products
-        </Link>
+        </StorefrontLink>
       </div>
     );
   }
@@ -404,12 +410,12 @@ export function CartView({
           </p>
         </div>
 
-        <Link
+        <StorefrontLink
           href="/print-products"
           className="w-fit text-sm font-medium underline decoration-primary decoration-2 underline-offset-4"
         >
           Continue shopping
-        </Link>
+        </StorefrontLink>
       </section>
 
       <aside className="lg:sticky lg:top-32 lg:self-start">
@@ -480,7 +486,7 @@ export function CartView({
               </p>
             </>
           ) : (
-            <Link
+            <StorefrontLink
               href="/checkout"
               aria-label="Checkout"
               onClick={trackCheckoutStarted}
@@ -489,7 +495,7 @@ export function CartView({
               <LuLock className="size-4" aria-hidden="true" />
               Secure checkout
               <LuArrowRight className="size-4" aria-hidden="true" />
-            </Link>
+            </StorefrontLink>
           )}
           <p className="text-center text-xs text-muted-foreground">
             {paymentMethodsSummary
