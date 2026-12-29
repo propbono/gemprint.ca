@@ -23,10 +23,14 @@ export function LogoutButton() {
     } catch {
       // Best-effort: still take the customer back to the storefront.
     }
-    // Clear the header immediately (no round-trip dependency); the event also
-    // refreshes any other header instance.
-    headerAccount?.setSignedOut();
-    notifyAccountChanged();
+    // Clear the header immediately (no round-trip dependency); `setSignedOut`
+    // already publishes the cross-tab signal. Fall back to the generic signal
+    // when the button renders outside the header provider.
+    if (headerAccount) {
+      headerAccount.setSignedOut();
+    } else {
+      notifyAccountChanged();
+    }
     router.push("/");
     router.refresh();
   }

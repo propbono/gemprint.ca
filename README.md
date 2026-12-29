@@ -757,9 +757,13 @@ deleted.
   `Pricing` hook skips bookkeeping-only writes (the nightly price refresh's
   `lastPriceRefreshAt`, summary and cursors) and only revalidates when a
   storefront-facing field changes. Payload runs `afterChange` inside the update
-  transaction with no post-commit hook, so there is a tiny window where a
-  request can re-cache pre-edit data; the next revalidate (or the 5-minute
-  window) fixes it. Unexpected revalidation failures are logged at warn level
+  transaction with no post-commit hook, but in Next 16.5.3 `revalidatePath`
+  only enqueues the path in `store.pendingRevalidatedTags`, which is flushed
+  after the route handler or local-API call finishes, so admin REST/local-API
+  saves are already effectively post-commit; only a transaction that stays open
+  across that flush leaves a tiny window where a request can re-cache pre-edit
+  data, which the next revalidate (or the 5-minute window) fixes. Unexpected
+  revalidation failures are logged at warn level
   (a missing Next request context in CLI/seeding stays a silent no-op).
   Routes that read per-request state stay dynamic on their
   own: `/search` (`searchParams`), `/cart`, `/account/*`, `/checkout/*`

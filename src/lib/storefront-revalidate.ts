@@ -23,10 +23,13 @@ import { logger } from "@/lib/logger";
  * miss must not fail an admin save).
  *
  * Payload runs collection/global `afterChange` hooks inside the update
- * transaction, before `commitTransaction`, and exposes no post-commit hook, so
- * a request that reads the catalogue in that tiny window can re-cache the
- * pre-edit data. Accepted: the next revalidate (or the 300 s window) corrects
- * it.
+ * transaction, before `commitTransaction`, and exposes no post-commit hook.
+ * In Next 16.5.3 `revalidatePath` only enqueues the path in
+ * `store.pendingRevalidatedTags`, flushed after the route handler (or local-API
+ * call) finishes, so admin REST/local-API saves are already effectively
+ * post-commit. A save whose transaction stays open across that flush still
+ * leaves a tiny window where a request can re-cache pre-edit data; accepted,
+ * since the next revalidate (or the 300 s window) corrects it.
  */
 const STOREFRONT_REVALIDATIONS: ReadonlyArray<
   readonly [path: string, type: "page" | "layout"]
