@@ -35,7 +35,9 @@
     "lint:check": "biome lint .",
     "lint:fix": "biome lint --write --",
     "lint:fix-all": "npm run lint:fix .",
-    "prepare": "husky"
+    "prepare": "husky",
+    "perf:budget": "node scripts/check-perf-budget.mjs",
+    "perf:audit": "bash scripts/perf-audit-prod.sh"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1192.0",
