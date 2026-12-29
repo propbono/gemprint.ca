@@ -36,6 +36,7 @@ type ResetPasswordValues = z.infer<typeof resetPasswordSchema>;
 function NewResetLink() {
   return (
     <Link
+      prefetch={false}
       href={FORGOT_PASSWORD_PATH}
       className="text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
     >
@@ -105,6 +106,7 @@ export function ResetPasswordForm({
         <div className="grid gap-4">
           <output className="block text-sm text-foreground">{message}</output>
           <Link
+            prefetch={false}
             href="/account"
             className="text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
           >

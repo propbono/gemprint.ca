@@ -54,7 +54,9 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
               </a>
             </Button>
             <Button asChild variant="outline" className="h-11">
-              <Link href="/about">Meet Gemprint</Link>
+              <Link href="/about" prefetch={false}>
+                Meet Gemprint
+              </Link>
             </Button>
           </div>
           <ul
@@ -75,6 +77,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
         {featured ? (
           <Link
             href={`/print-products/${featured.slug}`}
+            prefetch={false}
             className="group relative flex min-h-[25rem] overflow-hidden rounded-2xl bg-muted focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring sm:min-h-[30rem]"
           >
             {featured.image ? (
@@ -82,7 +85,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
               <img
                 src={featured.image}
                 srcSet={responsiveImage(featured.image).srcSet}
-                sizes="(min-width: 1024px) 55vw, 100vw"
+                sizes="(min-width: 1024px) 55vw, 240px"
                 alt={`${featured.name} printed by Gemprint`}
                 width={1152}
                 height={864}
@@ -152,7 +155,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
                       <img
                         src={category.image}
                         srcSet={responsiveImage(category.image).srcSet}
-                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 240px"
                         alt={`${category.name} print examples`}
                         width={1152}
                         height={864}
@@ -213,7 +216,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
           </div>
           <div className="flex flex-wrap gap-3">
             <Button asChild variant="outline" className="gap-2">
-              <Link href="/about">
+              <Link href="/about" prefetch={false}>
                 How we work{" "}
                 <LuArrowRight className="size-4" aria-hidden="true" />
               </Link>
@@ -223,7 +226,9 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
               variant="ghost"
               className="underline decoration-primary decoration-2 underline-offset-4"
             >
-              <Link href="/contact-us">Request a quote</Link>
+              <Link href="/contact-us" prefetch={false}>
+                Request a quote
+              </Link>
             </Button>
           </div>
         </section>

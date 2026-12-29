@@ -19,7 +19,9 @@ export const PostHogButton = ({
 }: PostHogButtonProps) => {
   return (
     <Button {...rest} asChild onClick={() => captureEvent(eventName)}>
-      <Link href={url}>{text}</Link>
+      <Link prefetch={false} href={url}>
+        {text}
+      </Link>
     </Button>
   );
 };

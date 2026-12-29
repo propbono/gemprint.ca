@@ -95,6 +95,7 @@ export function MegaMenu({
                 <li>
                   <Link
                     href="/print-products"
+                    prefetch={false}
                     onClick={onNavigate}
                     className="flex items-center gap-1 px-2 py-1.5 text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
                   >
@@ -110,6 +111,7 @@ export function MegaMenu({
               </p>
               <Link
                 href="/contact-us"
+                prefetch={false}
                 onClick={onNavigate}
                 className="flex w-fit items-center gap-1 text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
               >

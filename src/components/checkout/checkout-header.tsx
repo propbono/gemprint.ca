@@ -19,13 +19,19 @@ export function CheckoutHeader({
     <header className="border-b bg-background">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 md:px-6">
         <Link
+          prefetch={false}
           href={backHref}
           className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <LuChevronLeft className="size-4" aria-hidden="true" />
           {backLabel}
         </Link>
-        <Link href="/" aria-label="Gemprint" className="shrink-0">
+        <Link
+          prefetch={false}
+          href="/"
+          aria-label="Gemprint"
+          className="shrink-0"
+        >
           <Image
             src="/images/gemprint-logo.svg"
             alt="Gemprint"

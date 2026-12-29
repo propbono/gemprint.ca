@@ -151,9 +151,18 @@ describe("category page (rebuild kit v2)", () => {
     ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
-    expect(
-      screen.getByAltText("Business Cards printed by Gemprint")
-    ).toHaveAttribute("src", "/images/category-business-cards.webp");
+    const heroImage = screen.getByAltText("Business Cards printed by Gemprint");
+    expect(heroImage).toHaveAttribute(
+      "src",
+      "/images/categories/category-business-cards.webp"
+    );
+    expect(heroImage.getAttribute("srcset")).toContain(
+      "/images/categories/category-business-cards-800.webp 800w"
+    );
+    expect(heroImage.getAttribute("srcset")).toContain(
+      "/images/categories/category-business-cards-600.webp 600w"
+    );
+    expect(heroImage).toHaveAttribute("sizes");
 
     // Products: live product name, live fromPrice, kit photo/description,
     // and a config seed mapped to the live option ids.
@@ -190,9 +199,14 @@ describe("category page (rebuild kit v2)", () => {
       options: { size: 4, Stock: 7 },
       quantity: null,
     });
-    expect(
-      within(cardLink).getByAltText("Business Cards 14pt + AQ")
-    ).toHaveAttribute("src", "/images/category-business-cards.webp");
+    const cardImage = within(cardLink).getByAltText("Business Cards 14pt + AQ");
+    expect(cardImage).toHaveAttribute(
+      "src",
+      "/images/categories/category-business-cards.webp"
+    );
+    expect(cardImage.getAttribute("srcset")).toContain(
+      "/images/categories/category-business-cards-800.webp 800w"
+    );
 
     // Feature band from the kit copy.
     expect(screen.getByText("A card worth keeping")).toBeInTheDocument();
@@ -397,7 +411,7 @@ describe("category page (rebuild kit v2)", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByAltText("Door Hangers printed by Gemprint")
-    ).toHaveAttribute("src", "/images/category-door-hangers.webp");
+    ).toHaveAttribute("src", "/images/categories/category-door-hangers.webp");
 
     // Each product card shows its own door-hanger photo and the 1.9-markup
     // from-price (59.64 × 1.9 = 113.32 → $113; at the 1.6 default it would be $95).

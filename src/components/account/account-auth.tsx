@@ -238,6 +238,7 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
             />
             <div className="flex justify-end">
               <Link
+                prefetch={false}
                 href="/account/forgot-password"
                 className="text-sm font-medium text-muted-foreground underline decoration-primary decoration-2 underline-offset-4 hover:text-foreground"
               >

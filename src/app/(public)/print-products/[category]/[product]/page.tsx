@@ -323,7 +323,7 @@ export default async function ProductPage({
         <nav aria-label="Breadcrumb">
           <ol className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
             <li>
-              <Link className="hover:text-foreground" href="/">
+              <Link className="hover:text-foreground" href="/" prefetch={false}>
                 Home
               </Link>
             </li>
@@ -331,7 +331,11 @@ export default async function ProductPage({
               /
             </li>
             <li>
-              <Link className="hover:text-foreground" href="/print-products">
+              <Link
+                className="hover:text-foreground"
+                href="/print-products"
+                prefetch={false}
+              >
                 Print Products
               </Link>
             </li>
@@ -342,6 +346,7 @@ export default async function ProductPage({
               <Link
                 className="hover:text-foreground"
                 href={`/print-products/${category}`}
+                prefetch={false}
               >
                 {categoryName}
               </Link>

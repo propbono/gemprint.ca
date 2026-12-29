@@ -264,7 +264,7 @@ describe("/search results page", () => {
     ).toBeInTheDocument();
   });
 
-  it("eager-loads the first result row and prioritises the first product image", async () => {
+  it("only the first result image is eager/high priority; the rest stay lazy", async () => {
     await renderSearchPage({ q: "business cards" });
 
     const productLinks = screen.getAllByRole("link", {
@@ -272,13 +272,16 @@ describe("/search results page", () => {
     });
     expect(productLinks.length).toBeGreaterThanOrEqual(3);
     const imgs = productLinks.map((link) => link.querySelector("img"));
-    // First card is the above-the-fold LCP candidate: eager + high priority.
+    // First card is the LCP candidate: eager + high priority, preloaded alone.
     expect(imgs[0]).toHaveAttribute("fetchpriority", "high");
     expect(imgs[0]).not.toHaveAttribute("loading", "lazy");
-    // Rest of the first row is eager too (no lazy), no extra high-priority preload.
-    expect(imgs[1]).not.toHaveAttribute("loading", "lazy");
+    expect(imgs[0]?.getAttribute("sizes")).toContain("240px");
+    expect(imgs[0]?.getAttribute("srcset")).toContain("-600.webp 600w");
+    // Other result images must not preload/contend with the LCP image.
+    expect(imgs[1]).toHaveAttribute("loading", "lazy");
     expect(imgs[1]).not.toHaveAttribute("fetchpriority");
-    expect(imgs[2]).not.toHaveAttribute("loading", "lazy");
+    expect(imgs[2]).toHaveAttribute("loading", "lazy");
+    expect(imgs[2]).not.toHaveAttribute("fetchpriority");
   });
 
   it("lazy-loads result images below the first row", async () => {
@@ -301,8 +304,8 @@ describe("/search results page", () => {
     const imgs = productLinks.map((link) => link.querySelector("img"));
     expect(imgs[0]).toHaveAttribute("fetchpriority", "high");
     expect(imgs[0]).not.toHaveAttribute("loading", "lazy");
-    expect(imgs[2]).not.toHaveAttribute("loading", "lazy");
-    // 4th card is below the fold row: lazy.
+    // Every card after the first is lazy so it does not preload/contend.
+    expect(imgs[2]).toHaveAttribute("loading", "lazy");
     expect(imgs[3]).toHaveAttribute("loading", "lazy");
     expect(imgs[3]).not.toHaveAttribute("fetchpriority");
   });
@@ -317,7 +320,7 @@ describe("/search results page", () => {
     expect(categoryLink.querySelector("img")).not.toHaveAttribute(
       "fetchpriority"
     );
-    expect(categoryLink.querySelector("img")).not.toHaveAttribute(
+    expect(categoryLink.querySelector("img")).toHaveAttribute(
       "loading",
       "lazy"
     );
@@ -332,6 +335,10 @@ describe("/search results page", () => {
     expect(onlyCategory.querySelector("img")).toHaveAttribute(
       "fetchpriority",
       "high"
+    );
+    expect(onlyCategory.querySelector("img")).not.toHaveAttribute(
+      "loading",
+      "lazy"
     );
   });
 

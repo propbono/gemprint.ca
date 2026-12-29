@@ -59,6 +59,7 @@ export function CategoryPage({
               <Link
                 className="transition-colors hover:text-foreground"
                 href="/"
+                prefetch={false}
               >
                 Home
               </Link>
@@ -70,6 +71,7 @@ export function CategoryPage({
               <Link
                 className="transition-colors hover:text-foreground"
                 href="/print-products"
+                prefetch={false}
               >
                 Print products
               </Link>
@@ -104,7 +106,9 @@ export function CategoryPage({
                 </a>
               </Button>
               <Button asChild variant="outline" className="h-11">
-                <Link href="/contact-us">Request a custom quote</Link>
+                <Link href="/contact-us" prefetch={false}>
+                  Request a custom quote
+                </Link>
               </Button>
             </div>
             <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
@@ -120,6 +124,8 @@ export function CategoryPage({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={content.heroImage}
+              srcSet={responsiveImage(content.heroImage).srcSet}
+              sizes="(min-width: 768px) 46vw, 240px"
               alt={`${title} printed by Gemprint`}
               width={1152}
               height={864}
@@ -163,7 +169,7 @@ export function CategoryPage({
                       <img
                         src={card.image}
                         srcSet={responsiveImage(card.image).srcSet}
-                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 240px"
                         alt={card.title}
                         width={1152}
                         height={864}
@@ -202,6 +208,7 @@ export function CategoryPage({
                 We are adding more products. In the meantime{" "}
                 <Link
                   href="/contact-us"
+                  prefetch={false}
                   className="font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
                 >
                   request a quote

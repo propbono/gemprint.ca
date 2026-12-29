@@ -62,7 +62,9 @@ export const Footer = ({ links, className }: FooterProps) => {
                     className="my-1 hover:text-cyan-300 lg:my-0 lg:ml-4 lg:before:mr-4 lg:before:opacity-40 lg:before:content-['/']"
                   >
                     {link.href.startsWith("/") ? (
-                      <Link href={link.href}>{link.title}</Link>
+                      <Link href={link.href} prefetch={false}>
+                        {link.title}
+                      </Link>
                     ) : (
                       <a
                         href={link.href}

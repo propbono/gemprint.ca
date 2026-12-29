@@ -38,9 +38,6 @@ const TABS: { id: SearchTab; label: string }[] = [
   { id: "categories", label: "Categories" },
 ];
 
-/** Number of result cards in the first grid row (eager image loading). */
-const ABOVE_THE_FOLD_CARDS = 3;
-
 function plural(count: number, singular: string, pluralForm: string): string {
   return `${count} ${count === 1 ? singular : pluralForm}`;
 }
@@ -110,7 +107,7 @@ function SearchProductCard({
 }) {
   const { product, category, href } = hit;
   const image = product.image ?? category.image;
-  const aboveTheFold = index < ABOVE_THE_FOLD_CARDS;
+  const isFirst = index === 0;
   return (
     <Link
       href={href}
@@ -123,12 +120,12 @@ function SearchProductCard({
           <img
             src={image}
             srcSet={responsiveImage(image).srcSet}
-            sizes="(min-width: 1024px) 340px, (min-width: 640px) 45vw, 100vw"
+            sizes="(min-width: 1024px) 340px, (min-width: 640px) 45vw, 240px"
             alt={`${product.name} printed by Gemprint`}
             width={1152}
             height={864}
-            loading={aboveTheFold ? undefined : "lazy"}
-            fetchPriority={index === 0 ? "high" : undefined}
+            loading={isFirst ? undefined : "lazy"}
+            fetchPriority={isFirst ? "high" : undefined}
             decoding="async"
             className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
           />
@@ -211,7 +208,7 @@ function CategoryResults({
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {hits.map(({ category, href }, index) => {
-            const aboveTheFold = index < ABOVE_THE_FOLD_CARDS;
+            const isFirst = prioritiseFirst && index === 0;
             return (
               <li key={category.slug}>
                 <Link
@@ -225,14 +222,12 @@ function CategoryResults({
                       <img
                         src={category.image}
                         srcSet={responsiveImage(category.image).srcSet}
-                        sizes="(min-width: 1024px) 340px, (min-width: 640px) 45vw, 100vw"
+                        sizes="(min-width: 1024px) 340px, (min-width: 640px) 45vw, 240px"
                         alt={`${category.name} print examples`}
                         width={1152}
                         height={864}
-                        loading={aboveTheFold ? undefined : "lazy"}
-                        fetchPriority={
-                          prioritiseFirst && index === 0 ? "high" : undefined
-                        }
+                        loading={isFirst ? undefined : "lazy"}
+                        fetchPriority={isFirst ? "high" : undefined}
                         decoding="async"
                         className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                       />
@@ -302,6 +297,7 @@ function EmptySearchState({
           <li key={category.slug}>
             <Link
               href={`/print-products/${category.slug}`}
+              prefetch={false}
               className="inline-flex rounded-full border px-3.5 py-1.5 text-sm font-medium hover:bg-muted"
             >
               {category.name}
@@ -311,6 +307,7 @@ function EmptySearchState({
       </ul>
       <Link
         href="/print-products"
+        prefetch={false}
         className="inline-flex items-center gap-2 self-start text-sm font-medium underline decoration-primary decoration-2 underline-offset-4"
       >
         Browse all products

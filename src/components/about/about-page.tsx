@@ -73,13 +73,15 @@ export function AboutPage() {
           </p>
           <div className="flex flex-wrap gap-3">
             <Button asChild className="h-11 gap-2 font-bold">
-              <Link href="/print-products">
+              <Link href="/print-products" prefetch={false}>
                 Explore print products{" "}
                 <LuArrowRight className="size-4" aria-hidden="true" />
               </Link>
             </Button>
             <Button asChild variant="outline" className="h-11">
-              <Link href="/contact-us">Talk to our team</Link>
+              <Link href="/contact-us" prefetch={false}>
+                Talk to our team
+              </Link>
             </Button>
           </div>
           <ul
@@ -247,7 +249,7 @@ export function AboutPage() {
             </p>
           </div>
           <Button asChild className="h-11 shrink-0 gap-2 font-bold">
-            <Link href="/print-products">
+            <Link href="/print-products" prefetch={false}>
               Browse print products{" "}
               <LuArrowRight className="size-4" aria-hidden="true" />
             </Link>

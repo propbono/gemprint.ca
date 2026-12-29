@@ -37,6 +37,7 @@ export function ShopByProduct({
         </h2>
         <Link
           href="/print-products"
+          prefetch={false}
           className="flex items-center gap-1 text-sm font-medium underline decoration-primary decoration-2 underline-offset-4"
         >
           View all

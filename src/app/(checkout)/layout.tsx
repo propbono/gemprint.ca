@@ -8,8 +8,10 @@ import type { ReactNode } from "react";
 import "../globals.css";
 import { defaultMetadata } from "../metadata";
 
+// Match the storefront layout: preload only Ubuntu 400/700 and load Ubuntu
+// Mono (and the removed 300/500 faces) without a high-priority preload.
 const ubuntu = Ubuntu({
-  weight: ["300", "400", "500", "700"],
+  weight: ["400", "700"],
   display: "swap",
   style: "normal",
   subsets: ["latin"],
@@ -22,6 +24,7 @@ const ubuntuMono = Ubuntu_Mono({
   style: "normal",
   subsets: ["latin"],
   variable: "--font-ubuntu-mono",
+  preload: false,
 });
 
 export const metadata: Metadata = defaultMetadata;

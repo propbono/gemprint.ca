@@ -68,4 +68,25 @@ describe("next.config security headers", () => {
       }
     }
   });
+
+  it("does not opt every response into a Critical-CH navigation restart", async () => {
+    // `@payloadcms/next`'s withPayload adds Accept-CH/Critical-CH for
+    // Sec-CH-Prefers-Color-Scheme globally; the storefront theme is client-side
+    // so the hint is unnecessary and Critical-CH forces Chrome to restart the
+    // first navigation (~0.9 s simulated LCP/FCP).
+    const rules = await nextConfig.headers();
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) {
+      for (const header of rule.headers) {
+        const key = header.key.toLowerCase();
+        expect(key).not.toBe("accept-ch");
+        expect(key).not.toBe("critical-ch");
+        if (key === "vary") {
+          expect(String(header.value).toLowerCase()).not.toContain(
+            "sec-ch-prefers-color-scheme"
+          );
+        }
+      }
+    }
+  });
 });

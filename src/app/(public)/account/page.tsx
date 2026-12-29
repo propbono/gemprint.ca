@@ -98,6 +98,7 @@ export default async function AccountPage({
                       <p className="font-mono font-semibold text-foreground">
                         {orderNumber ? (
                           <Link
+                            prefetch={false}
                             href={orderDetailHref(orderNumber)}
                             className="rounded-sm underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 after:absolute after:inset-0 after:rounded-xl after:content-['']"
                           >
@@ -138,6 +139,7 @@ export default async function AccountPage({
                     )}
                     {orderNumber ? (
                       <Link
+                        prefetch={false}
                         href={orderDetailHref(orderNumber)}
                         aria-label={`View details for order ${orderNumber}`}
                         className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium text-foreground transition-colors hover:border-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
