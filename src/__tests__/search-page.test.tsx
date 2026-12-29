@@ -3,6 +3,7 @@ import { SearchResultsView } from "@/components/search/search-results-view";
 import type { CatalogCategory, CatalogProduct } from "@/lib/catalog";
 import { searchCatalog, toSearchIndex } from "@/lib/search";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -91,7 +92,12 @@ async function renderSearchPage(params: {
   const element = await SearchPage({
     searchParams: Promise.resolve(params),
   });
-  render(element);
+  // The page streams a shell first and the result index fills in after the
+  // catalogue read resolves; await the Suspense update before asserting.
+  await act(async () => {
+    render(element);
+  });
+  await screen.findByRole("status");
 }
 
 describe("/search metadata", () => {
@@ -138,6 +144,36 @@ describe("/search metadata", () => {
 });
 
 describe("/search results page", () => {
+  it("streams the page shell before the catalogue read resolves", async () => {
+    let resolveCatalog: (value: CatalogCategory[]) => void = () => {};
+    mocks.getStorefrontCatalog.mockReturnValue(
+      new Promise<CatalogCategory[]>((resolve) => {
+        resolveCatalog = resolve;
+      })
+    );
+
+    const element = await SearchPage({
+      searchParams: Promise.resolve({ q: "flyers" }),
+    });
+    await act(async () => {
+      render(element);
+    });
+
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: /^Search results for “flyers”$/,
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Searching…")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveCatalog(CATALOG);
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent(/for “flyers”/);
+  });
+
   it("shows the query echo, count, product cards and category cards with no hero", async () => {
     await renderSearchPage({ q: "business cards" });
 

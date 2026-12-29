@@ -4,7 +4,7 @@ import {
 } from "@/components/category/category-page";
 import { JsonLd } from "@/components/json-ld";
 import { CATEGORY_BLURBS, categoryPageCardImage } from "@/lib/catalog";
-import { getCategoryContent, resolveConfigSeed } from "@/lib/category-content";
+import { getCategoryContent } from "@/lib/category-content";
 import { merchantReturnPolicy } from "@/lib/product-structured-data";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import {
@@ -84,8 +84,8 @@ type CategoryInfo = (typeof CATEGORIES)[number];
 
 /**
  * Category page (rebuild kit v2): live Payload catalogue with live `fromPrice`,
- * kit v2 editorial copy/hero banners, config seeds only when the kit seed maps
- * to real option ids.
+ * kit v2 editorial copy/hero banners and plain product links (no `?config=`
+ * seeds are embedded, so links stay short and the product route stays ISR).
  */
 async function StorefrontCategory({
   category,
@@ -124,13 +124,7 @@ async function StorefrontCategory({
       // Catalogue products already carry the stored-price cheapest (with the
       // basePrice fallback applied) from `buildCatalog`.
       const fromPrice = product.fromPrice ?? null;
-      const seed = copy?.seed ? resolveConfigSeed(product, copy.seed) : null;
-      const baseHref = `/print-products/${category}/${product.slug}`;
-      const href = seed
-        ? `${baseHref}?config=${encodeURIComponent(
-            JSON.stringify({ options: seed, quantity: null })
-          )}`
-        : baseHref;
+      const href = `/print-products/${category}/${product.slug}`;
       return {
         key: product.id,
         title: product.name,
@@ -179,7 +173,7 @@ async function StorefrontCategory({
     item: {
       "@type": "Product",
       name: card.title,
-      url: `${baseUrl}${card.href.split("?")[0]}`,
+      url: `${baseUrl}${card.href}`,
       category: title,
       brand: { "@type": "Brand", name: "Gemprint" },
       offers:

@@ -1,4 +1,6 @@
-import ProductPage from "@/app/(public)/print-products/[category]/[product]/page";
+import ProductPage, {
+  generateStaticParams,
+} from "@/app/(public)/print-products/[category]/[product]/page";
 import { CartProvider } from "@/components/cart/cart-provider";
 import {
   getActiveCategories,
@@ -18,6 +20,23 @@ vi.mock("@/lib/payload-data", () => ({
   getActiveProducts: vi.fn(async () => []),
   getPricing: vi.fn(),
   getProductPriceRowsForProducts: vi.fn(async () => new Map()),
+}));
+
+const navigation = vi.hoisted(() => ({
+  searchParams: new URLSearchParams(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    back: () => {},
+    forward: () => {},
+    refresh: () => {},
+    push: () => {},
+    replace: () => {},
+    prefetch: () => {},
+  }),
+  usePathname: () => "/",
+  useSearchParams: () => navigation.searchParams,
 }));
 
 const product = {
@@ -69,6 +88,7 @@ const categories = [
 ] as unknown as Awaited<ReturnType<typeof getActiveCategories>>;
 
 beforeEach(() => {
+  navigation.searchParams = new URLSearchParams();
   vi.mocked(getActiveProductBySlug).mockResolvedValue(product);
   vi.mocked(getActiveProductsByCategory).mockResolvedValue([]);
   vi.mocked(getActiveCategories).mockResolvedValue(categories);
@@ -100,7 +120,6 @@ it("renders the rebuild product page surfaces and design primitives", async () =
       category: "business-cards",
       product: "business-cards-14pt-aq",
     }),
-    searchParams: Promise.resolve({}),
   });
   render(<CartProvider>{element}</CartProvider>);
 
@@ -176,7 +195,6 @@ it("always shows the rebuild-kit gallery, even when the product image is stale",
       category: "business-cards",
       product: "business-cards-14pt-aq",
     }),
-    searchParams: Promise.resolve({}),
   });
   render(<CartProvider>{element}</CartProvider>);
 
@@ -280,7 +298,6 @@ it("renders a door-hanger product with its own gallery photo and 1.9-markup from
       category: "door-hangers",
       product: "door-hangers-14pt-matte-finish",
     }),
-    searchParams: Promise.resolve({}),
   });
   render(<CartProvider>{element}</CartProvider>);
 
@@ -300,4 +317,35 @@ it("renders a door-hanger product with its own gallery photo and 1.9-markup from
   expect(mainImage?.getAttribute("src")).toBe(
     "/images/products/door-hangers-14pt-matte-finish.webp"
   );
+});
+
+it("applies a legacy ?config=<JSON> seed client-side after render", async () => {
+  navigation.searchParams = new URLSearchParams({
+    config: JSON.stringify({
+      options: { size: 542, Stock: 7 },
+      quantity: 500,
+    }),
+  });
+
+  const element = await ProductPage({
+    params: Promise.resolve({
+      category: "business-cards",
+      product: "business-cards-14pt-aq",
+    }),
+  });
+  render(<CartProvider>{element}</CartProvider>);
+
+  expect(screen.getByRole("button", { name: "3.5 x 1.75" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  expect(screen.getByLabelText("Quantity")).toHaveValue("500");
+});
+
+it("prerenders every active product route from the catalogue", async () => {
+  const params = await generateStaticParams();
+  expect(params).toContainEqual({
+    category: "business-cards",
+    product: "business-cards-14pt-aq",
+  });
 });

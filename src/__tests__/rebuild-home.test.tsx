@@ -312,6 +312,20 @@ describe("QuickQuote (instant price widget)", () => {
     expect(images).toContain("/images/products/lawn-signs.webp");
   });
 
+  it("reserves the price/CTA footer height while the quote is loading", () => {
+    render(<QuickQuote products={quickQuoteProducts()} />);
+
+    const loadingPrice = screen.getByText("Updating…");
+    const priceColumn = loadingPrice.parentElement;
+    expect(priceColumn).toHaveClass("min-h-[4.25rem]");
+    expect(priceColumn?.querySelector("span.invisible")).toBeInTheDocument();
+
+    const ctaColumn = screen.getByRole("link", {
+      name: /Start this order/,
+    }).parentElement;
+    expect(ctaColumn).toHaveClass("min-h-[4.5rem]");
+  });
+
   it("preloads the desktop-only hero photo behind a media query and keeps the img lazy", () => {
     render(<QuickQuote products={quickQuoteProducts()} />);
 
