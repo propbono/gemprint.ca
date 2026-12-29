@@ -12,6 +12,8 @@
  * `runWaveOperation` and the `queries.ts` wrappers.
  */
 
+import { isPreviewSandboxDeployment } from "@/lib/site-url";
+
 export const WAVE_API_URL_DEFAULT = "https://gql.waveapps.com/graphql/public";
 export const WAVE_TIMEOUT_MS_DEFAULT = 10_000;
 
@@ -39,9 +41,12 @@ export function waveBusinessId(env: WaveEnv = process.env): string {
 
 /**
  * The `WAVE_INVOICING_ENABLED` feature switch. OFF by default — every Wave
- * operation is a no-op until an operator sets it to `true`/`1`.
+ * operation is a no-op until an operator sets it to `true`/`1`. Non-develop
+ * preview deployments are always off regardless of the inherited shared
+ * Preview value, so PR previews can never create/invoice in Wave.
  */
 export function isWaveEnabled(env: WaveEnv = process.env): boolean {
+  if (isPreviewSandboxDeployment(env)) return false;
   const flag = (env.WAVE_INVOICING_ENABLED ?? "").trim();
   return flag === "true" || flag === "1";
 }

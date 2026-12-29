@@ -50,6 +50,22 @@ describe("env configuration helpers", () => {
     expect(isWaveEnabled({ WAVE_INVOICING_ENABLED: "false" })).toBe(false);
   });
 
+  it("is always off on non-develop preview deployments", () => {
+    const previewEnv = {
+      ...ENABLED_ENV,
+      VERCEL_ENV: "preview",
+      VERCEL_GIT_COMMIT_REF: "fm/preview-origin",
+    };
+    expect(isWaveEnabled(previewEnv)).toBe(false);
+    expect(waveActive(previewEnv)).toBe(false);
+    expect(
+      isWaveEnabled({ ...previewEnv, VERCEL_GIT_COMMIT_REF: "develop" })
+    ).toBe(true);
+    expect(isWaveEnabled({ ...previewEnv, VERCEL_ENV: "production" })).toBe(
+      true
+    );
+  });
+
   it("is configured only with both token and business id", () => {
     expect(waveConfigured({})).toBe(false);
     expect(

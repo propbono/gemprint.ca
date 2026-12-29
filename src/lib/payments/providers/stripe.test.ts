@@ -304,6 +304,115 @@ describe("buildCheckoutLineItems", () => {
     );
     expect(lineItems[0].price_data.product_data.description).toBeUndefined();
   });
+
+  it("adds a Design service line for summed design fees so lines equal the order total", () => {
+    // Design fees live on orders.items[].designFee separately from the print
+    // lineTotal, but are part of totals.subtotal (subtotal = Σ lineTotal + Σ
+    // designFee). The Checkout lines must include them or the start() guard
+    // rejects every "Design it for me" order.
+    const order = makeOrder({
+      items: [
+        {
+          name: "Business Cards · 3.5 x 1.75",
+          description: "250 × 1 Side, Gloss AQ",
+          quantity: 250,
+          lineTotal: 20,
+          designFee: 25,
+        },
+        {
+          name: "Flyers · 8.5 x 11",
+          description: "100 × 2-sided",
+          quantity: 100,
+          lineTotal: 202,
+          designFee: 49,
+        },
+      ],
+      totals: { subtotal: 296, tax: 38.48, shipping: 0, total: 334.48 },
+    });
+    const lineItems = buildCheckoutLineItems(order);
+    const names = lineItems.map((item) => item.price_data.product_data.name);
+    expect(names).toEqual([
+      "Business Cards · 3.5 x 1.75",
+      "Flyers · 8.5 x 11",
+      "Design service",
+      "HST (13%)",
+    ]);
+    const designLine = lineItems[2];
+    expect(designLine.price_data.unit_amount).toBe(7400);
+    const sum = lineItems.reduce(
+      (acc, item) => acc + item.price_data.unit_amount,
+      0
+    );
+    expect(sum).toBe(toCents(334.48));
+  });
+
+  it("matches the order total when the only extra charge is a design fee", () => {
+    const lineItems = buildCheckoutLineItems(
+      makeOrder({
+        items: [
+          { name: "Flyers", quantity: 100, lineTotal: 202, designFee: 49 },
+        ],
+        totals: { subtotal: 251, tax: 0, shipping: 0, total: 251 },
+      })
+    );
+    expect(lineItems.map((item) => item.price_data.product_data.name)).toEqual([
+      "Flyers",
+      "Design service",
+    ]);
+    const designLine = lineItems[1];
+    expect(designLine.quantity).toBe(1);
+    expect(designLine.price_data.unit_amount).toBe(4900);
+    const sum = lineItems.reduce(
+      (acc, item) => acc + item.price_data.unit_amount,
+      0
+    );
+    expect(sum).toBe(toCents(251));
+  });
+
+  it("sums only the non-zero design fees (partial design service) into a single line", () => {
+    const lineItems = buildCheckoutLineItems(
+      makeOrder({
+        items: [
+          {
+            name: "Business Cards",
+            quantity: 250,
+            lineTotal: 20,
+            designFee: 25,
+          },
+          { name: "Postcards", quantity: 500, lineTotal: 50, designFee: 0 },
+          { name: "Flyers", quantity: 100, lineTotal: 30 },
+        ],
+        totals: { subtotal: 125, tax: 0, shipping: 0, total: 125 },
+      })
+    );
+    expect(lineItems.map((item) => item.price_data.product_data.name)).toEqual([
+      "Business Cards",
+      "Postcards",
+      "Flyers",
+      "Design service",
+    ]);
+    expect(lineItems[3].price_data.unit_amount).toBe(2500);
+    const sum = lineItems.reduce(
+      (acc, item) => acc + item.price_data.unit_amount,
+      0
+    );
+    expect(sum).toBe(toCents(125));
+  });
+
+  it("omits the Design service line when every design fee is zero", () => {
+    const lineItems = buildCheckoutLineItems(
+      makeOrder({
+        items: [{ name: "Flyers", quantity: 100, lineTotal: 50, designFee: 0 }],
+        totals: { subtotal: 50, tax: 6.5, shipping: 0, total: 56.5 },
+      })
+    );
+    expect(
+      lineItems.some(
+        (item) => item.price_data.product_data.name === "Design service"
+      )
+    ).toBe(false);
+    expect(lineItems).toHaveLength(2);
+  });
 });
 
 describe("stripeProvider.start", () => {
@@ -418,6 +527,120 @@ describe("stripeProvider.start", () => {
           item.price_data.product_data.name
       )
     ).toEqual(["Business Cards · 3.5 x 1.75", "Delivery", "HST (13%)"]);
+  });
+
+  it("creates a session for an order with a design fee instead of failing reconciliation", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+
+    // Regression: GEM-1537 (captain's staging order) and GEM-1539. The item's
+    // $49 design fee is part of totals.subtotal/total but was missing from the
+    // Checkout lines, so start() returned the amount-mismatch error and the
+    // customer could not pay by card.
+    const result = await stripeProvider.start(
+      makeOrder({
+        id: 3,
+        orderNumber: "GEM-1539",
+        items: [
+          {
+            name: "Business Cards · 3.5 x 2",
+            description: "250 × 3.5 x 2, Front and Back",
+            quantity: 250,
+            lineTotal: 20,
+            designFee: 25,
+          },
+        ],
+        totals: { subtotal: 45, tax: 8.45, shipping: 20, total: 73.45 },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result).toEqual({
+      kind: "redirect",
+      url: "https://checkout.stripe.com/pay/cs_123",
+      reference: "cs_123",
+    });
+    const [params] = mocks.sessionsCreate.mock.calls[0];
+    const names = params.line_items.map(
+      (item: { price_data: { product_data: { name: string } } }) =>
+        item.price_data.product_data.name
+    );
+    expect(names).toEqual([
+      "Business Cards · 3.5 x 2",
+      "Design service",
+      "Delivery",
+      "HST (13%)",
+    ]);
+    const lineTotal = params.line_items.reduce(
+      (acc: number, item: { price_data: { unit_amount: number } }) =>
+        acc + item.price_data.unit_amount,
+      0
+    );
+    expect(lineTotal).toBe(toCents(73.45));
+    expect(fakeOrders.rows.get(3)).toMatchObject({
+      paymentStatus: "pending",
+      paymentProvider: "stripe",
+      paymentReference: "cs_123",
+    });
+  });
+
+  it("reconciles a discounted order that also carries a design fee", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+
+    // Stored totals: subtotal 145 (100 print + 45 design), discount 20, HST
+    // 13% on (145 - 20 + 10 shipping) = 17.55, total 152.55. The Checkout
+    // lines (print 100 + design 45 + delivery 10 + HST 17.55) sum to 172.55
+    // and the amount_off coupon must bring the session back to 152.55.
+    const result = await stripeProvider.start(
+      makeOrder({
+        items: [
+          {
+            name: "Business Cards · 3.5 x 1.75",
+            description: "250 × 1 Side, Gloss AQ",
+            quantity: 250,
+            lineTotal: 100,
+            designFee: 45,
+          },
+        ],
+        totals: {
+          subtotal: 145,
+          discount: 20,
+          tax: 17.55,
+          shipping: 10,
+          total: 152.55,
+        },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result.kind).toBe("redirect");
+    expect(mocks.couponsCreate).toHaveBeenCalledWith(
+      {
+        amount_off: 2000,
+        currency: "cad",
+        duration: "once",
+      },
+      { idempotencyKey: "order-1-discount-2000" }
+    );
+    const [params] = mocks.sessionsCreate.mock.calls[0];
+    expect(
+      params.line_items.map(
+        (item: { price_data: { product_data: { name: string } } }) =>
+          item.price_data.product_data.name
+      )
+    ).toEqual([
+      "Business Cards · 3.5 x 1.75",
+      "Design service",
+      "Delivery",
+      "HST (13%)",
+    ]);
+    expect(params.discounts).toEqual([{ coupon: "coupon_123" }]);
+    const lineSum = params.line_items.reduce(
+      (acc: number, item: { price_data: { unit_amount: number } }) =>
+        acc + item.price_data.unit_amount,
+      0
+    );
+    expect(lineSum).toBe(toCents(172.55));
+    expect(lineSum - 2000).toBe(toCents(152.55));
   });
 
   it("sets hosted Checkout custom_text that explains the post-payment redirect", async () => {

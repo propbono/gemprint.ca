@@ -3,10 +3,11 @@
 // SinaLite snapshot.
 //
 // Gated on DATABASE_URI. When it is absent (local or CI builds of the public
-// site, preview deploys without a database) this is a no-op that exits 0, so
-// `next build` keeps working without a database. When it is set (preview and
-// production deployments) the build self-migrates and self-seeds, so no manual
-// `npm run migrate` / `npm run seed:products` is needed.
+// site) this is a no-op that exits 0, so `next build` keeps working without a
+// database. When it is set (staging and PR preview deployments, which both
+// inherit a Neon branch, and production) the build self-migrates and
+// self-seeds, so no manual `npm run migrate` / `npm run seed:products` is
+// needed.
 //
 // Both steps run through Payload's own CLI (`payload migrate` and the
 // `bootstrap-seed` bin script from `payload.config.ts`) so the TypeScript

@@ -29,7 +29,10 @@ export type PaymentOrderItem = {
   /** Quantity + options, e.g. "250 × 1 Side, Gloss AQ". */
   description?: string | null;
   quantity: number;
+  /** Print price for this line's quantity only — never includes `designFee`. */
   lineTotal: number;
+  /** Flat "Design it for me" fee for this line (CAD, 0 when none). */
+  designFee?: number | null;
 };
 
 /**
