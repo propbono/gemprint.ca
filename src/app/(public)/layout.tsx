@@ -15,11 +15,21 @@ import "../globals.css";
 import { defaultMetadata } from "../metadata";
 
 const ubuntu = Ubuntu({
-  weight: ["400", "500", "700"],
+  weight: ["400", "700"],
   display: "swap",
   style: "normal",
   subsets: ["latin"],
   variable: "--font-ubuntu",
+  preload: true,
+});
+
+const ubuntuMedium = Ubuntu({
+  weight: "500",
+  display: "swap",
+  style: "normal",
+  subsets: ["latin"],
+  variable: "--font-ubuntu-medium",
+  preload: false,
 });
 
 const ubuntuMono = Ubuntu_Mono({
@@ -28,6 +38,7 @@ const ubuntuMono = Ubuntu_Mono({
   style: "normal",
   subsets: ["latin"],
   variable: "--font-ubuntu-mono",
+  preload: false,
 });
 
 export const metadata: Metadata = defaultMetadata;
@@ -78,6 +89,7 @@ export default async function RootLayout({
           "layout-grid",
           ubuntu.className,
           ubuntu.variable,
+          ubuntuMedium.variable,
           ubuntuMono.variable
         )}
       >

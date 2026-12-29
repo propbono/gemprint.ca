@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import type { CatalogCategory } from "@/lib/catalog";
 import { formatCount, fromPriceLabel } from "@/lib/catalog-display";
 import { responsiveImage } from "@/lib/responsive-image";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import {
   LuArrowRight,
   LuArrowUpRight,
@@ -54,7 +54,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
               </a>
             </Button>
             <Button asChild variant="outline" className="h-11">
-              <Link href="/about">Meet Gemprint</Link>
+              <StorefrontLink href="/about">Meet Gemprint</StorefrontLink>
             </Button>
           </div>
           <ul
@@ -73,7 +73,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
         </div>
 
         {featured ? (
-          <Link
+          <StorefrontLink
             href={`/print-products/${featured.slug}`}
             className="group relative flex min-h-[25rem] overflow-hidden rounded-2xl bg-muted focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring sm:min-h-[30rem]"
           >
@@ -82,7 +82,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
               <img
                 src={featured.image}
                 srcSet={responsiveImage(featured.image).srcSet}
-                sizes="(min-width: 1024px) 55vw, 100vw"
+                sizes="(min-width: 1024px) 55vw, (min-width: 640px) 100vw, min(100vw, 260px)"
                 alt={`${featured.name} printed by Gemprint`}
                 width={1152}
                 height={864}
@@ -112,7 +112,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
                 <LuArrowUpRight className="size-5" />
               </span>
             </div>
-          </Link>
+          </StorefrontLink>
         ) : null}
       </section>
 
@@ -141,9 +141,8 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {categories.map((category) => (
               <li key={category.slug}>
-                <Link
+                <StorefrontLink
                   href={`/print-products/${category.slug}`}
-                  prefetch={false}
                   className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                 >
                   <div className="relative aspect-[4/3] overflow-hidden bg-background">
@@ -152,7 +151,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
                       <img
                         src={category.image}
                         srcSet={responsiveImage(category.image).srcSet}
-                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 240px"
                         alt={`${category.name} print examples`}
                         width={1152}
                         height={864}
@@ -190,7 +189,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
                       />
                     </span>
                   </div>
-                </Link>
+                </StorefrontLink>
               </li>
             ))}
           </ul>
@@ -213,17 +212,19 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
           </div>
           <div className="flex flex-wrap gap-3">
             <Button asChild variant="outline" className="gap-2">
-              <Link href="/about">
+              <StorefrontLink href="/about">
                 How we work{" "}
                 <LuArrowRight className="size-4" aria-hidden="true" />
-              </Link>
+              </StorefrontLink>
             </Button>
             <Button
               asChild
               variant="ghost"
               className="underline decoration-primary decoration-2 underline-offset-4"
             >
-              <Link href="/contact-us">Request a quote</Link>
+              <StorefrontLink href="/contact-us">
+                Request a quote
+              </StorefrontLink>
             </Button>
           </div>
         </section>

@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { TESTIMONIALS } from "@/utils/constants";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
+import { responsiveImage } from "@/lib/responsive-image";
 import {
   LuArrowRight,
   LuCheck,
@@ -73,13 +74,15 @@ export function AboutPage() {
           </p>
           <div className="flex flex-wrap gap-3">
             <Button asChild className="h-11 gap-2 font-bold">
-              <Link href="/print-products">
+              <StorefrontLink href="/print-products">
                 Explore print products{" "}
                 <LuArrowRight className="size-4" aria-hidden="true" />
-              </Link>
+              </StorefrontLink>
             </Button>
             <Button asChild variant="outline" className="h-11">
-              <Link href="/contact-us">Talk to our team</Link>
+              <StorefrontLink href="/contact-us">
+                Talk to our team
+              </StorefrontLink>
             </Button>
           </div>
           <ul
@@ -101,6 +104,11 @@ export function AboutPage() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/images/products/business-cards-flatlay.webp"
+              srcSet={
+                responsiveImage("/images/products/business-cards-flatlay.webp")
+                  .srcSet
+              }
+              sizes="(min-width: 1024px) 360px, 58vw"
               alt="Printed business cards arranged to show their front and back designs"
               width={1024}
               height={1280}
@@ -113,6 +121,11 @@ export function AboutPage() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/products/business-cards-detail.webp"
+                srcSet={
+                  responsiveImage("/images/products/business-cards-detail.webp")
+                    .srcSet
+                }
+                sizes="(min-width: 1024px) 260px, 42vw"
                 alt="Close-up detail of a thick, finished business card"
                 width={1024}
                 height={1024}
@@ -247,10 +260,10 @@ export function AboutPage() {
             </p>
           </div>
           <Button asChild className="h-11 shrink-0 gap-2 font-bold">
-            <Link href="/print-products">
+            <StorefrontLink href="/print-products">
               Browse print products{" "}
               <LuArrowRight className="size-4" aria-hidden="true" />
-            </Link>
+            </StorefrontLink>
           </Button>
         </div>
       </section>

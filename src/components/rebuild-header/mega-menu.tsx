@@ -1,5 +1,5 @@
 import { responsiveImage } from "@/lib/responsive-image";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { LuArrowRight } from "react-icons/lu";
 import type { RebuildHeaderCategory } from "./types";
 
@@ -35,9 +35,8 @@ export function MegaMenu({
           <ul className="grid grid-cols-3 gap-2">
             {featured.map((category) => (
               <li key={category.slug}>
-                <Link
+                <StorefrontLink
                   href={`/print-products/${category.slug}`}
-                  prefetch={false}
                   onClick={onNavigate}
                   className="group/card flex flex-col gap-2 rounded-lg p-2 hover:bg-muted"
                 >
@@ -63,7 +62,7 @@ export function MegaMenu({
                       {fromPriceLabel(category.fromPrice)}
                     </span>
                   </span>
-                </Link>
+                </StorefrontLink>
               </li>
             ))}
           </ul>
@@ -75,9 +74,8 @@ export function MegaMenu({
               <ul className="flex flex-col">
                 {more.map((category) => (
                   <li key={category.slug}>
-                    <Link
+                    <StorefrontLink
                       href={`/print-products/${category.slug}`}
-                      prefetch={false}
                       onClick={onNavigate}
                       className="block rounded-md px-2 py-1.5 hover:bg-background"
                     >
@@ -89,18 +87,18 @@ export function MegaMenu({
                           {category.blurb}
                         </span>
                       )}
-                    </Link>
+                    </StorefrontLink>
                   </li>
                 ))}
                 <li>
-                  <Link
+                  <StorefrontLink
                     href="/print-products"
                     onClick={onNavigate}
                     className="flex items-center gap-1 px-2 py-1.5 text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
                   >
                     View all products
                     <LuArrowRight className="size-3.5" aria-hidden="true" />
-                  </Link>
+                  </StorefrontLink>
                 </li>
               </ul>
             </div>
@@ -108,14 +106,14 @@ export function MegaMenu({
               <p className="text-sm font-medium leading-snug">
                 Something custom? We&apos;ll quote it within a business day.
               </p>
-              <Link
+              <StorefrontLink
                 href="/contact-us"
                 onClick={onNavigate}
                 className="flex w-fit items-center gap-1 text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
               >
                 Request a quote
                 <LuArrowRight className="size-3.5" aria-hidden="true" />
-              </Link>
+              </StorefrontLink>
             </div>
           </div>
         </div>

@@ -193,4 +193,38 @@ const nextConfig = {
   skipTrailingSlashRedirect: true,
 };
 
-export default withPayload(nextConfig);
+// withPayload adds Critical-CH/Accept-CH for Sec-CH-Prefers-Color-Scheme on
+// every route, which makes Chrome restart the first navigation. The storefront
+// theme is client-side, so strip those hints while keeping all other headers.
+function withoutColorSchemeHint(config) {
+  const wrappedHeaders = config.headers;
+  return {
+    ...config,
+    headers: async () => {
+      const rules = wrappedHeaders ? await wrappedHeaders() : [];
+      return rules
+        .map((rule) => ({
+          ...rule,
+          headers: (rule.headers ?? []).filter((header) => {
+            const key = String(header.key).toLowerCase();
+            if (key === "accept-ch" || key === "critical-ch") return false;
+            if (
+              key === "vary" &&
+              String(header.value)
+                .split(",")
+                .some(
+                  (value) =>
+                    value.trim().toLowerCase() === "sec-ch-prefers-color-scheme"
+                )
+            ) {
+              return false;
+            }
+            return true;
+          }),
+        }))
+        .filter((rule) => rule.headers.length > 0);
+    },
+  };
+}
+
+export default withoutColorSchemeHint(withPayload(nextConfig));

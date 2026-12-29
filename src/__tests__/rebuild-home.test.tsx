@@ -311,6 +311,27 @@ describe("QuickQuote (instant price widget)", () => {
     expect(images).toContain("/images/products/postcards.webp");
     expect(images).toContain("/images/products/lawn-signs.webp");
   });
+
+  it("preloads the desktop-only hero photo behind a media query and keeps the img lazy", () => {
+    render(<QuickQuote products={quickQuoteProducts()} />);
+
+    const preload = document.querySelector('link[rel="preload"][as="image"]');
+    expect(preload).toHaveAttribute("media", "(min-width: 768px)");
+    expect(preload?.getAttribute("imagesrcset")).toContain(
+      "/images/products/business-cards-800.webp 800w"
+    );
+    expect(preload).toHaveAttribute(
+      "imagesizes",
+      "(min-width: 1024px) 240px, 340px"
+    );
+
+    const hero = screen.getByAltText(
+      "Business Cards 14pt + AQ printed by Gemprint"
+    );
+    expect(hero).toHaveAttribute("sizes", "(min-width: 1024px) 240px, 340px");
+    expect(hero).toHaveAttribute("loading", "lazy");
+    expect(hero).not.toHaveAttribute("fetchpriority");
+  });
 });
 
 describe("ShopByProduct rail", () => {

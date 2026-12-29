@@ -43,6 +43,7 @@ import {
 } from "@/lib/checkout";
 import { checkoutAddressSchema } from "@/lib/checkout-schemas";
 import { formatDesignFee } from "@/lib/design-service";
+import { responsiveImage } from "@/lib/responsive-image";
 import { roundMoney } from "@/lib/money";
 import {
   joinPaymentMethods,
@@ -57,7 +58,7 @@ import {
   PHONE_TEL,
 } from "@/utils/constants";
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { type Control, useForm } from "react-hook-form";
@@ -445,12 +446,12 @@ function CheckoutBlockedNotice({ empty }: { empty: boolean }) {
         <p className="mt-2 text-muted-foreground">
           Add a print product before checking out.
         </p>
-        <Link
+        <StorefrontLink
           href="/print-products"
           className="mt-5 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
         >
           Browse print products
-        </Link>
+        </StorefrontLink>
       </div>
     );
   }
@@ -467,12 +468,12 @@ function CheckoutBlockedNotice({ empty }: { empty: boolean }) {
         for me&rdquo;. If your file is over 64 MB, select it in the cart and
         we&apos;ll show you how to email it after ordering.
       </p>
-      <Link
+      <StorefrontLink
         href="/cart"
         className="mt-6 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
       >
         Back to cart
-      </Link>
+      </StorefrontLink>
     </div>
   );
 }
@@ -1284,6 +1285,8 @@ export function CheckoutForm({
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={line.image}
+                        srcSet={responsiveImage(line.image).srcSet}
+                        sizes="56px"
                         alt=""
                         className="absolute inset-0 h-full w-full object-cover"
                       />

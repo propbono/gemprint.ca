@@ -13,7 +13,7 @@ import {
 import { PasswordInput } from "@/components/ui/password-input";
 import { FORGOT_PASSWORD_PATH } from "@/lib/password-reset";
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -35,12 +35,12 @@ type ResetPasswordValues = z.infer<typeof resetPasswordSchema>;
 
 function NewResetLink() {
   return (
-    <Link
+    <StorefrontLink
       href={FORGOT_PASSWORD_PATH}
       className="text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
     >
       Request a new reset link
-    </Link>
+    </StorefrontLink>
   );
 }
 
@@ -104,12 +104,12 @@ export function ResetPasswordForm({
       {message ? (
         <div className="grid gap-4">
           <output className="block text-sm text-foreground">{message}</output>
-          <Link
+          <StorefrontLink
             href="/account"
             className="text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
           >
             Sign in
-          </Link>
+          </StorefrontLink>
         </div>
       ) : (
         <Form {...form}>

@@ -25,7 +25,7 @@ import {
 import { firstQueryValue } from "@/lib/query-params";
 import type { Customer, Order } from "@/payload-types";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { notFound } from "next/navigation";
 import { LuBadgeCheck, LuClock } from "react-icons/lu";
 
@@ -429,18 +429,18 @@ export default async function ConfirmationPage({
         </div>
 
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link
+          <StorefrontLink
             href="/account"
             className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
           >
             View my orders
-          </Link>
-          <Link
+          </StorefrontLink>
+          <StorefrontLink
             href="/print-products"
             className="inline-flex h-11 items-center justify-center rounded-lg border px-6 text-base font-medium hover:bg-muted"
           >
             Continue shopping
-          </Link>
+          </StorefrontLink>
         </div>
       </div>
     </>

@@ -68,4 +68,21 @@ describe("next.config security headers", () => {
       }
     }
   });
+
+  it("does not opt every response into a Critical-CH navigation restart", async () => {
+    const rules = await nextConfig.headers();
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) {
+      for (const header of rule.headers) {
+        const key = header.key.toLowerCase();
+        expect(key).not.toBe("accept-ch");
+        expect(key).not.toBe("critical-ch");
+        if (key === "vary") {
+          expect(String(header.value).toLowerCase()).not.toContain(
+            "sec-ch-prefers-color-scheme"
+          );
+        }
+      }
+    }
+  });
 });

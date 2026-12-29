@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront-link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LuChevronDown, LuLayoutGrid } from "react-icons/lu";
 import { CategoryDropdown } from "./category-dropdown";
@@ -123,13 +123,13 @@ export function CategoryNav({
         <div className="mx-auto flex h-12 max-w-7xl items-center justify-between gap-6 px-6">
           <nav className="flex items-center gap-1">
             {COMPANY_LINKS.map((link) => (
-              <Link
+              <StorefrontLink
                 key={link.href}
                 href={link.href}
                 className="rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
               >
                 {link.title}
-              </Link>
+              </StorefrontLink>
             ))}
           </nav>
         </div>
@@ -216,7 +216,7 @@ export function CategoryNav({
                   }}
                 >
                   <div className="flex items-center rounded-md hover:bg-muted focus-within:bg-muted">
-                    <Link
+                    <StorefrontLink
                       ref={(node) => {
                         if (node) {
                           triggerRefs.current.set(category.slug, node);
@@ -243,7 +243,7 @@ export function CategoryNav({
                       className="rounded-l-md px-2.5 py-2 text-sm font-medium text-foreground/85 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                     >
                       {category.name}
-                    </Link>
+                    </StorefrontLink>
                     <button
                       type="button"
                       aria-label={`Show ${category.name} products`}
@@ -287,7 +287,7 @@ export function CategoryNav({
         </nav>
         <nav aria-label="Company" className="flex shrink-0 items-center gap-1">
           {COMPANY_LINKS.map((link) => (
-            <Link
+            <StorefrontLink
               key={link.href}
               href={link.href}
               onMouseEnter={() => {
@@ -307,7 +307,7 @@ export function CategoryNav({
               className="rounded-md px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
               {link.title}
-            </Link>
+            </StorefrontLink>
           ))}
         </nav>
       </div>
