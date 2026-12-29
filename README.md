@@ -682,9 +682,8 @@ deleted.
   (`maxLength=100` also bounds the `title` attribute and the prefilled field,
   so an overlong `?q=` never inflates the response), headings/copy echo up to
   60 chars + ellipsis, and repeated params (`?q=a&q=b`) take their first value
-  instead of crashing. Analytics:
-  `captureEvent("search select", …)` records the result type/slug and query
-  length (never the free-text query).
+  instead of crashing. Choosing a typeahead row emits `search_select` (see
+  "Storefront conversion funnel analytics").
 - Prices come from the sparse write-through `product-prices` cache via
   `POST /api/storefront/price` (see "Price catalogue") — both the live quote
   used by the configurator/cart and the "From $X" prices on product, category,
@@ -1356,6 +1355,7 @@ names, emails, phones, addresses or artwork file names.
 | `order_placed` | `/checkout` order accepted | `order_number`, `item_count`, `subtotal`, `hst`, `shipping`, `total`, `currency` |
 | `checkout_failed` | `/checkout` order rejected or request failed | `reason`, `item_count` |
 | `contact_submit` | Contact form accepted | `referral_source`, `inquiry_type` |
+| `search_select` | Header pill, mobile header row, mobile drawer and `/search` search fields: a suggestion row or the "See all results" row is chosen | `query_length`, `result_type` (`product` / `category` / `see_all`), `result_slug` — never the free-text query |
 
 **UTM / attribution.** On every page load `src/lib/attribution.ts` reads the
 URL's `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` and
