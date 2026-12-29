@@ -1,6 +1,9 @@
 import z from "zod";
 import {
+  CONTACT_LIMITS,
+  CONTACT_MESSAGES,
   INQUIRY_TYPES,
+  PHONE_PATTERN,
   REFERRAL_SOURCES,
 } from "@/components/contact-form/types";
 
@@ -12,36 +15,38 @@ import {
 export const formSchema = z.object({
   firstName: z
     .string()
-    .min(1, { message: "First name is required" })
-    .max(100, { message: "First name must be under 100 characters" }),
+    .min(1, { message: CONTACT_MESSAGES.firstNameRequired })
+    .max(CONTACT_LIMITS.firstName, {
+      message: CONTACT_MESSAGES.firstNameMax,
+    }),
   lastName: z
     .string()
-    .max(100, { message: "Last name must be under 100 characters" })
+    .max(CONTACT_LIMITS.lastName, { message: CONTACT_MESSAGES.lastNameMax })
     .optional(),
   email: z
-    .string({ error: "Email is required" })
-    .min(1, { message: "Email is required" })
-    .email({ message: "Please enter a valid email address" })
-    .max(200, { message: "Email must be under 200 characters" }),
+    .string({ error: CONTACT_MESSAGES.emailRequired })
+    .min(1, { message: CONTACT_MESSAGES.emailRequired })
+    .email({ message: CONTACT_MESSAGES.emailInvalid })
+    .max(CONTACT_LIMITS.email, { message: CONTACT_MESSAGES.emailMax }),
   phone: z
     .string()
-    .max(40, { message: "Phone number must be under 40 characters" })
-    .min(1, { message: "Phone number is required" })
-    .regex(/^[\d\s+\-().]{7,20}$/, {
-      message: "Please enter a valid phone number",
+    .max(CONTACT_LIMITS.phone, { message: CONTACT_MESSAGES.phoneMax })
+    .min(1, { message: CONTACT_MESSAGES.phoneRequired })
+    .regex(PHONE_PATTERN, {
+      message: CONTACT_MESSAGES.phoneInvalid,
     }),
   inquiryType: z.enum([...INQUIRY_TYPES, ""] as const).optional(),
   referralSource: z.enum([...REFERRAL_SOURCES, ""] as const).optional(),
   message: z
-    .string({ error: "Message is required" })
-    .min(1, { message: "Message is required" })
-    .max(5000, { message: "Message must be under 5,000 characters" }),
+    .string({ error: CONTACT_MESSAGES.messageRequired })
+    .min(1, { message: CONTACT_MESSAGES.messageRequired })
+    .max(CONTACT_LIMITS.message, { message: CONTACT_MESSAGES.messageMax }),
   sendCopy: z.boolean().default(false).optional(),
   // Honeypot field: accepting a bounded value here lets the server action
   // recognise bot submissions and answer a silent success (no email sent)
   // instead of surfacing a validation error that tells the bot it was caught.
   requiredInformation: z
     .string()
-    .max(500, { message: "Invalid submission" })
+    .max(CONTACT_LIMITS.honeypot, { message: CONTACT_MESSAGES.honeypotMax })
     .optional(),
 });

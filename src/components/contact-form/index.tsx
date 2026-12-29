@@ -20,10 +20,15 @@ import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
-import { type ContactFormData, INQUIRY_TYPES, REFERRAL_SOURCES } from "./types";
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_PATTERN = /^[\d\s+\-().]{7,20}$/;
+import {
+  CONTACT_LIMITS,
+  CONTACT_MESSAGES,
+  type ContactFormData,
+  EMAIL_PATTERN,
+  INQUIRY_TYPES,
+  PHONE_PATTERN,
+  REFERRAL_SOURCES,
+} from "./types";
 
 export const ContactForm = ({ className }: { className?: string }) => {
   const { toast } = useToast();
@@ -97,10 +102,10 @@ export const ContactForm = ({ className }: { className?: string }) => {
             control={formMethods.control}
             name="firstName"
             rules={{
-              required: "First name is required",
+              required: CONTACT_MESSAGES.firstNameRequired,
               validate: (value) =>
-                value.length <= 100 ||
-                "First name must be under 100 characters",
+                value.length <= CONTACT_LIMITS.firstName ||
+                CONTACT_MESSAGES.firstNameMax,
             }}
             render={({ field }) => (
               <FormItem className="mb-6 w-full px-3 md:mb-0 md:w-1/2">
@@ -119,8 +124,8 @@ export const ContactForm = ({ className }: { className?: string }) => {
             rules={{
               validate: (value) =>
                 !value ||
-                value.length <= 100 ||
-                "Last name must be under 100 characters",
+                value.length <= CONTACT_LIMITS.lastName ||
+                CONTACT_MESSAGES.lastNameMax,
             }}
             render={({ field }) => (
               <FormItem className="w-full px-3 md:w-1/2">
@@ -139,14 +144,11 @@ export const ContactForm = ({ className }: { className?: string }) => {
             control={formMethods.control}
             name="email"
             rules={{
-              required: "Email is required",
+              required: CONTACT_MESSAGES.emailRequired,
               validate: (value) => {
-                if (value.length > 200)
-                  return "Email must be under 200 characters";
-                return (
-                  EMAIL_PATTERN.test(value) ||
-                  "Please enter a valid email address"
-                );
+                if (value.length > CONTACT_LIMITS.email)
+                  return CONTACT_MESSAGES.emailMax;
+                return EMAIL_PATTERN.test(value) || CONTACT_MESSAGES.emailInvalid;
               },
             }}
             render={({ field }) => (
@@ -169,14 +171,11 @@ export const ContactForm = ({ className }: { className?: string }) => {
             control={formMethods.control}
             name="phone"
             rules={{
-              required: "Phone number is required",
+              required: CONTACT_MESSAGES.phoneRequired,
               validate: (value) => {
-                if (value.length > 40)
-                  return "Phone number must be under 40 characters";
-                return (
-                  PHONE_PATTERN.test(value) ||
-                  "Please enter a valid phone number"
-                );
+                if (value.length > CONTACT_LIMITS.phone)
+                  return CONTACT_MESSAGES.phoneMax;
+                return PHONE_PATTERN.test(value) || CONTACT_MESSAGES.phoneInvalid;
               },
             }}
             render={({ field }) => (
@@ -253,10 +252,10 @@ export const ContactForm = ({ className }: { className?: string }) => {
             control={formMethods.control}
             name="message"
             rules={{
-              required: "Message is required",
+              required: CONTACT_MESSAGES.messageRequired,
               validate: (value) =>
-                value.length <= 5000 ||
-                "Message must be under 5,000 characters",
+                value.length <= CONTACT_LIMITS.message ||
+                CONTACT_MESSAGES.messageMax,
             }}
             render={({ field }) => (
               <FormItem className="w-full px-3">
@@ -311,7 +310,9 @@ export const ContactForm = ({ className }: { className?: string }) => {
             name="requiredInformation"
             rules={{
               validate: (value) =>
-                !value || value.length <= 500 || "Invalid submission",
+                !value ||
+                value.length <= CONTACT_LIMITS.honeypot ||
+                CONTACT_MESSAGES.honeypotMax,
             }}
             render={({ field }) => (
               <FormItem className="w-full px-3">
