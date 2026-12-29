@@ -1,5 +1,3 @@
-import type { SVGProps } from "react";
-
 /**
  * Compact Gemprint gem mark for the Payload admin navigation
  * (`admin.components.graphics.Icon`).
@@ -9,7 +7,7 @@ import type { SVGProps } from "react";
  * readable at that size and the stroke inherits `currentColor` so it inverts
  * with the admin theme.
  */
-export function GemprintIcon(props: SVGProps<SVGSVGElement>) {
+export function GemprintIcon() {
   return (
     <svg
       aria-label="Gemprint"
@@ -19,7 +17,6 @@ export function GemprintIcon(props: SVGProps<SVGSVGElement>) {
       viewBox="1 1.5 32 25"
       width="100%"
       xmlns="http://www.w3.org/2000/svg"
-      {...props}
     >
       <polyline
         fill="none"

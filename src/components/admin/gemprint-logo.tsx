@@ -1,5 +1,3 @@
-import type { SVGProps } from "react";
-
 /**
  * Gemprint wordmark for the Payload admin login page
  * (`admin.components.graphics.Logo`).
@@ -10,10 +8,7 @@ import type { SVGProps } from "react";
  * keeps the #00aeef brand accent in both themes. The rendered size matches
  * Payload's default logo so the login card layout stays the same.
  */
-export function GemprintLogo({
-  height = 40,
-  ...props
-}: Omit<SVGProps<SVGSVGElement>, "height"> & { height?: number }) {
+export function GemprintLogo({ height = 40 }: { height?: number } = {}) {
   return (
     <svg
       aria-label="Gemprint"
@@ -23,7 +18,6 @@ export function GemprintLogo({
       viewBox="0 0 170 30"
       width={(height / 30) * 170}
       xmlns="http://www.w3.org/2000/svg"
-      {...props}
     >
       <g>
         <path d="M56.4 6.6c0 0.3 0 0.6 0 0.8 0 0.2-0.1 0.4-0.1 0.5s-0.1 0.2-0.2 0.3C56 8.3 56 8.3 55.9 8.3S55.5 8.2 55.2 8 54.5 7.6 54 7.4 52.9 7 52.2 6.8s-1.5-0.3-2.4-0.3c-1 0-1.9 0.2-2.7 0.5s-1.5 0.8-2 1.4 -1 1.4-1.3 2.2c-0.3 0.9-0.5 1.8-0.5 2.9 0 1.2 0.2 2.2 0.5 3.1 0.3 0.9 0.7 1.6 1.3 2.2s1.2 1 2 1.3 1.6 0.5 2.6 0.5c0.5 0 0.9-0.1 1.4-0.2 0.4-0.1 0.9-0.3 1.3-0.5v-4.7h-3.8c-0.2 0-0.3-0.1-0.4-0.4 -0.1-0.2-0.2-0.6-0.2-1.2 0-0.3 0-0.5 0-0.7s0.1-0.4 0.1-0.5c0.1-0.1 0.1-0.2 0.2-0.3 0.1-0.1 0.2-0.1 0.3-0.1h6.8c0.2 0 0.3 0 0.4 0.1 0.1 0.1 0.2 0.1 0.3 0.3 0.1 0.1 0.2 0.3 0.2 0.4 0.1 0.2 0.1 0.3 0.1 0.6v8c0 0.3-0.1 0.6-0.2 0.8s-0.3 0.4-0.7 0.6c-0.3 0.1-0.8 0.3-1.3 0.4s-1 0.3-1.6 0.4c-0.5 0.1-1.1 0.2-1.6 0.2C50.5 24 50 24 49.4 24c-1.6 0-3.1-0.2-4.3-0.7 -1.3-0.5-2.4-1.1-3.2-2 -0.9-0.9-1.6-2-2-3.2s-0.7-2.7-0.7-4.3c0-1.7 0.3-3.1 0.8-4.5s1.1-2.4 2-3.3 2-1.6 3.3-2.1 2.7-0.7 4.3-0.7c0.9 0 1.7 0.1 2.4 0.2s1.3 0.3 1.9 0.4c0.5 0.2 1 0.4 1.3 0.6 0.4 0.2 0.6 0.4 0.7 0.5s0.2 0.4 0.3 0.6S56.4 6.1 56.4 6.6z" />
