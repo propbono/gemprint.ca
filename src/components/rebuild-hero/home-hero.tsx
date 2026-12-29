@@ -1,7 +1,7 @@
 import { Highlight } from "@/components/rebuild-ui";
+import { StorefrontLink } from "@/components/storefront-link";
 import { type CatalogCategory, buildQuickQuoteProducts } from "@/lib/catalog";
 import type { QuickQuoteInitialQuote } from "@/lib/quick-quote";
-import { StorefrontLink } from "@/components/storefront-link";
 import { LuClock, LuFileCheck2, LuMapPin, LuTruck } from "react-icons/lu";
 import { QuickQuote } from "./quick-quote";
 import { ShopByProduct } from "./shop-by-product";

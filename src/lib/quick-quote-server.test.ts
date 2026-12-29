@@ -1,8 +1,8 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogProduct, QuickQuoteProduct } from "./catalog";
 import { getPricing } from "./payload-data";
 import { resolveCombinationRetailPrice } from "./prices/quote";
 import { getQuickQuoteInitialQuote } from "./quick-quote-server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./payload-data", () => ({
   getPricing: vi.fn(),

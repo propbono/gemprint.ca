@@ -1,6 +1,6 @@
 import type { CollectionConfig } from "payload";
-import { isAdminOrOperator } from "../payload/access";
 import { revalidateStorefrontCache } from "../lib/storefront-revalidate";
+import { isAdminOrOperator } from "../payload/access";
 
 /**
  * SinaLite price cache, one sparse row per (product × option combination) that

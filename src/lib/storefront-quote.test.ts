@@ -1,10 +1,10 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveCombinationRetailPrice } from "./prices/quote";
 import {
   resolveQuotedPriceForCombination,
   resolveStorefrontQuote,
   validateQuoteSelection,
 } from "./storefront-quote";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./payload-data", () => ({
   getPricing: vi.fn(async () => ({

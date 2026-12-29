@@ -1,5 +1,6 @@
 "use client";
 
+import { StorefrontLink } from "@/components/storefront-link";
 import {
   FUNNEL_EVENTS,
   buildPriceQuotedProps,
@@ -22,7 +23,6 @@ import {
 import { responsiveImage } from "@/lib/responsive-image";
 import { priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
-import { StorefrontLink } from "@/components/storefront-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuArrowRight, LuBadgeCheck } from "react-icons/lu";
 
