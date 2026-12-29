@@ -1,16 +1,18 @@
 "use server";
 
 import {
-  type CheckoutAddress,
-  type CheckoutLine,
   DEFAULT_SHIPPING_PRICING,
   type OrderTotals,
   type ShippingPricing,
-  checkoutPayloadSchema,
   computeNextOrderNumber,
   computeShipping,
   computeTotals,
 } from "@/lib/checkout";
+import {
+  type CheckoutAddress,
+  type CheckoutLine,
+  checkoutPayloadSchema,
+} from "@/lib/checkout-schemas";
 import { getCurrentCustomer } from "@/lib/customer-auth";
 import { DEFAULT_DESIGN_FEE } from "@/lib/design-service";
 import { sendOrderConfirmation } from "@/lib/emails";

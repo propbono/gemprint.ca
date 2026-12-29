@@ -1,4 +1,4 @@
-import { CartProvider } from "@/components/cart";
+import { CartProvider } from "@/components/cart/cart-provider";
 import { PostHogProvider } from "@/components/posthog-provider";
 import { Toaster } from "@/components/ui/toaster";
 import { cn } from "@/utils/cn";

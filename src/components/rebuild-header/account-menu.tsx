@@ -1,6 +1,6 @@
 "use client";
 
-import { logoutCustomer } from "@/actions/account";
+import { logoutCustomer } from "@/actions/account-session";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";

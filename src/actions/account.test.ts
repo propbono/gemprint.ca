@@ -44,13 +44,14 @@ import {
 } from "@/lib/password-reset";
 import {
   loginCustomer,
-  logoutCustomer,
   requestCustomerPasswordReset,
   resendCustomerVerification,
   resetCustomerPassword,
   signupCustomer,
   verifyCustomerEmail,
 } from "./account";
+import { logoutCustomer as accountLogoutCustomer } from "./account";
+import { logoutCustomer } from "./account-session";
 
 const forgotPassword = vi.fn();
 const resetPassword = vi.fn();
@@ -331,6 +332,16 @@ describe("logoutCustomer", () => {
         path: "/",
         maxAge: 0,
       })
+    );
+  });
+
+  it("remains available from the account actions module", async () => {
+    await accountLogoutCustomer();
+
+    expect(mocks.cookieStore.set).toHaveBeenCalledWith(
+      CUSTOMER_AUTH_COOKIE_NAME,
+      "",
+      expect.objectContaining({ maxAge: 0 })
     );
   });
 });

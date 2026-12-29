@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SHIPPING_PRICING,
   HST_RATE,
-  checkoutPayloadSchema,
   computeNextOrderNumber,
   computeShipping,
   computeTotals,
@@ -13,6 +12,7 @@ import {
   ontarioShippingBand,
   roundMoney,
 } from "./checkout";
+import { checkoutPayloadSchema } from "./checkout-schemas";
 
 const PRICING = {
   shippingFlatRateGTA: 20,

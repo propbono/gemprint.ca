@@ -13,7 +13,6 @@ import { useToast } from "@/components/ui/use-toast";
 import { FUNNEL_EVENTS, buildContactSubmitProps } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
 import { cn } from "@/utils/cn";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useRef, useState } from "react";
 import { type SubmitHandler, useForm } from "react-hook-form";
 import { Heading } from "../heading";
@@ -22,29 +21,20 @@ import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import {
+  CONTACT_LIMITS,
+  CONTACT_MESSAGES,
   type ContactFormData,
+  EMAIL_PATTERN,
   INQUIRY_TYPES,
+  PHONE_PATTERN,
   REFERRAL_SOURCES,
-  formSchema,
 } from "./types";
-
-function validationError(
-  issues: { path: PropertyKey[]; message: string }[]
-): string {
-  let message = "";
-  for (const issue of issues) {
-    const field = issue.path.map(String).join(".");
-    message = `${message + field}: ${issue.message}. `;
-  }
-  return message;
-}
 
 export const ContactForm = ({ className }: { className?: string }) => {
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const formMethods = useForm<ContactFormData>({
-    resolver: zodResolver(formSchema),
     defaultValues: {
       firstName: "",
       lastName: "",
@@ -65,20 +55,7 @@ export const ContactForm = ({ className }: { className?: string }) => {
     busyRef.current = true;
     setBusy(true);
     try {
-      const result = formSchema.safeParse(data);
-
-      if (!result.success) {
-        toast({
-          variant: "destructive",
-          title: "Error",
-          description:
-            validationError(result.error.issues) ||
-            "Please check the form for errors.",
-        });
-        return;
-      }
-
-      const response = await sendContactEmail(result.data);
+      const response = await sendContactEmail(data);
 
       if (response?.error) {
         toast({
@@ -88,12 +65,12 @@ export const ContactForm = ({ className }: { className?: string }) => {
         });
       }
       if (response.success) {
-        if (!result.data.requiredInformation) {
+        if (!data.requiredInformation) {
           captureEvent(
             FUNNEL_EVENTS.contactSubmit,
             buildContactSubmitProps({
-              referralSource: result.data.referralSource,
-              inquiryType: result.data.inquiryType,
+              referralSource: data.referralSource,
+              inquiryType: data.inquiryType,
             })
           );
         }
@@ -124,6 +101,12 @@ export const ContactForm = ({ className }: { className?: string }) => {
           <FormField
             control={formMethods.control}
             name="firstName"
+            rules={{
+              required: CONTACT_MESSAGES.firstNameRequired,
+              validate: (value) =>
+                value.length <= CONTACT_LIMITS.firstName ||
+                CONTACT_MESSAGES.firstNameMax,
+            }}
             render={({ field }) => (
               <FormItem className="mb-6 w-full px-3 md:mb-0 md:w-1/2">
                 <FormLabel>First Name *</FormLabel>
@@ -138,6 +121,12 @@ export const ContactForm = ({ className }: { className?: string }) => {
           <FormField
             control={formMethods.control}
             name="lastName"
+            rules={{
+              validate: (value) =>
+                !value ||
+                value.length <= CONTACT_LIMITS.lastName ||
+                CONTACT_MESSAGES.lastNameMax,
+            }}
             render={({ field }) => (
               <FormItem className="w-full px-3 md:w-1/2">
                 <FormLabel>Last Name</FormLabel>
@@ -154,6 +143,16 @@ export const ContactForm = ({ className }: { className?: string }) => {
           <FormField
             control={formMethods.control}
             name="email"
+            rules={{
+              required: CONTACT_MESSAGES.emailRequired,
+              validate: (value) => {
+                if (value.length > CONTACT_LIMITS.email)
+                  return CONTACT_MESSAGES.emailMax;
+                return (
+                  EMAIL_PATTERN.test(value) || CONTACT_MESSAGES.emailInvalid
+                );
+              },
+            }}
             render={({ field }) => (
               <FormItem className="mb-6 w-full px-3 md:mb-0 md:w-1/2">
                 <FormLabel>Email Address *</FormLabel>
@@ -173,6 +172,16 @@ export const ContactForm = ({ className }: { className?: string }) => {
           <FormField
             control={formMethods.control}
             name="phone"
+            rules={{
+              required: CONTACT_MESSAGES.phoneRequired,
+              validate: (value) => {
+                if (value.length > CONTACT_LIMITS.phone)
+                  return CONTACT_MESSAGES.phoneMax;
+                return (
+                  PHONE_PATTERN.test(value) || CONTACT_MESSAGES.phoneInvalid
+                );
+              },
+            }}
             render={({ field }) => (
               <FormItem className="w-full px-3 md:w-1/2">
                 <FormLabel>Phone Number *</FormLabel>
@@ -246,6 +255,12 @@ export const ContactForm = ({ className }: { className?: string }) => {
           <FormField
             control={formMethods.control}
             name="message"
+            rules={{
+              required: CONTACT_MESSAGES.messageRequired,
+              validate: (value) =>
+                value.length <= CONTACT_LIMITS.message ||
+                CONTACT_MESSAGES.messageMax,
+            }}
             render={({ field }) => (
               <FormItem className="w-full px-3">
                 <FormLabel>Your Message *</FormLabel>
@@ -297,6 +312,12 @@ export const ContactForm = ({ className }: { className?: string }) => {
           <FormField
             control={formMethods.control}
             name="requiredInformation"
+            rules={{
+              validate: (value) =>
+                !value ||
+                value.length <= CONTACT_LIMITS.honeypot ||
+                CONTACT_MESSAGES.honeypotMax,
+            }}
             render={({ field }) => (
               <FormItem className="w-full px-3">
                 <FormLabel>Required Information</FormLabel>

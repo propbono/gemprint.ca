@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
 }));
 
-vi.mock("@/actions/account", () => ({
+vi.mock("@/actions/account-session", () => ({
   logoutCustomer: mocks.logoutCustomer,
 }));
 

@@ -850,9 +850,12 @@ deleted.
     (`httpOnly`, `sameSite=lax`, `secure` in production, path `/`, 14-day
     `maxAge` matching `Customers.auth.tokenExpiration`).
 
-  Payload stays the token authority: `loginCustomer` / `logoutCustomer` in
-  `src/actions/account.ts` are server actions that call Payload's local
-  `login` operation (or just clear this cookie) and only ever touch
+  Payload stays the token authority: `loginCustomer` in
+  `src/actions/account.ts` (with the other account actions) and
+  `logoutCustomer` in `src/actions/account-session.ts` (delegated from
+  `account.ts`; kept zod-free so the header does not pull zod into the
+  client bundle) are server actions that call Payload's local `login`
+  operation (or just clear this cookie) and only ever touch
   `gemprint-customer-token`; `src/lib/customer-auth.ts` reads that cookie and
   verifies the JWT through `payload.auth({ headers: { Authorization: "JWT …" } })`,
   requiring `user.collection === "customers"`. Signing in as a customer never
@@ -1383,6 +1386,18 @@ number, invoice template), create the **HST 13%** sales tax with the tax number 
 create a **Full Access** token in the Wave Developer Portal (Manage applications →
 Create token).
 
+### Client JS payload
+
+The round-2 audit measured 349–387 KB gz (median ~377 KB) across 18–22 requests;
+this round lands around ~336 KB gz by removing the 31 KB gz zod chunk from the
+every-route initial bundle (schemas split into dedicated modules, direct
+`CartProvider` import, zod-free client contact rules with server zod validation)
+and blocking PostHog's ~10 KB gz `dead-clicks-autocapture.js` (see the lazy
+PostHog client below). Remaining large chunks are vaul/radix header UI (~24 KB
+gz) and late UI chunks (~26 KB gz); lazy-loading the header UI is deferred as a
+follow-up. Zod still validates on the routes that use it client-side
+(`/checkout`, account auth/reset forms).
+
 ### Storefront conversion funnel analytics
 
 The storefront captures conversion-funnel events with PostHog (capture wrapper
@@ -1421,7 +1436,9 @@ initial JS bundle: `src/lib/posthog-client.ts` dynamic-imports it on the first
 posthog button and `captureEvent` queue their capture until the client is
 ready), calls `posthog.init` exactly once (no duplicate-init warning), and
 disables features this storefront does not use (`disable_surveys`,
-`capture_dead_clicks`) which would otherwise pull extra remote scripts.
+`capture_dead_clicks`, `capture_heatmaps` — PostHog's heatmaps extension
+also loads the dead-clicks remote script even when `capture_dead_clicks` is
+false) which would otherwise pull extra remote scripts.
 
 Absent/empty params are omitted. Every funnel event above and each `$pageview`
 carry the stored values as top-level properties (`utm_source`, `utm_medium`,

@@ -1,8 +1,8 @@
 "use client";
 
+import { resendCustomerVerification } from "@/actions/account";
 import { placeOrder } from "@/actions/checkout";
 import { startPayment } from "@/actions/payment";
-import { resendCustomerVerification } from "@/actions/account";
 import { useCart } from "@/components/cart/cart-provider";
 import { StepCircle } from "@/components/rebuild-ui";
 import { Button } from "@/components/ui/button";
@@ -38,10 +38,10 @@ import {
   type OrderTotals,
   type ShippingPricing,
   type ShippingResult,
-  checkoutAddressSchema,
   computeShipping,
   computeTotals,
 } from "@/lib/checkout";
+import { checkoutAddressSchema } from "@/lib/checkout-schemas";
 import { formatDesignFee } from "@/lib/design-service";
 import { roundMoney } from "@/lib/money";
 import {
