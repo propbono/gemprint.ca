@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { HeaderAccount } from "./types";
@@ -36,18 +37,33 @@ const HeaderAccountContext = createContext<HeaderAccountState | null>(null);
 export function HeaderAccountProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [account, setAccount] = useState<HeaderAccount>(null);
+  // Monotonic request id: only the latest refresh may write state, and
+  // `setSignedOut` invalidates any in-flight refresh so an earlier (stale)
+  // response can never flip the header back to signed in.
+  const requestIdRef = useRef(0);
 
   const refresh = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     try {
       const response = await fetch("/api/account/me", {
         headers: { accept: "application/json" },
         cache: "no-store",
       });
-      if (!response.ok) return;
+      if (requestId !== requestIdRef.current) return;
+      if (!response.ok) {
+        // An auth rejection clears the header; other failures keep the last
+        // known state rather than flickering to signed out.
+        if (response.status === 401 || response.status === 403) {
+          setAccount(null);
+        }
+        return;
+      }
       const data = (await response.json()) as { account?: HeaderAccount };
+      if (requestId !== requestIdRef.current) return;
       setAccount(data.account ?? null);
     } catch {
-      // Keep the last known state; the header falls back to "Sign in".
+      // Keep the last known state (e.g. offline); the header falls back to
+      // "Sign in" until a fetch succeeds.
     }
   }, []);
 
@@ -70,13 +86,24 @@ export function HeaderAccountProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(ACCOUNT_CHANGED_EVENT, onAccountChanged);
   }, [refresh]);
 
+  // Restoring a page from the bfcache should not show a stale session.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) refresh().catch(() => {});
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, [refresh]);
+
+  const setSignedOut = useCallback(() => {
+    // Invalidate any in-flight refresh so it cannot restore the old account.
+    requestIdRef.current += 1;
+    setAccount(null);
+  }, []);
+
   const value = useMemo<HeaderAccountState>(
-    () => ({
-      account,
-      refresh,
-      setSignedOut: () => setAccount(null),
-    }),
-    [account, refresh]
+    () => ({ account, refresh, setSignedOut }),
+    [account, refresh, setSignedOut]
   );
 
   return (

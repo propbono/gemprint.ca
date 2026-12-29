@@ -21,7 +21,9 @@ import {
   createPrintFileRecord,
   getActiveCategories,
   getActiveProductBySlug,
+  getActiveProducts,
   getExistingPrintFileKeys,
+  getPricing,
   getProductPriceRows,
 } from "./payload-data";
 
@@ -167,5 +169,42 @@ describe("payload-data fail-open logging", () => {
     });
 
     expect(errorSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("payload-data strict catalogue reads (cached storefront pages)", () => {
+  function failingPayload() {
+    return {
+      find: vi.fn(async () => {
+        throw new Error("connection terminated unexpectedly");
+      }),
+      findGlobal: vi.fn(async () => {
+        throw new Error("connection terminated unexpectedly");
+      }),
+    };
+  }
+
+  it("rethrows when the database is configured so ISR keeps the previous render", async () => {
+    vi.stubEnv("DATABASE_URI", "postgres://user@db.example/gemprint");
+    mocks.getPayload.mockResolvedValue(failingPayload());
+
+    await expect(getActiveCategories(true)).rejects.toThrow(
+      "connection terminated unexpectedly"
+    );
+    await expect(getActiveProducts(true)).rejects.toThrow(
+      "connection terminated unexpectedly"
+    );
+    await expect(getPricing(true)).rejects.toThrow(
+      "connection terminated unexpectedly"
+    );
+  });
+
+  it("still degrades gracefully in strict mode without a configured database (builds/CI)", async () => {
+    vi.stubEnv("DATABASE_URI", "");
+    mocks.getPayload.mockResolvedValue(failingPayload());
+
+    await expect(getActiveCategories(true)).resolves.toEqual([]);
+    await expect(getActiveProducts(true)).resolves.toEqual([]);
+    await expect(getPricing(true)).resolves.toBeNull();
   });
 });

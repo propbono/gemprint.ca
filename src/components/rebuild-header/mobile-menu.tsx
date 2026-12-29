@@ -108,6 +108,7 @@ export function MobileMenu({
               <Link
                 key={category.slug}
                 href={`/print-products/${category.slug}`}
+                prefetch={false}
                 className="flex items-center gap-3 rounded-lg p-2 hover:bg-muted"
               >
                 <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">

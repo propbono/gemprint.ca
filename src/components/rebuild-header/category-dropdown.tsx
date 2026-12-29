@@ -80,6 +80,7 @@ export function CategoryDropdown({
         <li className="border-t pt-1">
           <Link
             href={`/print-products/${category.slug}`}
+            prefetch={false}
             onClick={onNavigate}
             className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
           >

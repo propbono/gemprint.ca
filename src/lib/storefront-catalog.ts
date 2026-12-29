@@ -26,10 +26,13 @@ const categoryImages = new Map<string, string | null>(
 );
 
 export async function getStorefrontCatalog(): Promise<CatalogCategory[]> {
+  // `strict`: when the database is configured, a read failure is rethrown so
+  // the cached pages keep serving the previous good render instead of caching
+  // an empty catalogue for the whole revalidate window.
   const [categories, products, pricing] = await Promise.all([
-    getActiveCategories(),
-    getActiveProducts(),
-    getPricing(),
+    getActiveCategories(true),
+    getActiveProducts(true),
+    getPricing(true),
   ]);
 
   return buildCatalog({

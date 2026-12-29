@@ -179,3 +179,144 @@ describe("HeaderAccountProvider session change events", () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("HeaderAccountProvider request sequencing", () => {
+  it("ignores a stale refresh response that resolves after a newer one", async () => {
+    let resolveFirst: (r: Response) => void = () => {};
+    let resolveSecond: (r: Response) => void = () => {};
+    mocks.fetch
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveFirst = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveSecond = resolve;
+          })
+      );
+
+    render(
+      <HeaderAccountProvider>
+        <AccountMenu />
+      </HeaderAccountProvider>
+    );
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(1));
+
+    // A second trigger (auth change) starts a newer request.
+    act(() => {
+      notifyAccountChanged();
+    });
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
+
+    // The newer request resolves signed in, then the older one resolves null.
+    resolveSecond(
+      jsonResponse({
+        account: {
+          signedIn: true,
+          name: "Jane Doe",
+          email: "jane@example.com",
+        },
+      })
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /jane/i })).toBeInTheDocument()
+    );
+
+    resolveFirst(jsonResponse({ account: null }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: /jane/i })).toBeInTheDocument();
+  });
+
+  it("does not restore a signed-in account from an in-flight refresh after signing out", async () => {
+    let resolveRefresh: (r: Response) => void = () => {};
+    mocks.fetch
+      .mockResolvedValueOnce(
+        jsonResponse({
+          account: {
+            signedIn: true,
+            name: "Jane Doe",
+            email: "jane@example.com",
+          },
+        })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveRefresh = resolve;
+          })
+      );
+
+    render(
+      <HeaderAccountProvider>
+        <AccountMenu />
+      </HeaderAccountProvider>
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /jane/i })).toBeInTheDocument()
+    );
+
+    // Signing out starts a refresh via the account-changed event, then clears.
+    act(() => {
+      notifyAccountChanged();
+    });
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
+    const trigger = screen.getByRole("button", { name: /jane/i });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    await waitFor(() => expect(mocks.logoutCustomer).toHaveBeenCalled());
+
+    // The earlier refresh now resolves with the old session; it must be ignored.
+    resolveRefresh(
+      jsonResponse({
+        account: {
+          signedIn: true,
+          name: "Jane Doe",
+          email: "jane@example.com",
+        },
+      })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(
+      screen.getByRole("button", { name: /sign in/i })
+    ).toBeInTheDocument();
+  });
+
+  it("clears the account when the session endpoint answers 401", async () => {
+    mocks.fetch
+      .mockResolvedValueOnce(
+        jsonResponse({
+          account: {
+            signedIn: true,
+            name: "Jane Doe",
+            email: "jane@example.com",
+          },
+        })
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 401 }));
+
+    render(
+      <HeaderAccountProvider>
+        <AccountMenu />
+      </HeaderAccountProvider>
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /jane/i })).toBeInTheDocument()
+    );
+
+    act(() => {
+      notifyAccountChanged();
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /sign in/i })
+      ).toBeInTheDocument()
+    );
+  });
+});
