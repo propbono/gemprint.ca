@@ -317,7 +317,9 @@ describe("paypalProvider.start", () => {
       "https://api-m.sandbox.paypal.com/v2/checkout/orders"
     );
     expect(orderInit.headers.Authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
-    expect(orderInit.headers["PayPal-Request-Id"]).toBe("order-42");
+    expect(orderInit.headers["PayPal-Request-Id"]).toMatch(
+      /^order-42-[a-f0-9]{64}$/
+    );
     const body = JSON.parse(orderInit.body as string);
     expect(body.intent).toBe("CAPTURE");
     expect(body.purchase_units[0]).toMatchObject({
@@ -521,6 +523,239 @@ describe("paypalProvider.start", () => {
     expect(orderInit.signal).toBeInstanceOf(AbortSignal);
     expect(PAYPAL_API_TIMEOUT_MS).toBeGreaterThanOrEqual(8000);
     expect(PAYPAL_API_TIMEOUT_MS).toBeLessThanOrEqual(10000);
+  });
+
+  it("mints a fresh PayPal order when the discount changed the total after a pending order was created", async () => {
+    const created: Array<{ requestId: string; value: string }> = [];
+    mocks.fetch.mockImplementation(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/v1/oauth2/token")) {
+          return jsonResponse({ access_token: ACCESS_TOKEN });
+        }
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        if (url.endsWith("/v2/checkout/orders") && init?.method === "POST") {
+          const body = JSON.parse(String(init.body));
+          const value = body.purchase_units[0].amount.value as string;
+          created.push({
+            requestId: headers["PayPal-Request-Id"],
+            value,
+          });
+          const id =
+            created.length === 1 ? "PAYPAL-ORDER-OLD" : "PAYPAL-ORDER-NEW";
+          return jsonResponse({
+            id,
+            status: "CREATED",
+            links: [
+              {
+                rel: "approve",
+                href: `https://www.sandbox.paypal.com/checkoutnow?token=${id}`,
+              },
+            ],
+          });
+        }
+        if (
+          url.endsWith("/v2/checkout/orders/PAYPAL-ORDER-OLD") &&
+          init?.method === "GET"
+        ) {
+          return jsonResponse({
+            id: "PAYPAL-ORDER-OLD",
+            status: "CREATED",
+            purchase_units: [
+              {
+                amount: { currency_code: "CAD", value: "150.86" },
+                custom_id: "42",
+                invoice_id: "GEM-1530",
+              },
+            ],
+            links: [
+              {
+                rel: "approve",
+                href: "https://www.sandbox.paypal.com/checkoutnow?token=PAYPAL-ORDER-OLD",
+              },
+            ],
+          });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }
+    );
+
+    await paypalProvider.start(
+      makeOrder({ updatedAt: "2027-01-01T00:00:00Z" }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+    const result = await paypalProvider.start(
+      makeOrder({
+        updatedAt: "2027-01-01T00:01:00Z",
+        paymentProvider: "paypal",
+        paymentReference: "PAYPAL-ORDER-OLD",
+        totals: {
+          subtotal: 133.5,
+          discount: 16.59,
+          tax: 15.2,
+          shipping: 0,
+          total: 132.11,
+        },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result).toEqual({
+      kind: "redirect",
+      url: "https://www.sandbox.paypal.com/checkoutnow?token=PAYPAL-ORDER-NEW",
+      reference: "PAYPAL-ORDER-NEW",
+    });
+    expect(created).toHaveLength(2);
+    expect(created[0].value).toBe("150.86");
+    expect(created[1].value).toBe("132.11");
+    expect(created[0].requestId).toMatch(/^order-42-[a-f0-9]{64}$/);
+    expect(created[1].requestId).toMatch(/^order-42-[a-f0-9]{64}$/);
+    expect(created[1].requestId).not.toBe(created[0].requestId);
+    expect(fakeOrders.rows.get(42)).toMatchObject({
+      paymentStatus: "pending",
+      paymentProvider: "paypal",
+      paymentReference: "PAYPAL-ORDER-NEW",
+    });
+  });
+
+  it("reuses a recorded pending PayPal order that is still payable and matches the current total", async () => {
+    startFetchMock();
+
+    await paypalProvider.start(
+      makeOrder({ updatedAt: "2027-01-01T00:00:00Z" }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+    const postCallsAfterFirst = mocks.fetch.mock.calls.filter(
+      ([url, init]) =>
+        String(url).endsWith("/v2/checkout/orders") &&
+        (init as RequestInit | undefined)?.method === "POST"
+    ).length;
+    mocks.fetch.mockImplementation(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/v1/oauth2/token")) {
+          return jsonResponse({ access_token: ACCESS_TOKEN });
+        }
+        if (
+          url.endsWith("/v2/checkout/orders/PAYPAL-ORDER-1") &&
+          init?.method === "GET"
+        ) {
+          return jsonResponse({
+            id: "PAYPAL-ORDER-1",
+            status: "CREATED",
+            purchase_units: [
+              {
+                amount: { currency_code: "CAD", value: "150.86" },
+                custom_id: "42",
+                invoice_id: "GEM-1530",
+              },
+            ],
+            links: [
+              {
+                rel: "approve",
+                href: "https://www.sandbox.paypal.com/checkoutnow?token=PAYPAL-ORDER-1",
+              },
+            ],
+          });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }
+    );
+
+    const result = await paypalProvider.start(
+      makeOrder({
+        updatedAt: "2027-01-01T00:01:00Z",
+        paymentProvider: "paypal",
+        paymentReference: "PAYPAL-ORDER-1",
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result).toEqual({
+      kind: "redirect",
+      url: "https://www.sandbox.paypal.com/checkoutnow?token=PAYPAL-ORDER-1",
+      reference: "PAYPAL-ORDER-1",
+    });
+    expect(postCallsAfterFirst).toBe(1);
+  });
+
+  it("never replays an expired PayPal order when the order content reverts A → B → A", async () => {
+    const requestIds: string[] = [];
+    let createdCount = 0;
+    mocks.fetch.mockImplementation(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/v1/oauth2/token")) {
+          return jsonResponse({ access_token: ACCESS_TOKEN });
+        }
+        if (url.endsWith("/v2/checkout/orders") && init?.method === "POST") {
+          const headers = (init?.headers ?? {}) as Record<string, string>;
+          requestIds.push(headers["PayPal-Request-Id"]);
+          createdCount += 1;
+          const id = `PAYPAL-ORDER-${createdCount}`;
+          return jsonResponse({
+            id,
+            status: "CREATED",
+            links: [
+              {
+                rel: "approve",
+                href: `https://www.sandbox.paypal.com/checkoutnow?token=${id}`,
+              },
+            ],
+          });
+        }
+        if (url.includes("/v2/checkout/orders/") && init?.method === "GET") {
+          return jsonResponse(
+            { id: "STALE", status: "EXPIRED", links: [] },
+            200
+          );
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }
+    );
+
+    const contentA = {
+      totals: {
+        subtotal: 133.5,
+        discount: 16.59,
+        tax: 15.2,
+        shipping: 0,
+        total: 132.11,
+      },
+    };
+    const contentB = {
+      totals: { subtotal: 133.5, tax: 17.36, shipping: 0, total: 150.86 },
+    };
+
+    await paypalProvider.start(
+      makeOrder({ ...contentA, updatedAt: "2027-01-01T00:00:00Z" }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+    await paypalProvider.start(
+      makeOrder({
+        ...contentB,
+        updatedAt: "2027-01-01T00:01:00Z",
+        paymentProvider: "paypal",
+        paymentReference: "PAYPAL-ORDER-1",
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+    const result = await paypalProvider.start(
+      makeOrder({
+        ...contentA,
+        updatedAt: "2027-01-01T00:02:00Z",
+        paymentProvider: "paypal",
+        paymentReference: "PAYPAL-ORDER-2",
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result).toEqual({
+      kind: "redirect",
+      url: "https://www.sandbox.paypal.com/checkoutnow?token=PAYPAL-ORDER-3",
+      reference: "PAYPAL-ORDER-3",
+    });
+    expect(new Set(requestIds).size).toBe(3);
   });
 
   it("exposes a fallback helper for approve links", () => {

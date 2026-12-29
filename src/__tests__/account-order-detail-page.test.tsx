@@ -134,6 +134,31 @@ describe("account order detail page", () => {
     ).toHaveAttribute("href", "/account");
   });
 
+  it("renders a Discount line when the order has a nonzero discount", async () => {
+    mocks.getMyOrderByNumber.mockResolvedValue({
+      ...ORDER,
+      totals: {
+        subtotal: 100,
+        discount: 20,
+        tax: 13,
+        shipping: 10.45,
+        total: 103.45,
+      },
+    });
+
+    await renderPage();
+
+    expect(screen.getByText("Discount")).toBeInTheDocument();
+    expect(screen.getByText("-$20.00 CAD")).toBeInTheDocument();
+    expect(screen.getByText("$103.45 CAD")).toBeInTheDocument();
+  });
+
+  it("omits the Discount line when the order has no discount", async () => {
+    await renderPage();
+
+    expect(screen.queryByText("Discount")).not.toBeInTheDocument();
+  });
+
   it("renders a tracking block with carrier, number and a Track shipment link", async () => {
     mocks.getMyOrderByNumber.mockResolvedValue({
       ...ORDER,

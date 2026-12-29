@@ -40,8 +40,15 @@ export type PaymentOrderItem = {
 export type PaymentOrder = {
   id: number | string;
   orderNumber: string;
+  /** The rail currently recorded on the order, when any. */
+  paymentProvider?: string | null;
+  /** The session/order reference currently recorded on the order, when any. */
+  paymentReference?: string | null;
+  /** Last mutation timestamp — used to scope retry idempotency to the order revision. */
+  updatedAt?: string | null;
   totals?: {
     subtotal?: number | null;
+    discount?: number | null;
     tax?: number | null;
     shipping?: number | null;
     total?: number | null;

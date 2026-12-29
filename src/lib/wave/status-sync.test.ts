@@ -287,6 +287,7 @@ describe("sweepWaveInvoiceStatuses", () => {
     expect(args?.where).toEqual({
       and: [
         { waveInvoiceId: { exists: true } },
+        { waveInvoiceId: { not_equals: "__wave_invoice_claim__" } },
         { invoiceStatus: { in: [...SWEEPABLE_INVOICE_STATUSES] } },
       ],
     });

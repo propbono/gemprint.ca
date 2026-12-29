@@ -3,7 +3,10 @@ import {
   sendPaymentReceipt,
 } from "@/lib/emails";
 import { roundMoney } from "@/lib/money";
-import { recordWavePaymentForOrder } from "@/lib/wave/service";
+import {
+  hasRealWaveInvoice,
+  recordWavePaymentForOrder,
+} from "@/lib/wave/service";
 import type { Order } from "@/payload-types";
 import { type Payload, getPayload } from "payload";
 import config from "../../../payload.config";
@@ -218,7 +221,7 @@ async function recordWavePaymentIfInvoiced(
   updated: Order,
   orderId: number | string
 ): Promise<void> {
-  if (!updated.waveInvoiceId) return;
+  if (!hasRealWaveInvoice(updated)) return;
   const waveResult = await recordWavePaymentForOrder(orderId);
   if (!waveResult.ok) {
     payload.logger?.warn?.(

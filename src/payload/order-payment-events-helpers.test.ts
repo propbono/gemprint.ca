@@ -6,7 +6,6 @@ import {
   isFailureAttemptRow,
   isPaymentFailureType,
   isPaypalDeclinedAttempt,
-  isPaypalFailureEvent,
   lastPaypalAttemptDeclined,
   latestPaypalAttemptRow,
   providerLabel,
@@ -100,34 +99,24 @@ describe("failureTypeLabel", () => {
   });
 });
 
-describe("isPaypalFailureEvent / isFailureAttemptRow", () => {
-  it("matches PayPal pending and denied capture types only", () => {
+describe("isFailureAttemptRow", () => {
+  it("matches Stripe and PayPal pending/denied capture types", () => {
+    expect(isFailureAttemptRow(row())).toBe(true);
     expect(
-      isPaypalFailureEvent(paypalRow({ type: "PAYMENT.CAPTURE.PENDING" }))
+      isFailureAttemptRow(paypalRow({ type: "PAYMENT.CAPTURE.PENDING" }))
     ).toBe(true);
     expect(
-      isPaypalFailureEvent(paypalRow({ type: "PAYMENT.CAPTURE.DENIED" }))
+      isFailureAttemptRow(paypalRow({ type: "PAYMENT.CAPTURE.DENIED" }))
     ).toBe(true);
-    expect(
-      isPaypalFailureEvent(
-        paypalRow({ type: "PAYMENT.CAPTURE.COMPLETED", outcome: "paid" })
-      )
-    ).toBe(false);
-    expect(isPaypalFailureEvent(row())).toBe(false);
-    expect(isPaypalFailureEvent(null)).toBe(false);
   });
 
   it("treats a PayPal row normalized to failed as an attempt even with a non-capture type", () => {
-    expect(
-      isPaypalFailureEvent(paypalRow({ type: "failed", outcome: "failed" }))
-    ).toBe(true);
     expect(
       isFailureAttemptRow(paypalRow({ type: "failed", outcome: "failed" }))
     ).toBe(true);
   });
 
-  it("keeps Stripe failure rows as attempts and ignores paid/ignored rows", () => {
-    expect(isFailureAttemptRow(row())).toBe(true);
+  it("ignores paid/ignored rows and non-PayPal rows normalized to failed", () => {
     expect(
       isFailureAttemptRow(row({ type: "checkout.session.completed" }))
     ).toBe(false);
@@ -135,6 +124,9 @@ describe("isPaypalFailureEvent / isFailureAttemptRow", () => {
       isFailureAttemptRow(
         paypalRow({ type: "PAYMENT.CAPTURE.COMPLETED", outcome: "paid" })
       )
+    ).toBe(false);
+    expect(
+      isFailureAttemptRow(row({ type: "failed", outcome: "failed" }))
     ).toBe(false);
   });
 });

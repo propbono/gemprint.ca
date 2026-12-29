@@ -8,6 +8,11 @@ import {
   useForm,
 } from "@payloadcms/ui";
 import { useCallback, useState } from "react";
+import { OrderSidebarPanel } from "./sidebar-section";
+import {
+  INVOICE_CLAIM_SENTINEL,
+  PAYMENT_INTENT_SENTINEL,
+} from "@/lib/wave/sentinels";
 
 /**
  * Operator-facing Wave invoicing actions, rendered as a `ui` field in the
@@ -20,6 +25,7 @@ import { useCallback, useState } from "react";
 type WavePanelData = {
   waveInvoiceId?: string | null;
   waveInvoiceNumber?: string | null;
+  waveInvoiceClaimedAt?: string | null;
   invoiceStatus?: string | null;
   wavePdfUrl?: string | null;
   paymentStatus?: string | null;
@@ -32,7 +38,7 @@ type EndpointResponse = {
   message?: string;
 };
 
-type WaveAction = "invoice" | "payment" | "status";
+type WaveAction = "invoice" | "payment" | "status" | "release-claim";
 
 type WaveBusy = WaveAction | null;
 
@@ -51,13 +57,19 @@ async function runWaveAction(
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
+      body:
+        action === "release-claim"
+          ? JSON.stringify({ confirm: true })
+          : undefined,
     });
     const body = (await response.json().catch(() => ({}))) as EndpointResponse;
     if (!response.ok) {
       const fallback =
         action === "status"
           ? "Failed to refresh the Wave invoice status"
-          : `Failed to ${action} on Wave`;
+          : action === "release-claim"
+            ? "Failed to release the Wave invoice claim"
+            : `Failed to ${action} on Wave`;
       const message = body.message ?? fallback;
       setError(message);
       toast.error(message);
@@ -76,11 +88,34 @@ async function runWaveAction(
 }
 
 function hasRecordedPayment(data: WavePanelData): boolean {
-  return Boolean(data.wavePaymentRecordedAt || data.wavePaymentId);
+  return Boolean(
+    data.wavePaymentRecordedAt ||
+      (data.wavePaymentId && data.wavePaymentId !== PAYMENT_INTENT_SENTINEL)
+  );
+}
+
+function hasWaveInvoice(data: WavePanelData): boolean {
+  return (
+    Boolean(data.waveInvoiceId) && data.waveInvoiceId !== INVOICE_CLAIM_SENTINEL
+  );
 }
 
 function WaveStatusText({ data }: { data: WavePanelData }) {
-  if (!data.waveInvoiceId) {
+  if (data.waveInvoiceId === INVOICE_CLAIM_SENTINEL) {
+    return (
+      <>
+        Wave invoice claim pending
+        {data.waveInvoiceNumber ? ` for ${data.waveInvoiceNumber}` : ""}
+        {data.waveInvoiceClaimedAt
+          ? ` (since ${data.waveInvoiceClaimedAt})`
+          : ""}
+        {
+          " — retry Create Wave invoice in a few minutes, or release the claim only if the invoice was never created."
+        }
+      </>
+    );
+  }
+  if (!hasWaveInvoice(data)) {
     return <>No Wave invoice yet.</>;
   }
   return (
@@ -134,19 +169,37 @@ function WaveActions({
   canRun: boolean;
   onAction: (action: WaveAction) => void;
 }) {
-  if (!data.waveInvoiceId) {
+  if (!hasWaveInvoice(data)) {
+    const claimed = data.waveInvoiceId === INVOICE_CLAIM_SENTINEL;
     return (
-      <Button
-        type="button"
-        buttonStyle="primary"
-        size="small"
-        disabled={busy !== null || !canRun}
-        onClick={() => {
-          onAction("invoice");
-        }}
-      >
-        {busy === "invoice" ? "Creating…" : "Create Wave invoice"}
-      </Button>
+      <>
+        <Button
+          type="button"
+          buttonStyle="primary"
+          size="small"
+          disabled={busy !== null || !canRun}
+          onClick={() => {
+            onAction("invoice");
+          }}
+        >
+          {busy === "invoice" ? "Creating…" : "Create Wave invoice"}
+        </Button>
+        {claimed ? (
+          <Button
+            type="button"
+            buttonStyle="secondary"
+            size="small"
+            disabled={busy !== null || !canRun}
+            onClick={() => {
+              onAction("release-claim");
+            }}
+          >
+            {busy === "release-claim"
+              ? "Releasing…"
+              : "Release Wave invoice claim"}
+          </Button>
+        ) : null}
+      </>
     );
   }
 
@@ -196,22 +249,21 @@ export function WaveInvoicePanel() {
 
   const post = useCallback(
     async (action: WaveAction) => {
+      if (
+        action === "release-claim" &&
+        !window.confirm(
+          "Release the pending Wave invoice claim? This only clears the claim when Wave has no invoice with the stored number; if the invoice exists it is adopted instead."
+        )
+      ) {
+        return;
+      }
       await runWaveAction(apiRoute, id, action, setBusy, setError);
     },
     [apiRoute, id]
   );
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: "12px",
-        padding: "16px",
-        border: "1px solid var(--theme-elevation-150, #e2e8f0)",
-        borderRadius: "8px",
-      }}
-    >
+    <OrderSidebarPanel>
       <div style={{ fontSize: "14px", lineHeight: 1.5 }}>
         <WaveStatusText data={data} />
       </div>
@@ -232,6 +284,6 @@ export function WaveInvoicePanel() {
           onAction={post}
         />
       </div>
-    </div>
+    </OrderSidebarPanel>
   );
 }

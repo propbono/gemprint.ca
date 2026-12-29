@@ -54,11 +54,12 @@ const MIGRATE_PROMPT_INPUT = "y\n";
 const BUILD_SECRET_FALLBACK =
   "db-setup-build-only-secret-not-for-auth-0123456789abcdef";
 
-// The deliberate "staging database not configured yet" sentinel. Vercel Preview
-// environments scope this as the `develop`-branch `DATABASE_URI` until the real
-// Neon `staging` branch connection string replaces it. It must never be treated
-// as a real database: connecting to it can only fail, so `db-setup` skips
-// migrations/seeding exactly as it does for an unset `DATABASE_URI`.
+// The deliberate "staging database not configured yet" sentinel. A Preview
+// `DATABASE_URI` may carry this placeholder instead of a real connection string
+// (it was scoped to the `develop` branch before the Neon `staging` branch was
+// provisioned). It must never be treated as a real database: connecting to it
+// can only fail, so `db-setup` skips migrations/seeding exactly as it does for an
+// unset `DATABASE_URI`.
 const STAGING_DB_NOT_CONFIGURED_MARKER = "staging-db-not-configured";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

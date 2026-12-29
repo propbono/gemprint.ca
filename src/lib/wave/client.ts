@@ -66,7 +66,12 @@ export function waveActive(
   return isWaveEnabled(env) && waveConfigured(env, businessId);
 }
 
-export type WaveErrorCode = "graphql" | "http" | "network" | "timeout";
+export type WaveErrorCode =
+  | "graphql"
+  | "http"
+  | "network"
+  | "timeout"
+  | "pagination";
 
 /** Normalised error. `message` carries Wave's own error text for GraphQL errors. */
 export class WaveError extends Error {

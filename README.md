@@ -32,6 +32,11 @@ The repo embeds [Payload 3](https://payloadcms.com/) in the same Next app. The a
 panel lives at `/admin` and the REST/GraphQL API at `/api`; every existing public page
 is untouched.
 
+Admin branding is Gemprint's, not Payload's: the login page wordmark and the
+navigation gem icon are inlined SVGs wired through `admin.components.graphics`
+(`src/components/admin/gemprint-logo.tsx`, `gemprint-icon.tsx`), drawn with
+`currentColor` so they follow the admin light/dark theme.
+
 `/admin` **always requires a normal operator login** — there is no auto-login and no
 admin user is ever created automatically. Seed the first operator with
 `npm run create-first-user` (see [Common commands](#common-commands)).
@@ -106,6 +111,9 @@ link's `email` binds the token to the address, and confirming the address flips
 retained, not cleared) — the link expires after 24 hours. URL/HTML builders
 and constants live in `src/lib/email-verification.ts`, and the verification and
 resend server actions are `verifyCustomerEmail` / `resendCustomerVerification`.
+The email's HTML and plain-text alternative come from a single
+`renderEmailLayout` call (`src/lib/emails/templates/layout.ts`), so the wordmark
+header, cyan bar, palette and transactional footer match the order emails.
 
 Existing and operator-created customers default to `emailVerified: true` (the
 `20270104_000000_customer_email_verification` migration adds the column with
@@ -131,7 +139,9 @@ emails ship now**: **order confirmation**, **payment receipt**,
 view with per-type status and a **Resend** action (see "Operator visibility &
 resend" below). Every
 email is rendered from plain TypeScript builders (no React/Tailwind, no SVG)
-with a shared 600px table layout: hosted PNG wordmark
+with a shared 600px table layout (same layout module the customer verification
+email uses — see [Customer email verification](#customer-email-verification)):
+hosted PNG wordmark
 (`/images/gemprint-logo-email.png`), cyan bar, mono uppercase kicker, rounded
 cards, and the business details from `src/utils/constants.tsx` in the
 transactional footer. Every template returns `{ subject, html, text }` — the
@@ -325,19 +335,31 @@ optional `trackingUrl`, shown to the customer once the order ships),
 **Items & artwork** (the catalogue cascade described below), **Status & system**
 (`jobStatus`, read-only `statusBeforeHold` / `createdBy`), **Payment** (provider,
 status, read-only reference/gross/fee/`paidAt`, and the read-only Interac
-confirmation flag `operatorPaymentConfirmed`), **Totals** (read-only
-subtotal / HST / total; `shipping` stays operator-editable), and **Invoice
+confirmation flag `operatorPaymentConfirmed`), **Totals** (the read-only
+`totals.subtotal` / `discount` / `tax` / `shipping` / `total` values in the
+normal main-column flow), and **Invoice
 (Wave)** (the read-only Wave link/status fields, including `invoiceStatus`).
 The Payload **sidebar** carries the action panels on update — **Job
 status** (`OrderStatusPanel`), **Wave invoice** (`WaveInvoicePanel`, with
-Create Wave invoice / Record payment on Wave / Refresh status and the invoice
+Create Wave invoice / Record payment on Wave / Refresh status, the Release
+Wave invoice claim escape hatch shown while a claim is pending, and the invoice
 PDF link), **Emails** (see "Order emails") and **Payment attempts** (see
-"Payments"). Every existing field is kept addressable — no field was renamed or
-dropped.
+"Payments") — plus the **Discount & shipping** collapsible on create and edit:
+the single editable shipping price input (`SidebarShippingField`, a sidebar
+`ui` field bound to `totals.shipping` via `useField`, since `totals.shipping`
+is nested in the main-column Totals group) and the order-level `discountType` /
+`discountValue` / `discountReason` inputs. Every existing field is kept
+addressable — no field was renamed or dropped. All sidebar sections (the four
+custom panels plus the **Discount & shipping** collapsible) share the same
+vertical gap via `ORDER_SIDEBAR_SECTION_GAP`
+(`src/components/admin/sidebar-section-style.ts`), so they are visually
+separated instead of sitting flush.
 
-**Create vs edit.** On create the form shows intake only — `orderNumber`,
-`channel`, `client`, addresses, `notes` and `items`. The later-stage sections
-(**Shipping & tracking**, **Status & system**, **Payment**, **Totals**,
+**Create vs edit.** On create the form shows intake plus the **Discount & shipping** sidebar
+section — `orderNumber`, `channel`, `client`, addresses, `notes`, `items`, and
+in the sidebar the operator-editable shipping price + order-level discount fields —
+so an operator can set a discount (and shipping) while creating a manual order.
+The later-stage sections (**Shipping & tracking**, **Status & system**, **Payment**,
 **Invoice (Wave)**, plus the sidebar panels) are wrapped in
 `admin.condition: (_data, _sibling, { operation }) => operation !== "create"`,
 so they appear only when managing an existing order. Every required field in a
@@ -350,13 +372,19 @@ validation for fields inside a hidden section.
 
 **Read-only system fields.** System-populated fields are `admin.readOnly`:
 `invoiceStatus`, all Wave invoice/payment/sync fields, `paymentReference`,
-`paymentGross`, `paymentFee`, `paidAt`, derived `totals.subtotal` / `tax` /
-`total`, `statusBeforeHold`, `createdBy`, and the per-item `sinaLiteOrderId` /
-`sinaLiteStatus`. `preserveReadOnlyOrderFields`
-(`src/payload/order-items-pricing.ts`) restores any missing/cleared read-only
-value from the existing document on update, so an admin save never wipes
-Wave/payment/system data. `operatorPaymentConfirmed` stays read-only and is set
-only by the Confirm payment endpoint.
+`paymentGross`, `paymentFee`, `paidAt`, derived `totals.subtotal` / `discount` /
+`tax` / `total`, `statusBeforeHold`, `createdBy`, and the per-item
+`sinaLiteOrderId` / `sinaLiteStatus`. The main-column `totals.shipping`
+value is also `admin.readOnly` — the operator edits shipping through the
+sidebar **Discount & shipping** shipping input — so it is deliberately not
+in `preserveReadOnlyOrderFields`. `preserveReadOnlyOrderFields`
+(`src/payload/order-items-pricing.ts`) restores any missing/cleared value from
+its preserved read-only field list on update, so an admin save never wipes that
+Wave/payment/system data. The operator-editable discount inputs
+(`discountType` / `discountValue` / `discountReason`) are deliberately not in
+that list, so they are never clobbered on update; only the computed
+`totals.discount` is restored/recomputed. `operatorPaymentConfirmed` stays
+read-only and is set only by the Confirm payment endpoint.
 
 **Manual item entry (catalogue cascade).** The `items` array uses a custom
 field component (`src/components/admin/order-items.tsx`) that feels like the
@@ -420,13 +448,43 @@ combination SinaLite cannot price is rejected with a `ValidationError` telling
 the operator to contact us for a quote. `designFee` is the category's flat fee
 when the design add-on is chosen (0 otherwise), `unitPrice = lineTotal /
 quantity`, and `priceSource` is set to `catalog`. `totals.subtotal` = sum of
-`lineTotal` + `designFee`, HST 13% on subtotal + shipping via the shared
-`computeTotals` math, and `totals.total` are recomputed; `totals.shipping`
-stays the operator's value (0 when blank). Items with `priceSource: "manual"`
+`lineTotal` + `designFee`, the operator order-level discount is subtracted before
+HST, HST 13% on the discounted subtotal + shipping via the shared
+`computeTotalsWithDiscount` math, and `totals.total` = subtotal − discount +
+tax + shipping are recomputed; `totals.shipping` stays the operator's value
+(0 when blank). Items with `priceSource: "manual"`
 are preserved untouched, unchanged historical lines are not revalidated by
 partial status/payment updates, and storefront checkout creates (no operator
 user on the local-API request) are skipped so storefront checkout behaviour is
 unchanged.
+
+**Order-level discount (operator/admin only).** Manual orders carry three
+operator-editable fields in the **Discount & shipping** sidebar section — `discountType`
+(`none` | `amount` | `percent`, default `none`), `discountValue` (number ≥ 0:
+a CAD amount or a percent 0–100) and `discountReason` (optional operator note,
+shown in admin only) — plus the computed read-only `totals.discount`. All three
+inputs are `access`-restricted to operators/admins (`isAdminOrOperator`), so a
+customer can never read or set them. The server is the single source of truth
+(`computeDiscountAmount` + `computeTotalsWithDiscount`):
+- `none` → discount 0; `amount` → `min(value, subtotal)`; `percent` →
+  `round(subtotal × value / 100)`; all rounded with `roundMoney`.
+- The discount reduces the merchandise subtotal only — **shipping is never
+discounted** and is always added after the discount.
+- HST 13% is charged on `(subtotal − discount + shipping)`; total =
+  `subtotal − discount + tax + shipping`, clamped so it never goes negative
+  (discount capped at the subtotal).
+- `discountValue` is validated: a missing value (when a type is chosen),
+  negative, non-numeric and percent > 100 are rejected with a field error;
+  `none` ignores a stray value.
+The computed amount is persisted as `totals.discount` and shown anywhere order
+totals appear — the admin order view, the customer account order detail page,
+the checkout confirmation page and the order-confirmation / invoice-ready
+emails (a `Discount −$X` line, omitted when zero). The Wave invoice carries a
+taxable negative `Discount` line (capped at the merchandise subtotal) and the
+Stripe Checkout session applies a one-time `amount_off` coupon so charges and
+the invoice match `order.totals.total`. Storefront checkout never sets these
+fields (they default to `none` / null) and checkout-created orders always have
+zero discount.
 
 **Artwork download.** Each item's `printFile` relationship shows the file's
 `displayName` (the `print-files` collection's `useAsTitle`, including files
@@ -494,11 +552,11 @@ math), `src/lib/admin/dashboard-data.ts` (server loader) and
 components, `styles.ts`, `format.ts`). After changing admin component wiring,
 run `npm run generate:importmap` and commit
 `src/app/(payload)/admin/importMap.js` — a stale import map silently falls back
-to the default Payload dashboard.
+to Payload's default admin components (dashboard and graphics).
 
 ### SinaLite catalogue snapshot & product seed
 
-The storefront catalogue (7 launch categories) is sourced from SinaLite's public pricing
+The storefront catalogue (8 launch categories) is sourced from SinaLite's public pricing
 API and cached in `src/data/sinalite-catalog.json`. The snapshot only **seeds** the
 `products` collection (each SKU's option groups plus its `basePrice`, the
 minimum-configuration "from" price) — runtime prices come from the sparse
@@ -514,7 +572,7 @@ npm run seed:products    # idempotently upsert products + product-categories int
   deps). It fetches `GET /product`, `GET /product/{id}/6` (option lists) and
   `POST /price/{id}/6` (the minimum-configuration "from" price per SKU), then
   writes the snapshot. The snapshot is
-  **curated**: only the 7 launch categories (16 SKUs) and only the sizes / finishes the site shows
+  **curated**: only the 8 launch categories (20 SKUs) and only the sizes / finishes the site shows
   (not all 192 SKUs, not all 16 flyer sizes). Re-run it and commit the result whenever
   the catalogue changes.
 - `seed:products` runs `src/payload/seed-products.mjs` through Payload's local API
@@ -559,6 +617,24 @@ npm run seed:products    # idempotently upsert products + product-categories int
   start with no cached prices; the nightly price refresh and the on-demand
   write-through price cache populates their `product_prices` rows from SinaLite
   (cached prices are keyed per product, never reused from the 14pt products).
+- **Door Hangers category (8th launch category).** Door Hangers (SKUs 69–72:
+  `14pt + AQ`, `14pt + UV (High Gloss)`, `14pt + Matte Finish`, `13pt Enviro
+  Uncoated`) are seeded like the other categories — two sizes (8.5 x 3.5 and
+  4.25 x 11), printed sides, coating, bindery (doorknob hole/slit), bundling
+  (no-bundling only) and turnaround. The category seeds a per-product `markup`
+  of **1.9** (`SEED_MARKUPS` in `src/payload/product-seed.mjs`), applied when a
+  door-hanger product is created and on upsert only when the product has no
+  explicit markup yet, so an operator's per-product markup edit is never
+  clobbered. Every other category keeps the `pricing` global's `defaultMarkup`.
+  Each door-hanger SKU has its own 1024x1024 product photo and the category has
+  1152x864 hero and card photos, mapped in `src/lib/product-images.data.json`.
+  The product photos show SinaLite's actual die-cut (per
+  `sinalite.com/media/guides/pdf/35_x_85_doorhanga_pg1.pdf` and
+  `425_X_11_DOORHANGAR.pdf`): a 1.25" round doorknob hole centred horizontally
+  with its centre 1.0" below the top cut edge (1.2" on the 4.25 x 11 size) and
+  one horizontal slit at the hole's vertical centre running from the hole to a
+  side edge (left or right depending on front/back) — not a slot from the top
+  edge.
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
   existing snapshot untouched — this only affects re-seeding products/`basePrice`;
   runtime prices keep coming from the sparse `product-prices` cache (see
@@ -830,13 +906,20 @@ creates one `mode: "payment"` Checkout Session per order with per-line
 `price_data` built entirely from the server-computed order totals (`product` +
 options as the line name, the quantity + options as the description, and the
 server's line total as a quantity-1 line). A non-zero shipping total adds a
-"Delivery" line and a non-zero tax total adds an "HST (13%)" line, so the sum
+"Delivery" line and a non-zero tax total adds an "HST (13%)" line; a non-zero
+order-level discount is applied as a one-time `amount_off` coupon, so the net
 of the Checkout line items always equals `order.totals.total`. Stripe
 **Automatic Tax is disabled** (`automatic_tax: { enabled: false }`) because the
 server already adds the HST line item — leaving it on would add a second 13%.
 The session carries `metadata.orderId` / `metadata.orderNumber` /
-`metadata.brand: "gemprint"` and an idempotency key `order-<orderId>` so a
-double click cannot create two sessions. The customer is redirected to
+`metadata.brand: "gemprint"` / `metadata.checkoutFingerprint`. A still-open
+session recorded in `paymentReference` is reused when its fingerprint, order id,
+amount and currency all match the current order, so a double click cannot create
+two sessions; otherwise a fresh session is minted with an idempotency key
+scoped to the order content, revision and prior attempt
+(`order-<orderId>-<sha256>`), the stale previous session is expired best-effort,
+and the discount coupon is created with `order-<orderId>-discount-<cents>`. The
+customer is redirected to
 `session.url`, then back to `/checkout/confirmation?order=<orderNumber>` on
 success (or `/checkout/confirmation?order=<orderNumber>&cancelled=1` on
 cancel, which offers a "Pay now" retry). On return the confirmation page
@@ -909,10 +992,15 @@ or bank credentials touch this server. There is no PayPal SDK dependency: the
 server calls PayPal's REST API with native `fetch`, `POST /v1/oauth2/token`
 (`grant_type=client_credentials`, HTTP Basic with `PAYPAL_CLIENT_ID` /
 `PAYPAL_CLIENT_SECRET`) and then `POST /v2/checkout/orders` with an idempotency
-key `order-<orderId>`. The order amount is built **only** from the
+key scoped to the order content, revision and prior attempt
+(`order-<orderId>-<sha256>`). The order amount is built **only** from the
 server-computed `order.totals.total` (formatted 2dp, CAD), with
 `purchase_units[0].custom_id = String(order.id)` and `invoice_id =
-order.orderNumber`. The PayPal Order id is stored in `paymentReference` with
+order.orderNumber`. When `paymentReference` already holds a PayPal Order for
+this order, that Order is reused only if PayPal still reports it `CREATED` and
+its `custom_id`/`invoice_id`, currency and amount match the current order; an
+edited order mints a fresh Order instead of replaying a stale approve link.
+The PayPal Order id is stored in `paymentReference` with
 `paymentProvider: "paypal"` and `paymentStatus: "pending"` — but only while the
 order is still `unpaid`/`pending` (the conditional pending write in
 `src/lib/payments/providers/pending-write.ts`); an order that is already paid,
@@ -1050,7 +1138,8 @@ downloadable from both the customer account page and the admin.
 `src/lib/wave/` holds: `client.ts` (plain-`fetch` GraphQL transport, bearer auth,
 timeout, normalised errors), `queries.ts` (the typed operations +
 `buildInvoiceInputFromOrder` + `computeNextInvoiceNumber`), `service.ts` (the
-create/record-payment orchestration), and `types.ts` (Wave schema shapes). The
+create/record-payment orchestration), `sentinels.ts` (the claim sentinels that
+serialize remote creates/records), and `types.ts` (Wave schema shapes). The
 token is used **only** in the `Authorization` header and is never logged or stored.
 
 **Safety switch.** Every Wave operation is a no-op returning `{ skipped: true }`
@@ -1073,7 +1162,11 @@ No secrets are stored in the DB — the API token lives only in
 `WAVE_ACCESS_TOKEN`. The order fields `waveInvoiceId` / `waveInvoiceNumber` /
 `waveInvoiceUrl` / `wavePdfUrl` / `waveInvoicedAt` mirror the created invoice,
 and `wavePaymentId` / `wavePaymentRecordedAt` record when its payment was
-mirrored onto Wave. `invoiceStatus` (already on `orders`) is the mirror of Wave's
+mirrored onto Wave; while a remote create/record is in flight the read-only
+bookkeeping fields `waveInvoiceNumberClaim` / `waveInvoiceClaimedAt` /
+`wavePaymentAttemptedAmount` / `wavePaymentClaimedAt` hold the reservation
+marker and attempted payment amount (see the claim notes below).
+`invoiceStatus` (already on `orders`) is the mirror of Wave's
 invoice `status` (`none` / `DRAFT` / `SAVED` / `UNSENT` / `SENT` / `VIEWED` /
 `PARTIAL` / `PAID` / `UNPAID` / `OVERDUE` / `OVERPAID`).
 
@@ -1084,18 +1177,41 @@ when none matches) and passed explicitly on `invoiceCreate` — Wave's
 "largest + 1" auto-numbering cannot parse the `GEM-Invoice-` prefix, so it is
 never allowed to auto-number. The order number still travels in `poNumber`.
 
+The number is reserved **before** `invoiceCreate` by an atomic conditional SQL
+update that writes the unique `waveInvoiceNumberClaim` column (and the
+`__wave_invoice_claim__` sentinel into `waveInvoiceId`), so two nearby orders
+cannot land on the same number: a unique violation bumps the candidate to the
+next number and retries the reservation (up to 5 attempts), and a
+duplicate-number rejection from Wave re-reserves the next number on the
+still-claimed order. Invoice listing is paginated in full (100 per page) and an
+explicit error — never a silently truncated number list — is returned if the
+10,000-page safety cap is hit.
+
 **Creating the invoice (operator, idempotent).** The order edit view's sidebar
 "Wave invoice" panel calls the operator-only `POST /api/orders/:id/wave-invoice`
 endpoint, which resolves (or creates) the Wave customer by email, creates a
-`SAVED` invoice with one line per checkout line plus the design-service and
-delivery lines (HST 13% on each), and stores the invoice id/number/URLs on the
+`SAVED` invoice with one line per checkout line plus the design-service, the
+negative `Discount` line (when the order has an order-level discount) and the
+delivery line (HST 13% on each), and stores the invoice id/number/URLs on the
 order. **Wave does not email invoices by default**: `sendEmail` defaults to
 `false`, so `invoiceSend` is never called unless an operator explicitly turns
 the checkbox on (and the Wave business has `emailSendEnabled`). Gemprint sends
 its own branded invoice-ready email (see "Order emails") unless
 Wave emailed the invoice; the customer can also download the PDF from
 `/account`. A skipped send never blocks storing the link. An order that already has
-a `waveInvoiceId` returns the existing link and never creates a second invoice.
+a real `waveInvoiceId` (not the claim sentinel) returns the existing link and
+never creates a second invoice; concurrent callers lose the atomic claim and are
+told a creation is already in progress. A lost response leaves the claim in
+place with the reserved number in `waveInvoiceNumber`, and a retry first
+reconciles against Wave's invoice list: it adopts the invoice when that number
+exists and its `poNumber` matches this order's order number, releases the claim
+when the number belongs to another order, and otherwise refuses to create a
+second invoice and reports the claim as still reconciling. An operator escape
+hatch for a stuck claim is the panel's "Release Wave invoice claim" button —
+`POST /api/orders/:id/wave-release-claim` with `{ confirm: true }` — which
+re-checks Wave and releases the claim only when no matching invoice exists for
+the order, and only after a 10-minute grace window
+(`WAVE_INVOICE_CLAIM_RELEASE_GRACE_MS`).
 
 **Recording the payment (idempotent).** When an order that already has a Wave
 invoice becomes paid — through the Interac operator confirmation, the Stripe
@@ -1115,18 +1231,23 @@ record). The order's own paid status is never rolled
 back by a Wave failure; the operator retries with the panel's "Record payment on
 Wave" action.
 
-**Retry note.** Wave's `invoiceCreate` has no idempotency key. The
-`waveInvoiceId` guard is the retry protection: a normal retry (the order already
-carries an id) never duplicates, but a retry after a lost response could —
-because the create succeeded but its response was dropped — so treat a lost
-response as "check Wave before retrying".
-
-`invoicePaymentCreateManual` has no idempotency key either. The
-`wavePaymentRecordedAt` / `wavePaymentId` guard is written only after the
-payment mutation returns **and** the order update succeeds, so if Wave records
-the payment but the response is lost (or the follow-up order update fails), a
-retry could double-record the same payment — check Wave before retrying a lost
-response.
+**Retry note.** Neither `invoiceCreate` nor `invoicePaymentCreateManual` has an
+idempotency key, so both paths persist durable intent before the remote call.
+For invoices, the `waveInvoiceId` guard plus the claim sentinel/reconcile flow
+above means a retry never creates a second invoice: it returns the stored
+invoice, adopts the invoice Wave already created under the reserved number, or
+fails with an explicit "still reconciling" message. For payments,
+`recordWavePaymentForOrder` claims the slot by writing the
+`__wave_payment_intent__` sentinel into `wavePaymentId` together with
+`wavePaymentAttemptedAmount` and `wavePaymentClaimedAt`; a lost response leaves
+that intent in place and the next retry reads the Wave invoice and reconciles
+against the attempted amount — when Wave already shows at least that much paid
+the order is marked recorded (`wavePaymentRecordedAt`) instead of recording the
+payment twice, and only a definitive Wave failure clears the intent. While a
+not-yet-visible payment is inside the 2-minute grace window
+(`WAVE_PAYMENT_INTENT_GRACE_MS`) concurrent callers are told a record is already
+in progress; after it the intent is treated as stale, cleared, and the record
+proceeds.
 
 **Invoice PDF.** The owning customer can download `wavePdfUrl` from `/account`
 (rendered only for that customer's own orders via a field-access ownership
@@ -1142,7 +1263,7 @@ and `/account` reads the mirrored `wavePdfUrl`, so both must keep up with Wave
 untouched). Two triggers keep it in step:
 
 - **Operator refresh** — the "Refresh status" button in the admin order's Wave
-  panel (shown once the order has a `waveInvoiceId`) calls the operator-only
+  panel (shown once the order has a real Wave invoice) calls the operator-only
   `POST /api/orders/:id/wave-status` (`syncWaveInvoiceStatusForOrder`). It
   fetches the Wave invoice and mirrors back its status and links —
   `invoiceStatus`, plus `waveInvoiceUrl`/`wavePdfUrl` when Wave returns new
@@ -1157,8 +1278,8 @@ untouched). Two triggers keep it in step:
   guard as the uploads sweep: `Authorization: Bearer
   <CRON_SECRET>` (timing-safe compare, otherwise 401) and a 404 when Wave is
   off/unconfigured. It polls a **bounded batch of at most 20 orders**
-  (`MAX_WAVE_STATUS_SWEEP_ORDERS`) that have a `waveInvoiceId` and a
-  **non-terminal** `invoiceStatus` — terminal `PAID` / `OVERPAID` orders are
+  (`MAX_WAVE_STATUS_SWEEP_ORDERS`) that have a real (non-claim) `waveInvoiceId`
+  and a **non-terminal** `invoiceStatus` — terminal `PAID` / `OVERPAID` orders are
   never re-polled — least-recently-updated first so every open order rotates
   through the batch. The batch cap keeps us well inside Wave's undocumented
   public-API rate limits. Each order is synced independently (a per-order
@@ -1424,13 +1545,28 @@ are inherited from shared config (see below).
 
 ### Database
 
-Staging uses a dedicated **Neon branch** named `staging` (branched from the production
-primary branch), never the production branch/database. Its connection string lives
-only in Vercel as the `DATABASE_URI` environment variable scoped to Preview → git
-branch `develop` — never in this repository or its docs. Because `npm run build` runs
-`scripts/db-setup.mjs`, each staging deploy applies pending Payload migrations and runs
-the non-destructive bootstrap seed against the staging Neon branch automatically (see
-[Migrations](#migrations)).
+Staging uses a dedicated **Neon branch** named `staging` in the Neon project
+`gemprint-db` (the Vercel-managed Neon org that also holds production), never the
+production branch/database. The branch is created from `main`, but its schema is
+emptied before first use (`DROP SCHEMA public CASCADE; CREATE SCHEMA public`), so no
+production customer data lives in the staging branch; the bootstrap seed run by the
+first staging deploy rebuilds only the catalogue — it does not recreate `users`. Its
+connection string lives only in Vercel as the `DATABASE_URI` environment variable scoped
+to Preview → git branch `develop` — never in this repository or its docs. Because
+`npm run build` runs `scripts/db-setup.mjs`, each staging deploy applies pending Payload
+migrations and runs the non-destructive bootstrap seed against the staging Neon branch
+automatically (see [Migrations](#migrations)).
+
+Because emptying the schema also drops the `users` collection, re-create the staging
+admin login in the emptied branch with the same credentials as before (and, if the
+branch already has a `users` row — for example restored from a `pg_dump` of `users`
+taken before the wipe — skip this step): run `npm run create-first-user` against the
+staging branch (with `DATABASE_URI` pointing at it and `PAYLOAD_ADMIN_EMAIL` /
+`PAYLOAD_ADMIN_PASSWORD` set to the existing staging admin credentials; it refuses to
+run once any user exists), then re-create the staging E2E fixture accounts
+(`E2E_ADMIN_*` operator and `E2E_CUSTOMER_*` customer — see
+[End-to-end tests (staging)](#end-to-end-tests-staging)) so the stored GitHub secrets
+keep working.
 
 **Never reach production.** The shared Preview `DATABASE_URI` is left **unset**, so
 feature-branch/PR previews run `db-setup` as a no-op and build the public site without

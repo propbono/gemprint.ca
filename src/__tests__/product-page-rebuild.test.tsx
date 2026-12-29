@@ -196,3 +196,100 @@ it("always shows the rebuild-kit gallery, even when the product image is stale",
   ).toBeInTheDocument();
   expect(document.body.innerHTML).not.toContain("old-photo.webp");
 });
+
+it("renders a door-hanger product with its own gallery photo and 1.9-markup from-price", async () => {
+  const doorHanger = {
+    ...product,
+    id: 41,
+    name: "Door Hangers 14PT + Matte Finish",
+    slug: "door-hangers-14pt-matte-finish",
+    sinaLiteProductId: "71",
+    basePrice: 59.64,
+    minQuantity: 100,
+    maxQuantity: 100000,
+    markup: 1.9,
+    paperFinish: "14pt + Matte Finish",
+    optionGroups: [
+      {
+        group: "size",
+        label: "Size",
+        values: [
+          { optionId: 36, value: "8.5 x 3.5" },
+          { optionId: 42, value: "4.25 x 11" },
+        ],
+      },
+      {
+        group: "Stock",
+        label: "Printed Sides",
+        values: [
+          { optionId: 30, value: "Front only" },
+          { optionId: 31, value: "Front and Back" },
+        ],
+      },
+      {
+        group: "Coating",
+        label: "Coating",
+        values: [{ optionId: 32, value: "Matte Finish" }],
+      },
+      {
+        group: "Bindery",
+        label: "Bindery",
+        values: [{ optionId: 220, value: "1.25 Hole and Slit" }],
+      },
+      {
+        group: "Turnaround",
+        label: "Turnaround",
+        values: [{ optionId: 1064, value: "4 - 6 Business Days" }],
+      },
+      {
+        group: "qty",
+        label: "Quantity",
+        values: [
+          { optionId: 7, value: "100" },
+          { optionId: 9, value: "250" },
+        ],
+      },
+    ],
+    category: { id: 3, slug: "door-hangers", name: "Door Hangers" },
+    image: "/images/products/door-hangers-14pt-matte-finish.webp",
+    description: null,
+  } as unknown as Product;
+
+  vi.mocked(getActiveProductBySlug).mockResolvedValue(doorHanger);
+  vi.mocked(getActiveCategories).mockResolvedValue([
+    ...categories,
+    {
+      id: 3,
+      slug: "door-hangers",
+      name: "Door Hangers",
+      description: null,
+    },
+  ] as unknown as Awaited<ReturnType<typeof getActiveCategories>>);
+  vi.mocked(getActiveProducts).mockResolvedValue([doorHanger]);
+
+  const element = await ProductPage({
+    params: Promise.resolve({
+      category: "door-hangers",
+      product: "door-hangers-14pt-matte-finish",
+    }),
+    searchParams: Promise.resolve({}),
+  });
+  render(<CartProvider>{element}</CartProvider>);
+
+  expect(
+    screen.getByRole("heading", {
+      name: "Door Hangers 14PT + Matte Finish — Printing in Toronto",
+    })
+  ).toBeInTheDocument();
+  // From price applies the seeded 1.9 markup (59.64 × 1.9 = 113.32 → $113,
+  // not the 1.6 default's $95).
+  const priceLine = screen.getByText("$113").closest("p");
+  expect(priceLine?.textContent).toContain("From $113 for 100 door hangers");
+  expect(screen.queryByText("$95")).toBeNull();
+
+  // The gallery leads with the door hanger's own photo.
+  const mainImage = document.querySelector("img[fetchpriority='high']");
+  expect(mainImage?.getAttribute("src")).toBe(
+    "/images/products/door-hangers-14pt-matte-finish.webp"
+  );
+});

@@ -6,6 +6,7 @@ import {
   computeNextOrderNumber,
   computeShipping,
   computeTotals,
+  computeTotalsWithDiscount,
   formatOrderNumber,
   isValidCanadianPostalCode,
   normalizePostalCode,
@@ -221,6 +222,44 @@ describe("computeTotals", () => {
 
   it("keeps HST_RATE at 13%", () => {
     expect(HST_RATE).toBe(0.13);
+  });
+});
+
+describe("computeTotalsWithDiscount", () => {
+  it("matches computeTotals when the discount is zero", () => {
+    expect(computeTotalsWithDiscount(100, 20, 0)).toEqual({
+      subtotal: 100,
+      discount: 0,
+      tax: 15.6,
+      shipping: 20,
+      total: 135.6,
+    });
+  });
+
+  it("reduces the subtotal before HST while shipping stays taxable and unchanged", () => {
+    // subtotal 100 - discount 20 -> taxable base 80 + shipping 20 = 100 -> HST 13
+    expect(computeTotalsWithDiscount(100, 20, 20)).toEqual({
+      subtotal: 100,
+      discount: 20,
+      tax: 13,
+      shipping: 20,
+      total: 113,
+    });
+  });
+
+  it("caps the discount at the subtotal so the total never goes negative", () => {
+    expect(computeTotalsWithDiscount(100, 20, 500)).toEqual({
+      subtotal: 100,
+      discount: 100,
+      tax: 2.6,
+      shipping: 20,
+      total: 22.6,
+    });
+  });
+
+  it("treats non-finite and negative discount input as zero", () => {
+    expect(computeTotalsWithDiscount(100, 0, Number.NaN).discount).toBe(0);
+    expect(computeTotalsWithDiscount(100, 0, -5).discount).toBe(0);
   });
 });
 

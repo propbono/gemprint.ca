@@ -13,10 +13,16 @@ type AnyField = Field & {
   admin?: {
     condition?: Condition;
     readOnly?: boolean;
+    position?: string;
     components?: { Field?: unknown };
   };
   required?: boolean;
   defaultValue?: unknown;
+  access?: {
+    read?: unknown;
+    create?: unknown;
+    update?: unknown;
+  };
 };
 
 const fields = Orders.fields as AnyField[];
@@ -45,6 +51,21 @@ function collapsibleByLabel(label: string): AnyField {
   return match;
 }
 
+function descendantNames(field: AnyField): string[] {
+  return walk(field.fields ?? [])
+    .map((child) => child.name)
+    .filter((name): name is string => Boolean(name));
+}
+
+/** Mirrors Payload's DocumentFields split: only top-level `position: "sidebar"`
+ * fields move to the right-hand sidebar; everything else stays in the main column. */
+const sidebarFields = fields.filter(
+  (field) => field.admin?.position === "sidebar"
+);
+const mainColumnFields = fields.filter(
+  (field) => field.admin?.position !== "sidebar"
+);
+
 function runCondition(
   field: AnyField,
   operation: "create" | "update"
@@ -55,12 +76,7 @@ function runCondition(
 }
 
 describe("orders admin create vs edit visibility", () => {
-  const laterStageSections = [
-    "Status & system",
-    "Payment",
-    "Totals",
-    "Invoice (Wave)",
-  ];
+  const laterStageSections = ["Status & system", "Payment", "Invoice (Wave)"];
 
   it("hides later-stage sections on create and shows them on update", () => {
     for (const label of laterStageSections) {
@@ -77,6 +93,37 @@ describe("orders admin create vs edit visibility", () => {
     }
     expect(fieldByName("orderNumber").admin?.condition).toBeUndefined();
     expect(fieldByName("channel").admin?.condition).toBeUndefined();
+  });
+
+  it("keeps the Discount & shipping sidebar section visible on create so the operator can set a discount", () => {
+    const section = collapsibleByLabel("Discount & shipping");
+    expect(section.admin?.position).toBe("sidebar");
+    expect(section.admin?.condition).toBeUndefined();
+    expect(fieldByName("discountType").defaultValue).toBe("none");
+  });
+
+  it("places the discount inputs in the sidebar and the editable shipping input in the sidebar, not the main column", () => {
+    const discountInputs = ["discountType", "discountValue", "discountReason"];
+    const sidebarNames = sidebarFields.flatMap(descendantNames);
+    for (const name of discountInputs) {
+      expect(sidebarNames).toContain(name);
+    }
+    const mainColumnNames = mainColumnFields.flatMap(descendantNames);
+    for (const name of discountInputs) {
+      expect(mainColumnNames).not.toContain(name);
+    }
+
+    // The editable shipping input is a sidebar `ui` field bound to
+    // `totals.shipping` via the custom component; the main-column
+    // `totals.shipping` field is the read-only display.
+    const sidebarShipping = sidebarFields
+      .flatMap((field) => walk([field]))
+      .find((field) => field.name === "sidebarShippingPrice");
+    expect(sidebarShipping?.type).toBe("ui");
+    expect(sidebarShipping?.admin?.components?.Field).toBe(
+      "@/components/admin/sidebar-shipping-field#SidebarShippingField"
+    );
+    expect(fieldByName("shipping").admin?.readOnly).toBe(true);
   });
 
   it("gives every required field in a hidden section a default", () => {
@@ -138,11 +185,10 @@ describe("orders admin read-only system fields", () => {
     }
   });
 
-  it("marks derived totals read-only but keeps shipping operator-editable", () => {
-    for (const name of ["subtotal", "tax", "total"]) {
+  it("marks the main-column totals view read-only, including the computed shipping display", () => {
+    for (const name of ["subtotal", "discount", "tax", "shipping", "total"]) {
       expect(fieldByName(name).admin?.readOnly).toBe(true);
     }
-    expect(fieldByName("shipping").admin?.readOnly).not.toBe(true);
   });
 
   it("keeps payment rail/status and intake fields editable", () => {
@@ -156,6 +202,48 @@ describe("orders admin read-only system fields", () => {
     ]) {
       expect(fieldByName(name).admin?.readOnly).not.toBe(true);
     }
+  });
+});
+
+describe("order discount fields", () => {
+  const discountFields = ["discountType", "discountValue", "discountReason"];
+
+  const asReq = (user: unknown) => ({ req: { user } }) as never;
+  const operator = { collection: "users", id: 1, role: "admin" };
+  const customer = { collection: "customers", id: 2, client: 5 };
+
+  it("keeps the editable discount fields operator-editable and the computed amount read-only", () => {
+    for (const name of discountFields) {
+      expect(fieldByName(name).admin?.readOnly).not.toBe(true);
+    }
+    expect(fieldByName("discount").admin?.readOnly).toBe(true);
+  });
+
+  it("restricts reading and writing the discount fields to operators/admin", () => {
+    for (const name of discountFields) {
+      const access = fieldByName(name).access;
+      for (const key of ["read", "create", "update"] as const) {
+        const fn = access?.[key] as ((args: never) => boolean) | undefined;
+        expect(fn).toBeTypeOf("function");
+        expect(fn?.(asReq(operator))).toBe(true);
+        expect(fn?.(asReq(customer))).toBe(false);
+        expect(fn?.(asReq(null))).toBe(false);
+      }
+    }
+  });
+
+  it("validates discountValue and defaults discountType to none", () => {
+    const value = fieldByName("discountValue") as AnyField & {
+      validate?: (v: unknown, o?: unknown) => unknown;
+    };
+    expect(value.validate).toBeTypeOf("function");
+    expect(
+      value.validate?.(-1, { siblingData: { discountType: "amount" } })
+    ).toMatch(/cannot be negative/);
+    expect(
+      value.validate?.(101, { siblingData: { discountType: "percent" } })
+    ).toMatch(/cannot exceed 100/);
+    expect(fieldByName("discountType").defaultValue).toBe("none");
   });
 });
 

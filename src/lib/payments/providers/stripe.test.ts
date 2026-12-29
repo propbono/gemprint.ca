@@ -25,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   getPayload: vi.fn(),
   sessionsCreate: vi.fn(),
   sessionsExpire: vi.fn(),
+  sessionsRetrieve: vi.fn(),
+  couponsCreate: vi.fn(),
   Stripe: vi.fn(),
 }));
 
@@ -35,8 +37,13 @@ vi.mock("stripe", () => ({ default: mocks.Stripe }));
 function mockStripeConstructor() {
   return {
     checkout: {
-      sessions: { create: mocks.sessionsCreate, expire: mocks.sessionsExpire },
+      sessions: {
+        create: mocks.sessionsCreate,
+        expire: mocks.sessionsExpire,
+        retrieve: mocks.sessionsRetrieve,
+      },
     },
+    coupons: { create: mocks.couponsCreate },
   };
 }
 vi.mock("payload", async (importOriginal) => {
@@ -78,6 +85,8 @@ beforeEach(() => {
     url: "https://checkout.stripe.com/pay/cs_123",
   });
   mocks.sessionsExpire.mockResolvedValue({ id: "cs_123", status: "expired" });
+  mocks.sessionsRetrieve.mockResolvedValue(null);
+  mocks.couponsCreate.mockResolvedValue({ id: "coupon_123" });
   fakeOrders = seedOrders(
     { id: 1, paymentStatus: "unpaid" },
     { id: 3, paymentStatus: "unpaid" }
@@ -91,6 +100,22 @@ function seedOrders(
   const fake = createFakeOrdersPool(rows);
   mocks.getPayload.mockResolvedValue({ db: { pool: fake.pool } });
   return fake;
+}
+
+function openSessionFromCreate(
+  callIndex: number,
+  id: string,
+  amountTotalCents: number
+) {
+  const params = mocks.sessionsCreate.mock.calls[callIndex][0];
+  return {
+    id,
+    status: "open",
+    url: `https://checkout.stripe.com/pay/${id}`,
+    amount_total: amountTotalCents,
+    currency: "cad",
+    metadata: params.metadata,
+  };
 }
 
 afterEach(() => {
@@ -316,11 +341,12 @@ describe("stripeProvider.start", () => {
       "https://gemprint.ca/checkout/confirmation?order=GEM-1530&cancelled=1"
     );
     expect(params).not.toHaveProperty("client_reference_id");
-    expect(params.metadata).toEqual({
+    expect(params.metadata).toMatchObject({
       orderId: "1",
       orderNumber: "GEM-1530",
       brand: "gemprint",
     });
+    expect(params.metadata.checkoutFingerprint).toMatch(/^[a-f0-9]{64}$/);
     expect(params.automatic_tax).toEqual({ enabled: false });
     expect(params.custom_text).toEqual({
       submit: { message: STRIPE_CHECKOUT_SUBMIT_MESSAGE },
@@ -334,7 +360,7 @@ describe("stripeProvider.start", () => {
       orderNumber: "GEM-1530",
       brand: "gemprint",
     });
-    expect(options).toEqual({ idempotencyKey: "order-1" });
+    expect(options.idempotencyKey).toMatch(/^order-1-[a-f0-9]{64}$/);
 
     // The pending write is a single conditional UPDATE guarded on the order
     // still being unpaid/pending, with the session id as the reference.
@@ -427,6 +453,18 @@ describe("stripeProvider.start", () => {
     expect(afterSubmit).not.toMatch(/https?:\/\//i);
   });
 
+  it("omits discounts when the order has no discount", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+
+    await stripeProvider.start(makeOrder(), {
+      requestOrigin: "https://gemprint.ca",
+    });
+
+    const [params] = mocks.sessionsCreate.mock.calls[0];
+    expect(params).not.toHaveProperty("discounts");
+    expect(mocks.couponsCreate).not.toHaveBeenCalled();
+  });
+
   it("uses the configured statement descriptor suffix", async () => {
     vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
     vi.stubEnv("STRIPE_STATEMENT_SUFFIX", "gemprint");
@@ -453,6 +491,413 @@ describe("stripeProvider.start", () => {
       kind: "error",
       message: "We could not start your payment — please try again.",
     });
+  });
+
+  it("applies an order discount as a one-time amount_off coupon so the session charges the discounted total", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+
+    const result = await stripeProvider.start(
+      makeOrder({
+        items: [
+          {
+            name: "Business Cards · 3.5 x 1.75",
+            description: "250 × 1 Side, Gloss AQ",
+            quantity: 250,
+            lineTotal: 100,
+          },
+        ],
+        totals: {
+          subtotal: 100,
+          discount: 20,
+          tax: 11.7,
+          shipping: 10,
+          total: 101.7,
+        },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result.kind).toBe("redirect");
+    expect(mocks.couponsCreate).toHaveBeenCalledWith(
+      {
+        amount_off: 2000,
+        currency: "cad",
+        duration: "once",
+      },
+      { idempotencyKey: "order-1-discount-2000" }
+    );
+    const [params] = mocks.sessionsCreate.mock.calls[0];
+    expect(params.discounts).toEqual([{ coupon: "coupon_123" }]);
+    const lineSum = params.line_items.reduce(
+      (acc: number, item: { price_data: { unit_amount: number } }) =>
+        acc + item.price_data.unit_amount,
+      0
+    );
+    expect(lineSum - 2000).toBe(toCents(101.7));
+  });
+
+  it("scopes the coupon idempotency key to the discount amount so a changed discount is not served a stale coupon", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+
+    const orderBase = {
+      items: [
+        {
+          name: "Business Cards · 3.5 x 1.75",
+          description: "250 × 1 Side, Gloss AQ",
+          quantity: 250,
+          lineTotal: 100,
+        },
+      ],
+    };
+
+    await stripeProvider.start(
+      makeOrder({
+        ...orderBase,
+        totals: {
+          subtotal: 100,
+          discount: 20,
+          tax: 10.4,
+          shipping: 0,
+          total: 90.4,
+        },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+    await stripeProvider.start(
+      makeOrder({
+        ...orderBase,
+        totals: {
+          subtotal: 100,
+          discount: 25,
+          tax: 9.75,
+          shipping: 0,
+          total: 84.75,
+        },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(mocks.couponsCreate.mock.calls[0][1]).toEqual({
+      idempotencyKey: "order-1-discount-2000",
+    });
+    expect(mocks.couponsCreate.mock.calls[1][1]).toEqual({
+      idempotencyKey: "order-1-discount-2500",
+    });
+  });
+
+  it("scopes the Checkout Session idempotency key to the order content and expires the stale pending session when the order total changes", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+    mocks.sessionsCreate
+      .mockResolvedValueOnce({
+        id: "cs_old",
+        url: "https://checkout.stripe.com/pay/cs_old",
+      })
+      .mockResolvedValueOnce({
+        id: "cs_new",
+        url: "https://checkout.stripe.com/pay/cs_new",
+      });
+
+    const orderBase = {
+      items: [
+        {
+          name: "Business Cards · 3.5 x 1.75",
+          description: "250 × 1 Side, Gloss AQ",
+          quantity: 250,
+          lineTotal: 100,
+        },
+      ],
+    };
+
+    await stripeProvider.start(
+      makeOrder({
+        ...orderBase,
+        totals: {
+          subtotal: 100,
+          discount: 20,
+          tax: 10.4,
+          shipping: 0,
+          total: 90.4,
+        },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+    const result = await stripeProvider.start(
+      makeOrder({
+        ...orderBase,
+        paymentProvider: "stripe",
+        paymentReference: "cs_old",
+        totals: {
+          subtotal: 100,
+          discount: 25,
+          tax: 9.75,
+          shipping: 0,
+          total: 84.75,
+        },
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result).toEqual({
+      kind: "redirect",
+      url: "https://checkout.stripe.com/pay/cs_new",
+      reference: "cs_new",
+    });
+    const firstKey = mocks.sessionsCreate.mock.calls[0][1].idempotencyKey;
+    const secondKey = mocks.sessionsCreate.mock.calls[1][1].idempotencyKey;
+    expect(firstKey).toMatch(/^order-1-[a-f0-9]{64}$/);
+    expect(secondKey).toMatch(/^order-1-[a-f0-9]{64}$/);
+    expect(secondKey).not.toBe(firstKey);
+    expect(mocks.sessionsExpire).toHaveBeenCalledTimes(1);
+    expect(mocks.sessionsExpire).toHaveBeenCalledWith("cs_old");
+    expect(fakeOrders.rows.get(1)).toMatchObject({
+      paymentStatus: "pending",
+      paymentProvider: "stripe",
+      paymentReference: "cs_new",
+    });
+  });
+
+  it("reuses an open recorded pending session that matches the current order without expiring it", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+
+    await stripeProvider.start(
+      makeOrder({ updatedAt: "2027-01-01T00:00:00Z" }),
+      {
+        requestOrigin: "https://gemprint.ca",
+      }
+    );
+    mocks.sessionsRetrieve.mockResolvedValue(
+      openSessionFromCreate(0, "cs_123", toCents(150.86))
+    );
+
+    const result = await stripeProvider.start(
+      makeOrder({
+        updatedAt: "2027-01-01T00:01:00Z",
+        paymentProvider: "stripe",
+        paymentReference: "cs_123",
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result).toEqual({
+      kind: "redirect",
+      url: "https://checkout.stripe.com/pay/cs_123",
+      reference: "cs_123",
+    });
+    expect(mocks.sessionsRetrieve).toHaveBeenCalledWith("cs_123");
+    expect(mocks.sessionsCreate).toHaveBeenCalledTimes(1);
+    expect(mocks.sessionsExpire).not.toHaveBeenCalled();
+  });
+
+  it("mints a fresh session with a new key when the recorded pending session is expired", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+    mocks.sessionsCreate
+      .mockResolvedValueOnce({
+        id: "cs_old",
+        url: "https://checkout.stripe.com/pay/cs_old",
+      })
+      .mockResolvedValueOnce({
+        id: "cs_new",
+        url: "https://checkout.stripe.com/pay/cs_new",
+      });
+
+    await stripeProvider.start(
+      makeOrder({ updatedAt: "2027-01-01T00:00:00Z" }),
+      {
+        requestOrigin: "https://gemprint.ca",
+      }
+    );
+    const expired = openSessionFromCreate(0, "cs_old", toCents(150.86));
+    mocks.sessionsRetrieve.mockResolvedValue({
+      ...expired,
+      status: "expired",
+    });
+
+    const result = await stripeProvider.start(
+      makeOrder({
+        updatedAt: "2027-01-01T00:00:00Z",
+        paymentProvider: "stripe",
+        paymentReference: "cs_old",
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result).toEqual({
+      kind: "redirect",
+      url: "https://checkout.stripe.com/pay/cs_new",
+      reference: "cs_new",
+    });
+    expect(mocks.sessionsCreate).toHaveBeenCalledTimes(2);
+    expect(mocks.sessionsCreate.mock.calls[0][1].idempotencyKey).not.toBe(
+      mocks.sessionsCreate.mock.calls[1][1].idempotencyKey
+    );
+    expect(mocks.sessionsExpire).toHaveBeenCalledWith("cs_old");
+  });
+
+  it("mints a distinct session when the total is unchanged but the composition changed", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+    mocks.sessionsCreate
+      .mockResolvedValueOnce({
+        id: "cs_discounted",
+        url: "https://checkout.stripe.com/pay/cs_discounted",
+      })
+      .mockResolvedValueOnce({
+        id: "cs_plain",
+        url: "https://checkout.stripe.com/pay/cs_plain",
+      });
+
+    const discounted = makeOrder({
+      updatedAt: "2027-01-01T00:00:00Z",
+      items: [
+        {
+          name: "Business Cards",
+          description: "250 × 1 Side",
+          quantity: 250,
+          lineTotal: 100,
+        },
+      ],
+      totals: {
+        subtotal: 100,
+        discount: 10,
+        tax: 11.7,
+        shipping: 0,
+        total: 101.7,
+      },
+    });
+    const plain = makeOrder({
+      updatedAt: "2027-01-01T00:01:00Z",
+      paymentProvider: "stripe",
+      paymentReference: "cs_discounted",
+      items: [
+        {
+          name: "Business Cards",
+          description: "250 × 1 Side",
+          quantity: 250,
+          lineTotal: 90,
+        },
+      ],
+      totals: {
+        subtotal: 90,
+        discount: 0,
+        tax: 11.7,
+        shipping: 0,
+        total: 101.7,
+      },
+    });
+
+    await stripeProvider.start(discounted, {
+      requestOrigin: "https://gemprint.ca",
+    });
+    mocks.sessionsRetrieve.mockResolvedValue(
+      openSessionFromCreate(0, "cs_discounted", toCents(101.7))
+    );
+    const result = await stripeProvider.start(plain, {
+      requestOrigin: "https://gemprint.ca",
+    });
+
+    expect(result).toEqual({
+      kind: "redirect",
+      url: "https://checkout.stripe.com/pay/cs_plain",
+      reference: "cs_plain",
+    });
+    expect(mocks.sessionsCreate).toHaveBeenCalledTimes(2);
+    expect(mocks.sessionsCreate.mock.calls[0][1].idempotencyKey).not.toBe(
+      mocks.sessionsCreate.mock.calls[1][1].idempotencyKey
+    );
+    expect(mocks.sessionsExpire).toHaveBeenCalledWith("cs_discounted");
+  });
+
+  it("never replays an expired session when the order content reverts A → B → A", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+    mocks.sessionsCreate
+      .mockResolvedValueOnce({
+        id: "cs_a1",
+        url: "https://checkout.stripe.com/pay/cs_a1",
+      })
+      .mockResolvedValueOnce({
+        id: "cs_b",
+        url: "https://checkout.stripe.com/pay/cs_b",
+      })
+      .mockResolvedValueOnce({
+        id: "cs_a2",
+        url: "https://checkout.stripe.com/pay/cs_a2",
+      });
+
+    const contentA = {
+      items: [
+        {
+          name: "Flyers",
+          description: "100 × 1 Side",
+          quantity: 100,
+          lineTotal: 100,
+        },
+      ],
+      totals: {
+        subtotal: 100,
+        discount: 10,
+        tax: 11.7,
+        shipping: 0,
+        total: 101.7,
+      },
+    };
+    const contentB = {
+      items: [
+        {
+          name: "Flyers",
+          description: "100 × 1 Side",
+          quantity: 100,
+          lineTotal: 100,
+        },
+      ],
+      totals: {
+        subtotal: 100,
+        discount: 25,
+        tax: 9.75,
+        shipping: 0,
+        total: 84.75,
+      },
+    };
+
+    await stripeProvider.start(
+      makeOrder({ ...contentA, updatedAt: "2027-01-01T00:00:00Z" }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+    mocks.sessionsRetrieve.mockResolvedValueOnce(
+      openSessionFromCreate(0, "cs_a1", toCents(101.7))
+    );
+    await stripeProvider.start(
+      makeOrder({
+        ...contentB,
+        updatedAt: "2027-01-01T00:01:00Z",
+        paymentProvider: "stripe",
+        paymentReference: "cs_a1",
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+    mocks.sessionsRetrieve.mockResolvedValueOnce(
+      openSessionFromCreate(1, "cs_b", toCents(84.75))
+    );
+    const result = await stripeProvider.start(
+      makeOrder({
+        ...contentA,
+        updatedAt: "2027-01-01T00:02:00Z",
+        paymentProvider: "stripe",
+        paymentReference: "cs_b",
+      }),
+      { requestOrigin: "https://gemprint.ca" }
+    );
+
+    expect(result).toEqual({
+      kind: "redirect",
+      url: "https://checkout.stripe.com/pay/cs_a2",
+      reference: "cs_a2",
+    });
+    expect(mocks.sessionsCreate).toHaveBeenCalledTimes(3);
+    const keys = mocks.sessionsCreate.mock.calls.map(
+      (call) => call[1].idempotencyKey
+    );
+    expect(new Set(keys).size).toBe(3);
+    expect(mocks.sessionsExpire).toHaveBeenCalledWith("cs_a1");
+    expect(mocks.sessionsExpire).toHaveBeenCalledWith("cs_b");
   });
 
   it("refuses to mint a session when line items do not reconcile to the total", async () => {

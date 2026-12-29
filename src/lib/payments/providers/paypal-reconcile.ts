@@ -4,6 +4,7 @@ import { recordPaymentEvent } from "../payment-events";
 import {
   PAYPAL_ORDER_CURRENCY,
   PAYPAL_PROVIDER_ID,
+  type PaypalAmountShape,
   type PaypalCredentials,
   fetchPaypalAccessToken,
   parsePaypalAmountValue,
@@ -79,11 +80,6 @@ export type PaypalCaptureResult =
   | { ok: true; reference: string; gross: number }
   | { ok: false; reason: "transient" }
   | { ok: false; reason: "permanent"; cause: PaypalCapturePermanentCause };
-
-type PaypalAmountShape = {
-  currency_code?: unknown;
-  value?: unknown;
-};
 
 type PaypalCaptureShape = {
   id?: unknown;

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import Stripe from "stripe";
 import { stripeEnabled } from "../enabled";
 import type {
@@ -9,6 +10,7 @@ import type {
   PaymentStartResult,
 } from "../types";
 import { type PendingClaimOutcome, claimPendingOrder } from "./pending-write";
+import { checkoutConfirmationUrls, checkoutOrigin } from "./checkout-urls";
 
 /**
  * Stripe Checkout provider — the hosted Checkout Session rail (SAQ A).
@@ -17,7 +19,8 @@ import { type PendingClaimOutcome, claimPendingOrder } from "./pending-write";
  * per-line `price_data` (no Stripe catalogue). The browser only ever redirects
  * to `session.url`; no card data touches this server. The session amount is
  * built entirely from the server-computed order totals — line items, plus a
- * delivery line and an HST line when those totals are non-zero — and their sum
+ * delivery line and an HST line when those totals are non-zero, minus a
+ * one-time `amount_off` coupon when the order has a discount — and their net
  * must equal `order.totals.total` (asserted before we mint a session).
  *
  * Webhook handling verifies the `Stripe-Signature` header against the raw
@@ -109,7 +112,8 @@ export type StripeCheckoutLineItem = {
  * Build the Checkout line items from the server-computed order. Each order
  * item is a quantity-1 line priced at its `lineTotal` (the server's price for
  * that quantity break); a non-zero shipping total adds a delivery line and a
- * non-zero tax total adds an HST line, so the sum equals `order.totals.total`.
+ * non-zero tax total adds an HST line. Any order-level discount is applied as
+ * a coupon in `start()`.
  */
 export function buildCheckoutLineItems(
   order: PaymentOrder
@@ -161,16 +165,16 @@ export function buildCheckoutLineItems(
   return lineItems;
 }
 
-/** The origin used to build absolute success/cancel URLs. */
-function resolveOrigin(
-  ctx: PaymentStartContext,
-  env: Record<string, string | undefined> = process.env
-): string {
-  const candidate =
-    ctx.requestOrigin?.trim() ||
-    env.NEXT_PUBLIC_BASE_URL?.trim() ||
-    "http://localhost:3000";
-  return candidate.replace(/\/+$/, "");
+function orderDiscountCents(order: PaymentOrder): number {
+  const discount = order.totals?.discount;
+  if (
+    typeof discount !== "number" ||
+    !Number.isFinite(discount) ||
+    discount <= 0
+  ) {
+    return 0;
+  }
+  return toCents(discount);
 }
 
 async function persistPending(
@@ -184,11 +188,68 @@ async function persistPending(
   });
 }
 
+function sha256Hex(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function sessionContentFingerprint(input: {
+  order: PaymentOrder;
+  lineItems: StripeCheckoutLineItem[];
+  discountCents: number;
+  sessionTotalCents: number;
+  confirmationUrl: string;
+  cancelUrl: string;
+  statementSuffix: string;
+}): string {
+  return sha256Hex(
+    JSON.stringify({
+      orderId: String(input.order.id),
+      orderNumber: input.order.orderNumber,
+      lineItems: input.lineItems,
+      discountCents: input.discountCents,
+      sessionTotalCents: input.sessionTotalCents,
+      confirmationUrl: input.confirmationUrl,
+      cancelUrl: input.cancelUrl,
+      statementSuffix: input.statementSuffix,
+    })
+  );
+}
+
+async function retrieveSessionBestEffort(
+  stripe: Stripe,
+  sessionId: string
+): Promise<Stripe.Checkout.Session | null> {
+  try {
+    return await stripe.checkout.sessions.retrieve(sessionId);
+  } catch {
+    return null;
+  }
+}
+
+function isReusableOpenSession(
+  session: Stripe.Checkout.Session,
+  fingerprint: string,
+  sessionTotalCents: number,
+  orderId: PaymentOrder["id"]
+): boolean {
+  return (
+    session.status === "open" &&
+    typeof session.url === "string" &&
+    session.url.length > 0 &&
+    session.metadata?.checkoutFingerprint === fingerprint &&
+    session.metadata?.orderId === String(orderId) &&
+    session.metadata?.brand === "gemprint" &&
+    session.amount_total === sessionTotalCents &&
+    (session.currency ?? "").toLowerCase() === STRIPE_ORDER_CURRENCY
+  );
+}
+
 /**
  * Best-effort expiry of a Checkout Session we must not leave payable (the
  * pending claim was rejected because the order is already
- * paid/refunded/failed). A failure here changes nothing: no pending state was
- * written and the caller still returns its generic start error.
+ * paid/refunded/failed, or a total-scoped session replaced a stale pending
+ * one). A failure here changes nothing: no pending state was written and the
+ * caller still returns its generic start error.
  */
 async function expireSessionBestEffort(
   stripe: Stripe,
@@ -211,15 +272,18 @@ async function start(
   }
 
   const lineItems = buildCheckoutLineItems(order);
+  const discountCents = orderDiscountCents(order);
 
-  // The sum of the Checkout line items MUST equal the server order total.
+  // The sum of the Checkout line items net of any discount coupon MUST equal
+  // the server order total.
+  const lineItemSum = lineItems.reduce(
+    (acc, item) => acc + item.price_data.unit_amount,
+    0
+  );
+  const sessionTotalCents = lineItemSum - discountCents;
   const total = order.totals?.total;
   if (typeof total === "number" && Number.isFinite(total)) {
-    const sum = lineItems.reduce(
-      (acc, item) => acc + item.price_data.unit_amount,
-      0
-    );
-    if (sum !== toCents(total)) {
+    if (sessionTotalCents !== toCents(total)) {
       return {
         kind: "error",
         message: "The order total does not match its line items.",
@@ -228,61 +292,102 @@ async function start(
   }
 
   const stripe = new Stripe(secretKey, { apiVersion: Stripe.API_VERSION });
-  const origin = resolveOrigin(ctx);
+  const origin = checkoutOrigin(ctx);
+  const { confirm: confirmationUrl, cancel: cancelUrl } =
+    checkoutConfirmationUrls(origin, order.orderNumber);
+  const statementSuffix = statementDescriptorSuffix();
+  const fingerprint = sessionContentFingerprint({
+    order,
+    lineItems,
+    discountCents,
+    sessionTotalCents,
+    confirmationUrl,
+    cancelUrl,
+    statementSuffix,
+  });
+  const previousReference = order.paymentReference?.trim();
+  const previousIsStripe =
+    order.paymentProvider == null ||
+    order.paymentProvider === STRIPE_PROVIDER_ID;
 
-  let session: Stripe.Checkout.Session;
-  try {
-    session = await stripe.checkout.sessions.create(
-      {
-        mode: "payment",
-        line_items: lineItems,
-        success_url: `${origin}/checkout/confirmation?order=${encodeURIComponent(
-          order.orderNumber
-        )}`,
-        cancel_url: `${origin}/checkout/confirmation?order=${encodeURIComponent(
-          order.orderNumber
-        )}&cancelled=1`,
-        // Gemprint computes and adds its own HST line item, so Stripe
-        // Automatic Tax must stay off or it applies a second 13% on top.
-        automatic_tax: { enabled: false },
-        // Hosted Checkout accepts plain text only here (max 1200 chars, no
-        // markup/clickable links). A clickable post-payment button would need
-        // embedded Checkout.
-        custom_text: {
-          submit: { message: STRIPE_CHECKOUT_SUBMIT_MESSAGE },
-          after_submit: { message: STRIPE_CHECKOUT_AFTER_SUBMIT_MESSAGE },
-        },
-        metadata: {
-          orderId: String(order.id),
-          orderNumber: order.orderNumber,
-          brand: "gemprint",
-        },
-        payment_intent_data: {
-          statement_descriptor_suffix: statementDescriptorSuffix(),
-          // The PaymentIntent Stripe mints for this Session needs the same
-          // order identity so a `payment_intent.payment_failed` webhook can be
-          // matched back to the order. Checkout does NOT copy the Session
-          // metadata onto the PaymentIntent, so it is set explicitly here and
-          // only here is it trustworthy as order identity.
+  let session: Stripe.Checkout.Session | null = null;
+  if (previousReference && previousIsStripe) {
+    const existing = await retrieveSessionBestEffort(stripe, previousReference);
+    if (
+      existing &&
+      isReusableOpenSession(existing, fingerprint, sessionTotalCents, order.id)
+    ) {
+      session = existing;
+    }
+  }
+
+  if (!session) {
+    const revision = typeof order.updatedAt === "string" ? order.updatedAt : "";
+    const priorAttempt = previousIsStripe ? (previousReference ?? "") : "";
+    const idempotencyKey = `order-${order.id}-${sha256Hex(
+      JSON.stringify({ fingerprint, revision, priorAttempt })
+    )}`;
+    try {
+      const discounts: Stripe.Checkout.SessionCreateParams.Discount[] = [];
+      if (discountCents > 0) {
+        const coupon = await stripe.coupons.create(
+          {
+            amount_off: discountCents,
+            currency: STRIPE_ORDER_CURRENCY,
+            duration: "once",
+          },
+          { idempotencyKey: `order-${order.id}-discount-${discountCents}` }
+        );
+        discounts.push({ coupon: coupon.id });
+      }
+      session = await stripe.checkout.sessions.create(
+        {
+          mode: "payment",
+          line_items: lineItems,
+          ...(discounts.length > 0 ? { discounts } : {}),
+          success_url: confirmationUrl,
+          cancel_url: cancelUrl,
+          // Gemprint computes and adds its own HST line item, so Stripe
+          // Automatic Tax must stay off or it applies a second 13% on top.
+          automatic_tax: { enabled: false },
+          // Hosted Checkout accepts plain text only here (max 1200 chars, no
+          // markup/clickable links). A clickable post-payment button would need
+          // embedded Checkout.
+          custom_text: {
+            submit: { message: STRIPE_CHECKOUT_SUBMIT_MESSAGE },
+            after_submit: { message: STRIPE_CHECKOUT_AFTER_SUBMIT_MESSAGE },
+          },
           metadata: {
             orderId: String(order.id),
             orderNumber: order.orderNumber,
             brand: "gemprint",
+            checkoutFingerprint: fingerprint,
+          },
+          payment_intent_data: {
+            statement_descriptor_suffix: statementSuffix,
+            // The PaymentIntent Stripe mints for this Session needs the same
+            // order identity so a `payment_intent.payment_failed` webhook can be
+            // matched back to the order. Checkout does NOT copy the Session
+            // metadata onto the PaymentIntent, so it is set explicitly here and
+            // only here is it trustworthy as order identity.
+            metadata: {
+              orderId: String(order.id),
+              orderNumber: order.orderNumber,
+              brand: "gemprint",
+            },
           },
         },
-      },
-      {
-        idempotencyKey: `order-${order.id}`,
-      }
-    );
-  } catch {
-    return {
-      kind: "error",
-      message: "We could not start your payment — please try again.",
-    };
+        { idempotencyKey }
+      );
+    } catch {
+      return {
+        kind: "error",
+        message: "We could not start your payment — please try again.",
+      };
+    }
   }
 
-  if (!session.url) {
+  if (!session?.url) {
     return {
       kind: "error",
       message: "We could not start your payment — please try again.",
@@ -296,8 +401,8 @@ async function start(
     // written and no paid reference was clobbered. The session we just created
     // is never handed to the browser on this path, and we expire it anyway so
     // it cannot stay payable. `failed` (a database error) keeps the session:
-    // the `order-<id>` idempotency key makes a retry return this same session,
-    // which must still be usable.
+    // the content/revision-scoped idempotency key makes a retry return this
+    // same session, which must still be usable.
     if (claim === "rejected") {
       await expireSessionBestEffort(stripe, session.id);
     }
@@ -305,6 +410,14 @@ async function start(
       kind: "error",
       message: "We could not start your payment — please try again.",
     };
+  }
+
+  if (
+    previousReference &&
+    previousReference !== session.id &&
+    previousIsStripe
+  ) {
+    await expireSessionBestEffort(stripe, previousReference);
   }
 
   return { kind: "redirect", url: session.url, reference: session.id };

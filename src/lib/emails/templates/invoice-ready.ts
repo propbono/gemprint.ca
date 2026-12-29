@@ -54,6 +54,7 @@ export type InvoiceReadyData = {
   recipientName: string | null;
   items: OrderConfirmationItem[];
   subtotal: number;
+  discount: number;
   shipping: number;
   tax: number;
   total: number;
@@ -155,6 +156,10 @@ export function buildInvoiceReadyData(
     recipientName: nonEmpty(ctx.recipientName),
     items: orderConfirmationItems(order),
     subtotal: finiteNumber(totals.subtotal),
+    discount:
+      typeof totals.discount === "number" && totals.discount > 0
+        ? totals.discount
+        : 0,
     shipping: finiteNumber(totals.shipping),
     tax: finiteNumber(totals.tax),
     total,
@@ -262,6 +267,14 @@ function totalsHtml(data: InvoiceReadyData): string {
   <td align="right" style="padding:8px 0;font-family:${FONT_MONO};font-size:14px;color:${COLORS.ink};white-space:nowrap;">${escapeHtml(formatCad(amount))}</td>
 </tr>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;border-collapse:collapse;">
+${
+  data.discount > 0
+    ? `<tr>
+  <td style="padding:8px 0;font-family:${FONT_SANS};font-size:14px;color:${COLORS.muted};">Discount</td>
+  <td align="right" style="padding:8px 0;font-family:${FONT_MONO};font-size:14px;color:${COLORS.ink};white-space:nowrap;">-${escapeHtml(formatCad(data.discount))}</td>
+</tr>`
+    : ""
+}
 ${row("Shipping", data.shipping)}
 ${row("HST (13%)", data.tax)}
 <tr>
@@ -504,6 +517,7 @@ function buildTextBody(
   }
   lines.push(
     "",
+    ...(data.discount > 0 ? [`Discount: -${formatCad(data.discount)}`] : []),
     `Shipping: ${formatCad(data.shipping)}`,
     `HST (13%): ${formatCad(data.tax)}`,
     `Total (CAD): ${formatCad(data.total)}`,
