@@ -51,6 +51,21 @@ describe("orderEmailsEnabled", () => {
     expect(orderEmailsEnabled({ ORDER_EMAILS_ENABLED: " FALSE " })).toBe(false);
     expect(orderEmailsEnabled({ ORDER_EMAILS_ENABLED: "0" })).toBe(false);
   });
+
+  it("forces off on non-develop preview deployments even when the flag is on", () => {
+    const previewEnv = {
+      ORDER_EMAILS_ENABLED: "true",
+      VERCEL_ENV: "preview",
+      VERCEL_GIT_COMMIT_REF: "fm/preview-origin",
+    };
+    expect(orderEmailsEnabled(previewEnv)).toBe(false);
+    expect(
+      orderEmailsEnabled({ ...previewEnv, VERCEL_GIT_COMMIT_REF: "develop" })
+    ).toBe(true);
+    expect(
+      orderEmailsEnabled({ ...previewEnv, VERCEL_ENV: "production" })
+    ).toBe(true);
+  });
 });
 
 describe("orderEmailRedirectTarget", () => {
@@ -104,6 +119,20 @@ describe("sendEmail", () => {
   it("skips when ORDER_EMAILS_ENABLED is off even with a key", async () => {
     const result = await sendEmail(INPUT, {
       env: { ...BASE_ENV, ORDER_EMAILS_ENABLED: "false" },
+    });
+    expect(result).toMatchObject({ ok: false, skipped: true });
+    expect(mocks.constructed).toHaveLength(0);
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("skips on a non-develop preview deployment even with the flag on", async () => {
+    const result = await sendEmail(INPUT, {
+      env: {
+        ...BASE_ENV,
+        ORDER_EMAILS_ENABLED: "true",
+        VERCEL_ENV: "preview",
+        VERCEL_GIT_COMMIT_REF: "fm/preview-origin",
+      },
     });
     expect(result).toMatchObject({ ok: false, skipped: true });
     expect(mocks.constructed).toHaveLength(0);

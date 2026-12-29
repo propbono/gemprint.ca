@@ -3,6 +3,7 @@ import {
   type EmailFrom,
   parseFromAddress,
 } from "@/lib/email";
+import { isPreviewSandboxDeployment } from "@/lib/site-url";
 import { Resend } from "resend";
 import type { SendEmailResult } from "./types";
 
@@ -32,10 +33,15 @@ function getResendClient(apiKey: string): Resend {
   return cachedClient;
 }
 
-/** False only when `ORDER_EMAILS_ENABLED` is explicitly `false` / `0`. */
+/**
+ * False only when `ORDER_EMAILS_ENABLED` is explicitly `false` / `0` — or on a
+ * non-develop preview deployment, where the outbound switch is always off
+ * regardless of the inherited shared Preview value.
+ */
 export function orderEmailsEnabled(
   env: Record<string, string | undefined> = process.env
 ): boolean {
+  if (isPreviewSandboxDeployment(env)) return false;
   const flag = env.ORDER_EMAILS_ENABLED;
   if (flag == null || flag.trim() === "") return true;
   const normalized = flag.trim().toLowerCase();

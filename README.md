@@ -55,7 +55,7 @@ admin user is ever created automatically. Seed the first operator with
 | --- | --- |
 | `DATABASE_URI` | Postgres connection string (a Neon branch or a local Postgres). |
 | `PAYLOAD_SECRET` | Encryption/JWT secret; required in production (at least 32 characters). Generate with `openssl rand -base64 32`. |
-| `PAYLOAD_SERVER_URL` | Absolute app URL; required in production, defaults to `http://localhost:3000` in development. |
+| `PAYLOAD_SERVER_URL` | Absolute app URL; required in production, defaults to `http://localhost:3000` in development. Staging (`develop`) uses its branch-scoped `https://staging.gemprint.ca`; other preview deployments ignore it and resolve their own preview origin from Vercel. |
 | `ORDER_NUMBER_FLOOR` | Legacy order number the single `GEM-####` series continues from (default `1529`); the first online order is `GEM-1530` on an empty orders table. |
 
 Local Postgres options: a local `postgres`/Docker container, or a free Neon branch.
@@ -1433,8 +1433,9 @@ npm run migrate           # applies it against DATABASE_URI
 
 - `DATABASE_URI` **absent** (local/CI builds without a database): it logs a skip line
   and exits 0, so `next build` runs untouched.
-- `DATABASE_URI` **set** (Vercel preview and production, which both point at their own
-  Neon branch/Postgres — the gate is purely by environment variable): it runs
+- `DATABASE_URI` **set** (Vercel production and both Preview scopes — `develop` on
+  the Neon `staging` branch, all other feature previews on the shared Neon `preview`
+  branch — the gate is purely by environment variable): it runs
   `payload migrate` (applies any pending migrations) and then `payload bootstrap-seed`,
   which runs only when the catalogue is empty, then creates the products/categories
   from `src/data/sinalite-catalog.json`. Existing rows are never overwritten, so
@@ -1568,9 +1569,18 @@ run once any user exists), then re-create the staging E2E fixture accounts
 [End-to-end tests (staging)](#end-to-end-tests-staging)) so the stored GitHub secrets
 keep working.
 
-**Never reach production.** The shared Preview `DATABASE_URI` is left **unset**, so
-feature-branch/PR previews run `db-setup` as a no-op and build the public site without
-any database. Do not point any Preview `DATABASE_URI` at the production database.
+**Never reach production.** The **shared Preview** `DATABASE_URI` (the Preview entry
+with no git-branch scope, inherited by every non-`develop` preview deployment) points
+at a dedicated Neon branch named `preview` in `gemprint-db`, cloned from the staging
+branch — never the production branch/database. PR preview deployments therefore get a
+working Payload admin and API against the shared preview database: each preview build
+runs `db-setup` (pending migrations plus the non-destructive bootstrap seed), exactly
+like staging. The `preview` branch contains no production customer data, but it is
+shared by all non-`develop` previews, so treat its contents as disposable throwaway
+data. Do not point any Preview `DATABASE_URI` at the production database. (The Neon
+GitHub integration also auto-creates unused `preview/fm/*` branches per git branch;
+they are not wired to Vercel or any `DATABASE_URI` and can be ignored.)
+
 `db-setup` also treats the deliberate sentinel marker `staging-db-not-configured`
 (e.g. `postgres://staging-db-not-configured@127.0.0.1:5432/staging`) as "not
 configured": it skips migrations/seeding without connecting, so the public pages still
@@ -1578,11 +1588,39 @@ build and serve while `/admin` and `/api` fail at request time. A real but unrea
 `DATABASE_URI` (for example the Neon staging branch cold-starting after auto-suspend)
 still fails the build after its retries.
 
+### PR / feature preview deployments
+
+Every Vercel Preview deployment whose git branch is **not** `develop` is a disposable
+sandbox:
+
+- **Database:** inherits the shared Preview `DATABASE_URI` pointing at the Neon
+  `preview` branch (cloned from staging; no production customer data). All feature
+  previews share that branch, so changes made in one preview are visible in another —
+  use throwaway data only.
+- **Origin:** resolves the app/public site origin from the deployment itself
+  (`VERCEL_BRANCH_URL`, with `VERCEL_URL` also admitted) instead of the production
+  `PAYLOAD_SERVER_URL` / `NEXT_PUBLIC_BASE_URL` values inherited from the shared
+  Preview env. Payload's `serverURL`, `cors` and `csrf` allowlists and
+  `resolvePublicSiteUrl()` (links in emails/password resets, checkout return URLs) all
+  use the preview origin, so admin saves work from the preview URLs. `develop`
+  (staging) keeps its branch-scoped `https://staging.gemprint.ca`, production keeps
+  `https://gemprint.ca`, and local dev keeps `http://localhost:3000`.
+- **Outbound side effects off:** `ORDER_EMAILS_ENABLED` and `WAVE_INVOICING_ENABLED`
+  are forced off in code on non-`develop` preview deployments regardless of the
+  inherited shared Preview values, so a PR preview never emails customers or creates
+  Wave invoices. Staging stays env-driven (`false`) and production is unchanged. The
+  shared upload bucket and Resend configuration are still inherited — use throwaway
+  artwork and never send real customer email from a preview.
+
 ### Branch-scoped Vercel environment
 
 Environment variables are managed with the Vercel CLI/API as **Preview** variables
 scoped to the `develop` branch (`--git-branch develop`). They override the shared
 Preview entries for `develop` deployments only; Production entries are never modified.
+The shared Preview entries (no git-branch scope) hold production-like values, including
+`PAYLOAD_SERVER_URL` / `NEXT_PUBLIC_BASE_URL` = `https://gemprint.ca` and the outbound
+switches; non-`develop` previews ignore the origin values and force the switches off
+(see [PR / feature preview deployments](#pr--feature-preview-deployments)).
 
 | Variable | Staging value |
 | --- | --- |
@@ -1607,10 +1645,14 @@ Safety rules for staging:
   keys or the production webhook secret into `develop`-scoped vars.
 - **Outbound side effects off.** `ORDER_EMAILS_ENABLED=false` and
   `WAVE_INVOICING_ENABLED=false` keep staging from emailing customers or creating Wave
-  invoices. Password-reset/console email and the contact form still use the inherited
-  Resend configuration.
+  invoices. Non-`develop` preview deployments force both switches off in code
+  regardless of the inherited shared Preview values. Password-reset/console email and
+  the contact form still use the inherited Resend configuration.
 - **Never reuse production data or secrets.** No production `DATABASE_URI`, no
-  production `PAYLOAD_SECRET`, no production `CRON_SECRET`.
+  production `PAYLOAD_SECRET`, no production `CRON_SECRET`. The shared Preview
+  `DATABASE_URI` must stay on the Neon `preview` branch (a clone of staging), and the
+  `develop` scope must stay on the Neon `staging` branch — neither may point at
+  production.
 - **Shared upload bucket caveat.** `S3_*` (print-file storage) is inherited from the
   shared Preview/Production config, so staging uploads land in the same bucket as
   production — use throwaway test artwork only.

@@ -21,6 +21,10 @@ import { Users } from "./src/collections/Users";
 import { Pricing } from "./src/globals/Pricing";
 import { WaveSettings } from "./src/globals/WaveSettings";
 import { payloadEmailConfig } from "./src/lib/email";
+import {
+  isPreviewSandboxDeployment,
+  resolvePayloadOrigins,
+} from "./src/lib/site-url";
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -32,7 +36,14 @@ const payloadSecret = process.env.PAYLOAD_SECRET;
 // when they are missing. `next build` runs with NODE_ENV=production, so the
 // checks are skipped during the build phase and enforced when the server
 // actually serves requests.
-if (process.env.NODE_ENV === "production" && !isNextBuild()) {
+if (
+  process.env.NODE_ENV === "production" &&
+  !isNextBuild() &&
+  // Feature preview deployments resolve their own Vercel origin instead of
+  // requiring the production `PAYLOAD_SERVER_URL`; production and staging
+  // (`develop`) keep the requirement.
+  !isPreviewSandboxDeployment(process.env)
+) {
   if (!process.env.PAYLOAD_SERVER_URL) {
     throw new Error(
       "PAYLOAD_SERVER_URL must be set in production (e.g. https://gemprint.ca)."
@@ -46,7 +57,7 @@ if (process.env.NODE_ENV === "production" && !isNextBuild()) {
   }
 }
 
-const serverURL = process.env.PAYLOAD_SERVER_URL || "http://localhost:3000";
+const { serverURL, cors, csrf } = resolvePayloadOrigins(process.env);
 
 // Resend is wired only when its key is present. Without it Payload falls back
 // to its console adapter, so local dev / CI / builds without envs never crash.
@@ -90,9 +101,10 @@ export default buildConfig({
   editor: lexicalEditor(),
   secret: payloadSecret || "",
   serverURL,
-  // Embedded in the same Next app, so allow the site's own origin only.
-  cors: [serverURL],
-  csrf: [serverURL],
+  // Embedded in the same Next app, so allow the site's own origin(s) only.
+  // Feature previews admit both their branch alias and deployment URL.
+  cors,
+  csrf,
   sharp,
   db: postgresAdapter({
     pool: {
