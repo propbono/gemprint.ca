@@ -726,7 +726,9 @@ deleted.
   hero-image preloads are not fetched until the user shows intent. The
   `(public)` and `(checkout)` layouts preload only Ubuntu 400/700 (Ubuntu 500
   and Ubuntu Mono are configured with `preload: false` and
-  `display: "swap"`), and the desktop-only QuickQuote hero photo preloads behind
+  `display: "swap"`; `.font-medium` in `globals.css` maps to the
+  `--font-ubuntu-medium` variable so the real 500 weight still renders), and the
+  desktop-only QuickQuote hero photo preloads behind
   `media="(min-width: 768px)"` so mobile does not fetch a hidden image.
 - **Caching & session.** The `(public)` shell is cacheable
   (`export const revalidate = 300` in `src/app/(public)/layout.tsx`): the
