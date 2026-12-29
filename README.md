@@ -1373,10 +1373,11 @@ Create token).
 
 The 2026-12-29 production round-2 audit measured 349–387 KB gz (median ~377 KB
 gz desktop) across 18–22 requests, with a ~330 KB gz target. This round removes
-the 31 KB gz `zod` chunk from the every-route initial graph (schemas moved to
-server-only modules, `CartProvider` imported directly instead of through the
-`@/components/cart` barrel, and the contact form validated with zod-free shared
-rules in `src/components/contact-form/types.ts`) and blocks PostHog's ~10 KB
+the 31 KB gz `zod` chunk from the every-route initial graph (zod schemas split
+into their own modules so shared client-imported modules no longer pull zod,
+`CartProvider` imported directly instead of through the `@/components/cart`
+barrel, and the contact form validated with zod-free shared rules in
+`src/components/contact-form/types.ts`) and blocks PostHog's ~10 KB
 gz `dead-clicks-autocapture.js` request (`capture_heatmaps: false` alongside
 `capture_dead_clicks: false`), landing around ~336 KB gz.
 

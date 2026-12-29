@@ -1,4 +1,3 @@
-import z from "zod";
 import {
   CONTACT_LIMITS,
   CONTACT_MESSAGES,
@@ -6,6 +5,7 @@ import {
   PHONE_PATTERN,
   REFERRAL_SOURCES,
 } from "@/components/contact-form/types";
+import z from "zod";
 
 /**
  * Server-side contact form validation schema. Kept out of

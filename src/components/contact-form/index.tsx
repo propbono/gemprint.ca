@@ -148,7 +148,9 @@ export const ContactForm = ({ className }: { className?: string }) => {
               validate: (value) => {
                 if (value.length > CONTACT_LIMITS.email)
                   return CONTACT_MESSAGES.emailMax;
-                return EMAIL_PATTERN.test(value) || CONTACT_MESSAGES.emailInvalid;
+                return (
+                  EMAIL_PATTERN.test(value) || CONTACT_MESSAGES.emailInvalid
+                );
               },
             }}
             render={({ field }) => (
@@ -175,7 +177,9 @@ export const ContactForm = ({ className }: { className?: string }) => {
               validate: (value) => {
                 if (value.length > CONTACT_LIMITS.phone)
                   return CONTACT_MESSAGES.phoneMax;
-                return PHONE_PATTERN.test(value) || CONTACT_MESSAGES.phoneInvalid;
+                return (
+                  PHONE_PATTERN.test(value) || CONTACT_MESSAGES.phoneInvalid
+                );
               },
             }}
             render={({ field }) => (

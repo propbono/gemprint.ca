@@ -28,11 +28,11 @@ import {
   CUSTOMER_PASSWORD_RESET_SUCCESS_MESSAGE,
 } from "@/lib/password-reset";
 import { resolvePublicSiteUrl } from "@/lib/site-url";
-import { logoutCustomer as logoutCustomerFromSession } from "./account-session";
 import { cookies } from "next/headers";
 import { getPayload } from "payload";
 import { z } from "zod";
 import config from "../../payload.config";
+import { logoutCustomer as logoutCustomerFromSession } from "./account-session";
 
 type Payload = Awaited<ReturnType<typeof getPayload>>;
 

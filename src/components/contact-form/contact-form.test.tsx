@@ -17,9 +17,9 @@ vi.mock("@/lib/capture", () => ({
   captureEvent: mocks.captureEvent,
 }));
 
+import { formSchema } from "@/lib/contact-schema";
 import { buildContactFormEmailHtml } from "@/lib/emails/templates/contact-form";
 import { ContactForm } from "./index";
-import { formSchema } from "@/lib/contact-schema";
 import { INQUIRY_TYPES, REFERRAL_SOURCES } from "./types";
 
 const VALID_FORM_VALUES = {

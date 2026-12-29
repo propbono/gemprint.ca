@@ -50,8 +50,8 @@ import {
   signupCustomer,
   verifyCustomerEmail,
 } from "./account";
-import { logoutCustomer } from "./account-session";
 import { logoutCustomer as accountLogoutCustomer } from "./account";
+import { logoutCustomer } from "./account-session";
 
 const forgotPassword = vi.fn();
 const resetPassword = vi.fn();

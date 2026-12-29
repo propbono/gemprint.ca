@@ -1,10 +1,10 @@
 "use server";
 
-import { formSchema } from "@/lib/contact-schema";
 import {
   checkContactFormRateLimit,
   getActionClientIp,
 } from "@/lib/action-rate-limit";
+import { formSchema } from "@/lib/contact-schema";
 import { buildContactFormEmailHtml } from "@/lib/emails/templates/contact-form";
 import { Resend } from "resend";
 
