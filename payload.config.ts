@@ -36,15 +36,14 @@ const payloadSecret = process.env.PAYLOAD_SECRET;
 // when they are missing. `next build` runs with NODE_ENV=production, so the
 // checks are skipped during the build phase and enforced when the server
 // actually serves requests.
-if (
-  process.env.NODE_ENV === "production" &&
-  !isNextBuild() &&
+if (process.env.NODE_ENV === "production" && !isNextBuild()) {
   // Feature preview deployments resolve their own Vercel origin instead of
   // requiring the production `PAYLOAD_SERVER_URL`; production and staging
   // (`develop`) keep the requirement.
-  !isPreviewSandboxDeployment(process.env)
-) {
-  if (!process.env.PAYLOAD_SERVER_URL) {
+  if (
+    !isPreviewSandboxDeployment(process.env) &&
+    !process.env.PAYLOAD_SERVER_URL
+  ) {
     throw new Error(
       "PAYLOAD_SERVER_URL must be set in production (e.g. https://gemprint.ca)."
     );
