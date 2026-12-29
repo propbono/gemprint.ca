@@ -105,6 +105,15 @@ describe("getQuickQuoteInitialQuote", () => {
     ).resolves.toBeNull();
   });
 
+  it("returns null when the pricing read throws so the page still renders", async () => {
+    vi.mocked(getPricing).mockRejectedValueOnce(new Error("database down"));
+
+    await expect(
+      getQuickQuoteInitialQuote([quickQuoteProduct()])
+    ).resolves.toBeNull();
+    expect(resolveCombinationRetailPrice).not.toHaveBeenCalled();
+  });
+
   it("returns null when the default selection has no valid quantity", async () => {
     const entry = quickQuoteProduct();
     entry.product.optionGroups = [
