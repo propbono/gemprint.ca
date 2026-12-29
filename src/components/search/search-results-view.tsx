@@ -15,6 +15,7 @@ import { cn } from "@/utils/cn";
 import { StorefrontLink } from "@/components/storefront-link";
 import { useState } from "react";
 import { LuArrowRight, LuArrowUpRight } from "react-icons/lu";
+import { SearchPageHeader, SearchPageShell } from "./search-page-chrome";
 
 /**
  * Dedicated `/search` results page (Option B): no marketing hero — a large
@@ -346,20 +347,8 @@ export function SearchResultsView({
   });
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-7 px-4 py-8 md:px-6 md:py-10">
-      <header className="flex flex-col gap-4">
-        <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">
-          Search Gemprint
-        </p>
-        <h1 className="text-balance text-3xl font-bold leading-[1.1] tracking-tight sm:text-4xl">
-          {hasQuery ? (
-            <>
-              Search results for <span title={echoQuery}>“{displayQuery}”</span>
-            </>
-          ) : (
-            "Search Gemprint products"
-          )}
-        </h1>
+    <SearchPageShell>
+      <SearchPageHeader query={echoQuery}>
         <SearchCombobox
           categories={index}
           variant="page"
@@ -383,7 +372,7 @@ export function SearchResultsView({
             categories={results.categories.length}
           />
         ) : null}
-      </header>
+      </SearchPageHeader>
       {results.total === 0 ? (
         <EmptySearchState
           categories={index}
@@ -403,6 +392,6 @@ export function SearchResultsView({
           ) : null}
         </>
       )}
-    </div>
+    </SearchPageShell>
   );
 }

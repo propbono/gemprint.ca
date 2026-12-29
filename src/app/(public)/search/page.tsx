@@ -1,4 +1,8 @@
 import {
+  SearchPageHeader,
+  SearchPageShell,
+} from "@/components/search/search-page-chrome";
+import {
   SearchResultsStream,
   type SearchPageData,
 } from "@/components/search/search-results-stream";
@@ -64,32 +68,26 @@ async function loadSearchPageData(query: string): Promise<SearchPageData> {
 }
 
 function SearchPageFallback({ query }: { query: string }) {
-  const displayQuery = truncateQuery(query);
-  const hasQuery = query.length > 0;
+  const hasQuery = capQuery(query).length > 0;
   return (
-    <div
-      aria-busy="true"
-      className="mx-auto flex max-w-5xl flex-col gap-7 px-4 py-8 md:px-6 md:py-10"
-    >
-      <header className="flex flex-col gap-4">
-        <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">
-          Search Gemprint
-        </p>
-        <h1 className="text-balance text-3xl font-bold leading-[1.1] tracking-tight sm:text-4xl">
-          {hasQuery ? (
-            <>
-              Search results for <span title={query}>“{displayQuery}”</span>
-            </>
-          ) : (
-            "Search Gemprint products"
-          )}
-        </h1>
+    <SearchPageShell busy>
+      <SearchPageHeader query={query}>
         <div
           aria-hidden="true"
-          className="h-11 w-full rounded-full border bg-muted"
+          className="h-12 w-full rounded-full border bg-muted"
         />
         <p className="text-sm text-muted-foreground">Searching…</p>
-      </header>
+        {hasQuery ? (
+          <div aria-hidden="true" className="flex flex-wrap items-center gap-2">
+            {[0, 1, 2].map((index) => (
+              <div
+                key={index}
+                className="h-9 w-20 rounded-full border bg-muted"
+              />
+            ))}
+          </div>
+        ) : null}
+      </SearchPageHeader>
       <div
         aria-hidden="true"
         className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
@@ -107,7 +105,7 @@ function SearchPageFallback({ query }: { query: string }) {
           </div>
         ))}
       </div>
-    </div>
+    </SearchPageShell>
   );
 }
 
