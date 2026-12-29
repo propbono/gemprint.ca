@@ -415,7 +415,7 @@ export default async function ConfirmationPage({
               </dd>
             </div>
             <div className="flex justify-between border-t pt-2 text-base">
-              <dt className="font-semibold">Total</dt>
+              <dt className="font-bold">Total</dt>
               <dd className="font-bold tabular-nums">
                 ${(order.totals?.total ?? 0).toFixed(2)} CAD
               </dd>

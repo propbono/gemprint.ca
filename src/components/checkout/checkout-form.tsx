@@ -1189,7 +1189,7 @@ export function CheckoutForm({
             {((deliveryMethod === "shipping" && !billingSameAsShipping) ||
               deliveryMethod === "pickup") && (
               <>
-                <h3 className="text-lg font-semibold text-foreground">
+                <h3 className="text-lg font-bold text-foreground">
                   Billing address
                 </h3>
                 <AddressFields prefix="billingAddress" control={form.control} />
@@ -1224,7 +1224,7 @@ export function CheckoutForm({
                         </p>
                       )}
                     </div>
-                    <span className="shrink-0 font-semibold tabular-nums">
+                    <span className="shrink-0 font-bold tabular-nums">
                       ${lineTotal(line).toFixed(2)}
                     </span>
                   </div>

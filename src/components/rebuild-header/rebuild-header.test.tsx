@@ -31,16 +31,12 @@ vi.mock("./category-nav", () => ({
 }));
 
 vi.mock("./search-form", () => ({
-  SearchForm: ({ categories }: { categories: unknown[] }) => (
-    <div data-testid="search-form">{categories.length}</div>
-  ),
+  SearchForm: () => <div data-testid="search-form" />,
   SearchFormFallback: () => <div data-testid="search-form-fallback" />,
 }));
 
 vi.mock("./mobile-header-search", () => ({
-  MobileHeaderSearch: ({ categories }: { categories: unknown[] }) => (
-    <div data-testid="mobile-header-search">{categories.length}</div>
-  ),
+  MobileHeaderSearch: () => <div data-testid="mobile-header-search" />,
 }));
 
 import { RebuildHeader } from "./rebuild-header";
@@ -64,8 +60,8 @@ describe("RebuildHeader shell", () => {
     expect(screen.getByTestId("account-provider")).toBeInTheDocument();
     expect(screen.getByTestId("account-menu")).toBeInTheDocument();
     expect(screen.getByTestId("mobile-menu")).toHaveTextContent("1");
-    expect(screen.getByTestId("search-form")).toHaveTextContent("1");
-    expect(screen.getByTestId("mobile-header-search")).toHaveTextContent("1");
+    expect(screen.getByTestId("search-form")).toBeInTheDocument();
+    expect(screen.getByTestId("mobile-header-search")).toBeInTheDocument();
     expect(screen.getByTestId("category-nav")).toBeInTheDocument();
   });
 
@@ -73,6 +69,6 @@ describe("RebuildHeader shell", () => {
     render(<RebuildHeader categories={[]} />);
 
     expect(screen.getByTestId("mobile-menu")).toHaveTextContent("0");
-    expect(screen.getByTestId("search-form")).toHaveTextContent("0");
+    expect(screen.getByTestId("search-form")).toBeInTheDocument();
   });
 });

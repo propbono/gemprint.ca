@@ -95,7 +95,7 @@ export default async function AccountPage({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="font-mono font-semibold text-foreground">
+                      <p className="font-mono font-bold text-foreground">
                         {orderNumber ? (
                           <StorefrontLink
                             href={orderDetailHref(orderNumber)}
@@ -115,7 +115,7 @@ export default async function AccountPage({
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="font-mono font-semibold text-foreground">
+                      <p className="font-mono font-bold text-foreground">
                         ${(order.totals?.total ?? 0).toFixed(2)} CAD
                       </p>
                       <p className="text-sm text-muted-foreground">

@@ -163,12 +163,48 @@ describe("SearchCombobox basics", () => {
     expect(inputs[1].value).toBe("i".repeat(100));
   });
 
-  it("lets an explicit initialQuery override the URL param and focuses on mount", () => {
+  it("lets an explicit initialQuery override the URL param and focuses on mount with a fine pointer", () => {
     mocks.urlQuery = "flyers";
-    renderCombobox({ initialQuery: "16pt", focusOnMount: true });
-    const input = combobox();
-    expect(input.value).toBe("16pt");
-    expect(document.activeElement).toBe(input);
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(pointer: fine)",
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      renderCombobox({ initialQuery: "16pt", focusOnMount: true });
+      const input = combobox();
+      expect(input.value).toBe("16pt");
+      expect(document.activeElement).toBe(input);
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it("skips autofocus on a coarse pointer (touch) so the soft keyboard stays closed", () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      renderCombobox({ initialQuery: "16pt", focusOnMount: true });
+      const input = combobox();
+      expect(document.activeElement).not.toBe(input);
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });
 

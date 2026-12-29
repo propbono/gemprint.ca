@@ -331,7 +331,7 @@ export default async function AccountOrderDetailPage({
               </dd>
             </div>
             <div className="flex justify-between border-t pt-2 text-base">
-              <dt className="font-semibold">Total</dt>
+              <dt className="font-bold">Total</dt>
               <dd className="font-bold tabular-nums">
                 {formatCad(order.totals?.total)} CAD
               </dd>

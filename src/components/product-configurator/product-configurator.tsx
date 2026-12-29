@@ -564,7 +564,7 @@ function PricePanel({
               Updating price…
             </span>
           ) : onRequest ? (
-            <span className="text-xl font-semibold">
+            <span className="text-xl font-bold">
               <PriceOnRequest />
             </span>
           ) : price != null ? (

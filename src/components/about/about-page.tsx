@@ -236,7 +236,7 @@ export function AboutPage() {
                 <blockquote className="text-base leading-relaxed">
                   &ldquo;{quote}&rdquo;
                 </blockquote>
-                <p className="border-t pt-4 text-sm font-semibold text-muted-foreground">
+                <p className="border-t pt-4 text-sm font-bold text-muted-foreground">
                   — {attribution}
                 </p>
               </li>

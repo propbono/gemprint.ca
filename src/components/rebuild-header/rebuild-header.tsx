@@ -79,7 +79,7 @@ export const RebuildHeader = ({
               className="h-7 w-auto sm:h-8"
             />
           </StorefrontLink>
-          <SearchForm categories={categories} className="hidden md:block" />
+          <SearchForm className="hidden md:block" />
           <div className="ml-auto flex items-center gap-1">
             <StorefrontLink
               href="/contact-us"
@@ -92,7 +92,7 @@ export const RebuildHeader = ({
             <RebuildCartLink />
           </div>
         </div>
-        <MobileHeaderSearch categories={categories} />
+        <MobileHeaderSearch />
         <CategoryNav categories={categories} />
       </div>
     </HeaderAccountProvider>

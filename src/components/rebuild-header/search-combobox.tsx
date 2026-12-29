@@ -382,7 +382,18 @@ export function SearchCombobox<
   }, [value]);
 
   useEffect(() => {
-    if (focusOnMount) inputRef.current?.focus();
+    if (!focusOnMount) return;
+    const input = inputRef.current;
+    if (!input) return;
+    // Autofocusing on a touch device opens the soft keyboard and resizes the
+    // visual viewport right after paint; keep the desktop/"fine pointer"
+    // autofocus feature and skip it on coarse pointers. `preventScroll` keeps
+    // the page from jumping when the field mounts.
+    const finePointer =
+      typeof window.matchMedia !== "function" ||
+      window.matchMedia("(pointer: fine)").matches;
+    if (!finePointer) return;
+    input.focus({ preventScroll: true });
   }, [focusOnMount]);
 
   const results = useMemo(

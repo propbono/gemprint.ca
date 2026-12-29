@@ -16,6 +16,7 @@ import {
   DrawerTrigger,
 } from "../ui/drawer";
 import { useHeaderAccount } from "./header-account";
+import { useSearchCatalogue } from "./search-catalogue";
 import { SearchCombobox } from "./search-combobox";
 import { SearchFormFallback } from "./search-form";
 import type { HeaderAccount, RebuildHeaderCategory } from "./types";
@@ -36,6 +37,7 @@ export function MobileMenu({
   className?: string;
 }) {
   const router = useRouter();
+  const searchCatalogue = useSearchCatalogue();
   const headerAccount = useHeaderAccount();
   const account =
     accountOverride !== undefined
@@ -91,7 +93,7 @@ export function MobileMenu({
               }
             >
               <SearchCombobox
-                categories={categories}
+                categories={searchCatalogue}
                 variant="drawer"
                 id="drawer-search"
                 label="Search products"
