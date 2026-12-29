@@ -1,4 +1,4 @@
-import { CartProvider } from "@/components/cart";
+import { CartProvider } from "@/components/cart/cart-provider";
 import { Footer } from "@/components/footer";
 import { JsonLd } from "@/components/json-ld";
 import { PostHogProvider } from "@/components/posthog-provider";

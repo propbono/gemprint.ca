@@ -1,6 +1,6 @@
 "use client";
 
-import { logoutCustomer } from "@/actions/account";
+import { logoutCustomer } from "@/actions/account-session";
 import { useHeaderAccount } from "@/components/rebuild-header/header-account";
 import { Button } from "@/components/ui/button";
 import { notifyAccountChanged } from "@/lib/account-events";

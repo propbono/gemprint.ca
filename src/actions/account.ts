@@ -28,6 +28,7 @@ import {
   CUSTOMER_PASSWORD_RESET_SUCCESS_MESSAGE,
 } from "@/lib/password-reset";
 import { resolvePublicSiteUrl } from "@/lib/site-url";
+import { logoutCustomer as logoutCustomerFromSession } from "./account-session";
 import { cookies } from "next/headers";
 import { getPayload } from "payload";
 import { z } from "zod";
@@ -255,10 +256,12 @@ export async function loginCustomer(input: unknown): Promise<LoginResult> {
   }
 }
 
-/** Clears only the storefront customer cookie; the admin session is untouched. */
+// Sign-out lives in a zod-free server-action module so the header (rendered on
+// every route) does not pull this module's zod schemas into the client bundle.
+// This thin action keeps `logoutCustomer` exported from `@/actions/account`
+// for existing importers.
 export async function logoutCustomer(): Promise<void> {
-  const cookieStore = await cookies();
-  cookieStore.set(CUSTOMER_AUTH_COOKIE_NAME, "", customerAuthCookieOptions(0));
+  return logoutCustomerFromSession();
 }
 
 const forgotPasswordSchema = z.object({

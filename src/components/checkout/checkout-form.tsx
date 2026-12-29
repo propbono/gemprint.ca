@@ -38,10 +38,10 @@ import {
   type OrderTotals,
   type ShippingPricing,
   type ShippingResult,
-  checkoutAddressSchema,
   computeShipping,
   computeTotals,
 } from "@/lib/checkout";
+import { checkoutAddressSchema } from "@/lib/checkout-schemas";
 import { formatDesignFee } from "@/lib/design-service";
 import { roundMoney } from "@/lib/money";
 import {

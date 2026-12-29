@@ -27,6 +27,11 @@ function initPostHog(posthog: PostHog, key: string): void {
     // (surveys.js ~52 KB, dead-clicks-autocapture.js ~10 KB).
     disable_surveys: true,
     capture_dead_clicks: false,
+    // The heatmaps extension creates its own dead-clicks autocapture that is
+    // always enabled (ignoring `capture_dead_clicks`) and loads
+    // dead-clicks-autocapture.js whenever heatmaps are on server-side. This
+    // storefront does not use heatmaps, so disable them explicitly.
+    capture_heatmaps: false,
     debug: process.env.NODE_ENV === "development",
   });
 }

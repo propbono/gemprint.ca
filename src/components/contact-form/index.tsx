@@ -13,7 +13,6 @@ import { useToast } from "@/components/ui/use-toast";
 import { FUNNEL_EVENTS, buildContactSubmitProps } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
 import { cn } from "@/utils/cn";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useRef, useState } from "react";
 import { type SubmitHandler, useForm } from "react-hook-form";
 import { Heading } from "../heading";
@@ -21,30 +20,16 @@ import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
-import {
-  type ContactFormData,
-  INQUIRY_TYPES,
-  REFERRAL_SOURCES,
-  formSchema,
-} from "./types";
+import { type ContactFormData, INQUIRY_TYPES, REFERRAL_SOURCES } from "./types";
 
-function validationError(
-  issues: { path: PropertyKey[]; message: string }[]
-): string {
-  let message = "";
-  for (const issue of issues) {
-    const field = issue.path.map(String).join(".");
-    message = `${message + field}: ${issue.message}. `;
-  }
-  return message;
-}
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_PATTERN = /^[\d\s+\-().]{7,20}$/;
 
 export const ContactForm = ({ className }: { className?: string }) => {
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const formMethods = useForm<ContactFormData>({
-    resolver: zodResolver(formSchema),
     defaultValues: {
       firstName: "",
       lastName: "",
@@ -65,20 +50,7 @@ export const ContactForm = ({ className }: { className?: string }) => {
     busyRef.current = true;
     setBusy(true);
     try {
-      const result = formSchema.safeParse(data);
-
-      if (!result.success) {
-        toast({
-          variant: "destructive",
-          title: "Error",
-          description:
-            validationError(result.error.issues) ||
-            "Please check the form for errors.",
-        });
-        return;
-      }
-
-      const response = await sendContactEmail(result.data);
+      const response = await sendContactEmail(data);
 
       if (response?.error) {
         toast({
@@ -88,12 +60,12 @@ export const ContactForm = ({ className }: { className?: string }) => {
         });
       }
       if (response.success) {
-        if (!result.data.requiredInformation) {
+        if (!data.requiredInformation) {
           captureEvent(
             FUNNEL_EVENTS.contactSubmit,
             buildContactSubmitProps({
-              referralSource: result.data.referralSource,
-              inquiryType: result.data.inquiryType,
+              referralSource: data.referralSource,
+              inquiryType: data.inquiryType,
             })
           );
         }
@@ -124,6 +96,12 @@ export const ContactForm = ({ className }: { className?: string }) => {
           <FormField
             control={formMethods.control}
             name="firstName"
+            rules={{
+              required: "First name is required",
+              validate: (value) =>
+                value.length <= 100 ||
+                "First name must be under 100 characters",
+            }}
             render={({ field }) => (
               <FormItem className="mb-6 w-full px-3 md:mb-0 md:w-1/2">
                 <FormLabel>First Name *</FormLabel>
@@ -138,6 +116,12 @@ export const ContactForm = ({ className }: { className?: string }) => {
           <FormField
             control={formMethods.control}
             name="lastName"
+            rules={{
+              validate: (value) =>
+                !value ||
+                value.length <= 100 ||
+                "Last name must be under 100 characters",
+            }}
             render={({ field }) => (
               <FormItem className="w-full px-3 md:w-1/2">
                 <FormLabel>Last Name</FormLabel>
@@ -154,6 +138,17 @@ export const ContactForm = ({ className }: { className?: string }) => {
           <FormField
             control={formMethods.control}
             name="email"
+            rules={{
+              required: "Email is required",
+              validate: (value) => {
+                if (value.length > 200)
+                  return "Email must be under 200 characters";
+                return (
+                  EMAIL_PATTERN.test(value) ||
+                  "Please enter a valid email address"
+                );
+              },
+            }}
             render={({ field }) => (
               <FormItem className="mb-6 w-full px-3 md:mb-0 md:w-1/2">
                 <FormLabel>Email Address *</FormLabel>
@@ -173,6 +168,17 @@ export const ContactForm = ({ className }: { className?: string }) => {
           <FormField
             control={formMethods.control}
             name="phone"
+            rules={{
+              required: "Phone number is required",
+              validate: (value) => {
+                if (value.length > 40)
+                  return "Phone number must be under 40 characters";
+                return (
+                  PHONE_PATTERN.test(value) ||
+                  "Please enter a valid phone number"
+                );
+              },
+            }}
             render={({ field }) => (
               <FormItem className="w-full px-3 md:w-1/2">
                 <FormLabel>Phone Number *</FormLabel>
@@ -246,6 +252,12 @@ export const ContactForm = ({ className }: { className?: string }) => {
           <FormField
             control={formMethods.control}
             name="message"
+            rules={{
+              required: "Message is required",
+              validate: (value) =>
+                value.length <= 5000 ||
+                "Message must be under 5,000 characters",
+            }}
             render={({ field }) => (
               <FormItem className="w-full px-3">
                 <FormLabel>Your Message *</FormLabel>
@@ -297,6 +309,10 @@ export const ContactForm = ({ className }: { className?: string }) => {
           <FormField
             control={formMethods.control}
             name="requiredInformation"
+            rules={{
+              validate: (value) =>
+                !value || value.length <= 500 || "Invalid submission",
+            }}
             render={({ field }) => (
               <FormItem className="w-full px-3">
                 <FormLabel>Required Information</FormLabel>

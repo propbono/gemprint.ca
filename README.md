@@ -833,9 +833,12 @@ deleted.
     (`httpOnly`, `sameSite=lax`, `secure` in production, path `/`, 14-day
     `maxAge` matching `Customers.auth.tokenExpiration`).
 
-  Payload stays the token authority: `loginCustomer` / `logoutCustomer` in
-  `src/actions/account.ts` are server actions that call Payload's local
-  `login` operation (or just clear this cookie) and only ever touch
+  Payload stays the token authority: `loginCustomer` in
+  `src/actions/account.ts` (with the other account actions) and
+  `logoutCustomer` in `src/actions/account-session.ts` (re-exported from
+  `account.ts`; kept zod-free so the header does not pull zod into the
+  client bundle) are server actions that call Payload's local `login`
+  operation (or just clear this cookie) and only ever touch
   `gemprint-customer-token`; `src/lib/customer-auth.ts` reads that cookie and
   verifies the JWT through `payload.auth({ headers: { Authorization: "JWT …" } })`,
   requiring `user.collection === "customers"`. Signing in as a customer never
@@ -1404,7 +1407,9 @@ initial JS bundle: `src/lib/posthog-client.ts` dynamic-imports it on the first
 posthog button and `captureEvent` queue their capture until the client is
 ready), calls `posthog.init` exactly once (no duplicate-init warning), and
 disables features this storefront does not use (`disable_surveys`,
-`capture_dead_clicks`) which would otherwise pull extra remote scripts.
+`capture_dead_clicks`, `capture_heatmaps` — PostHog's heatmaps extension
+also loads the dead-clicks remote script even when `capture_dead_clicks` is
+false) which would otherwise pull extra remote scripts.
 
 Absent/empty params are omitted. Every funnel event above and each `$pageview`
 carry the stored values as top-level properties (`utm_source`, `utm_medium`,

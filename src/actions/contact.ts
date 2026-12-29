@@ -1,6 +1,6 @@
 "use server";
 
-import { formSchema } from "@/components/contact-form/types";
+import { formSchema } from "@/lib/contact-schema";
 import {
   checkContactFormRateLimit,
   getActionClientIp,

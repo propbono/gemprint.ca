@@ -1,6 +1,6 @@
 "use client";
 
-import { logoutCustomer } from "@/actions/account";
+import { logoutCustomer } from "@/actions/account-session";
 import { responsiveImage } from "@/lib/responsive-image";
 import { cn } from "@/utils/cn";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
