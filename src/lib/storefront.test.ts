@@ -52,8 +52,23 @@ describe("productFromPrice", () => {
     expect(productFromPrice({ basePrice: 10, markup: 2 }, 1.6)).toBe(20);
   });
 
+  it("prices a business-card product with the seeded 2.5 markup", () => {
+    // round(11.75 * 2.5) = round(29.375) = 29
+    expect(productFromPrice({ basePrice: 11.75, markup: 2.5 }, 1.6)).toBe(29);
+    expect(computeStorefrontPrice(11.75, 2.5)).toBe(29);
+  });
+
+  it("prices an 18pt business-card product with the 2 markup", () => {
+    // round(11.75 * 2) = round(23.5) = 24
+    expect(productFromPrice({ basePrice: 11.75, markup: 2 }, 1.6)).toBe(24);
+    expect(computeStorefrontPrice(11.75, 2)).toBe(24);
+  });
+
   it("falls back to the global default", () => {
     expect(productFromPrice({ basePrice: 10, markup: null }, 1.6)).toBe(16);
+    expect(productFromPrice({ basePrice: 11.75, markup: undefined }, 1.6)).toBe(
+      19
+    );
   });
 
   it("returns null when there is no base price", () => {

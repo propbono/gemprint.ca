@@ -629,7 +629,8 @@ npm run seed:products    # idempotently upsert products + product-categories int
   of **1.9** (`SEED_MARKUPS` in `src/payload/product-seed.mjs`), applied when a
   door-hanger product is created and on upsert only when the product has no
   explicit markup yet, so an operator's per-product markup edit is never
-  clobbered. Every other category keeps the `pricing` global's `defaultMarkup`.
+  clobbered. Business Cards seed their own markup (below) and every other
+  category keeps the `pricing` global's `defaultMarkup`.
   Each door-hanger SKU has its own 1024x1024 product photo and the category has
   1152x864 hero and card photos, mapped in `src/lib/product-images.data.json`.
   The product photos show SinaLite's actual die-cut (per
@@ -639,6 +640,22 @@ npm run seed:products    # idempotently upsert products + product-categories int
   one horizontal slit at the hole's vertical centre running from the hole to a
   side edge (left or right depending on front/back) — not a slot from the top
   edge.
+- **Business Cards seeded markup (2.5, 18pt = 2).** `src/payload/product-seed.mjs`
+  carries a per-category `SEED_MARKUPS` map and a per-product
+  `SEED_PRODUCT_MARKUPS` override map: Business Cards are seeded with
+  `markup: 2.5` (14pt and 16pt products, `retail = round(basePrice × 2.5)`), while
+  the 18pt products (`business-cards-18pt-gloss-lamination`,
+  `business-cards-18pt-matte-silk-lamination`, SinaLite SKUs 9 and 10) seed
+  `markup: 2`. Every other category (except Door Hangers at 1.9) gets no seeded
+  markup and keeps the pricing global's `defaultMarkup` (1.6). The create path
+  always applies the seeded markup; the upsert path only applies it when the
+  product has no explicit markup yet, so an operator's per-product markup edit is
+  never clobbered. On an existing database the migration
+  `src/migrations/20270109_000000_business_cards_markup.ts` sets 2 on the 18pt
+  business-card rows and 2.5 on the rest of the business-cards rows (and
+  `npm run seed:products` writes it too). No `product_prices` cache wipe is
+  needed — the markup is applied at read time — and operator
+  `product_prices.priceOverride` rows remain authoritative.
 - If SinaLite's API is down when you run `sync:catalog`, it fails loudly and leaves the
   existing snapshot untouched — this only affects re-seeding products/`basePrice`;
   runtime prices keep coming from the sparse `product-prices` cache (see

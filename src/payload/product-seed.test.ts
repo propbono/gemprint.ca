@@ -86,17 +86,67 @@ describe("buildSeedPlan", () => {
     });
   });
 
-  it("seeds door-hanger markup 1.9 and leaves other categories null", () => {
+  it("seeds per-category markup and leaves unlisted categories null", () => {
     expect(seedMarkupFor("door-hangers")).toBe(1.9);
-    expect(seedMarkupFor("business-cards")).toBeNull();
+    expect(seedMarkupFor("business-cards")).toBe(2.5);
     expect(seedMarkupFor("ncr-forms")).toBeNull();
+    const seeded: Record<string, number> = {
+      "business-cards": 2.5,
+      "door-hangers": 1.9,
+    };
     for (const product of plan.products) {
-      if (product.categorySlug === "door-hangers") {
-        expect(product.seedMarkup).toBe(1.9);
-      } else {
-        expect(product.seedMarkup).toBeNull();
-      }
+      const expected = seeded[product.categorySlug] ?? null;
+      const is18ptOverride = product.slug.includes("-18pt-");
+      expect(product.seedMarkup).toBe(is18ptOverride ? 2 : expected);
     }
+  });
+
+  it("seeds markup 2 for the 18pt business cards and 2.5 for the other business cards", () => {
+    const businessCards = plan.products.filter(
+      (product) => product.categorySlug === "business-cards"
+    );
+    expect(businessCards).toHaveLength(6);
+    expect(
+      businessCards.map((product) => product.data.sinaLiteProductId).sort()
+    ).toEqual(["10", "15", "16", "2", "7", "9"]);
+    for (const product of businessCards) {
+      const is18pt = product.slug.includes("-18pt-");
+      expect(product.seedMarkup).toBe(is18pt ? 2 : 2.5);
+    }
+    for (const slug of [
+      "business-cards-18pt-gloss-lamination",
+      "business-cards-18pt-matte-silk-lamination",
+    ]) {
+      expect(
+        businessCards.find((product) => product.slug === slug)?.seedMarkup
+      ).toBe(2);
+      expect(seedMarkupFor("business-cards", slug)).toBe(2);
+    }
+    for (const slug of [
+      "business-cards-14pt-aq",
+      "business-cards-14pt-uv-high-gloss",
+      "business-cards-16pt-aq",
+      "business-cards-16pt-uv",
+    ]) {
+      expect(
+        businessCards.find((product) => product.slug === slug)?.seedMarkup
+      ).toBe(2.5);
+    }
+  });
+
+  it("leaves the markup unset for unlisted categories", () => {
+    const others = plan.products.filter(
+      (product) =>
+        product.categorySlug !== "business-cards" &&
+        product.categorySlug !== "door-hangers"
+    );
+    expect(others.length).toBeGreaterThan(0);
+    for (const product of others) {
+      expect(product.seedMarkup).toBeNull();
+      expect("markup" in product.data).toBe(false);
+    }
+    expect(seedMarkupFor("flyers")).toBeNull();
+    expect(seedMarkupFor("postcards")).toBeNull();
   });
 
   it("defaults unknown category slugs to $49", () => {
@@ -374,6 +424,20 @@ describe("16pt business cards (live SinaLite snapshot)", () => {
   const aq = bySlug.get("business-cards-16pt-aq");
   const uv = bySlug.get("business-cards-16pt-uv");
 
+  it("seeds markup 2.5 on the 16pt products (SKUs 15 and 16)", () => {
+    expect(aq?.seedMarkup).toBe(2.5);
+    expect(uv?.seedMarkup).toBe(2.5);
+  });
+
+  it("seeds markup 2 on the 18pt products (SKUs 9 and 10)", () => {
+    expect(
+      bySlug.get("business-cards-18pt-matte-silk-lamination")?.seedMarkup
+    ).toBe(2);
+    expect(bySlug.get("business-cards-18pt-gloss-lamination")?.seedMarkup).toBe(
+      2
+    );
+  });
+
   function optionGroup(product: typeof aq, group: string) {
     return product?.data.optionGroups.find((entry) => entry.group === group);
   }
@@ -516,23 +580,39 @@ describe("runProductSeed (create-missing)", () => {
     expect(payload.db.commitTransaction).toHaveBeenCalledWith("tx-1");
     expect(payload.db.rollbackTransaction).not.toHaveBeenCalled();
 
-    // The seeded markup is applied on the create path: door hangers get 1.9,
-    // every other category keeps the global default (no `markup` key).
-    const doorHangerIds = new Set(["69", "70", "71", "72"]);
+    // The seeded markup is applied on the create path: business cards get 2.5
+    // (18pt: 2), door hangers get 1.9, every other category keeps the global
+    // default (no `markup` key).
     const productCreates = create.mock.calls
-      .map((call) => call[0])
+      .map(
+        (call) =>
+          call[0] as { collection: string; data: Record<string, unknown> }
+      )
       .filter((call) => call.collection === "products");
+    const doorHangerIds = new Set(["69", "70", "71", "72"]);
     const doorHangerCreates = productCreates.filter((call) =>
-      doorHangerIds.has(call.data.sinaLiteProductId)
+      doorHangerIds.has(String(call.data.sinaLiteProductId))
     );
     expect(doorHangerCreates).toHaveLength(4);
     for (const call of doorHangerCreates) {
       expect(call.data.markup).toBe(1.9);
     }
+    const businessCardCreates = productCreates.filter((call) =>
+      String(call.data.slug).startsWith("business-cards-")
+    );
+    expect(businessCardCreates).toHaveLength(6);
+    for (const call of businessCardCreates) {
+      const is18pt = String(call.data.slug).includes("-18pt-");
+      expect(call.data.markup).toBe(is18pt ? 2 : 2.5);
+    }
     for (const call of productCreates.filter(
-      (c) => !doorHangerIds.has(c.data.sinaLiteProductId)
+      (entry) =>
+        !(
+          businessCardCreates.includes(entry) ||
+          doorHangerCreates.includes(entry)
+        )
     )) {
-      expect(call.data.markup).toBeUndefined();
+      expect("markup" in call.data).toBe(false);
     }
   });
 
@@ -573,8 +653,14 @@ describe("runProductSeed (create-missing)", () => {
     expect(stats.categoriesUpdated).toBe(1);
   });
 
-  it("applies seeded door-hanger markup on upsert only when the product has none", async () => {
-    const run = async (existingMarkup: number | null) => {
+  it("applies seeded markup on upsert only when the product has none", async () => {
+    const run = async (
+      existingMarkup: number | null,
+      { category, slug }: { category: string; slug: string } = {
+        category: "door-hangers",
+        slug: "door-hangers-14pt-aq",
+      }
+    ) => {
       const update = vi.fn(
         async ({ data }: { data: Record<string, unknown> }) => ({
           ...data,
@@ -584,11 +670,11 @@ describe("runProductSeed (create-missing)", () => {
         find: async ({ collection }: { collection: string }) => ({
           docs:
             collection === "product-categories"
-              ? [{ id: 11, slug: "door-hangers" }]
+              ? [{ id: 11, slug: category }]
               : [
                   {
                     id: 21,
-                    slug: "door-hangers-14pt-aq",
+                    slug,
                     markup: existingMarkup,
                   },
                 ],
@@ -619,6 +705,25 @@ describe("runProductSeed (create-missing)", () => {
     // An operator already set a markup → the seed leaves it untouched.
     const withOperatorMarkup = await run(2);
     expect(withOperatorMarkup.data.markup).toBeUndefined();
+
+    // Business cards: 2.5 for 14pt/16pt, 2 for the 18pt override.
+    expect(
+      await run(null, {
+        category: "business-cards",
+        slug: "business-cards-14pt-aq",
+      })
+    ).toMatchObject({ data: { markup: 2.5 } });
+    expect(
+      await run(null, {
+        category: "business-cards",
+        slug: "business-cards-18pt-gloss-lamination",
+      })
+    ).toMatchObject({ data: { markup: 2 } });
+    const with18ptOperatorMarkup = await run(3, {
+      category: "business-cards",
+      slug: "business-cards-18pt-gloss-lamination",
+    });
+    expect(with18ptOperatorMarkup.data.markup).toBeUndefined();
   });
 
   it("rolls back the transaction when a create fails partway", async () => {
