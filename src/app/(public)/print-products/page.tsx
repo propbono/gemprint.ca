@@ -1,8 +1,10 @@
 import { JsonLd } from "@/components/json-ld";
 import { PrintProductsPage } from "@/components/print-products/print-products-page";
+import { firstQueryValue } from "@/lib/query-params";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import { unstable_noStore } from "next/cache";
+import { redirect } from "next/navigation";
 
 export async function generateMetadata() {
   const pageTitle = "Print products | Gemprint Toronto";
@@ -40,15 +42,14 @@ export async function generateMetadata() {
 }
 
 /**
- * Print products index (rebuild kit v3): live catalogue categories with real
- * format counts and `fromPrice`, the header's pill search (`?q=…`) filtering
- * server-side, and ItemList/Breadcrumb JSON-LD.
+ * Print products index (rebuild kit v3): the pure browse page — live catalogue
+ * categories with real format counts and `fromPrice`, plus ItemList/Breadcrumb
+ * JSON-LD. Search lives on `/search`; an old `/print-products?q=…` link is
+ * redirected there (query preserved).
  */
-async function StorefrontPrintProducts({ q }: { q?: string }) {
+async function StorefrontPrintProducts() {
   unstable_noStore();
   const catalog = await getStorefrontCatalog();
-  const searchTerm = (q ?? "").trim();
-  const query = searchTerm.toLowerCase();
 
   const baseUrl = "https://gemprint.ca";
   const BREADCRUMB_LD_SCHEMA = {
@@ -81,11 +82,7 @@ async function StorefrontPrintProducts({ q }: { q?: string }) {
 
   return (
     <>
-      <PrintProductsPage
-        categories={catalog}
-        query={query}
-        searchTerm={searchTerm}
-      />
+      <PrintProductsPage categories={catalog} />
       <JsonLd id="schema-breadcrumb" data={BREADCRUMB_LD_SCHEMA} />
       {catalog.length > 0 && (
         <JsonLd id="schema-categories" data={CATEGORY_LIST_LD_SCHEMA} />
@@ -97,8 +94,12 @@ async function StorefrontPrintProducts({ q }: { q?: string }) {
 export default async function PrintProducts({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string | string[] }>;
 }) {
-  const { q } = await searchParams;
-  return await StorefrontPrintProducts({ q });
+  const params = await searchParams;
+  // Safe duplicate-param parse (`?q=a&q=b` → first value) — never `.trim()` an
+  // array. Old search links land here; send them to the `/search` results page.
+  const q = firstQueryValue(params.q).trim();
+  if (q) redirect(`/search?q=${encodeURIComponent(q)}`);
+  return await StorefrontPrintProducts();
 }

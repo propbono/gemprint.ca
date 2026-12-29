@@ -7,14 +7,17 @@ import { LuMail, LuMessageSquare, LuPhone, LuTruck } from "react-icons/lu";
 import { AccountMenu } from "./account-menu";
 import { RebuildCartLink } from "./cart-link";
 import { CategoryNav } from "./category-nav";
+import { MobileHeaderSearch } from "./mobile-header-search";
 import { MobileMenu } from "./mobile-menu";
 import { SearchForm } from "./search-form";
 import type { HeaderAccount, RebuildHeaderProps } from "./types";
 
 /**
  * The site header: ink announcement bar (scrolls away) → sticky white header
- * (h-16 main row + h-12 category row) with pill search, "Request quote",
- * account dropdown and a ghost cart with an ink count badge.
+ * (h-16 main row + mobile search row + h-12 category row) with pill search,
+ * "Request quote", account dropdown and a ghost cart with an ink count badge.
+ * Search is visible at every width: the pill on md+, a compact row below it on
+ * phones and the same combobox inside the mobile drawer.
  */
 export const RebuildHeader = async ({
   categories,
@@ -85,7 +88,7 @@ export const RebuildHeader = async ({
               className="h-7 w-auto sm:h-8"
             />
           </Link>
-          <SearchForm className="hidden md:block" />
+          <SearchForm categories={categories} className="hidden md:block" />
           <div className="ml-auto flex items-center gap-1">
             <Link
               href="/contact-us"
@@ -98,6 +101,7 @@ export const RebuildHeader = async ({
             <RebuildCartLink />
           </div>
         </div>
+        <MobileHeaderSearch categories={categories} />
         <CategoryNav categories={categories} />
       </div>
     </>

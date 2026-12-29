@@ -9,6 +9,7 @@ import {
   buildContactSubmitProps,
   buildOrderPlacedProps,
   buildPriceQuotedProps,
+  buildSearchSelectProps,
   buildStartOrderClickedProps,
 } from "./analytics";
 
@@ -24,6 +25,7 @@ describe("FUNNEL_EVENTS", () => {
       orderPlaced: "order_placed",
       checkoutFailed: "checkout_failed",
       contactSubmit: "contact_submit",
+      searchSelect: "search_select",
     });
   });
 });
@@ -218,5 +220,28 @@ describe("buildContactSubmitProps", () => {
     expect(
       buildContactSubmitProps({ referralSource: "", inquiryType: undefined })
     ).toEqual({});
+  });
+});
+
+describe("buildSearchSelectProps", () => {
+  it("carries the query length, result type and slug, omitting a null slug", () => {
+    expect(
+      buildSearchSelectProps({
+        queryLength: 5,
+        resultType: "product",
+        resultSlug: "business-cards-16pt-aq",
+      })
+    ).toEqual({
+      query_length: 5,
+      result_type: "product",
+      result_slug: "business-cards-16pt-aq",
+    });
+    const seeAll = buildSearchSelectProps({
+      queryLength: 5,
+      resultType: "see_all",
+      resultSlug: null,
+    });
+    expect(seeAll).toEqual({ query_length: 5, result_type: "see_all" });
+    expect(seeAll).not.toHaveProperty("result_slug");
   });
 });

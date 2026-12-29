@@ -1,6 +1,7 @@
 import { ResetPasswordForm } from "@/components/account/reset-password-form";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
+import { firstQueryValue } from "@/lib/query-params";
 import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
@@ -16,9 +17,14 @@ export function generateMetadata(): Metadata {
 export default async function ResetPasswordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string; email?: string }>;
+  searchParams: Promise<{
+    token?: string | string[];
+    email?: string | string[];
+  }>;
 }) {
-  const { token, email } = await searchParams;
+  const params = await searchParams;
+  const token = firstQueryValue(params.token);
+  const email = firstQueryValue(params.email);
 
   return (
     <Container>

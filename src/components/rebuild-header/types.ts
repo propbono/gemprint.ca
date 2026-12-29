@@ -10,6 +10,7 @@ export type RebuildHeaderProduct = {
 export type RebuildHeaderCategory = {
   slug: string;
   name: string;
+  description: string | null;
   image: string | null;
   fromPrice: number | null;
   blurb: string | null;

@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import type { CatalogCategory } from "@/lib/catalog";
+import { formatCount, fromPriceLabel } from "@/lib/catalog-display";
 import Link from "next/link";
 import {
   LuArrowRight,
@@ -16,43 +17,18 @@ import {
  * "A little help choosing?" band.
  *
  * Every category, count and price comes from the live catalogue; only the
- * editorial copy and photography come from the kit. When a search query is
- * present (the header's pill search submits `/print-products?q=…`) the grid is
- * filtered server-side and a results line with a clear link is shown.
+ * editorial copy and photography come from the kit. This is a pure browse page:
+ * catalogue search lives on `/search` (Old `/print-products?q=…` links redirect
+ * there).
  */
-
-function formatFromPrice(price: number | null): string {
-  return price == null
-    ? "Price on request"
-    : `from $${price.toLocaleString("en-CA")}`;
-}
-
-function formatCount(count: number): string {
-  return `${count} ${count === 1 ? "format" : "formats"}`;
-}
 
 export type PrintProductsPageProps = {
   categories: CatalogCategory[];
-  query: string;
-  /** The raw `q` search param (for the "Showing results for …" line). */
-  searchTerm?: string;
 };
 
-export function PrintProductsPage({
-  categories,
-  query,
-  searchTerm,
-}: PrintProductsPageProps) {
+export function PrintProductsPage({ categories }: PrintProductsPageProps) {
   const [featured, ...otherCategories] = categories;
   const popularSlug = categories[0]?.slug ?? null;
-  const filtered = query
-    ? categories.filter(
-        (category) =>
-          category.name.toLowerCase().includes(query) ||
-          (category.description ?? "").toLowerCase().includes(query) ||
-          (category.blurb ?? "").toLowerCase().includes(query)
-      )
-    : categories;
 
   return (
     <>
@@ -122,8 +98,8 @@ export function PrintProductsPage({
                 </span>
                 <span className="text-sm text-background/80">
                   {featured.products.length > 0
-                    ? `${formatCount(featured.products.length)} · ${formatFromPrice(featured.fromPrice)}`
-                    : formatFromPrice(featured.fromPrice)}
+                    ? `${formatCount(featured.products.length)} · ${fromPriceLabel(featured.fromPrice)}`
+                    : fromPriceLabel(featured.fromPrice)}
                 </span>
               </span>
               <span
@@ -159,85 +135,59 @@ export function PrintProductsPage({
             </p>
           </div>
 
-          {query ? (
-            <p className="text-sm text-muted-foreground">
-              Showing results for &ldquo;{searchTerm ?? query}&rdquo; —{" "}
-              <Link
-                href="/print-products"
-                className="underline decoration-primary decoration-2 underline-offset-4"
-              >
-                clear search
-              </Link>
-            </p>
-          ) : null}
-
-          {filtered.length > 0 ? (
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filtered.map((category) => (
-                <li key={category.slug}>
-                  <Link
-                    href={`/print-products/${category.slug}`}
-                    className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-                  >
-                    <div className="relative aspect-[4/3] overflow-hidden bg-background">
-                      {category.image ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={category.image}
-                          alt={`${category.name} print examples`}
-                          width={1152}
-                          height={864}
-                          loading="lazy"
-                          decoding="async"
-                          className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-                        />
-                      ) : null}
-                      {category.slug === popularSlug && !query ? (
-                        <span className="absolute left-3 top-3 rounded-full bg-background/95 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider">
-                          Popular
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="flex flex-1 flex-col gap-3 p-5">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex flex-col gap-1">
-                          <h3 className="text-lg font-bold leading-snug">
-                            {category.name}
-                          </h3>
-                          <p className="text-sm text-muted-foreground">
-                            {formatCount(category.products.length)} to explore
-                          </p>
-                        </div>
-                        <LuArrowUpRight
-                          className="mt-1 size-5 shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-                          aria-hidden="true"
-                        />
-                      </div>
-                      <span className="mt-auto flex items-center gap-2 pt-2 text-sm font-medium underline decoration-primary decoration-2 underline-offset-4">
-                        View {category.name.toLowerCase()}{" "}
-                        <LuArrowRight
-                          className="size-4 transition-transform group-hover:translate-x-1"
-                          aria-hidden="true"
-                        />
-                      </span>
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="rounded-xl border bg-card p-8 text-center">
-              <p className="text-muted-foreground">
-                No products match &ldquo;{searchTerm ?? query}&rdquo;.{" "}
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {categories.map((category) => (
+              <li key={category.slug}>
                 <Link
-                  href="/print-products"
-                  className="font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
+                  href={`/print-products/${category.slug}`}
+                  className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                 >
-                  Browse all products
+                  <div className="relative aspect-[4/3] overflow-hidden bg-background">
+                    {category.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={category.image}
+                        alt={`${category.name} print examples`}
+                        width={1152}
+                        height={864}
+                        loading="lazy"
+                        decoding="async"
+                        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                      />
+                    ) : null}
+                    {category.slug === popularSlug ? (
+                      <span className="absolute left-3 top-3 rounded-full bg-background/95 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider">
+                        Popular
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-1 flex-col gap-3 p-5">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex flex-col gap-1">
+                        <h3 className="text-lg font-bold leading-snug">
+                          {category.name}
+                        </h3>
+                        <p className="text-sm text-muted-foreground">
+                          {formatCount(category.products.length)} to explore
+                        </p>
+                      </div>
+                      <LuArrowUpRight
+                        className="mt-1 size-5 shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <span className="mt-auto flex items-center gap-2 pt-2 text-sm font-medium underline decoration-primary decoration-2 underline-offset-4">
+                      View {category.name.toLowerCase()}{" "}
+                      <LuArrowRight
+                        className="size-4 transition-transform group-hover:translate-x-1"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </div>
                 </Link>
-              </p>
-            </div>
-          )}
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
