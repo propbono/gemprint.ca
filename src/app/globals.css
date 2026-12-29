@@ -128,3 +128,10 @@
 .category-nav-group[data-dismissed="true"] .category-nav-chevron {
   transform: none;
 }
+
+@layer utilities {
+  .font-medium:not(.font-mono) {
+    font-family: var(--font-ubuntu-medium, var(--font-ubuntu)),
+      var(--font-ubuntu), ui-sans-serif, system-ui, sans-serif;
+  }
+}

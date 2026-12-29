@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { TESTIMONIALS } from "@/utils/constants";
 import { StorefrontLink } from "@/components/storefront-link";
+import { responsiveImage } from "@/lib/responsive-image";
 import {
   LuArrowRight,
   LuCheck,
@@ -103,6 +104,11 @@ export function AboutPage() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/images/products/business-cards-flatlay.webp"
+              srcSet={
+                responsiveImage("/images/products/business-cards-flatlay.webp")
+                  .srcSet
+              }
+              sizes="(min-width: 1024px) 360px, 58vw"
               alt="Printed business cards arranged to show their front and back designs"
               width={1024}
               height={1280}
@@ -115,6 +121,12 @@ export function AboutPage() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/products/business-cards-detail.webp"
+                srcSet={
+                  responsiveImage(
+                    "/images/products/business-cards-detail.webp"
+                  ).srcSet
+                }
+                sizes="(min-width: 1024px) 260px, 42vw"
                 alt="Close-up detail of a thick, finished business card"
                 width={1024}
                 height={1024}

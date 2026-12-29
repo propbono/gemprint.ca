@@ -43,6 +43,7 @@ import {
 } from "@/lib/checkout";
 import { checkoutAddressSchema } from "@/lib/checkout-schemas";
 import { formatDesignFee } from "@/lib/design-service";
+import { responsiveImage } from "@/lib/responsive-image";
 import { roundMoney } from "@/lib/money";
 import {
   joinPaymentMethods,
@@ -1284,6 +1285,8 @@ export function CheckoutForm({
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={line.image}
+                        srcSet={responsiveImage(line.image).srcSet}
+                        sizes="56px"
                         alt=""
                         className="absolute inset-0 h-full w-full object-cover"
                       />
