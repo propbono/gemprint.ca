@@ -1,4 +1,5 @@
 import type { CollectionConfig, Condition } from "payload";
+import { ORDER_SIDEBAR_COLLAPSIBLE_STYLE } from "../components/admin/sidebar-section-style";
 import { validateTrackingUrl } from "../lib/tracking";
 import {
   customerOrdersWhere,
@@ -43,9 +44,10 @@ import { orderWaveEndpoints } from "../payload/order-wave-endpoints";
  * independently of the JOB axis — an order can be in production while its
  * invoice is still unpaid.
  *
- * ADMIN CREATE vs EDIT: the create form shows intake plus the sidebar Pricing
- * section (so the operator can set an order-level discount and shipping at
- * create); later-stage sections — Status & system, Payment and Invoice (Wave)
+ * ADMIN CREATE vs EDIT: the create form shows intake plus the sidebar
+ * Discount & shipping section (so the operator can set an order-level discount
+ * and shipping price at create); later-stage sections — Status & system,
+ * Payment and Invoice (Wave)
  * — are hidden on create via `admin.condition` (operation !== "create") and
  * shown on
  * update. All required fields inside those hidden sections have defaults, and
@@ -533,15 +535,7 @@ export const Orders: CollectionConfig = {
     },
     {
       type: "collapsible",
-      label: "Pricing",
-      admin: {
-        // Operators set the order-level discount and the manual shipping price
-        // in the right-hand sidebar, next to the action panels. A top-level
-        // collapsible is the only way Payload moves nested fields (the
-        // `totals` group and the discount inputs) into the sidebar while
-        // keeping their data paths unchanged.
-        position: "sidebar",
-      },
+      label: "Totals",
       fields: [
         {
           name: "totals",
@@ -582,8 +576,9 @@ export const Orders: CollectionConfig = {
               type: "number",
               min: 0,
               admin: {
+                readOnly: true,
                 description:
-                  "Operator-entered shipping (0 when blank). Subtotal/discount/tax/total recompute around it on save.",
+                  "Read-only here: enter the shipping price in the sidebar Discount & shipping section. Subtotal/discount/tax/total recompute around it on save.",
               },
             },
             {
@@ -596,6 +591,35 @@ export const Orders: CollectionConfig = {
               },
             },
           ],
+        },
+      ],
+    },
+    {
+      type: "collapsible",
+      label: "Discount & shipping",
+      admin: {
+        // Only the operator-editable pricing inputs live in the right-hand
+        // sidebar: a top-level sidebar collapsible is the native Payload way
+        // to move the top-level discount fields there, while the editable
+        // shipping input is a custom `ui` field bound to `totals.shipping`
+        // (the computed Totals group stays read-only in the main column).
+        position: "sidebar",
+        style: ORDER_SIDEBAR_COLLAPSIBLE_STYLE,
+      },
+      fields: [
+        {
+          // `totals.shipping` is nested in the main-column Totals group, so
+          // this sidebar `ui` field renders the single editable number input
+          // bound to that exact form path via `useField`.
+          name: "sidebarShippingPrice",
+          type: "ui",
+          label: "Shipping price",
+          admin: {
+            components: {
+              Field:
+                "@/components/admin/sidebar-shipping-field#SidebarShippingField",
+            },
+          },
         },
         {
           name: "discountType",

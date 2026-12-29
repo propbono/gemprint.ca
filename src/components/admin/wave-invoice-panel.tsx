@@ -8,6 +8,7 @@ import {
   useForm,
 } from "@payloadcms/ui";
 import { useCallback, useState } from "react";
+import { OrderSidebarPanel } from "./sidebar-section";
 import { INVOICE_CLAIM_SENTINEL } from "@/lib/wave/sentinels";
 
 /**
@@ -256,16 +257,7 @@ export function WaveInvoicePanel() {
   );
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: "12px",
-        padding: "16px",
-        border: "1px solid var(--theme-elevation-150, #e2e8f0)",
-        borderRadius: "8px",
-      }}
-    >
+    <OrderSidebarPanel>
       <div style={{ fontSize: "14px", lineHeight: 1.5 }}>
         <WaveStatusText data={data} />
       </div>
@@ -286,6 +278,6 @@ export function WaveInvoicePanel() {
           onAction={post}
         />
       </div>
-    </div>
+    </OrderSidebarPanel>
   );
 }

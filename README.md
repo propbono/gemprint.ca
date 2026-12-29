@@ -330,22 +330,29 @@ optional `trackingUrl`, shown to the customer once the order ships),
 **Items & artwork** (the catalogue cascade described below), **Status & system**
 (`jobStatus`, read-only `statusBeforeHold` / `createdBy`), **Payment** (provider,
 status, read-only reference/gross/fee/`paidAt`, and the read-only Interac
-confirmation flag `operatorPaymentConfirmed`), and **Invoice
+confirmation flag `operatorPaymentConfirmed`), **Totals** (the read-only
+`totals.subtotal` / `discount` / `tax` / `shipping` / `total` values in the
+normal main-column flow), and **Invoice
 (Wave)** (the read-only Wave link/status fields, including `invoiceStatus`).
 The Payload **sidebar** carries the action panels on update — **Job
 status** (`OrderStatusPanel`), **Wave invoice** (`WaveInvoicePanel`, with
 Create Wave invoice / Record payment on Wave / Refresh status, the Release
 Wave invoice claim escape hatch shown while a claim is pending, and the invoice
 PDF link), **Emails** (see "Order emails") and **Payment attempts** (see
-"Payments") — plus the **Pricing** collapsible on create and edit (read-only
-`totals.subtotal` / `discount` / `tax` / `total`, the operator-editable
-`totals.shipping`, and the order-level `discountType` / `discountValue` /
-`discountReason` inputs). Every existing field is kept addressable — no field
-was renamed or dropped.
+"Payments") — plus the **Discount & shipping** collapsible on create and edit:
+the single editable shipping price input (`SidebarShippingField`, a sidebar
+`ui` field bound to `totals.shipping` via `useField`, since `totals.shipping`
+is nested in the main-column Totals group) and the order-level `discountType` /
+`discountValue` / `discountReason` inputs. Every existing field is kept
+addressable — no field was renamed or dropped. All sidebar sections (the four
+custom panels plus the **Discount & shipping** collapsible) share the same
+vertical gap via `ORDER_SIDEBAR_SECTION_GAP`
+(`src/components/admin/sidebar-section-style.ts`), so they are visually
+separated instead of sitting flush.
 
-**Create vs edit.** On create the form shows intake plus the **Pricing** sidebar
+**Create vs edit.** On create the form shows intake plus the **Discount & shipping** sidebar
 section — `orderNumber`, `channel`, `client`, addresses, `notes`, `items`, and
-in the sidebar the operator-editable `shipping` + order-level discount fields —
+in the sidebar the operator-editable shipping price + order-level discount fields —
 so an operator can set a discount (and shipping) while creating a manual order.
 The later-stage sections (**Shipping & tracking**, **Status & system**, **Payment**,
 **Invoice (Wave)**, plus the sidebar panels) are wrapped in
@@ -362,7 +369,10 @@ validation for fields inside a hidden section.
 `invoiceStatus`, all Wave invoice/payment/sync fields, `paymentReference`,
 `paymentGross`, `paymentFee`, `paidAt`, derived `totals.subtotal` / `discount` /
 `tax` / `total`, `statusBeforeHold`, `createdBy`, and the per-item
-`sinaLiteOrderId` / `sinaLiteStatus`. `preserveReadOnlyOrderFields`
+`sinaLiteOrderId` / `sinaLiteStatus`. The main-column `totals.shipping`
+value is also `admin.readOnly` — the operator edits shipping through the
+sidebar **Discount & shipping** shipping input — so it is deliberately not
+in `preserveReadOnlyOrderFields`. `preserveReadOnlyOrderFields`
 (`src/payload/order-items-pricing.ts`) restores any missing/cleared value from
 its preserved read-only field list on update, so an admin save never wipes that
 Wave/payment/system data. The operator-editable discount inputs
@@ -444,7 +454,7 @@ user on the local-API request) are skipped so storefront checkout behaviour is
 unchanged.
 
 **Order-level discount (operator/admin only).** Manual orders carry three
-operator-editable fields in the **Pricing** sidebar section — `discountType`
+operator-editable fields in the **Discount & shipping** sidebar section — `discountType`
 (`none` | `amount` | `percent`, default `none`), `discountValue` (number ≥ 0:
 a CAD amount or a percent 0–100) and `discountReason` (optional operator note,
 shown in admin only) — plus the computed read-only `totals.discount`. All three

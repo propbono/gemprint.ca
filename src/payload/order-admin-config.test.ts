@@ -95,28 +95,35 @@ describe("orders admin create vs edit visibility", () => {
     expect(fieldByName("channel").admin?.condition).toBeUndefined();
   });
 
-  it("keeps the Pricing sidebar section visible on create so the operator can set a discount", () => {
-    const section = collapsibleByLabel("Pricing");
+  it("keeps the Discount & shipping sidebar section visible on create so the operator can set a discount", () => {
+    const section = collapsibleByLabel("Discount & shipping");
     expect(section.admin?.position).toBe("sidebar");
     expect(section.admin?.condition).toBeUndefined();
     expect(fieldByName("discountType").defaultValue).toBe("none");
   });
 
-  it("places the discount inputs and shipping in a sidebar top-level field, not the main column", () => {
-    const pricingInputs = [
-      "discountType",
-      "discountValue",
-      "discountReason",
-      "shipping",
-    ];
+  it("places the discount inputs in the sidebar and the editable shipping input in the sidebar, not the main column", () => {
+    const discountInputs = ["discountType", "discountValue", "discountReason"];
     const sidebarNames = sidebarFields.flatMap(descendantNames);
-    for (const name of pricingInputs) {
+    for (const name of discountInputs) {
       expect(sidebarNames).toContain(name);
     }
     const mainColumnNames = mainColumnFields.flatMap(descendantNames);
-    for (const name of pricingInputs) {
+    for (const name of discountInputs) {
       expect(mainColumnNames).not.toContain(name);
     }
+
+    // The editable shipping input is a sidebar `ui` field bound to
+    // `totals.shipping` via the custom component; the main-column
+    // `totals.shipping` field is the read-only display.
+    const sidebarShipping = sidebarFields
+      .flatMap((field) => walk([field]))
+      .find((field) => field.name === "sidebarShippingPrice");
+    expect(sidebarShipping?.type).toBe("ui");
+    expect(sidebarShipping?.admin?.components?.Field).toBe(
+      "@/components/admin/sidebar-shipping-field#SidebarShippingField"
+    );
+    expect(fieldByName("shipping").admin?.readOnly).toBe(true);
   });
 
   it("gives every required field in a hidden section a default", () => {
@@ -178,11 +185,10 @@ describe("orders admin read-only system fields", () => {
     }
   });
 
-  it("marks derived totals read-only but keeps shipping operator-editable", () => {
-    for (const name of ["subtotal", "discount", "tax", "total"]) {
+  it("marks the main-column totals view read-only, including the computed shipping display", () => {
+    for (const name of ["subtotal", "discount", "tax", "shipping", "total"]) {
       expect(fieldByName(name).admin?.readOnly).toBe(true);
     }
-    expect(fieldByName("shipping").admin?.readOnly).not.toBe(true);
   });
 
   it("keeps payment rail/status and intake fields editable", () => {
