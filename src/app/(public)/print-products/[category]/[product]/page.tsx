@@ -185,7 +185,7 @@ function breadcrumbLd(args: {
 
 export async function generateMetadata({ params }: { params: Params }) {
   const { category, product: slug } = await params;
-  const product = await getActiveProductBySlug(slug);
+  const product = await getActiveProductBySlug(slug, true);
   if (!product || categoryOf(product)?.slug !== category) notFound();
 
   const title = `${product.name} — Printing in Toronto`;
@@ -247,11 +247,11 @@ function fromPriceForProduct(
 export default async function ProductPage({ params }: { params: Params }) {
   const { category, product: slug } = await params;
 
-  const product = await getActiveProductBySlug(slug);
+  const product = await getActiveProductBySlug(slug, true);
   if (!product || categoryOf(product)?.slug !== category) notFound();
 
   const [pricing, catalog] = await Promise.all([
-    getPricing(),
+    getPricing(true),
     getStorefrontCatalog(),
   ]);
   const defaultMarkup = pricing?.defaultMarkup ?? DEFAULT_MARKUP;

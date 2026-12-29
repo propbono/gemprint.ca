@@ -23,7 +23,7 @@ import config from "../../payload.config";
  */
 
 export const getActiveProductBySlug = cache(
-  async (slug: string): Promise<Product | null> => {
+  async (slug: string, strict = false): Promise<Product | null> => {
     try {
       const payload = await getPayload({ config });
       const result = await payload.find({
@@ -40,6 +40,7 @@ export const getActiveProductBySlug = cache(
         { operation: "getActiveProductBySlug", collection: "products", slug },
         error
       );
+      degradeOrRethrow(error, strict);
       return null;
     }
   }
