@@ -754,6 +754,13 @@ deleted.
   files actually contain. `scroll-behavior: smooth` is scoped to `html` (not
   `*`) and falls back to `auto` under `prefers-reduced-motion: reduce`;
   `scroll-mt-36` still offsets anchored jumps.
+  **QuickQuote default price is server-rendered:** the home page computes the
+  default product/options/quantity price through the same
+  `src/lib/storefront-quote.ts` path as `POST /api/storefront/price` and passes
+  it to the widget, so the price is in the initial HTML with no hydration-time
+  fetch. Only option/quantity changes call the price endpoint (debounced); the
+  server-seeded default still emits `price_quoted` once after hydration so the
+  funnel event semantics are unchanged.
 - **Caching & session.** The `(public)` shell is cacheable
   (`export const revalidate = 300` in `src/app/(public)/layout.tsx`): the
   header no longer reads the session cookie during SSR. `HeaderAccountProvider`
@@ -1457,7 +1464,7 @@ names, emails, phones, addresses or artwork file names.
 
 | Event | Where | Properties |
 | --- | --- | --- |
-| `price_quoted` | Instant-price widget, once per settled quote (the quote fetch is debounced and a quote-signature guard prevents double counts) | `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `option_count`, `price`, `currency` |
+| `price_quoted` | Instant-price widget, once per settled quote (the quote fetch is debounced and a quote-signature guard prevents double counts; the server-rendered default quote emits once after hydration, and option/quantity changes emit when their fetch settles) | `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `option_count`, `price`, `currency` |
 | `start_order_clicked` | Instant-price widget "Start this order" link | `source` (`instant_price_widget`), `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `price` |
 | `add_to_cart` | Product configurator "Add to cart" | `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `line_price`, `currency`, `option_count` |
 | `artwork_uploaded` | Cart artwork upload (success or failure) | `ok`, `category` |

@@ -14,9 +14,11 @@ import {
   orderOptionGroups,
   quickQuoteImage,
   widgetDefaultOptionIds,
-  widgetDefaultOptions,
-  widgetDefaultQuantity,
 } from "@/lib/catalog";
+import {
+  type QuickQuoteInitialQuote,
+  quickQuoteDefaultSelection,
+} from "@/lib/quick-quote";
 import { responsiveImage } from "@/lib/responsive-image";
 import { priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
@@ -50,10 +52,39 @@ function findSizeGroup(optionGroups: CatalogProduct["optionGroups"]) {
   return nonQuantityGroups(optionGroups).find(isSizeGroup) ?? null;
 }
 
-function computeDefaults(product: CatalogProduct, categorySlug: string | null) {
+function computeDefaults(entry: QuickQuoteProduct): {
+  options: Record<string, number>;
+  quantity: number | null;
+} {
+  const { options, quantity } = quickQuoteDefaultSelection(entry);
+  return { options, quantity };
+}
+
+/** The ready state for a server-seeded initial quote when it matches the
+ * current selection; `null` when the selection needs a client fetch. */
+function seededPriceState(
+  initialQuote: QuickQuoteInitialQuote | null | undefined,
+  product: CatalogProduct | undefined,
+  optionIds: number[],
+  quantity: number | null
+): PriceState | null {
+  if (!initialQuote) return null;
+  if (!product) return null;
+  if (quantity == null) return null;
+  const optionKey = optionIds.join(",");
+  if (
+    initialQuote.productId !== product.id ||
+    initialQuote.quantity !== quantity ||
+    initialQuote.optionKey !== optionKey
+  ) {
+    return null;
+  }
   return {
-    options: widgetDefaultOptions(product, categorySlug),
-    quantity: widgetDefaultQuantity(product),
+    status: "ready",
+    price: initialQuote.price,
+    productId: product.id,
+    quantity,
+    optionKey,
   };
 }
 
@@ -98,11 +129,15 @@ async function fetchQuote(
 function usePriceQuote(
   product: CatalogProduct | undefined,
   optionIds: number[],
-  quantity: number | null
+  quantity: number | null,
+  initialQuote: QuickQuoteInitialQuote | null | undefined
 ): PriceState {
-  const [priceState, setPriceState] = useState<PriceState>({
-    status: "loading",
-  });
+  const [priceState, setPriceState] = useState<PriceState>(
+    () =>
+      seededPriceState(initialQuote, product, optionIds, quantity) ?? {
+        status: "loading",
+      }
+  );
 
   useEffect(() => {
     if (!product || quantity == null) {
@@ -113,6 +148,13 @@ function usePriceQuote(
         quantity: null,
         optionKey: "",
       });
+      return;
+    }
+    // The server already computed this selection's price: stay on it without
+    // a client round trip. Any other selection still fetches (debounced).
+    const seeded = seededPriceState(initialQuote, product, optionIds, quantity);
+    if (seeded) {
+      setPriceState(seeded);
       return;
     }
     setPriceState({ status: "loading" });
@@ -139,7 +181,7 @@ function usePriceQuote(
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [product, optionIds, quantity]);
+  }, [product, optionIds, quantity, initialQuote]);
 
   return priceState;
 }
@@ -433,16 +475,18 @@ function PriceFooter({
 
 export function QuickQuote({
   products,
+  initialQuote = null,
 }: {
   products: QuickQuoteProduct[];
+  initialQuote?: QuickQuoteInitialQuote | null;
 }) {
   const first = products[0];
   const [slug, setSlug] = useState(first?.slug ?? "");
   const [options, setOptions] = useState<Record<string, number>>(() =>
-    first ? computeDefaults(first.product, first.categorySlug).options : {}
+    first ? computeDefaults(first).options : {}
   );
   const [quantity, setQuantity] = useState<number | null>(() =>
-    first ? computeDefaults(first.product, first.categorySlug).quantity : null
+    first ? computeDefaults(first).quantity : null
   );
 
   const selected = products.find((entry) => entry.slug === slug) ?? first;
@@ -467,20 +511,22 @@ export function QuickQuote({
   );
 
   useEffect(() => {
-    if (!product) return;
-    const defaults = computeDefaults(product, selected?.categorySlug ?? null);
+    if (!selected) return;
+    const defaults = computeDefaults(selected);
     setOptions(defaults.options);
     setQuantity(defaults.quantity);
-  }, [product, selected?.categorySlug]);
+  }, [selected]);
 
-  const priceState = usePriceQuote(product, optionIds, quantity);
+  const priceState = usePriceQuote(product, optionIds, quantity, initialQuote);
 
   // One `price_quoted` event per settled quote: the price hook already debounces
   // fetches, and the signature guard makes sure re-renders (or an identical
-  // re-quote) never double-count a quote. A ready quote is only trusted when it
-  // was fetched for the current product, quantity and option selection (a
-  // product/quantity switch renders once with the previous quote still in
-  // state before the fetch effect flips to loading).
+  // re-quote) never double-count a quote. A server-seeded initial quote counts
+  // as the initial settled quote (same event, emitted once after hydration);
+  // option/quantity changes still emit when their fetch settles. A ready quote
+  // is only trusted when it was resolved for the current product, quantity and
+  // option selection (a product/quantity switch renders once with the previous
+  // quote still in state before the hook flips to loading).
   const optionKey = optionIds.join(",");
   const quoteIsCurrent =
     priceState.status === "ready" &&
