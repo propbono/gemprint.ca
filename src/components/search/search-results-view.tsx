@@ -26,9 +26,8 @@ import { LuArrowRight, LuArrowUpRight } from "react-icons/lu";
  *
  * Results are computed on the server (`search/page.tsx`) from the slim search
  * index; this component only renders them (plus the header-style combobox fed
- * by that same index). The first row of cards is above the fold, so its images
- * load eagerly — the first one at high priority — instead of lazy-loading the
- * route's LCP image.
+ * by that same index). Only the first result image loads eagerly at high
+ * priority as the route's LCP candidate; all later cards lazy-load.
  */
 export type SearchTab = "all" | "products" | "categories";
 

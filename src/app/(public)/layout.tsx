@@ -15,15 +15,23 @@ import "../globals.css";
 import { defaultMetadata } from "../metadata";
 
 // Preload only the two above-the-fold Ubuntu faces (400 body + 700 headings).
-// Ubuntu 500 is folded into the 400/700 pair to avoid a third high-priority
-// font preload, and Ubuntu Mono is not preloaded at all (`display: "swap"`
-// still loads it from CSS when used).
+// Ubuntu 500 and Ubuntu Mono are still loaded with `display: "swap"` but not
+// preloaded, so they stay off the high-priority critical path.
 const ubuntu = Ubuntu({
   weight: ["400", "700"],
   display: "swap",
   style: "normal",
   subsets: ["latin"],
   variable: "--font-ubuntu",
+});
+
+const ubuntuMedium = Ubuntu({
+  weight: "500",
+  display: "swap",
+  style: "normal",
+  subsets: ["latin"],
+  variable: "--font-ubuntu-medium",
+  preload: false,
 });
 
 const ubuntuMono = Ubuntu_Mono({
@@ -83,6 +91,7 @@ export default async function RootLayout({
           "layout-grid",
           ubuntu.className,
           ubuntu.variable,
+          ubuntuMedium.variable,
           ubuntuMono.variable
         )}
       >
