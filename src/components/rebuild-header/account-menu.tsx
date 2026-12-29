@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { LuChevronDown, LuUser } from "react-icons/lu";
+import { useHeaderAccount } from "./header-account";
 import type { HeaderAccount } from "./types";
 
 function accountLabel(account: HeaderAccount): string {
@@ -17,8 +18,18 @@ function accountLabel(account: HeaderAccount): string {
  * link; signed in it shows the customer's first name and links to the account
  * (orders, reorder and sign-out all live there or in this menu).
  */
-export function AccountMenu({ account = null }: { account?: HeaderAccount }) {
+export function AccountMenu({
+  account: accountOverride,
+}: {
+  /** Explicit account (tests); otherwise read from the header session context. */
+  account?: HeaderAccount;
+} = {}) {
   const router = useRouter();
+  const headerAccount = useHeaderAccount();
+  const account =
+    accountOverride !== undefined
+      ? accountOverride
+      : (headerAccount?.account ?? null);
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -43,6 +54,7 @@ export function AccountMenu({ account = null }: { account?: HeaderAccount }) {
     setSigningOut(true);
     try {
       await logoutCustomer();
+      headerAccount?.setSignedOut();
       setOpen(false);
       router.refresh();
     } catch {

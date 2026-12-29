@@ -114,6 +114,7 @@ function SearchProductCard({
   return (
     <Link
       href={href}
+      prefetch={false}
       className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-muted">
@@ -215,6 +216,7 @@ function CategoryResults({
               <li key={category.slug}>
                 <Link
                   href={href}
+                  prefetch={false}
                   className="group flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                 >
                   <div className="relative aspect-[4/3] overflow-hidden bg-background">

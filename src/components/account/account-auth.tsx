@@ -13,6 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useToast } from "@/components/ui/use-toast";
+import { notifyAccountChanged } from "@/lib/account-events";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -89,6 +90,9 @@ export function AccountAuth({ returnTo }: { returnTo: string }) {
       !returnTo.includes("\\")
         ? returnTo
         : "/account";
+    // Tell the header its client-side account state is stale (signing in on
+    // /account keeps the same pathname, so the provider would not refetch).
+    notifyAccountChanged();
     router.push(safePath);
     router.refresh();
   }
