@@ -314,8 +314,23 @@ function QuoteImage({
     categorySlug,
     image: product.image,
   });
+  const responsive = image ? responsiveImage(image) : null;
+  const imageSizes = "(min-width: 1024px) 340px, 300px";
   return (
     <div className="relative hidden p-5 md:block">
+      {/* The hero photo is desktop-only (`hidden md:block`): preload it only on
+          md+ so phones do not fetch a hidden image while their text LCP paints. */}
+      {image && responsive?.srcSet && (
+        <link
+          rel="preload"
+          as="image"
+          media="(min-width: 768px)"
+          href={image}
+          imageSrcSet={responsive.srcSet}
+          imageSizes={imageSizes}
+          fetchPriority="high"
+        />
+      )}
       <div className="relative aspect-square">
         <span
           aria-hidden="true"
@@ -339,12 +354,12 @@ function QuoteImage({
             <img
               key={product.slug}
               src={image}
-              srcSet={responsiveImage(image).srcSet}
-              sizes="(min-width: 1024px) 340px, 100vw"
+              srcSet={responsive?.srcSet}
+              sizes={imageSizes}
               alt={`${product.name} printed by Gemprint`}
               width={1024}
               height={1024}
-              fetchPriority="high"
+              loading="lazy"
               className="h-full w-full object-cover"
             />
           )}
@@ -395,6 +410,7 @@ function PriceFooter({
       <div className="flex flex-col gap-2 sm:items-end">
         <Link
           href={orderHref}
+          prefetch={false}
           onClick={onStartOrder}
           className="flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
         >

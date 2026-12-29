@@ -215,6 +215,7 @@ function CartLineItem({
   return (
     <li className="flex gap-5 py-6 first:pt-0" data-testid="cart-line">
       <Link
+        prefetch={false}
         href={line.productHref}
         className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-muted ring-1 ring-border sm:size-28"
       >
@@ -236,7 +237,11 @@ function CartLineItem({
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
             <h3 className="font-medium leading-snug">
-              <Link href={line.productHref} className="hover:text-primary">
+              <Link
+                prefetch={false}
+                href={line.productHref}
+                className="hover:text-primary"
+              >
                 {line.productName}
               </Link>
             </h3>
@@ -284,6 +289,7 @@ function CartLineItem({
           <QuantityPicker line={line} />
           <div className="flex items-center gap-1">
             <Link
+              prefetch={false}
               href={editHref(line)}
               className="flex items-center gap-1.5 px-2 py-1 text-sm text-muted-foreground hover:text-foreground"
             >
@@ -364,6 +370,7 @@ export function CartView({
           Configure a print product to see your live price and add it here.
         </p>
         <Link
+          prefetch={false}
           href="/print-products"
           className="mt-5 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
         >
@@ -405,6 +412,7 @@ export function CartView({
         </div>
 
         <Link
+          prefetch={false}
           href="/print-products"
           className="w-fit text-sm font-medium underline decoration-primary decoration-2 underline-offset-4"
         >
@@ -481,6 +489,7 @@ export function CartView({
             </>
           ) : (
             <Link
+              prefetch={false}
               href="/checkout"
               aria-label="Checkout"
               onClick={trackCheckoutStarted}

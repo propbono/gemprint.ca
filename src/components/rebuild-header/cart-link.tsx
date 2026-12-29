@@ -15,6 +15,7 @@ export function RebuildCartLink() {
   return (
     <Link
       href="/cart"
+      prefetch={false}
       aria-label={
         count > 0 ? `Cart, ${count} item${count === 1 ? "" : "s"}` : "Cart"
       }

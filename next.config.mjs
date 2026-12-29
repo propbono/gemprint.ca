@@ -193,4 +193,44 @@ const nextConfig = {
   skipTrailingSlashRedirect: true,
 };
 
-export default withPayload(nextConfig);
+/**
+ * `@payloadcms/next`'s `withPayload` unconditionally appends a `/:path*` rule
+ * with `Accept-CH: Sec-CH-Prefers-Color-Scheme`, `Vary: Sec-CH-Prefers-Color-Scheme`
+ * and `Critical-CH: Sec-CH-Prefers-Color-Scheme`. `Critical-CH` makes Chrome
+ * restart the first navigation once the hint is echoed, costing ~0.9 s of
+ * simulated mobile LCP/FCP on every route. The storefront theme is applied on
+ * the client, so the hint buys nothing; strip those headers from the wrapped
+ * config while keeping every other Payload/Next header rule intact.
+ */
+function withoutColorSchemeHint(config) {
+  const wrappedHeaders = config.headers;
+  return {
+    ...config,
+    headers: async () => {
+      const rules = wrappedHeaders ? await wrappedHeaders() : [];
+      return rules
+        .map((rule) => ({
+          ...rule,
+          headers: (rule.headers ?? []).filter((header) => {
+            const key = String(header.key).toLowerCase();
+            if (key === "accept-ch" || key === "critical-ch") return false;
+            if (
+              key === "vary" &&
+              String(header.value)
+                .split(",")
+                .some(
+                  (value) =>
+                    value.trim().toLowerCase() === "sec-ch-prefers-color-scheme"
+                )
+            ) {
+              return false;
+            }
+            return true;
+          }),
+        }))
+        .filter((rule) => rule.headers.length > 0);
+    },
+  };
+}
+
+export default withoutColorSchemeHint(withPayload(nextConfig));

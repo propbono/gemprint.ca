@@ -446,6 +446,7 @@ function CheckoutBlockedNotice({ empty }: { empty: boolean }) {
           Add a print product before checking out.
         </p>
         <Link
+          prefetch={false}
           href="/print-products"
           className="mt-5 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
         >
@@ -468,6 +469,7 @@ function CheckoutBlockedNotice({ empty }: { empty: boolean }) {
         we&apos;ll show you how to email it after ordering.
       </p>
       <Link
+        prefetch={false}
         href="/cart"
         className="mt-6 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
       >

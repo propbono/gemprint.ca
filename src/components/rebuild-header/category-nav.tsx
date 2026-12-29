@@ -126,6 +126,7 @@ export function CategoryNav({
               <Link
                 key={link.href}
                 href={link.href}
+                prefetch={false}
                 className="rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
               >
                 {link.title}
@@ -225,6 +226,7 @@ export function CategoryNav({
                         }
                       }}
                       href={`/print-products/${category.slug}`}
+                      prefetch={false}
                       aria-haspopup="true"
                       aria-expanded={isOpen}
                       aria-controls={panelId}
@@ -290,6 +292,7 @@ export function CategoryNav({
             <Link
               key={link.href}
               href={link.href}
+              prefetch={false}
               onMouseEnter={() => {
                 cancelClose();
                 setMegaOpen(false);

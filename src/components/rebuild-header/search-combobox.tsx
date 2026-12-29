@@ -215,6 +215,7 @@ function SearchDropdown<
               role="option"
               aria-selected={index === activeIndex}
               href={rowHref(row)}
+              prefetch={false}
               onMouseEnter={() => onActive(index)}
               onClick={(event) => {
                 const modified =
@@ -245,6 +246,7 @@ function SearchDropdown<
             role="option"
             aria-selected={seeAllIndex === activeIndex}
             href={seeAllHref}
+            prefetch={false}
             onMouseEnter={() => onActive(seeAllIndex)}
             onClick={(event) => {
               const modified =

@@ -58,12 +58,14 @@ export function HomeHero({ catalog }: { catalog: CatalogCategory[] }) {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
                 href="/print-products"
+                prefetch={false}
                 className="flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
               >
                 Shop all products
               </Link>
               <Link
                 href="/contact-us"
+                prefetch={false}
                 className="flex h-12 items-center px-4 text-base font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
               >
                 No design yet? We&apos;ll make it

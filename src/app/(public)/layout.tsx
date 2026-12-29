@@ -14,8 +14,12 @@ import type { ReactNode } from "react";
 import "../globals.css";
 import { defaultMetadata } from "../metadata";
 
+// Preload only the two above-the-fold Ubuntu faces (400 body + 700 headings).
+// Ubuntu 500 is folded into the 400/700 pair to avoid a third high-priority
+// font preload, and Ubuntu Mono is not preloaded at all (`display: "swap"`
+// still loads it from CSS when used).
 const ubuntu = Ubuntu({
-  weight: ["400", "500", "700"],
+  weight: ["400", "700"],
   display: "swap",
   style: "normal",
   subsets: ["latin"],
@@ -28,6 +32,7 @@ const ubuntuMono = Ubuntu_Mono({
   style: "normal",
   subsets: ["latin"],
   variable: "--font-ubuntu-mono",
+  preload: false,
 });
 
 export const metadata: Metadata = defaultMetadata;

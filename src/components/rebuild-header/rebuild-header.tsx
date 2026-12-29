@@ -68,7 +68,12 @@ export const RebuildHeader = ({
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
           <MobileMenu categories={categories} className="lg:hidden" />
-          <Link href="/" aria-label="Gemprint" className="shrink-0">
+          <Link
+            href="/"
+            aria-label="Gemprint"
+            prefetch={false}
+            className="shrink-0"
+          >
             <Image
               alt="Logo of Gemprint - experts in print"
               src="/images/gemprint-logo.svg"
@@ -83,6 +88,7 @@ export const RebuildHeader = ({
           <div className="ml-auto flex items-center gap-1">
             <Link
               href="/contact-us"
+              prefetch={false}
               className="hidden h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-foreground hover:bg-muted lg:inline-flex"
             >
               <LuMessageSquare className="size-4" aria-hidden="true" />

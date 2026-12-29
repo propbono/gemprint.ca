@@ -706,14 +706,27 @@ deleted.
   instead of crashing. Choosing a typeahead row emits `search_select` (see
   "Storefront conversion funnel analytics").
 - **Responsive card images.** `scripts/optimize-images.mjs`
-  (`npm run optimize:images`, idempotent) writes `-400.webp` / `-800.webp`
-  variants next to every master under `public/images/products/` and
-  `public/images/categories/`; card, menu, gallery and typeahead `<img>` tags
-  get their `srcSet`/`sizes` from `responsiveImage()` in
+  (`npm run optimize:images`, idempotent) writes `-160` / `-240` / `-400` /
+  `-600` / `-800.webp` variants next to every master under
+  `public/images/products/` and `public/images/categories/`; card, menu,
+  category hero, product gallery/detail, search and typeahead `<img>` tags get
+  their `srcSet`/`sizes` from `responsiveImage()` in
   `src/lib/responsive-image.ts` (hero banners and remote URLs pass through
-  unchanged). `next.config.mjs` caches `/images/:path*` for a week
-  (`public, max-age=604800, stale-while-revalidate=86400`) instead of Next's
-  default `max-age=0`.
+  unchanged). The 160/240 variants cover 40–48 px thumbnails and mobile card
+  `sizes` are capped at 240 px so DPR-3 phones pick the 600/800w variants
+  instead of full 1024/1152w masters. `next.config.mjs` caches
+  `/images/:path*` for a week (`public, max-age=604800,
+  stale-while-revalidate=86400`) instead of Next's default `max-age=0`.
+- **Performance guards.** `next.config.mjs` strips the global
+  `Accept-CH` / `Critical-CH: Sec-CH-Prefers-Color-Scheme` headers that
+  `@payloadcms/next`'s `withPayload` adds (the storefront theme is client-side;
+  `Critical-CH` forced Chrome to restart the first navigation). Storefront
+  links set `prefetch={false}` so RSC prefetches neither fetch large payloads
+  nor trigger high-priority image preloads for destination pages. The `(public)`
+  layout preloads only Ubuntu 400/700 (Ubuntu Mono loads with
+  `display: "swap"` but is not preloaded), and the desktop-only QuickQuote
+  hero photo preloads behind `media="(min-width: 768px)"` so mobile does not
+  fetch a hidden image.
 - **Caching & session.** The `(public)` shell is cacheable
   (`export const revalidate = 300` in `src/app/(public)/layout.tsx`): the
   header no longer reads the session cookie during SSR. `HeaderAccountProvider`
@@ -729,9 +742,11 @@ deleted.
   within 5 minutes. Routes that read per-request state stay dynamic on their
   own: `/search` (`searchParams`), `/cart`, `/account/*`, `/checkout/*`
   (`cookies()`/`force-dynamic`), and product pages (the configurator seed is a
-  `searchParams` read). Cards and menu product/category links set
-  `prefetch={false}` so the page does not fire a full RSC prefetch per link
-  against these routes; primary nav entry points keep the default prefetch.
+  `searchParams` read). Storefront links (cards, menus, header/footer nav, CTAs
+  and cross-links) set `prefetch={false}` so the page does not fire RSC
+  prefetches — or the destination hero-image preloads they trigger — on every
+  link; Next prefetched RSC payloads are large and would otherwise preload
+  full-size destination images at High priority.
 - Prices come from the sparse write-through `product-prices` cache via
   `POST /api/storefront/price` (see "Price catalogue") — both the live quote
   used by the configurator/cart and the "From $X" prices on product, category,

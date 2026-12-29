@@ -142,6 +142,7 @@ export function MobileMenu({
               <>
                 <Link
                   href="/account"
+                  prefetch={false}
                   className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
                 >
                   My account
@@ -158,6 +159,7 @@ export function MobileMenu({
             ) : (
               <Link
                 href="/account"
+                prefetch={false}
                 className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
               >
                 Sign in / Create account
@@ -165,24 +167,28 @@ export function MobileMenu({
             )}
             <Link
               href="/contact-us"
+              prefetch={false}
               className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
             >
               Request quote
             </Link>
             <Link
               href="/about"
+              prefetch={false}
               className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
             >
               About
             </Link>
             <Link
               href="/faq"
+              prefetch={false}
               className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
             >
               FAQs
             </Link>
             <Link
               href="/contact-us"
+              prefetch={false}
               className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
             >
               Contact us

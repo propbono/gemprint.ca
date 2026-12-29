@@ -781,7 +781,9 @@ export function ProductConfigurator({
         description: `${productName} × ${qty.toLocaleString("en-CA")}`,
         action: (
           <ToastAction asChild altText="View cart">
-            <Link href="/cart">View cart</Link>
+            <Link href="/cart" prefetch={false}>
+              View cart
+            </Link>
           </ToastAction>
         ),
       });

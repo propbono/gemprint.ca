@@ -430,12 +430,14 @@ export default async function ConfirmationPage({
 
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link
+            prefetch={false}
             href="/account"
             className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
           >
             View my orders
           </Link>
           <Link
+            prefetch={false}
             href="/print-products"
             className="inline-flex h-11 items-center justify-center rounded-lg border px-6 text-base font-medium hover:bg-muted"
           >

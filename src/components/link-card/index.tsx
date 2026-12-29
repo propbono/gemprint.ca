@@ -24,7 +24,7 @@ export const LinkCard = ({ card, className }: LinkCardProps) => {
   };
   if (card.to) {
     return (
-      <Link href={card.to} className={styles.wrapper}>
+      <Link prefetch={false} href={card.to} className={styles.wrapper}>
         <Card card={card} />
       </Link>
     );

@@ -36,6 +36,7 @@ export default async function CheckoutPage() {
               account, then resume your checkout.
             </p>
             <Link
+              prefetch={false}
               href="/account?returnTo=/checkout"
               className="mt-6 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90"
             >

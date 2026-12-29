@@ -61,6 +61,7 @@ export function ForgotPasswordForm() {
             be used once and expires after a short time.
           </p>
           <Link
+            prefetch={false}
             href="/account"
             className="text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
           >
@@ -100,6 +101,7 @@ export function ForgotPasswordForm() {
               Send reset link
             </Button>
             <Link
+              prefetch={false}
               href="/account"
               className="text-center text-sm font-medium text-muted-foreground underline decoration-primary decoration-2 underline-offset-4 hover:text-foreground"
             >
