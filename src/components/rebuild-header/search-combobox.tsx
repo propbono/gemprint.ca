@@ -1,5 +1,8 @@
 "use client";
 
+import { StorefrontLink } from "@/components/storefront-link";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { usePrefetch } from "@/hooks/use-prefetch";
 import {
   FUNNEL_EVENTS,
   type SearchSelectResultType,
@@ -21,7 +24,6 @@ import {
   typeaheadRows,
 } from "@/lib/search";
 import { cn } from "@/utils/cn";
-import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   type FocusEvent,
@@ -96,6 +98,9 @@ const ICON_CLASS: Record<string, string> = {
 
 const FOOTER_ROW_CLASS =
   "flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4";
+
+/** Quiet period before the typeahead warms its top result route. */
+export const SEARCH_DEBOUNCE_MS = 150;
 
 function rowHref<
   TProduct extends SearchableProduct,
@@ -361,11 +366,20 @@ export function SearchCombobox<
   const [value, setValue] = useState(echoedQuery);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const settledValue = useDebouncedValue(value, SEARCH_DEBOUNCE_MS);
+  const querySettled = settledValue === value;
 
   // Echo the URL query into the field (changes on client-side navigation).
   useEffect(() => {
     setValue(echoedQuery);
   }, [echoedQuery]);
+
+  // A new query invalidates the previous row selection so keyboard nav starts
+  // from a clean slate for the new result list.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the active row whenever the query changes.
+  useEffect(() => {
+    setActiveIndex(-1);
+  }, [value]);
 
   useEffect(() => {
     if (focusOnMount) inputRef.current?.focus();
@@ -382,6 +396,18 @@ export function SearchCombobox<
   const trimmed = value.trim();
   const seeAllHref = useMemo(() => searchResultsHref(value), [value]);
   const dropdownOpen = open && trimmed.length > 0;
+
+  // Matches render live from the local catalogue; only the network warm-up is
+  // debounced. A keystroke before the pause clears the pending timer, so rapid
+  // typing fires at most one prefetch after the quiet period. Once dispatched,
+  // Next's fire-and-forget `router.prefetch` runs to completion. Rows stay
+  // `prefetch={false}` so keystrokes never trigger per-link prefetches.
+  const topResultHref =
+    querySettled && dropdownOpen && rows.length > 0 ? rowHref(rows[0]) : null;
+  usePrefetch(topResultHref, (href) => {
+    router.prefetch?.(href);
+  });
+
   const optionCount = rows.length + 1;
   const activeOption = resolveActiveIndex(
     dropdownOpen,
