@@ -775,14 +775,28 @@ deleted.
   Operator edits in Payload admin invalidate the cached pages immediately via
   `revalidateStorefrontCache()` in the `Products`, `ProductCategories`,
   `ProductPrices` (operator `priceOverride` edits, not write-through quote
-  inserts/refreshes) and `Pricing` hooks (`revalidatePath("/", "layout")`),
-  otherwise they refresh
-  within 5 minutes. Product pages are ISR-cached too: `[product]/page.tsx`
-  exports `revalidate = 300` and `generateStaticParams()` over the active
-  catalogue, and the optional `?config=<JSON>` configurator seed is read
-  client-side by `ProductConfiguratorWithSeed` inside a `Suspense` boundary
-  (the fallback renders the default configurator for SSR) instead of via
-  server `searchParams`, with legacy JSON seeds still parsed client-side.
+  inserts/refreshes) and `Pricing` hooks. The invalidation is scoped to the
+  catalogue surfaces — the home page (`revalidatePath("/", "page")`) and the
+  `/print-products` layout (browse + every nested category/product page) —
+  instead of the root layout, so a catalogue edit does not also purge `/about`,
+  `/faq`, `/contact-us` or the sitemap (those still refresh on their own 300 s /
+  hourly ISR windows). The `Pricing` hook skips bookkeeping-only writes (the
+  nightly price refresh's `lastPriceRefreshAt`, summary and cursors) and only
+  revalidates when a storefront-facing field changes. Payload runs `afterChange`
+  inside the update transaction with no post-commit hook, but in Next 16.5.3
+  `revalidatePath` only enqueues the path in `store.pendingRevalidatedTags`,
+  which is flushed after the route handler or local-API call finishes, so admin
+  REST/local-API saves are already effectively post-commit; only a transaction
+  that stays open across that flush leaves a tiny window where a request can
+  re-cache pre-edit data, which the next revalidate (or the 5-minute window)
+  fixes. Unexpected revalidation failures are logged at warn level (a missing
+  Next request context in CLI/seeding stays a silent no-op). Product pages are
+  ISR-cached too: `[product]/page.tsx` exports `revalidate = 300` and
+  `generateStaticParams()` over the active catalogue, and the optional
+  `?config=<JSON>` configurator seed is read client-side by
+  `ProductConfiguratorWithSeed` inside a `Suspense` boundary (the fallback
+  renders the default configurator for SSR) instead of via server
+  `searchParams`, with legacy JSON seeds still parsed client-side.
   Routes that read per-request state stay dynamic on their own: `/search`
   (`searchParams`), `/cart`, `/account/*`, `/checkout/*`
   (`cookies()`/`force-dynamic`). `/search` remains dynamic per query so its

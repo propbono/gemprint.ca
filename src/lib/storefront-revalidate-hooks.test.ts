@@ -36,10 +36,13 @@ describe("storefront cache invalidation hooks", () => {
     expect(mocks.revalidateStorefrontCache).toHaveBeenCalledTimes(2);
   });
 
-  it("Pricing invalidates the cached storefront on change", async () => {
+  it("Pricing invalidates the cached storefront when a storefront field changes", async () => {
     const hooks = Pricing.hooks;
     expect(hooks?.afterChange).toHaveLength(1);
-    await (hooks?.afterChange?.[0] as () => Promise<unknown>)();
+    await (hooks?.afterChange?.[0] as (args: unknown) => Promise<unknown>)({
+      previousDoc: { defaultMarkup: 1.6 },
+      doc: { defaultMarkup: 1.8 },
+    });
     expect(mocks.revalidateStorefrontCache).toHaveBeenCalledTimes(1);
   });
 
@@ -116,6 +119,25 @@ describe("storefront cache invalidation hooks", () => {
         fetchedAt: "2026-01-10T00:00:00.000Z",
       },
       req: { user: null },
+    });
+    expect(mocks.revalidateStorefrontCache).not.toHaveBeenCalled();
+  });
+
+  it("Pricing skips invalidation for nightly price-refresh bookkeeping", async () => {
+    const hooks = Pricing.hooks;
+    await (hooks?.afterChange?.[0] as (args: unknown) => Promise<unknown>)({
+      previousDoc: {
+        defaultMarkup: 1.6,
+        lastPriceRefreshAt: null,
+        priceRefreshCursor: null,
+        priceFromCursor: null,
+      },
+      doc: {
+        defaultMarkup: 1.6,
+        lastPriceRefreshAt: "2026-01-16T07:00:00.000Z",
+        priceRefreshCursor: "4821",
+        priceFromCursor: "55:0",
+      },
     });
     expect(mocks.revalidateStorefrontCache).not.toHaveBeenCalled();
   });
