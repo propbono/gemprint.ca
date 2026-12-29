@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -100,7 +100,9 @@ function focusOut(target: Element, relatedTarget: Element | null) {
   if (event.relatedTarget !== relatedTarget) {
     Object.defineProperty(event, "relatedTarget", { value: relatedTarget });
   }
-  target.dispatchEvent(event);
+  act(() => {
+    target.dispatchEvent(event);
+  });
 }
 
 beforeEach(() => {
@@ -330,7 +332,9 @@ describe("SearchCombobox typeahead dropdown", () => {
       cancelable: true,
       metaKey: true,
     });
-    options[1].dispatchEvent(event);
+    act(() => {
+      options[1].dispatchEvent(event);
+    });
 
     expect(event.defaultPrevented).toBe(false);
     expect(mocks.push).not.toHaveBeenCalled();

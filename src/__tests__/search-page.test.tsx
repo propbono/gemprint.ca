@@ -1,6 +1,12 @@
 import SearchPage, { generateMetadata } from "@/app/(public)/search/page";
 import type { CatalogCategory, CatalogProduct } from "@/lib/catalog";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -233,6 +239,29 @@ describe("/search results page", () => {
     expect(
       screen.getByText(/No categories match this search/)
     ).toBeInTheDocument();
+  });
+
+  it("pluralises the live result count correctly (0 and 2 categories)", async () => {
+    await renderSearchPage({ q: "16pt" });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "2 results for “16pt” — 2 products, 0 categories"
+    );
+    cleanup();
+
+    mocks.getStorefrontCatalog.mockResolvedValue([
+      ...CATALOG,
+      {
+        ...CATALOG[1],
+        id: 3,
+        name: "Flyers Bulk",
+        slug: "flyers-bulk",
+        products: [],
+      },
+    ]);
+    await renderSearchPage({ q: "flyers" });
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("2 categories");
+    expect(status.textContent).not.toContain("categorys");
   });
 
   it("shows an empty state with every category and a browse-all link", async () => {

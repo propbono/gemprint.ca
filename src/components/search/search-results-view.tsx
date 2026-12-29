@@ -40,8 +40,8 @@ function formatCount(count: number): string {
   return `${count} ${count === 1 ? "format" : "formats"}`;
 }
 
-function plural(count: number, singular: string): string {
-  return `${count} ${count === 1 ? singular : `${singular}s`}`;
+function plural(count: number, singular: string, pluralForm: string): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
 function summaryText(args: {
@@ -55,7 +55,7 @@ function summaryText(args: {
   if (!query)
     return "Type a product, format or finish to search the catalogue.";
   if (total === 0) return `No results for “${displayQuery}”.`;
-  return `${plural(total, "result")} for “${displayQuery}” — ${plural(products, "product")}, ${plural(categories, "category")}`;
+  return `${plural(total, "result", "results")} for “${displayQuery}” — ${plural(products, "product", "products")}, ${plural(categories, "category", "categories")}`;
 }
 
 function ResultTabs({
@@ -331,8 +331,7 @@ export function SearchResultsView({
         <h1 className="text-balance text-3xl font-bold leading-[1.1] tracking-tight sm:text-4xl">
           {hasQuery ? (
             <>
-              Search results for{" "}
-              <span title={echoQuery}>“{displayQuery}”</span>
+              Search results for <span title={echoQuery}>“{displayQuery}”</span>
             </>
           ) : (
             "Search Gemprint products"
