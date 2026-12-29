@@ -92,6 +92,17 @@ function combobox(): HTMLInputElement {
   }) as HTMLInputElement;
 }
 
+function focusOut(target: Element, relatedTarget: Element | null) {
+  const event = new FocusEvent("focusout", {
+    bubbles: true,
+    relatedTarget,
+  });
+  if (event.relatedTarget !== relatedTarget) {
+    Object.defineProperty(event, "relatedTarget", { value: relatedTarget });
+  }
+  target.dispatchEvent(event);
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.urlQuery = "";
@@ -117,6 +128,18 @@ describe("SearchCombobox basics", () => {
     mocks.urlQuery = "flyers";
     renderCombobox();
     expect(combobox().value).toBe("flyers");
+  });
+
+  it("caps an overlong q URL param and initialQuery at maxLength", () => {
+    mocks.urlQuery = "f".repeat(500);
+    renderCombobox();
+    expect(combobox().value).toBe("f".repeat(100));
+
+    renderCombobox({ initialQuery: "i".repeat(500) });
+    const inputs = screen.getAllByRole("combobox", {
+      name: "Search products",
+    }) as HTMLInputElement[];
+    expect(inputs[1].value).toBe("i".repeat(100));
   });
 
   it("lets an explicit initialQuery override the URL param and focuses on mount", () => {
@@ -275,6 +298,42 @@ describe("SearchCombobox typeahead dropdown", () => {
     expect(screen.getByRole("listbox")).toBeInTheDocument();
 
     fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("closes when focus moves outside the combobox", () => {
+    renderCombobox();
+    const input = combobox();
+    fireEvent.change(input, { target: { value: "flyers" } });
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+
+    focusOut(input, document.body);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("stays open when focus moves to a row inside the combobox", () => {
+    renderCombobox();
+    const input = combobox();
+    fireEvent.change(input, { target: { value: "flyers" } });
+    const options = screen.getAllByRole("option");
+
+    focusOut(input, options[0]);
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+  });
+
+  it("keeps native link behaviour for modified clicks", () => {
+    renderCombobox();
+    fireEvent.change(combobox(), { target: { value: "flyers 100lb" } });
+    const options = screen.getAllByRole("option");
+    const event = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+      metaKey: true,
+    });
+    options[1].dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(mocks.push).not.toHaveBeenCalled();
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 });

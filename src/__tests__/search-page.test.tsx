@@ -99,7 +99,7 @@ describe("/search metadata", () => {
   });
 
   it("truncates long queries in the title at 60 chars plus an ellipsis", async () => {
-    const long = "b".repeat(120);
+    const long = "b".repeat(500);
     const metadata = await generateMetadata({
       searchParams: Promise.resolve({ q: long }),
     });
@@ -277,8 +277,9 @@ describe("/search results page", () => {
     );
   });
 
-  it("truncates a long query in the heading but keeps the full text in title", async () => {
-    const long = `flyers ${"x".repeat(100)}`;
+  it("truncates a long query in the heading and caps the title and prefilled field", async () => {
+    const long = `flyers ${"x".repeat(500)}`;
+    const capped = long.slice(0, 100);
     await renderSearchPage({ q: long });
 
     const heading = screen.getByRole("heading", { level: 1 });
@@ -287,8 +288,13 @@ describe("/search results page", () => {
     );
     expect(heading).not.toHaveTextContent(long);
     const echo = heading.querySelector("[title]");
-    expect(echo).toHaveAttribute("title", long);
+    expect(echo).toHaveAttribute("title", capped);
     expect(echo).toHaveTextContent(`flyers ${"x".repeat(53)}…`);
+    const input = screen.getByRole("combobox", {
+      name: "Search products",
+    }) as HTMLInputElement;
+    expect(input.value).toBe(capped);
+    expect(input.value).toHaveLength(100);
   });
 
   it("uses the first value of a repeated q param without a 500", async () => {

@@ -5,6 +5,7 @@ import type { CatalogCategory, CatalogProduct } from "@/lib/catalog";
 import {
   type CategorySearchHit,
   type ProductSearchHit,
+  capQuery,
   searchCatalog,
   truncateQuery,
 } from "@/lib/search";
@@ -306,14 +307,15 @@ export function SearchResultsView({
   catalog: CatalogCategory[];
 }) {
   const [tab, setTab] = useState<SearchTab>("all");
+  const echoQuery = capQuery(query);
   const results = useMemo(
-    () => searchCatalog<CatalogProduct, CatalogCategory>(catalog, query),
-    [catalog, query]
+    () => searchCatalog<CatalogProduct, CatalogCategory>(catalog, echoQuery),
+    [catalog, echoQuery]
   );
-  const displayQuery = truncateQuery(query);
-  const hasQuery = query.length > 0;
+  const displayQuery = truncateQuery(echoQuery);
+  const hasQuery = echoQuery.length > 0;
   const summary = summaryText({
-    query,
+    query: echoQuery,
     displayQuery,
     total: results.total,
     products: results.products.length,
@@ -329,7 +331,8 @@ export function SearchResultsView({
         <h1 className="text-balance text-3xl font-bold leading-[1.1] tracking-tight sm:text-4xl">
           {hasQuery ? (
             <>
-              Search results for <span title={query}>“{displayQuery}”</span>
+              Search results for{" "}
+              <span title={echoQuery}>“{displayQuery}”</span>
             </>
           ) : (
             "Search Gemprint products"
@@ -339,7 +342,7 @@ export function SearchResultsView({
           categories={catalog}
           variant="page"
           id="search-page-field"
-          initialQuery={query}
+          initialQuery={echoQuery}
           focusOnMount
           label="Search products"
         />

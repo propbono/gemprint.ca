@@ -9,7 +9,7 @@ import {
   orderDetailHref,
 } from "@/lib/account-orders";
 import { getCurrentCustomer, getMyOrders } from "@/lib/customer-auth";
-import { firstQueryValue } from "@/lib/search";
+import { firstQueryValue } from "@/lib/query-params";
 import type { Metadata } from "next";
 import Link from "next/link";
 

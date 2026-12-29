@@ -1,5 +1,6 @@
 import { SearchResultsView } from "@/components/search/search-results-view";
-import { cleanQuery, firstQueryValue, truncateQuery } from "@/lib/search";
+import { firstQueryValue } from "@/lib/query-params";
+import { capQuery, truncateQuery } from "@/lib/search";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import type { Metadata } from "next";
 import { unstable_noStore } from "next/cache";
@@ -23,7 +24,7 @@ export async function generateMetadata({
   searchParams: SearchPageSearchParams;
 }): Promise<Metadata> {
   const params = await searchParams;
-  const query = cleanQuery(firstQueryValue(params.q));
+  const query = capQuery(firstQueryValue(params.q));
   const title = titleFor(query);
   const description = query
     ? `Gemprint products matching “${truncateQuery(query)}” — business cards, flyers, signs and more, printed in Toronto.`
@@ -44,7 +45,7 @@ export default async function SearchPage({
 }) {
   unstable_noStore();
   const params = await searchParams;
-  const query = cleanQuery(firstQueryValue(params.q));
+  const query = capQuery(firstQueryValue(params.q));
   const catalog = await getStorefrontCatalog();
 
   return <SearchResultsView query={query} catalog={catalog} />;

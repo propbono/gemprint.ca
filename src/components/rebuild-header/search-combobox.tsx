@@ -7,6 +7,7 @@ import {
   type SearchableProduct,
   TYPEAHEAD_LIMIT,
   type TypeaheadRow,
+  capQuery,
   searchCatalog,
   searchResultsHref,
   truncateQuery,
@@ -16,6 +17,7 @@ import { cn } from "@/utils/cn";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  type FocusEvent,
   type FormEvent,
   type KeyboardEvent,
   useEffect,
@@ -126,7 +128,7 @@ type DropdownProps<
   trimmed: string;
   inline: boolean;
   onActive: (index: number) => void;
-  onChoose: (index: number) => void;
+  onChoose: (index: number, modified?: boolean) => void;
 };
 
 function SearchDropdown<
@@ -174,8 +176,13 @@ function SearchDropdown<
               href={rowHref(row)}
               onMouseEnter={() => onActive(index)}
               onClick={(event) => {
-                event.preventDefault();
-                onChoose(index);
+                const modified =
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey;
+                if (!modified) event.preventDefault();
+                onChoose(index, modified);
               }}
               className={cn(
                 "flex items-center gap-3 rounded-lg p-2",
@@ -199,8 +206,13 @@ function SearchDropdown<
             href={seeAllHref}
             onMouseEnter={() => onActive(seeAllIndex)}
             onClick={(event) => {
-              event.preventDefault();
-              onChoose(seeAllIndex);
+              const modified =
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey;
+              if (!modified) event.preventDefault();
+              onChoose(seeAllIndex, modified);
             }}
             className={cn(
               FOOTER_ROW_CLASS,
@@ -297,7 +309,7 @@ export function SearchCombobox<
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlQuery = searchParams?.get("q") ?? "";
-  const echoedQuery = initialQuery ?? urlQuery;
+  const echoedQuery = capQuery(initialQuery ?? urlQuery);
   const reactId = useId();
   const baseId = id ?? `search-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const listboxId = `${baseId}-listbox`;
@@ -344,7 +356,7 @@ export function SearchCombobox<
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [open]);
 
-  function choose(index: number) {
+  function choose(index: number, modified = false) {
     const isSeeAll = index >= rows.length;
     const row = rows[index];
     const href = isSeeAll || !row ? seeAllHref : rowHref(row);
@@ -362,18 +374,28 @@ export function SearchCombobox<
     });
     setOpen(false);
     setActiveIndex(-1);
+    if (modified) return;
     onNavigate?.();
     router.push(href);
   }
 
-  function onEscapeKey(event: KeyboardEvent<HTMLInputElement>) {
-    if (!dropdownOpen) {
-      onEscape?.();
-      return;
-    }
-    event.preventDefault();
+  function handleBlur(event: FocusEvent<HTMLDivElement>) {
+    if (!open) return;
+    const next = event.relatedTarget as Node | null;
+    if (next && rootRef.current?.contains(next)) return;
     setOpen(false);
     setActiveIndex(-1);
+  }
+
+  function handleRootKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Escape") return;
+    if (dropdownOpen) {
+      event.preventDefault();
+      setOpen(false);
+      setActiveIndex(-1);
+      return;
+    }
+    if (event.target === inputRef.current) onEscape?.();
   }
 
   function onEnterKey(event: KeyboardEvent<HTMLInputElement>) {
@@ -395,10 +417,6 @@ export function SearchCombobox<
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Escape") {
-      onEscapeKey(event);
-      return;
-    }
     if (event.key === "Enter") {
       onEnterKey(event);
       return;
@@ -425,6 +443,8 @@ export function SearchCombobox<
   return (
     <div
       ref={rootRef}
+      onBlur={handleBlur}
+      onKeyDown={handleRootKeyDown}
       className={cn(CONTAINER_CLASS[variant], className)}
       data-search-variant={variant}
     >

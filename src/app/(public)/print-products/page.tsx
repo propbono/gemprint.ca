@@ -1,6 +1,6 @@
 import { JsonLd } from "@/components/json-ld";
 import { PrintProductsPage } from "@/components/print-products/print-products-page";
-import { firstQueryValue } from "@/lib/search";
+import { firstQueryValue } from "@/lib/query-params";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import { unstable_noStore } from "next/cache";

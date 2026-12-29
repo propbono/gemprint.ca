@@ -15,7 +15,7 @@ import {
   productDescriptionFor,
   productJsonLd,
 } from "@/lib/product-structured-data";
-import { firstQueryValue } from "@/lib/search";
+import { firstQueryValue } from "@/lib/query-params";
 import {
   DEFAULT_MARKUP,
   type StorefrontProduct,

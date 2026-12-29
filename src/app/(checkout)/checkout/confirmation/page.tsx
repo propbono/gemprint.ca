@@ -22,7 +22,7 @@ import {
   getEnabledPaymentProviders,
   getPaymentProvider,
 } from "@/lib/payments/registry";
-import { firstQueryValue } from "@/lib/search";
+import { firstQueryValue } from "@/lib/query-params";
 import type { Customer, Order } from "@/payload-types";
 import type { Metadata } from "next";
 import Link from "next/link";

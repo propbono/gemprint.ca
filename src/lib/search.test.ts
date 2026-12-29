@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_DISPLAY_QUERY_LENGTH,
+  MAX_QUERY_LENGTH,
   type SearchableCategory,
+  capQuery,
   cleanQuery,
-  firstQueryValue,
   normalizeQuery,
   searchCatalog,
   searchResultsHref,
@@ -105,24 +106,6 @@ function names(hits: NamedHit[]): string[] {
   return hits.map((hit) => hit.product?.name ?? hit.category?.name ?? "");
 }
 
-describe("firstQueryValue (duplicate-param safety)", () => {
-  it("returns a plain string value unchanged", () => {
-    expect(firstQueryValue("flyers")).toBe("flyers");
-  });
-
-  it("takes the first value from a repeated param array instead of crashing", () => {
-    // `?q=flyers&q=cards` reaches the page as string[]; old code called
-    // `.trim()` on it and returned HTTP 500.
-    expect(firstQueryValue(["flyers", "cards"])).toBe("flyers");
-  });
-
-  it("falls back to an empty string for missing/empty values", () => {
-    expect(firstQueryValue(undefined)).toBe("");
-    expect(firstQueryValue(null)).toBe("");
-    expect(firstQueryValue([])).toBe("");
-  });
-});
-
 describe("query normalisation and display truncation", () => {
   it("trims, lower-cases and collapses whitespace for matching", () => {
     expect(normalizeQuery("  Flyers   100LB \n")).toBe("flyers 100lb");
@@ -142,6 +125,16 @@ describe("query normalisation and display truncation", () => {
 
   it("accepts a custom display length", () => {
     expect(truncateQuery("business cards", 8)).toBe("business…");
+  });
+
+  it("caps an overlong query at MAX_QUERY_LENGTH for echoes", () => {
+    const long = `  flyers ${"x".repeat(500)}  `;
+    const capped = capQuery(long);
+    expect(capped).toHaveLength(MAX_QUERY_LENGTH);
+    expect(capped.startsWith("flyers xxx")).toBe(true);
+    expect(capped.endsWith(" ")).toBe(false);
+    expect(capQuery("business cards")).toBe("business cards");
+    expect(capQuery("   ")).toBe("");
   });
 });
 

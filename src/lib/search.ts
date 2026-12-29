@@ -13,9 +13,6 @@
  *   name > matched through the description/blurb; ties keep catalogue order.
  */
 
-/** A raw value as Next.js hands it over from `searchParams` (`?q=a&q=b` → array). */
-export type SearchQueryParam = string | string[] | undefined | null;
-
 export type SearchableProduct = {
   slug: string;
   name: string;
@@ -89,16 +86,6 @@ const SCORE_NAME_CONTAINS = 200;
 const SCORE_NAME_TOKENS = 150;
 const SCORE_TEXT = 100;
 
-/**
- * Safe first-value parse for any `searchParams` value: handles the
- * `string[]` shape Next.js produces for repeated params (`?q=a&q=b`) by taking
- * the first value, so no page ever calls `.trim()` on an array (HTTP 500).
- */
-export function firstQueryValue(value: SearchQueryParam): string {
-  if (Array.isArray(value)) return value[0] ?? "";
-  return value ?? "";
-}
-
 function normalizeText(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
@@ -114,8 +101,21 @@ export function normalizeQuery(raw: string): string {
 }
 
 /**
+ * Bound an echoed query to `MAX_QUERY_LENGTH` (the same cap as the inputs'
+ * `maxLength`) so an arbitrarily long `?q=` can never inflate the DOM/RSC
+ * response through a heading `title`, a prefilled field or a metadata tag.
+ */
+export function capQuery(raw: string): string {
+  const clean = cleanQuery(raw);
+  return clean.length <= MAX_QUERY_LENGTH
+    ? clean
+    : clean.slice(0, MAX_QUERY_LENGTH).trimEnd();
+}
+
+/**
  * Shorten a long query for display (e.g. a heading echo): at most `max`
- * characters plus an ellipsis. Callers keep the full text in a `title` attr.
+ * characters plus an ellipsis. Callers bound the echoed query with `capQuery`
+ * before passing it in.
  */
 export function truncateQuery(
   display: string,

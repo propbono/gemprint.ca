@@ -671,15 +671,18 @@ deleted.
   an accessible WAI-ARIA combobox/listbox typeahead: matched products first
   (thumbnail, name, `Category · from $X`) then categories, capped at 6 rows,
   plus a `See all results for “…”` row to `/search?q=…`. Arrow keys move the
-  active row, Enter opens it (or submits to `/search?q=…` with no active row)
-  and Escape closes the dropdown. One pure matcher
+  active row, Enter opens it (or submits to `/search?q=…` with no active row),
+  Escape or moving focus out of the field closes the dropdown, and
+  Cmd/Ctrl/Shift-click keeps native new-tab link behaviour. One pure matcher
   (`src/lib/search.ts`) serves the page and the typeahead: trim/lowercase/
   collapse whitespace, token AND-match over product name + description +
   category name and category name + description + blurb, ranked name-prefix >
   name-contains > all tokens in the name > description/blurb, ties keep
-  catalogue order. Queries are echoed up to 60 chars + ellipsis (`title` keeps
-  the full text), inputs cap at `maxLength=100`, and repeated params
-  (`?q=a&q=b`) take their first value instead of crashing. Analytics:
+  catalogue order. URL and input queries are capped at 100 chars
+  (`maxLength=100` also bounds the `title` attribute and the prefilled field,
+  so an overlong `?q=` never inflates the response), headings/copy echo up to
+  60 chars + ellipsis, and repeated params (`?q=a&q=b`) take their first value
+  instead of crashing. Analytics:
   `captureEvent("search select", …)` records the result type/slug and query
   length (never the free-text query).
 - Prices come from the sparse write-through `product-prices` cache via
@@ -1892,7 +1895,8 @@ crawlers; customers can still reach every one of those routes.
   unreachable at build/request time the sitemap degrades to the main pages instead of failing.
 - Search results (`/search`) are deliberately **not** in the sitemap: the page sets
   `robots: { index: false, follow: true }` and canonical `/search` for every query, and the title
-  echoes (truncated) the query, e.g. `Search results for “business cards” | Gemprint Toronto`.
+  echoes the truncated query (URL queries are capped at 100 chars first), e.g.
+  `Search results for “business cards” | Gemprint Toronto`.
 
 ### Post-deploy reindex steps (Google Search Console)
 

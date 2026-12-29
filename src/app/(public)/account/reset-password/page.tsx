@@ -1,7 +1,7 @@
 import { ResetPasswordForm } from "@/components/account/reset-password-form";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
-import { firstQueryValue } from "@/lib/search";
+import { firstQueryValue } from "@/lib/query-params";
 import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
