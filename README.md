@@ -658,6 +658,30 @@ deleted.
 - Product pages live at `/print-products/<category>/<product>` and read the
   seeded `products` collection (active products only). Category pages list
   those products with a "from" price.
+- **Catalogue search** lives on its own `/search` results page (inside the
+  `(public)` group, so the site header/nav are unchanged): a large prefilled,
+  autofocused field, `h1` echoing the query, an `aria-live` result count,
+  `All · Products · Categories` filter tabs, product cards linking straight to
+  `/print-products/<category>/<product>` and category cards — no marketing hero.
+  Empty results show every category as a suggestion plus a "Browse all
+  products" link. `/print-products` is a pure browse page again; an old
+  `/print-products?q=…` link redirects to `/search?q=…` (query preserved).
+  The header pill, the mobile header search row (always visible below `md`, so
+  phones get search without opening the drawer) and the drawer search are all
+  an accessible WAI-ARIA combobox/listbox typeahead: matched products first
+  (thumbnail, name, `Category · from $X`) then categories, capped at 6 rows,
+  plus a `See all results for “…”` row to `/search?q=…`. Arrow keys move the
+  active row, Enter opens it (or submits to `/search?q=…` with no active row)
+  and Escape closes the dropdown. One pure matcher
+  (`src/lib/search.ts`) serves the page and the typeahead: trim/lowercase/
+  collapse whitespace, token AND-match over product name + description +
+  category name and category name + description + blurb, ranked name-prefix >
+  name-contains > all tokens in the name > description/blurb, ties keep
+  catalogue order. Queries are echoed up to 60 chars + ellipsis (`title` keeps
+  the full text), inputs cap at `maxLength=100`, and repeated params
+  (`?q=a&q=b`) take their first value instead of crashing. Analytics:
+  `captureEvent("search select", …)` records the result type/slug and query
+  length (never the free-text query).
 - Prices come from the sparse write-through `product-prices` cache via
   `POST /api/storefront/price` (see "Price catalogue") — both the live quote
   used by the configurator/cart and the "From $X" prices on product, category,
@@ -1866,6 +1890,9 @@ crawlers; customers can still reach every one of those routes.
 - Private pages (account, cart, checkout, confirmation) are never included. `lastModified` uses the
   record's real `updatedAt`/`createdAt` (falling back to the current time), and if the database is
   unreachable at build/request time the sitemap degrades to the main pages instead of failing.
+- Search results (`/search`) are deliberately **not** in the sitemap: the page sets
+  `robots: { index: false, follow: true }` and canonical `/search` for every query, and the title
+  echoes (truncated) the query, e.g. `Search results for “business cards” | Gemprint Toronto`.
 
 ### Post-deploy reindex steps (Google Search Console)
 

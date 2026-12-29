@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   logoutCustomer: vi.fn(),
   refresh: vi.fn(),
+  push: vi.fn(),
 }));
 
 vi.mock("@/actions/account", () => ({
@@ -12,7 +13,8 @@ vi.mock("@/actions/account", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: mocks.refresh }),
+  useRouter: () => ({ refresh: mocks.refresh, push: mocks.push }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock("../ui/drawer", () => ({
@@ -39,6 +41,52 @@ import { MobileMenu } from "./mobile-menu";
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.logoutCustomer.mockResolvedValue(undefined);
+});
+
+describe("MobileMenu search", () => {
+  it("renders the typeahead combobox targeting /search with matched products", () => {
+    render(
+      <MobileMenu
+        categories={[
+          {
+            slug: "flyers",
+            name: "Flyers",
+            image: null,
+            fromPrice: 29,
+            blurb: "Full colour, single or double sided",
+            featured: true,
+            products: [
+              {
+                slug: "flyers-100lb-gloss-text",
+                name: "Flyers 100lb Gloss Text",
+                description: null,
+                image: null,
+                fromPrice: 29,
+              },
+            ],
+          },
+        ]}
+        account={null}
+      />
+    );
+
+    const input = screen.getByRole("combobox", { name: "Search products" });
+    expect(input).toHaveAttribute("name", "q");
+    expect(input.closest("form")).toHaveAttribute("action", "/search");
+
+    fireEvent.change(input, { target: { value: "100lb" } });
+    const options = screen.getAllByRole("option");
+    expect(options[0]).toHaveTextContent("Flyers 100lb Gloss Text");
+    expect(options[0]).toHaveAttribute(
+      "href",
+      "/print-products/flyers/flyers-100lb-gloss-text"
+    );
+
+    fireEvent.click(options[0]);
+    expect(mocks.push).toHaveBeenCalledWith(
+      "/print-products/flyers/flyers-100lb-gloss-text"
+    );
+  });
 });
 
 describe("MobileMenu account entry", () => {

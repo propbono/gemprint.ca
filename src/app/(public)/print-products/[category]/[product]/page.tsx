@@ -15,6 +15,7 @@ import {
   productDescriptionFor,
   productJsonLd,
 } from "@/lib/product-structured-data";
+import { firstQueryValue } from "@/lib/search";
 import {
   DEFAULT_MARKUP,
   type StorefrontProduct,
@@ -266,11 +267,11 @@ export default async function ProductPage({
   searchParams,
 }: {
   params: Params;
-  searchParams: Promise<{ config?: string }>;
+  searchParams: Promise<{ config?: string | string[] }>;
 }) {
   const { category, product: slug } = await params;
   const { config: configParam } = await searchParams;
-  const configSeed = parseConfigSeed(configParam);
+  const configSeed = parseConfigSeed(firstQueryValue(configParam).trim());
 
   const product = await getActiveProductBySlug(slug);
   if (!product || categoryOf(product)?.slug !== category) notFound();
