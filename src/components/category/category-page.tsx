@@ -123,7 +123,7 @@ export function CategoryPage({
             <img
               src={content.heroImage}
               srcSet={responsiveImage(content.heroImage).srcSet}
-              sizes="(min-width: 768px) 46vw, 100vw"
+              sizes="(min-width: 768px) 46vw, (min-width: 640px) 100vw, min(100vw, 260px)"
               alt={`${title} printed by Gemprint`}
               width={1152}
               height={864}

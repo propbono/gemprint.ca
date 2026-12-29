@@ -82,7 +82,7 @@ export function PrintProductsPage({ categories }: PrintProductsPageProps) {
               <img
                 src={featured.image}
                 srcSet={responsiveImage(featured.image).srcSet}
-                sizes="(min-width: 1024px) 55vw, 100vw"
+                sizes="(min-width: 1024px) 55vw, (min-width: 640px) 100vw, min(100vw, 260px)"
                 alt={`${featured.name} printed by Gemprint`}
                 width={1152}
                 height={864}

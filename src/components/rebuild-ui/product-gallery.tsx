@@ -40,7 +40,7 @@ export function ProductGallery({
           key={current}
           src={current}
           srcSet={responsiveImage(current).srcSet}
-          sizes="(min-width: 1024px) 50vw, 100vw"
+          sizes="(min-width: 1024px) 50vw, (min-width: 640px) 100vw, min(100vw, 260px)"
           alt={alt}
           width={1024}
           height={1024}
