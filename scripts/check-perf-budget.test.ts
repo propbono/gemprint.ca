@@ -12,6 +12,7 @@ import {
   findBuiltHtmlFiles,
   formatReport,
   measureInitialJs,
+  parseBudgetKb,
 } from "./check-perf-budget.mjs";
 
 const tempDirs: string[] = [];
@@ -100,6 +101,28 @@ describe("perf budget script helpers", () => {
     expect(findBuiltHtmlFiles(path.join(nextDir, "server", "missing"))).toEqual(
       []
     );
+  });
+
+  it("fails when a route's built HTML references no initial JS", async () => {
+    const { nextDir, appDir } = await fixtureNextDir();
+    await writeFile(
+      path.join(appDir, "rsc-only.html"),
+      "<html><body>no scripts here</body></html>"
+    );
+    const result = measureInitialJs({ nextDir, appDir, budgetKb: 10 });
+    expect(result.emptyRoutes).toEqual(["/rsc-only"]);
+    expect(result.evaluation.ok).toBe(false);
+    const report = formatReport(result);
+    expect(report).toContain("NO INITIAL JS FOUND");
+    expect(report).toContain("/rsc-only");
+  });
+
+  it("accepts both --budget-kb= and space-separated --budget-kb overrides", () => {
+    expect(parseBudgetKb(["--budget-kb=300"], {})).toBe(300);
+    expect(parseBudgetKb(["--budget-kb", "300"], {})).toBe(300);
+    expect(parseBudgetKb([], { PERF_JS_BUDGET_KB: "290" })).toBe(290);
+    expect(parseBudgetKb([], {})).toBe(DEFAULT_JS_BUDGET_KB);
+    expect(Number.isNaN(parseBudgetKb(["--budget-kb"], {}))).toBe(true);
   });
 
   it("formats a report with the enforced budget, stretch goal and audit budgets", async () => {

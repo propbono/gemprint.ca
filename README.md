@@ -1433,7 +1433,8 @@ worst built route (~261 KB gz, within the 241–261 KB gz measured range) plus
 ~5% headroom so the current bundle passes and a regression fails. The
 **≤ 200 KB gz** stretch goal from issue #160 remains a documented target (not
 the gate). Override locally with
-`PERF_JS_BUDGET_KB=300 npm run perf:budget`. The same script records the
+`PERF_JS_BUDGET_KB=300 npm run perf:budget -- --budget-kb=300` (or
+`--budget-kb 300`). The same script records the
 post-promotion audit budgets: **mobile LCP < 2.0 s**, **TTFB < 500 ms**, and
 **0 hydration long tasks > 80 ms**.
 
@@ -1452,8 +1453,8 @@ attribution, capped per page and no-op in unsupported browsers):
 | `perf_cls` | Layout-shift entries (`hadRecentInput` excluded), flushed once when the page is hidden | `value`, `worst_shift_value`, `target_tag` |
 
 **Post-promotion production re-audit.** The 5 pages × 2 viewports × 3 cold
-passes capture can only run after the fixes are promoted to production; run it
-from the repository (or let firstmate run it) with:
+passes capture can only run after the fixes are promoted to production;
+firstmate runs the re-audit after promotion with:
 
 ```bash
 npm run perf:audit                                   # or:
@@ -1464,8 +1465,11 @@ The script mirrors the 2026-12-29 round-2 method: 3 passes per page × viewport
 (`/`, `/print-products`, `/print-products/business-cards`, the 16pt business
 card product page, `/search?q=business%20cards`; desktop 1440×900×1 CPU 1×,
 mobile 390×844×3 touch CPU 4× on Fast 4G), a fresh isolated Chrome profile per
-run, `chrome-devtools-axi` performance traces plus a metrics JSON and console
-log per run, and a `summary.tsv` row per pass. Report the 3-run median + range
+run, `chrome-devtools-axi` performance traces plus a metrics payload and console
+log per run, and a `summary.tsv` row per pass. The metrics payload is the
+TOON-wrapped `eval` output, parsed by `scripts/perf-audit-metrics.mjs`; a run
+whose payload is missing records `n/a` columns, warns, and makes the script
+exit non-zero. Report the 3-run median + range
 for LCP/TTFB/JS bytes/long tasks against the budgets above and the round-2
 baseline, and confirm there are no unused-preload console warnings or errors.
 

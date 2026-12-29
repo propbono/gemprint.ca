@@ -1,5 +1,6 @@
 "use client";
 
+import { scheduleIdle } from "@/lib/schedule-idle";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef } from "react";
 
@@ -8,22 +9,6 @@ import { Suspense, useEffect, useRef } from "react";
  * page goes idle, then reports soft navigations on route changes. Renders
  * nothing and never blocks hydration/LCP.
  */
-
-type IdleWindow = Window & {
-  requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-  cancelIdleCallback?: (id: number) => void;
-};
-
-function scheduleIdle(fn: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const idleWindow = window as IdleWindow;
-  if (typeof idleWindow.requestIdleCallback === "function") {
-    const id = idleWindow.requestIdleCallback(fn, { timeout: 3000 });
-    return () => idleWindow.cancelIdleCallback?.(id);
-  }
-  const id = window.setTimeout(fn, 1);
-  return () => window.clearTimeout(id);
-}
 
 type PerfRumClient = typeof import("@/lib/perf-rum-client");
 

@@ -7,7 +7,8 @@
 // audit (`scripts/perf-audit-prod.sh` + README "Performance budgets & RUM").
 //
 // Usage: npm run build && npm run perf:budget
-// Override the budget: PERF_JS_BUDGET_KB=300 npm run perf:budget
+// Override the budget: PERF_JS_BUDGET_KB=300 npm run perf:budget -- --budget-kb=300
+// (also accepts `--budget-kb 300`)
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -132,14 +133,17 @@ export function measureInitialJs({
   const missingRoutes = routes
     .filter((route) => route.missing)
     .map((route) => route.route);
+  const emptyRoutes = routes
+    .filter((route) => route.scriptCount === 0)
+    .map((route) => route.route);
   const worst = routes.reduce(
     (current, route) =>
       !current || route.bytes > current.bytes ? route : current,
     null
   );
   const evaluation = evaluateBudget(worst?.bytes ?? 0, budgetKb);
-  if (missingRoutes.length > 0) evaluation.ok = false;
-  return { routes, worst, missingRoutes, evaluation };
+  if (missingRoutes.length > 0 || emptyRoutes.length > 0) evaluation.ok = false;
+  return { routes, worst, missingRoutes, emptyRoutes, evaluation };
 }
 
 export function formatReport(result) {
@@ -159,7 +163,9 @@ export function formatReport(result) {
     ? "within budget"
     : result.missingRoutes?.length
       ? "MISSING ASSETS"
-      : "OVER BUDGET";
+      : result.emptyRoutes?.length
+        ? "NO INITIAL JS FOUND"
+        : "OVER BUDGET";
   lines.push(
     `  worst: ${result.worst?.route ?? "n/a"} — ${result.evaluation.measuredKb} KB gz / ${result.evaluation.budgetKb} KB gz (${status})`
   );
@@ -168,10 +174,37 @@ export function formatReport(result) {
       `  missing built assets referenced by: ${result.missingRoutes.join(", ")}`
     );
   }
+  if (result.emptyRoutes?.length) {
+    lines.push(
+      `  no /_next/static/**.js scripts found in built HTML for: ${result.emptyRoutes.join(", ")}`
+    );
+  }
   lines.push(
     `  stretch goal (not enforced): <= ${AUDIT_BUDGETS.stretchJsGzipKb} KB gz; post-promotion audit budgets: mobile LCP < ${AUDIT_BUDGETS.mobileLcpMs} ms, TTFB < ${AUDIT_BUDGETS.ttfbMs} ms, ${AUDIT_BUDGETS.hydrationLongTasksOverBudget} long tasks > ${AUDIT_BUDGETS.hydrationLongTaskMs} ms during hydration.`
   );
   return lines.join("\n");
+}
+
+export function parseBudgetKb(argv = [], env = process.env) {
+  let raw;
+  let flagSeen = false;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--budget-kb") {
+      raw = argv[i + 1];
+      flagSeen = true;
+      break;
+    }
+    if (arg.startsWith("--budget-kb=")) {
+      raw = arg.slice("--budget-kb=".length);
+      flagSeen = true;
+      break;
+    }
+  }
+  if (!flagSeen) {
+    raw = env.PERF_JS_BUDGET_KB ?? DEFAULT_JS_BUDGET_KB;
+  }
+  return Number(raw);
 }
 
 export function main(argv = process.argv.slice(2), env = process.env) {
@@ -180,10 +213,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     ".."
   );
   const nextDir = path.join(repoRoot, ".next");
-  const budgetArg = argv.find((arg) => arg.startsWith("--budget-kb="));
-  const budgetKb = Number(
-    budgetArg?.split("=")[1] ?? env.PERF_JS_BUDGET_KB ?? DEFAULT_JS_BUDGET_KB
-  );
+  const budgetKb = parseBudgetKb(argv, env);
   if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
     process.stderr.write(
       "perf:budget: invalid budget (must be a positive KB number)\n"

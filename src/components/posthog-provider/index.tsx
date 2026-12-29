@@ -2,6 +2,7 @@
 
 import { captureAttribution, withAttribution } from "@/lib/attribution";
 import { getPostHog } from "@/lib/posthog-client";
+import { scheduleIdle } from "@/lib/schedule-idle";
 import { usePathname, useSearchParams } from "next/navigation";
 import { type ReactNode, Suspense, useEffect } from "react";
 
@@ -11,23 +12,6 @@ import { type ReactNode, Suspense, useEffect } from "react";
  * path and `init` runs exactly once. Pageviews are captured manually so the
  * campaign attribution is attached to every event.
  */
-
-type IdleWindow = Window & {
-  requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-  cancelIdleCallback?: (id: number) => void;
-};
-
-/** Run `fn` in the next idle slot (timeout fallback) and return a cancel. */
-function scheduleIdle(fn: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const idleWindow = window as IdleWindow;
-  if (typeof idleWindow.requestIdleCallback === "function") {
-    const id = idleWindow.requestIdleCallback(fn, { timeout: 3000 });
-    return () => idleWindow.cancelIdleCallback?.(id);
-  }
-  const id = window.setTimeout(fn, 1);
-  return () => window.clearTimeout(id);
-}
 
 export function PostHogProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
