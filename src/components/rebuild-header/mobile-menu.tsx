@@ -38,12 +38,9 @@ export function MobileMenu({
   const router = useRouter();
   const searchCatalogue = useSearchCatalogue();
   const headerAccount = useHeaderAccount();
-  // Explicit `account` is a test seam: signing out must clear it locally too,
-  // otherwise a prop-supplied account stays signed in when there is no
-  // provider (or the provider's context clears but the override wins).
+  // `account` is a test seam; clear it on sign-out so it cannot stay signed in.
   const [overrideSignedOut, setOverrideSignedOut] = useState(false);
-  // A new explicit account prop (e.g. a fresh sign-in) clears the local
-  // sign-out latch; the same prop stays suppressed after signing out.
+  // A new explicit prop clears the sign-out latch.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the explicit prop changes
   useEffect(() => {
     setOverrideSignedOut(false);
@@ -65,8 +62,7 @@ export function MobileMenu({
       await logoutCustomer();
       setOverrideSignedOut(true);
       headerAccount?.setSignedOut();
-      // Close the drawer like the desktop menu does; the content has already
-      // swapped to the signed-out links.
+      // Close the drawer like the desktop menu does.
       setOpen(false);
       router.refresh();
     } catch {

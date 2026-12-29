@@ -25,11 +25,9 @@ import type { HeaderAccount } from "./types";
  * customer is fetched from `/api/account/me` after paint, re-read after
  * client-side navigations, and refreshed whenever an auth flow emits
  * `ACCOUNT_CHANGED_EVENT` (signing in/out on `/account` stays on the same
- * pathname, so a route change alone would miss it). It also re-reads when
- * another tab signs in/out (the `storage` signal from `account-events.ts`) or
- * when the tab becomes visible again after the session may have changed
- * elsewhere — a hidden tab otherwise keeps a stale session until navigation.
- * Consumers fall back to "signed out" until the fetch resolves.
+ * pathname, so a route change alone would miss it). It also re-reads on a
+ * cross-tab `storage` signal and when the tab becomes visible again. Consumers
+ * fall back to "signed out" until the fetch resolves.
  */
 type HeaderAccountState = {
   account: HeaderAccount;
@@ -102,10 +100,7 @@ export function HeaderAccountProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("pageshow", onPageShow);
   }, [refresh]);
 
-  // Signing in/out in another tab writes the storage signal; the browser fires
-  // `storage` here (never in the tab that wrote it). Coming back to a tab that
-  // was backgrounded while the session changed is covered by the same refresh
-  // on `visibilitychange`.
+  // Another tab signed in/out, or this tab became visible again.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== null && event.key !== ACCOUNT_STORAGE_SIGNAL_KEY) {
@@ -128,7 +123,6 @@ export function HeaderAccountProvider({ children }: { children: ReactNode }) {
     // Invalidate any in-flight refresh so it cannot restore the old account.
     requestIdRef.current += 1;
     setAccount(null);
-    // Let the customer's other open tabs drop their session too.
     broadcastAccountChanged();
   }, []);
 
