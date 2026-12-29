@@ -1,7 +1,7 @@
 import {
   SearchPageHeader,
   SearchPageShell,
-} from "@/components/search/search-page-chrome";
+} from "@/components/search/search-page-shell";
 import {
   SearchResultsStream,
   type SearchPageData,
