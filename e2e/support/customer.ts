@@ -149,6 +149,12 @@ export async function checkoutToPaymentStep(
   await expect(
     page.getByRole("button", { name: "Continue to payment" })
   ).toBeVisible();
+  if (artwork === "design") {
+    await expect(
+      page.getByTestId("checkout-line-design-service")
+    ).toBeVisible();
+    await expect(page.getByTestId("summary-design-service")).toBeVisible();
+  }
   await fillCheckoutAddress(page);
   await page.getByRole("button", { name: "Continue to payment" }).click();
   // The payment step appears once the order is placed.
