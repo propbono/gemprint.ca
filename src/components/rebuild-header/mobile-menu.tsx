@@ -38,8 +38,12 @@ export function MobileMenu({
   const router = useRouter();
   const searchCatalogue = useSearchCatalogue();
   const headerAccount = useHeaderAccount();
+  // Explicit `account` is a test seam: signing out must clear it locally too,
+  // otherwise a prop-supplied account stays signed in when there is no
+  // provider (or the provider's context clears but the override wins).
+  const [overrideSignedOut, setOverrideSignedOut] = useState(false);
   const account =
-    accountOverride !== undefined
+    accountOverride !== undefined && !overrideSignedOut
       ? accountOverride
       : (headerAccount?.account ?? null);
   const [open, setOpen] = useState(false);
@@ -53,7 +57,11 @@ export function MobileMenu({
     setSigningOut(true);
     try {
       await logoutCustomer();
+      setOverrideSignedOut(true);
       headerAccount?.setSignedOut();
+      // Close the drawer like the desktop menu does; the content has already
+      // swapped to the signed-out links.
+      setOpen(false);
       router.refresh();
     } catch {
       // Stay signed in so the customer can retry.

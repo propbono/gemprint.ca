@@ -26,8 +26,12 @@ export function AccountMenu({
 } = {}) {
   const router = useRouter();
   const headerAccount = useHeaderAccount();
+  // Explicit `account` is a test seam: signing out must clear it locally too,
+  // otherwise a prop-supplied account stays signed in when there is no
+  // provider (or the provider's context clears but the override wins).
+  const [overrideSignedOut, setOverrideSignedOut] = useState(false);
   const account =
-    accountOverride !== undefined
+    accountOverride !== undefined && !overrideSignedOut
       ? accountOverride
       : (headerAccount?.account ?? null);
   const [open, setOpen] = useState(false);
@@ -54,6 +58,7 @@ export function AccountMenu({
     setSigningOut(true);
     try {
       await logoutCustomer();
+      setOverrideSignedOut(true);
       headerAccount?.setSignedOut();
       setOpen(false);
       router.refresh();
