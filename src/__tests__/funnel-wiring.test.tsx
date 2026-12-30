@@ -220,4 +220,40 @@ describe("storefront funnel event wiring", () => {
       )
     ).toHaveLength(1);
   });
+
+  it("fires price_quoted once for the server-seeded initial quote without fetching", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <QuickQuote
+        products={[QUICK_QUOTE_PRODUCT]}
+        initialQuote={{
+          productId: 1,
+          quantity: 250,
+          optionKey: "4",
+          price: 19,
+        }}
+      />
+    );
+
+    expect(screen.getByText("$19.00")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(mocks.captureEvent).toHaveBeenCalledWith(
+        "price_quoted",
+        expect.objectContaining({
+          product_id: 1,
+          quantity: 250,
+          option_count: 1,
+          price: 19,
+        })
+      )
+    );
+    expect(
+      mocks.captureEvent.mock.calls.filter(
+        ([event]) => event === "price_quoted"
+      )
+    ).toHaveLength(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

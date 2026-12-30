@@ -1,12 +1,10 @@
 import { getActiveProductById, getPricing } from "@/lib/payload-data";
-import { resolveCombinationRetailPrice } from "@/lib/prices/quote";
 import { extractClientIp } from "@/lib/rate-limit";
+import { validatePriceRequestShape } from "@/lib/storefront";
 import {
-  DEFAULT_MARKUP,
-  resolveMarkup,
-  validateCombination,
-  validatePriceRequestShape,
-} from "@/lib/storefront";
+  resolveQuotedPriceForCombination,
+  validateQuoteSelection,
+} from "@/lib/storefront-quote";
 import { checkStorefrontPriceRateLimit } from "@/lib/storefront-rate-limit";
 import { NextResponse } from "next/server";
 
@@ -147,7 +145,11 @@ async function resolvePrice(input: Exclude<ParsedRequest, { ok: false }>) {
 
   const combinations: number[][] = [];
   for (const quantity of quantities) {
-    const combination = validateCombination(product, input.optionIds, quantity);
+    const combination = validateQuoteSelection(
+      product,
+      input.optionIds,
+      quantity
+    );
     if (!combination.ok) {
       return errorResponse(combination.error, 400);
     }
@@ -155,25 +157,16 @@ async function resolvePrice(input: Exclude<ParsedRequest, { ok: false }>) {
   }
 
   const pricing = await getPricing();
-  const markup = resolveMarkup(
-    product.markup,
-    pricing?.defaultMarkup ?? DEFAULT_MARKUP
-  );
 
   // Every tier goes through the shared write-through quote service: a stored
   // `product-prices` row (with `priceOverride` winning) is served from
   // Payload, otherwise SinaLite is quoted once and the row is stored.
   const tiers = await Promise.all(
     quantities.map(async (quantity, index) => {
-      const combination = combinations[index];
-      const { price } = await resolveCombinationRetailPrice({
-        product: {
-          id: product.id,
-          sinaLiteProductId: product.sinaLiteProductId,
-        },
-        optionIds: combination,
-        markup,
-        priceRefreshDays: pricing?.priceRefreshDays,
+      const price = await resolveQuotedPriceForCombination({
+        product,
+        optionIds: combinations[index],
+        pricing,
       });
       return tierResponse(price, quantity);
     })

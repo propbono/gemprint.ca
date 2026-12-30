@@ -754,6 +754,15 @@ deleted.
   files actually contain. `scroll-behavior: smooth` is scoped to `html` (not
   `*`) and falls back to `auto` under `prefers-reduced-motion: reduce`;
   `scroll-mt-36` still offsets anchored jumps.
+  **QuickQuote default price is server-rendered:** the home page computes the
+  default product/options/quantity price through the same
+  `src/lib/storefront-quote.ts` path as `POST /api/storefront/price` and passes
+  it to the widget, so the price is in the initial HTML with no hydration-time
+  fetch. Only option, quantity or product-tab changes call the price endpoint
+  (debounced); the server-seeded default still emits `price_quoted` once after
+  hydration so the funnel event semantics are unchanged. When the server
+  cannot resolve a price (upstream failure/timeout), no initial quote is seeded
+  and the widget falls back to its client fetch/retry path.
 - **Caching & session.** The `(public)` shell is cacheable
   (`export const revalidate = 300` in `src/app/(public)/layout.tsx`): the
   header no longer reads the session cookie during SSR. `HeaderAccountProvider`
@@ -764,8 +773,10 @@ deleted.
   pathname, so the route-change effect alone would miss it), so the
   `/account` sign-in/out flows update the header menu immediately.
   Operator edits in Payload admin invalidate the cached pages immediately via
-  `revalidateStorefrontCache()` in the `Products`, `ProductCategories` and
-  `Pricing` hooks (`revalidatePath("/", "layout")`), otherwise they refresh
+  `revalidateStorefrontCache()` in the `Products`, `ProductCategories`,
+  `ProductPrices` (operator `priceOverride` edits, not write-through quote
+  inserts/refreshes) and `Pricing` hooks (`revalidatePath("/", "layout")`),
+  otherwise they refresh
   within 5 minutes. Product pages are ISR-cached too: `[product]/page.tsx`
   exports `revalidate = 300` and `generateStaticParams()` over the active
   catalogue, and the optional `?config=<JSON>` configurator seed is read
@@ -780,15 +791,16 @@ deleted.
   `SearchResultsStream` unwraps the result promise once the catalogue read
   resolves. Storefront links prefetch only on hover/focus (see
   **Performance guards**), so no link fires an RSC prefetch on page load.
-- Prices come from the sparse write-through `product-prices` cache via
-  `POST /api/storefront/price` (see "Price catalogue") — both the live quote
-  used by the configurator/cart and the "From $X" prices on product, category,
-  home and mega-menu surfaces. The endpoint validates the combination and
-  returns the retail price: `priceOverride` if set (already a final retail
-  unit price, never multiplied by markup), otherwise `round(basePrice ×
-  markup)` where `markup` is the product's per-product override or the
-  `pricing` global's `defaultMarkup`. "From $X" is `basePrice × markup`
-  (never the sparse stored rows) — `products.basePrice` is kept at the
+- Prices come from the sparse write-through `product-prices` cache via the
+  shared quote path behind `POST /api/storefront/price` (server-rendered for
+  the home QuickQuote default — see **Performance guards**; see "Price
+  catalogue") — both the live quote used by the configurator/cart and the
+  "From $X" prices on product, category, home and mega-menu surfaces. The
+  endpoint validates the combination and returns the retail price:
+  `priceOverride` if set (already a final retail unit price, never multiplied
+  by markup), otherwise `round(basePrice × markup)` where `markup` is the
+  product's per-product override or the `pricing` global's `defaultMarkup`.
+  "From $X" is `basePrice × markup` (never the sparse stored rows) — `products.basePrice` is kept at the
   cheapest wholesale price by the nightly min scan and remains
   operator-editable; a category's cheapest is the min of its products' from
   prices.
@@ -1019,10 +1031,11 @@ The migrations are `src/migrations/20261229_000000_product_prices.ts`
 and `src/migrations/20261231_000000_price_from_cursor.ts` (`pricing
 price_from_cursor`), both additive and idempotent.
 
-**Storefront reads:** `POST /api/storefront/price`, the checkout line re-quote
-(`src/lib/order-pricing.ts`) and the manual-order recompute all price through
-the shared write-through quote service. The "From $X" catalogue price is **not**
-computed from stored rows (the cache is sparse) — it is always
+**Storefront reads:** `POST /api/storefront/price`, the server-rendered home
+QuickQuote default (`src/lib/quick-quote-server.ts`), the checkout line
+re-quote (`src/lib/order-pricing.ts`) and the manual-order recompute all price
+through the shared write-through quote service. The "From $X" catalogue price
+is **not** computed from stored rows (the cache is sparse) — it is always
 `basePrice × markup` (`productFromPrice`), and `products.basePrice` is kept at
 the cheapest wholesale price by the nightly min scan (and remains
 operator-editable).
@@ -1457,7 +1470,7 @@ names, emails, phones, addresses or artwork file names.
 
 | Event | Where | Properties |
 | --- | --- | --- |
-| `price_quoted` | Instant-price widget, once per settled quote (the quote fetch is debounced and a quote-signature guard prevents double counts) | `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `option_count`, `price`, `currency` |
+| `price_quoted` | Instant-price widget, once per settled quote (the quote fetch is debounced and a quote-signature guard prevents double counts; the server-rendered default quote emits once after hydration, and option/quantity changes emit when their fetch settles) | `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `option_count`, `price`, `currency` |
 | `start_order_clicked` | Instant-price widget "Start this order" link | `source` (`instant_price_widget`), `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `price` |
 | `add_to_cart` | Product configurator "Add to cart" | `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `line_price`, `currency`, `option_count` |
 | `artwork_uploaded` | Cart artwork upload (success or failure) | `ok`, `category` |
