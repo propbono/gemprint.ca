@@ -197,6 +197,9 @@ describe("payload-data strict catalogue reads (cached storefront pages)", () => 
     await expect(getPricing(true)).rejects.toThrow(
       "connection terminated unexpectedly"
     );
+    await expect(
+      getActiveProductBySlug("business-cards", true)
+    ).rejects.toThrow("connection terminated unexpectedly");
   });
 
   it("still degrades gracefully in strict mode without a configured database (builds/CI)", async () => {
@@ -206,5 +209,36 @@ describe("payload-data strict catalogue reads (cached storefront pages)", () => 
     await expect(getActiveCategories(true)).resolves.toEqual([]);
     await expect(getActiveProducts(true)).resolves.toEqual([]);
     await expect(getPricing(true)).resolves.toBeNull();
+    await expect(
+      getActiveProductBySlug("business-cards", true)
+    ).resolves.toBeNull();
+  });
+
+  it("degrades during a production build so a transient database error cannot fail the deploy", async () => {
+    vi.stubEnv("DATABASE_URI", "postgres://user@db.example/gemprint");
+    vi.stubEnv("NEXT_PHASE", "phase-production-build");
+    mocks.getPayload.mockResolvedValue(failingPayload());
+
+    await expect(getActiveCategories(true)).resolves.toEqual([]);
+    await expect(getActiveProducts(true)).resolves.toEqual([]);
+    await expect(getPricing(true)).resolves.toBeNull();
+    await expect(
+      getActiveProductBySlug("business-cards", true)
+    ).resolves.toBeNull();
+  });
+
+  it("degrades with the staging not-configured sentinel so previews still build", async () => {
+    vi.stubEnv(
+      "DATABASE_URI",
+      "postgres://staging-db-not-configured@127.0.0.1:5432/staging"
+    );
+    mocks.getPayload.mockResolvedValue(failingPayload());
+
+    await expect(getActiveCategories(true)).resolves.toEqual([]);
+    await expect(getActiveProducts(true)).resolves.toEqual([]);
+    await expect(getPricing(true)).resolves.toBeNull();
+    await expect(
+      getActiveProductBySlug("business-cards", true)
+    ).resolves.toBeNull();
   });
 });

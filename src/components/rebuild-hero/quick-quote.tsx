@@ -386,26 +386,34 @@ function PriceFooter({
   const price = priceState.status === "ready" ? priceState.price : null;
   return (
     <div className="flex flex-col gap-4 border-t bg-muted/60 p-4 sm:flex-row sm:items-end sm:justify-between md:px-5">
-      <div aria-live="polite" className="flex flex-col">
+      {/* Reserve footer height so the late price cannot shift the hero column. */}
+      <div
+        aria-live="polite"
+        className="flex min-h-[4.25rem] flex-col justify-end"
+      >
         {quantity != null && (
           <span className="text-xs text-muted-foreground">
             {quantity.toLocaleString("en-CA")} {productName}
           </span>
         )}
-        <span className="text-3xl font-bold tracking-tight tabular-nums">
+        <span className="whitespace-nowrap text-3xl font-bold tracking-tight tabular-nums">
           {priceState.status === "loading"
             ? "Updating…"
             : price != null
               ? formatMoney(price)
               : "Price on request"}
         </span>
-        {price != null && quantity != null && (
+        {price != null && quantity != null ? (
           <span className="font-mono text-xs text-muted-foreground">
             {formatPerUnit(price, quantity)} each
           </span>
+        ) : (
+          <span aria-hidden="true" className="invisible font-mono text-xs">
+            &nbsp;
+          </span>
         )}
       </div>
-      <div className="flex flex-col gap-2 sm:items-end">
+      <div className="flex min-h-[4.5rem] flex-col gap-2 sm:items-end">
         <StorefrontLink
           href={orderHref}
           onClick={onStartOrder}

@@ -16,7 +16,7 @@ import { cn } from "@/utils/cn";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { LuBadgeCheck, LuChevronDown, LuShoppingCart } from "react-icons/lu";
 
-type ProductConfiguratorProps = {
+export type ProductConfiguratorProps = {
   productId: number;
   productName: string;
   productHref: string;

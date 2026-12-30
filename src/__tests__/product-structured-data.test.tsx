@@ -21,9 +21,12 @@ vi.mock("@/lib/payload-data", () => ({
   getProductPriceRowsForProducts: vi.fn(async () => new Map()),
 }));
 
-vi.mock("@/components/product-configurator/product-configurator", () => ({
-  ProductConfigurator: () => null,
-}));
+vi.mock(
+  "@/components/product-configurator/product-configurator-with-seed",
+  () => ({
+    ProductConfiguratorWithSeed: () => null,
+  })
+);
 
 const baseProduct = {
   id: 1,
@@ -49,7 +52,6 @@ async function renderProductPage(product: Product) {
         "business-cards",
       product: product.slug ?? "business-cards",
     }),
-    searchParams: Promise.resolve({}),
   });
   render(element);
   const script = document.querySelector("script#schema-product");

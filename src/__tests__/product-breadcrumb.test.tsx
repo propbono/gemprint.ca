@@ -12,9 +12,12 @@ vi.mock("@/lib/payload-data", () => ({
   getProductPriceRowsForProducts: vi.fn(async () => new Map()),
 }));
 
-vi.mock("@/components/product-configurator/product-configurator", () => ({
-  ProductConfigurator: () => null,
-}));
+vi.mock(
+  "@/components/product-configurator/product-configurator-with-seed",
+  () => ({
+    ProductConfiguratorWithSeed: () => null,
+  })
+);
 
 const product = {
   id: 1,
@@ -47,7 +50,6 @@ describe("ProductPage breadcrumb", () => {
         category: "business-cards",
         product: "business-cards",
       }),
-      searchParams: Promise.resolve({}),
     });
     render(element);
 

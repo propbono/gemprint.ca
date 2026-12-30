@@ -77,6 +77,22 @@ describe("AccountMenu", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("keeps a fixed-width label column between signed-out and signed-in states", () => {
+    const { rerender } = render(<AccountMenu account={null} />);
+    expect(screen.getByText("Sign in").parentElement).toHaveClass("w-24");
+
+    rerender(
+      <AccountMenu
+        account={{
+          signedIn: true,
+          name: "Jane Doe",
+          email: "jane@example.com",
+        }}
+      />
+    );
+    expect(screen.getByText("Jane").parentElement).toHaveClass("w-24");
+  });
+
   it("falls back to My account when the customer has no name", () => {
     render(
       <AccountMenu

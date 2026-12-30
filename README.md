@@ -674,7 +674,8 @@ deleted.
 
 - Product pages live at `/print-products/<category>/<product>` and read the
   seeded `products` collection (active products only). Category pages list
-  those products with a "from" price.
+  those products with a "from" price and plain product links (no
+  `?config=<JSON>` query is embedded in card hrefs).
 - **Catalogue search** lives on its own `/search` results page (inside the
   `(public)` group, so the site header/nav are unchanged): a large prefilled
   field (autofocused on fine-pointer devices), `h1` echoing the query, an
@@ -765,10 +766,19 @@ deleted.
   Operator edits in Payload admin invalidate the cached pages immediately via
   `revalidateStorefrontCache()` in the `Products`, `ProductCategories` and
   `Pricing` hooks (`revalidatePath("/", "layout")`), otherwise they refresh
-  within 5 minutes. Routes that read per-request state stay dynamic on their
-  own: `/search` (`searchParams`), `/cart`, `/account/*`, `/checkout/*`
-  (`cookies()`/`force-dynamic`), and product pages (the configurator seed is a
-  `searchParams` read). Storefront links prefetch only on hover/focus (see
+  within 5 minutes. Product pages are ISR-cached too: `[product]/page.tsx`
+  exports `revalidate = 300` and `generateStaticParams()` over the active
+  catalogue, and the optional `?config=<JSON>` configurator seed is read
+  client-side by `ProductConfiguratorWithSeed` inside a `Suspense` boundary
+  (the fallback renders the default configurator for SSR) instead of via
+  server `searchParams`, with legacy JSON seeds still parsed client-side.
+  Routes that read per-request state stay dynamic on their own: `/search`
+  (`searchParams`), `/cart`, `/account/*`, `/checkout/*`
+  (`cookies()`/`force-dynamic`). `/search` remains dynamic per query so its
+  noindex/canonical metadata is exact, but the catalogue index loads behind a
+  `Suspense` boundary: the page shell streams immediately and the client
+  `SearchResultsStream` unwraps the result promise once the catalogue read
+  resolves. Storefront links prefetch only on hover/focus (see
   **Performance guards**), so no link fires an RSC prefetch on page load.
 - Prices come from the sparse write-through `product-prices` cache via
   `POST /api/storefront/price` (see "Price catalogue") — both the live quote
