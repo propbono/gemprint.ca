@@ -63,7 +63,11 @@ function lastModifiedFor(
   return fallback;
 }
 
-/** The public marketing/policy pages, used as the fallback when the DB is down. */
+/**
+ * The public marketing/policy pages, used as the fallback when the DB is down.
+ * They deliberately omit `lastModified`: a per-request timestamp changes on
+ * every crawl, and Google discounts unstable `lastmod` values.
+ */
 export function mainPageEntries(): MetadataRoute.Sitemap {
   return MAIN_PAGES.map((page) => ({
     url: page.path === "/" ? SITE_URL : `${SITE_URL}${page.path}`,
