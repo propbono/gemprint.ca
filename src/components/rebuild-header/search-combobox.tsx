@@ -389,10 +389,7 @@ export function SearchCombobox<
     if (!focusOnMount) return;
     const input = inputRef.current;
     if (!input) return;
-    // Autofocusing on a touch device opens the soft keyboard and resizes the
-    // visual viewport right after paint; keep the desktop/"fine pointer"
-    // autofocus feature and skip it on coarse pointers. `preventScroll` keeps
-    // the page from jumping when the field mounts.
+    // Skip coarse pointers (mobile soft keyboard); preventScroll avoids jumping.
     const finePointer =
       typeof window.matchMedia !== "function" ||
       window.matchMedia("(pointer: fine)").matches;

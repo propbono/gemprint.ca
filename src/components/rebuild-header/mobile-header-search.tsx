@@ -6,14 +6,7 @@ import { SearchCombobox } from "./search-combobox";
 import { SearchFormFallback } from "./search-form";
 import { useIsDesktop } from "./use-is-desktop";
 
-/**
- * Mobile header search row (`md:hidden`): a compact, always-visible search
- * field under the header's main row so phones get search without opening the
- * hamburger drawer. Same combobox + `/search?q=…` destination as the desktop
- * pill; the slim catalogue comes from the shared `SearchCatalogueProvider`.
- * Only mounts the combobox on the mobile breakpoint, so desktop does not
- * hydrate both header search slots.
- */
+/** Mobile header search row (`md:hidden`); mounts its combobox only below md. */
 export function MobileHeaderSearch() {
   const categories = useSearchCatalogue();
   const isDesktop = useIsDesktop();

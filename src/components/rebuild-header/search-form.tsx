@@ -8,18 +8,7 @@ import { useSearchCatalogue } from "./search-catalogue";
 import { SearchCombobox } from "./search-combobox";
 import { useIsDesktop } from "./use-is-desktop";
 
-/**
- * Header search pill (md+): an accessible combobox that submits to
- * `/search?q=…`, autocompletes products and categories from the slim search
- * catalogue shared through `SearchCatalogueProvider`, and echoes the `q` URL
- * param.
- *
- * Wrapped in `<Suspense>` because the combobox reads `useSearchParams()` while
- * the header is rendered from the layout. The fallback is a plain GET form so
- * search still works before hydration (and with JS disabled). The combobox
- * only mounts on the desktop breakpoint, so a phone does not hydrate both
- * header search slots.
- */
+/** Desktop header search pill; only mounts its combobox at md+ (Suspense covers useSearchParams). */
 export function SearchForm({
   className,
   inputClassName,

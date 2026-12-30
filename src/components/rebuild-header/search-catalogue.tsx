@@ -3,13 +3,7 @@
 import { type SearchableCategory, toSearchIndex } from "@/lib/search";
 import { type ReactNode, createContext, useContext, useMemo } from "react";
 
-/**
- * One slim searchable catalogue shared by the header typeahead surfaces
- * (desktop pill, mobile header row, mobile drawer). The provider derives the
- * slim index on the client from the already-serialised header categories so
- * one catalogue crosses the RSC boundary and every search surface hydrates
- * from the same payload.
- */
+/** Shares one slim search index derived from the serialized header categories. */
 const SearchCatalogueContext = createContext<SearchableCategory[] | null>(null);
 
 export function SearchCatalogueProvider({

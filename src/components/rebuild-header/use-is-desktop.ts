@@ -2,12 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-/**
- * Tailwind's `md` breakpoint (`768px`) as a tri-state: `null` until the client
- * effect has measured it, then `true` (desktop) / `false` (mobile). The header
- * search surfaces use this to mount only the combobox for the active
- * breakpoint (SSR renders the static fallback form for both slots).
- */
+/** Tailwind `md` breakpoint tri-state (`null` until measured) for exclusive mounts. */
 export const DESKTOP_SEARCH_QUERY = "(min-width: 768px)";
 
 export function useIsDesktop(): boolean | null {
