@@ -3,6 +3,7 @@ import { Footer } from "@/components/footer";
 import { JsonLd } from "@/components/json-ld";
 import { PostHogProvider } from "@/components/posthog-provider";
 import { RebuildHeader } from "@/components/rebuild-header";
+import { SearchCatalogueProvider } from "@/components/rebuild-header/search-catalogue";
 import type { RebuildHeaderCategory } from "@/components/rebuild-header/types";
 import { Toaster } from "@/components/ui/toaster";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
@@ -47,10 +48,10 @@ export const metadata: Metadata = defaultMetadata;
  * The catalogue shell is cacheable: the header no longer reads the session
  * cookie during SSR (`HeaderAccountProvider` fetches `/api/account/me` on the
  * client), so these pages can be served from the CDN / ISR cache. Operator
- * edits invalidate it immediately via `revalidateStorefrontCache()` in the
- * Payload hooks; otherwise it refreshes every 5 minutes. Routes that read
- * per-request state (`/search` searchParams, cart/checkout/account cookies)
- * stay dynamic on their own.
+ * catalogue/pricing edits invalidate the home page and the `/print-products`
+ * layout immediately; the marketing pages refresh on their own 5-minute window.
+ * Routes that read per-request state (`/search` searchParams,
+ * cart/checkout/account cookies) stay dynamic on their own.
  */
 export const revalidate = 300;
 
@@ -80,7 +81,8 @@ export default async function RootLayout({
 }: Readonly<{
   children: ReactNode;
 }>) {
-  const headerCategories = toHeaderCategories(await getStorefrontCatalog());
+  const catalog = await getStorefrontCatalog();
+  const headerCategories = toHeaderCategories(catalog);
 
   return (
     <html lang="en">
@@ -95,7 +97,9 @@ export default async function RootLayout({
       >
         <PostHogProvider>
           <CartProvider>
-            <RebuildHeader categories={headerCategories} className="header" />
+            <SearchCatalogueProvider categories={headerCategories}>
+              <RebuildHeader categories={headerCategories} className="header" />
+            </SearchCatalogueProvider>
             <main className="main">{children}</main>
             <Footer links={FOOTER_LINKS} className="footer" />
           </CartProvider>

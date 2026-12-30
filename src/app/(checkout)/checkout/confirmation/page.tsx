@@ -3,6 +3,7 @@ import { InteracInstructions } from "@/components/checkout/interac-instructions"
 import { PayNowButton } from "@/components/checkout/pay-now-button";
 import { PaymentStatusPoller } from "@/components/checkout/payment-status-poller";
 import { StepCircle } from "@/components/rebuild-ui";
+import { StorefrontLink } from "@/components/storefront-link";
 import {
   getCurrentCustomer,
   getMyOrder,
@@ -25,7 +26,6 @@ import {
 import { firstQueryValue } from "@/lib/query-params";
 import type { Customer, Order } from "@/payload-types";
 import type { Metadata } from "next";
-import { StorefrontLink } from "@/components/storefront-link";
 import { notFound } from "next/navigation";
 import { LuBadgeCheck, LuClock } from "react-icons/lu";
 
@@ -415,7 +415,7 @@ export default async function ConfirmationPage({
               </dd>
             </div>
             <div className="flex justify-between border-t pt-2 text-base">
-              <dt className="font-semibold">Total</dt>
+              <dt className="font-bold">Total</dt>
               <dd className="font-bold tabular-nums">
                 ${(order.totals?.total ?? 0).toFixed(2)} CAD
               </dd>

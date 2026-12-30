@@ -1,48 +1,42 @@
-import { MAX_QUERY_LENGTH, type SearchableCategory } from "@/lib/search";
-import { cn } from "@/utils/cn";
-import { Suspense } from "react";
-import { LuSearch } from "react-icons/lu";
-import { SearchCombobox } from "./search-combobox";
+"use client";
 
-/**
- * Header search pill (md+): an accessible combobox that submits to
- * `/search?q=…`, autocompletes products and categories from the catalogue
- * already serialised into the header props, and echoes the `q` URL param.
- *
- * Wrapped in `<Suspense>` because the combobox reads `useSearchParams()` while
- * the header is rendered from the layout. The fallback is a plain GET form so
- * search still works before hydration (and with JS disabled).
- */
+import { MAX_QUERY_LENGTH } from "@/lib/search";
+import { cn } from "@/utils/cn";
+import { LuSearch } from "react-icons/lu";
+import { useSearchCatalogue } from "./search-catalogue";
+import { SearchCombobox } from "./search-combobox";
+import { useIsDesktop } from "./use-is-desktop";
+
+/** Desktop header search pill; only mounts its combobox at md+ (inner Suspense covers useSearchParams). */
 export function SearchForm({
-  categories,
   className,
   inputClassName,
 }: {
-  categories: SearchableCategory[];
   className?: string;
   inputClassName?: string;
 }) {
-  return (
-    <Suspense
-      fallback={
-        <SearchFormFallback
-          className={className}
-          inputClassName={inputClassName}
-        />
-      }
-    >
-      <SearchCombobox
-        categories={categories}
-        variant="pill"
-        id="header-search"
+  const categories = useSearchCatalogue();
+  const isDesktop = useIsDesktop();
+  if (isDesktop !== true) {
+    return (
+      <SearchFormFallback
         className={className}
         inputClassName={inputClassName}
       />
-    </Suspense>
+    );
+  }
+  return (
+    <SearchCombobox
+      categories={categories}
+      variant="pill"
+      id="header-search"
+      className={className}
+      inputClassName={inputClassName}
+    />
   );
 }
 
-/** Static pill used while the combobox suspends and as the no-JS fallback. */
+/** Static GET form shown until the breakpoint resolves / in the inactive slot. */
 export function SearchFormFallback({
   className,
   inputClassName,

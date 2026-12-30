@@ -23,7 +23,7 @@ import config from "../../payload.config";
  */
 
 export const getActiveProductBySlug = cache(
-  async (slug: string): Promise<Product | null> => {
+  async (slug: string, strict = false): Promise<Product | null> => {
     try {
       const payload = await getPayload({ config });
       const result = await payload.find({
@@ -40,21 +40,26 @@ export const getActiveProductBySlug = cache(
         { operation: "getActiveProductBySlug", collection: "products", slug },
         error
       );
+      degradeOrRethrow(error, strict);
       return null;
     }
   }
 );
 
+const STAGING_DB_NOT_CONFIGURED_MARKER = "staging-db-not-configured";
+
 /**
- * Shared failure policy for the catalogue reads: log and degrade to
- * `[]`/`null` so the public site still builds and serves without a database.
- * When `strict` is set (the cached storefront pages pass it) and
- * `DATABASE_URI` is configured, the error is rethrown instead — Next then
- * keeps serving the previous cached (good) render and retries, rather than
- * caching an empty catalogue for the whole revalidate window.
+ * Shared failure policy for catalogue reads: log and degrade to `[]`/`null`.
+ * `strict` rethrows at request time so cached pages keep serving; builds degrade.
  */
 function degradeOrRethrow(error: unknown, strict: boolean): void {
-  if (strict && process.env.DATABASE_URI) throw error;
+  const databaseUri = process.env.DATABASE_URI;
+  const configured =
+    typeof databaseUri === "string" &&
+    databaseUri.trim().length > 0 &&
+    !databaseUri.includes(STAGING_DB_NOT_CONFIGURED_MARKER);
+  const isBuild = process.env.NEXT_PHASE === "phase-production-build";
+  if (strict && configured && !isBuild) throw error;
 }
 
 export const getActiveCategories = cache(

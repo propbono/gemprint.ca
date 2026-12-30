@@ -1,6 +1,7 @@
 import { Highlight } from "@/components/rebuild-ui";
-import { type CatalogCategory, buildQuickQuoteProducts } from "@/lib/catalog";
 import { StorefrontLink } from "@/components/storefront-link";
+import { type CatalogCategory, buildQuickQuoteProducts } from "@/lib/catalog";
+import type { QuickQuoteInitialQuote } from "@/lib/quick-quote";
 import { LuClock, LuFileCheck2, LuMapPin, LuTruck } from "react-icons/lu";
 import { QuickQuote } from "./quick-quote";
 import { ShopByProduct } from "./shop-by-product";
@@ -28,7 +29,13 @@ const promises = [
  * highlighter bar under "tomorrow.", CTAs, three proof promises, the instant
  * price widget (wired to live Payload pricing) and the "Shop by category" rail.
  */
-export function HomeHero({ catalog }: { catalog: CatalogCategory[] }) {
+export function HomeHero({
+  catalog,
+  initialQuote = null,
+}: {
+  catalog: CatalogCategory[];
+  initialQuote?: QuickQuoteInitialQuote | null;
+}) {
   const quoteProducts = buildQuickQuoteProducts(catalog);
 
   return (
@@ -90,7 +97,9 @@ export function HomeHero({ catalog }: { catalog: CatalogCategory[] }) {
             </ul>
           </div>
 
-          {quoteProducts.length > 0 && <QuickQuote products={quoteProducts} />}
+          {quoteProducts.length > 0 && (
+            <QuickQuote products={quoteProducts} initialQuote={initialQuote} />
+          )}
         </div>
 
         <ShopByProduct categories={catalog} />

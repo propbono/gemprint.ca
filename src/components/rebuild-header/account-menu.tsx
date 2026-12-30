@@ -26,8 +26,15 @@ export function AccountMenu({
 } = {}) {
   const router = useRouter();
   const headerAccount = useHeaderAccount();
+  // `account` is a test seam; clear it on sign-out so it cannot stay signed in.
+  const [overrideSignedOut, setOverrideSignedOut] = useState(false);
+  // A new explicit prop clears the sign-out latch.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the explicit prop changes
+  useEffect(() => {
+    setOverrideSignedOut(false);
+  }, [accountOverride]);
   const account =
-    accountOverride !== undefined
+    accountOverride !== undefined && !overrideSignedOut
       ? accountOverride
       : (headerAccount?.account ?? null);
   const [open, setOpen] = useState(false);
@@ -54,6 +61,7 @@ export function AccountMenu({
     setSigningOut(true);
     try {
       await logoutCustomer();
+      setOverrideSignedOut(true);
       headerAccount?.setSignedOut();
       setOpen(false);
       router.refresh();
@@ -73,11 +81,12 @@ export function AccountMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm font-medium hover:bg-muted"
+        className="flex h-9 min-h-9 items-center gap-2 rounded-lg px-2.5 text-sm font-medium hover:bg-muted"
       >
         <LuUser className="size-5" aria-hidden="true" />
-        <span className="hidden flex-col items-start leading-tight lg:flex">
-          <span className="max-w-[9rem] truncate text-xs font-normal text-muted-foreground">
+        {/* Fixed width keeps the late session label from shifting header actions. */}
+        <span className="hidden w-24 flex-col items-start leading-tight lg:flex">
+          <span className="w-full max-w-[9rem] truncate text-xs font-normal text-muted-foreground">
             {signedIn ? accountLabel(account) : "Sign in"}
           </span>
           <span className="text-sm leading-none">Account</span>

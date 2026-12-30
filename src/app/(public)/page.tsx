@@ -7,6 +7,8 @@ import { HomeHero } from "@/components/rebuild-hero";
 import { Highlight } from "@/components/rebuild-ui";
 import { Section } from "@/components/section";
 import { SectionHeader } from "@/components/section-header";
+import { buildQuickQuoteProducts } from "@/lib/catalog";
+import { getQuickQuoteInitialQuote } from "@/lib/quick-quote-server";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import { LINK_CARD_ITEMS, TESTIMONIALS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
@@ -47,10 +49,14 @@ export async function generateMetadata() {
 
 export default async function Home() {
   const catalog = await getStorefrontCatalog();
+  // Server-render the widget's default price into the initial HTML.
+  const initialQuote = await getQuickQuoteInitialQuote(
+    buildQuickQuoteProducts(catalog)
+  );
 
   return (
     <>
-      <HomeHero catalog={catalog} />
+      <HomeHero catalog={catalog} initialQuote={initialQuote} />
 
       <Section className="bg-slate-50" id="services">
         <Container className="space-y-6 px-4 py-8 md:py-12 lg:py-12">

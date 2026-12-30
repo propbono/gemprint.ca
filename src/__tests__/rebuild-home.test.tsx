@@ -6,7 +6,9 @@ import type {
   CatalogProduct,
   QuickQuoteProduct,
 } from "@/lib/catalog";
+import { quickQuoteDefaultSelection } from "@/lib/quick-quote";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 function product(
@@ -310,6 +312,76 @@ describe("QuickQuote (instant price widget)", () => {
     expect(images).toContain("/images/products/flyers.webp");
     expect(images).toContain("/images/products/postcards.webp");
     expect(images).toContain("/images/products/lawn-signs.webp");
+  });
+
+  it("reserves the price/CTA footer height while the quote is loading", () => {
+    render(<QuickQuote products={quickQuoteProducts()} />);
+
+    const loadingPrice = screen.getByText("Updating…");
+    const priceColumn = loadingPrice.parentElement;
+    expect(priceColumn).toHaveClass("min-h-[4.25rem]");
+    expect(priceColumn?.querySelector("span.invisible")).toBeInTheDocument();
+
+    const ctaColumn = screen.getByRole("link", {
+      name: /Start this order/,
+    }).parentElement;
+    expect(ctaColumn).toHaveClass("min-h-[4.5rem]");
+  });
+
+  it("renders the server-provided initial quote without a client fetch", () => {
+    const products = quickQuoteProducts();
+    const selection = quickQuoteDefaultSelection(products[0]);
+    render(
+      <QuickQuote
+        products={products}
+        initialQuote={{
+          productId: products[0].product.id,
+          quantity: selection.quantity ?? 0,
+          optionKey: selection.optionIds.join(","),
+          price: 42,
+        }}
+      />
+    );
+
+    expect(screen.getByText("$42.00")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("includes the server-provided default price in the initial HTML", () => {
+    const products = quickQuoteProducts();
+    const selection = quickQuoteDefaultSelection(products[0]);
+    const html = renderToStaticMarkup(
+      <QuickQuote
+        products={products}
+        initialQuote={{
+          productId: products[0].product.id,
+          quantity: selection.quantity ?? 0,
+          optionKey: selection.optionIds.join(","),
+          price: 42,
+        }}
+      />
+    );
+    expect(html).toContain("$42.00");
+    expect(html).not.toContain("Updating…");
+  });
+
+  it("ignores a null server price and falls back to the client quote fetch", async () => {
+    const products = quickQuoteProducts();
+    const selection = quickQuoteDefaultSelection(products[0]);
+    render(
+      <QuickQuote
+        products={products}
+        initialQuote={{
+          productId: products[0].product.id,
+          quantity: selection.quantity ?? 0,
+          optionKey: selection.optionIds.join(","),
+          price: null,
+        }}
+      />
+    );
+
+    expect(await screen.findByText("$49.50")).toBeInTheDocument();
+    expect(globalThis.fetch).toHaveBeenCalled();
   });
 
   it("preloads the desktop-only hero photo behind a media query and keeps the img lazy", () => {

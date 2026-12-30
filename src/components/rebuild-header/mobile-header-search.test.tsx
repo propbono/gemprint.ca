@@ -7,10 +7,19 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { MobileHeaderSearch } from "./mobile-header-search";
+import { SearchCatalogueProvider } from "./search-catalogue";
+
+function renderSearch() {
+  return render(
+    <SearchCatalogueProvider categories={[]}>
+      <MobileHeaderSearch />
+    </SearchCatalogueProvider>
+  );
+}
 
 describe("MobileHeaderSearch", () => {
   it("surfaces a search combobox in a mobile-only header row targeting /search", () => {
-    const { container } = render(<MobileHeaderSearch categories={[]} />);
+    const { container } = renderSearch();
 
     const input = screen.getByRole("combobox", { name: "Search products" });
     expect(input).toHaveAttribute("name", "q");

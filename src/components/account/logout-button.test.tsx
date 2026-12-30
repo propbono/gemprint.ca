@@ -20,6 +20,7 @@ vi.mock("next/navigation", () => ({
 
 import { AccountMenu } from "@/components/rebuild-header/account-menu";
 import { HeaderAccountProvider } from "@/components/rebuild-header/header-account";
+import { ACCOUNT_STORAGE_SIGNAL_KEY } from "@/lib/account-events";
 import { LogoutButton } from "./logout-button";
 
 function jsonResponse(body: unknown): Response {
@@ -73,5 +74,30 @@ describe("LogoutButton", () => {
     );
     expect(mocks.push).toHaveBeenCalledWith("/");
     expect(mocks.refresh).toHaveBeenCalled();
+  });
+
+  it("publishes a single cross-tab signal and no extra session fetch", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    render(
+      <HeaderAccountProvider>
+        <AccountMenu />
+        <LogoutButton />
+      </HeaderAccountProvider>
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /jane/i })).toBeInTheDocument()
+    );
+    mocks.fetch.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/"));
+    const signalWrites = setItem.mock.calls.filter(
+      ([key]) => key === ACCOUNT_STORAGE_SIGNAL_KEY
+    );
+    expect(signalWrites).toHaveLength(1);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    setItem.mockRestore();
   });
 });

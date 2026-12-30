@@ -1,4 +1,11 @@
-import { SearchResultsView } from "@/components/search/search-results-view";
+import {
+  SearchPageHeader,
+  SearchPageShell,
+} from "@/components/search/search-page-shell";
+import {
+  SearchResultsStream,
+  type SearchPageData,
+} from "@/components/search/search-results-stream";
 import { firstQueryValue } from "@/lib/query-params";
 import {
   capQuery,
@@ -8,6 +15,7 @@ import {
 } from "@/lib/search";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 /**
  * Dedicated search results page (Option B). Always `noindex, follow` — a
@@ -46,6 +54,56 @@ export async function generateMetadata({
   };
 }
 
+/** Runs inside Suspense so the shell can stream while the catalogue loads. */
+async function loadSearchPageData(query: string): Promise<SearchPageData> {
+  const catalog = await getStorefrontCatalog();
+  const index = toSearchIndex(catalog);
+  const results = searchCatalog(index, query);
+  return { index, results };
+}
+
+function SearchPageFallback({ query }: { query: string }) {
+  const hasQuery = capQuery(query).length > 0;
+  return (
+    <SearchPageShell busy>
+      <SearchPageHeader query={query}>
+        <div
+          aria-hidden="true"
+          className="h-12 w-full rounded-full border bg-muted"
+        />
+        <p className="text-sm text-muted-foreground">Searching…</p>
+        {hasQuery ? (
+          <div aria-hidden="true" className="flex flex-wrap items-center gap-2">
+            {[0, 1, 2].map((index) => (
+              <div
+                key={index}
+                className="h-9 w-20 rounded-full border bg-muted"
+              />
+            ))}
+          </div>
+        ) : null}
+      </SearchPageHeader>
+      <div
+        aria-hidden="true"
+        className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        {[0, 1, 2].map((index) => (
+          <div
+            key={index}
+            className="flex flex-col overflow-hidden rounded-xl bg-card ring-1 ring-border"
+          >
+            <div className="aspect-[4/3] bg-muted" />
+            <div className="flex flex-col gap-3 p-5">
+              <div className="h-3 w-20 rounded bg-muted" />
+              <div className="h-5 w-3/4 rounded bg-muted" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </SearchPageShell>
+  );
+}
+
 export default async function SearchPage({
   searchParams,
 }: {
@@ -53,9 +111,12 @@ export default async function SearchPage({
 }) {
   const params = await searchParams;
   const query = capQuery(firstQueryValue(params.q));
-  const catalog = await getStorefrontCatalog();
-  const index = toSearchIndex(catalog);
-  const results = searchCatalog(index, query);
 
-  return <SearchResultsView query={query} index={index} results={results} />;
+  const data = loadSearchPageData(query);
+
+  return (
+    <Suspense fallback={<SearchPageFallback query={query} />}>
+      <SearchResultsStream query={query} data={data} />
+    </Suspense>
+  );
 }

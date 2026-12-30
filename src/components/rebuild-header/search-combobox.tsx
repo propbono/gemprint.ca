@@ -1,5 +1,8 @@
 "use client";
 
+import { StorefrontLink } from "@/components/storefront-link";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { usePrefetch } from "@/hooks/use-prefetch";
 import {
   FUNNEL_EVENTS,
   type SearchSelectResultType,
@@ -21,12 +24,13 @@ import {
   typeaheadRows,
 } from "@/lib/search";
 import { cn } from "@/utils/cn";
-import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   type FocusEvent,
   type FormEvent,
   type KeyboardEvent,
+  Suspense,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -46,7 +50,8 @@ import { LuArrowRight, LuSearch } from "react-icons/lu";
  * - Keyboard: ArrowUp/ArrowDown move the active row, Enter opens it (or, with
  *   no active row, submits to `/search?q=…`), Escape closes the dropdown.
  * - The field echoes the `q` URL param so a search survives navigation, and it
- *   matches the catalogue already serialised into the header props.
+ *   matches the catalogue passed in (the header's shared slim search index or
+ *   the `/search` page index).
  */
 export type SearchComboboxProps<
   TProduct extends SearchableProduct,
@@ -59,7 +64,10 @@ export type SearchComboboxProps<
   id?: string;
   /** Overrides the query echoed from the URL (the `/search` page passes its own). */
   initialQuery?: string;
-  /** Focus the field on mount (the `/search` page's main field). */
+  /**
+   * Focus the field on mount on fine-pointer devices (the `/search` page's main
+   * field); coarse pointers skip it so mobile does not open the soft keyboard.
+   */
   focusOnMount?: boolean;
   label?: string;
   placeholder?: string;
@@ -96,6 +104,9 @@ const ICON_CLASS: Record<string, string> = {
 
 const FOOTER_ROW_CLASS =
   "flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4";
+
+/** Quiet period before the typeahead warms its top result route. */
+export const SEARCH_DEBOUNCE_MS = 150;
 
 function rowHref<
   TProduct extends SearchableProduct,
@@ -333,6 +344,19 @@ function CategoryOption({ row }: { row: TypeaheadRow }) {
   );
 }
 
+/**
+ * Echoes the `q` URL param; isolated so only this read suspends and the
+ * combobox itself never suspends.
+ */
+function UrlQueryEcho({ onQuery }: { onQuery: (query: string) => void }) {
+  const searchParams = useSearchParams();
+  const query = capQuery(searchParams?.get("q") ?? "");
+  useEffect(() => {
+    onQuery(query);
+  }, [query, onQuery]);
+  return null;
+}
+
 export function SearchCombobox<
   TProduct extends SearchableProduct,
   TCategory extends SearchableCategory<TProduct>,
@@ -350,10 +374,10 @@ export function SearchCombobox<
   onEscape,
 }: SearchComboboxProps<TProduct, TCategory>) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const urlQuery = searchParams?.get("q") ?? "";
-  const echoedQuery = capQuery(initialQuery ?? urlQuery);
   const reactId = useId();
+  const [urlQuery, setUrlQuery] = useState("");
+  const echoedQuery = capQuery(initialQuery ?? urlQuery);
+  const handleUrlQuery = useCallback((query: string) => setUrlQuery(query), []);
   const baseId = id ?? `search-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const listboxId = `${baseId}-listbox`;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -361,14 +385,31 @@ export function SearchCombobox<
   const [value, setValue] = useState(echoedQuery);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const settledValue = useDebouncedValue(value, SEARCH_DEBOUNCE_MS);
+  const querySettled = settledValue === value;
 
   // Echo the URL query into the field (changes on client-side navigation).
   useEffect(() => {
     setValue(echoedQuery);
   }, [echoedQuery]);
 
+  // A new query invalidates the previous row selection so keyboard nav starts
+  // from a clean slate for the new result list.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the active row whenever the query changes.
   useEffect(() => {
-    if (focusOnMount) inputRef.current?.focus();
+    setActiveIndex(-1);
+  }, [value]);
+
+  useEffect(() => {
+    if (!focusOnMount) return;
+    const input = inputRef.current;
+    if (!input) return;
+    // Skip coarse pointers (mobile soft keyboard); preventScroll avoids jumping.
+    const finePointer =
+      typeof window.matchMedia !== "function" ||
+      window.matchMedia("(pointer: fine)").matches;
+    if (!finePointer) return;
+    input.focus({ preventScroll: true });
   }, [focusOnMount]);
 
   const results = useMemo(
@@ -382,6 +423,18 @@ export function SearchCombobox<
   const trimmed = value.trim();
   const seeAllHref = useMemo(() => searchResultsHref(value), [value]);
   const dropdownOpen = open && trimmed.length > 0;
+
+  // Matches render live from the local catalogue; only the network warm-up is
+  // debounced. A keystroke before the pause clears the pending timer, so rapid
+  // typing fires at most one prefetch after the quiet period. Once dispatched,
+  // Next's fire-and-forget `router.prefetch` runs to completion. Rows stay
+  // `prefetch={false}` so keystrokes never trigger per-link prefetches.
+  const topResultHref =
+    querySettled && dropdownOpen && rows.length > 0 ? rowHref(rows[0]) : null;
+  usePrefetch(topResultHref, (href) => {
+    router.prefetch?.(href);
+  });
+
   const optionCount = rows.length + 1;
   const activeOption = resolveActiveIndex(
     dropdownOpen,
@@ -495,6 +548,9 @@ export function SearchCombobox<
         // biome-ignore lint/a11y/useSemanticElements: React 19 warns on the <search> element (unrecognized tag); role="search" gives the same landmark.
         role="search"
       >
+        <Suspense fallback={null}>
+          <UrlQueryEcho onQuery={handleUrlQuery} />
+        </Suspense>
         <LuSearch className={ICON_CLASS[variant]} aria-hidden="true" />
         <input
           ref={inputRef}

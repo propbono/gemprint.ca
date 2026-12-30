@@ -5,6 +5,7 @@ import { placeOrder } from "@/actions/checkout";
 import { startPayment } from "@/actions/payment";
 import { useCart } from "@/components/cart/cart-provider";
 import { StepCircle } from "@/components/rebuild-ui";
+import { StorefrontLink } from "@/components/storefront-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -43,13 +44,13 @@ import {
 } from "@/lib/checkout";
 import { checkoutAddressSchema } from "@/lib/checkout-schemas";
 import { formatDesignFee } from "@/lib/design-service";
-import { responsiveImage } from "@/lib/responsive-image";
 import { roundMoney } from "@/lib/money";
 import {
   joinPaymentMethods,
   paymentMethodCopyLabel,
 } from "@/lib/payments/copy";
 import type { PaymentMethodOption } from "@/lib/payments/types";
+import { responsiveImage } from "@/lib/responsive-image";
 import type { Address } from "@/payload-types";
 import {
   ADDRESS,
@@ -58,7 +59,6 @@ import {
   PHONE_TEL,
 } from "@/utils/constants";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { StorefrontLink } from "@/components/storefront-link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { type Control, useForm } from "react-hook-form";
@@ -1189,7 +1189,7 @@ export function CheckoutForm({
             {((deliveryMethod === "shipping" && !billingSameAsShipping) ||
               deliveryMethod === "pickup") && (
               <>
-                <h3 className="text-lg font-semibold text-foreground">
+                <h3 className="text-lg font-bold text-foreground">
                   Billing address
                 </h3>
                 <AddressFields prefix="billingAddress" control={form.control} />
@@ -1224,7 +1224,7 @@ export function CheckoutForm({
                         </p>
                       )}
                     </div>
-                    <span className="shrink-0 font-semibold tabular-nums">
+                    <span className="shrink-0 font-bold tabular-nums">
                       ${lineTotal(line).toFixed(2)}
                     </span>
                   </div>

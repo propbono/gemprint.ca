@@ -1,4 +1,5 @@
 import type { GlobalConfig } from "payload";
+import { pricingAffectsStorefront } from "../lib/pricing-revalidate";
 import { DEFAULT_MARKUP } from "../lib/storefront";
 import { revalidateStorefrontCache } from "../lib/storefront-revalidate";
 import { isAdminOrOperator } from "../payload/access";
@@ -20,7 +21,13 @@ import { isAdminOrOperator } from "../payload/access";
 export const Pricing: GlobalConfig = {
   slug: "pricing",
   hooks: {
-    afterChange: [async () => revalidateStorefrontCache()],
+    afterChange: [
+      async ({ doc, previousDoc }) => {
+        // Nightly bookkeeping writes change nothing the storefront renders.
+        if (!pricingAffectsStorefront(previousDoc, doc)) return;
+        await revalidateStorefrontCache();
+      },
+    ],
   },
   label: "Pricing & Shipping",
   admin: {

@@ -1,5 +1,6 @@
 "use client";
 
+import { StorefrontLink } from "@/components/storefront-link";
 import { captureEvent } from "@/lib/capture";
 import { cn } from "@/utils/cn";
 import {
@@ -10,7 +11,6 @@ import {
   PHONE_TEL,
 } from "@/utils/constants";
 import Image from "next/image";
-import { StorefrontLink } from "@/components/storefront-link";
 
 type FooterProps = {
   links?: {
@@ -43,7 +43,7 @@ export const Footer = ({ links, className }: FooterProps) => {
 
           <div className="flex flex-col items-center gap-4 lg:items-end lg:text-right">
             <a
-              className="break-all text-base font-semibold underline-offset-4 hover:text-cyan-300 hover:underline"
+              className="break-all text-base font-bold underline-offset-4 hover:text-cyan-300 hover:underline"
               href={`mailto:${EMAIL}`}
             >
               {EMAIL}

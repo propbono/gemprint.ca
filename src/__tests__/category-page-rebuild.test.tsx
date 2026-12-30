@@ -188,17 +188,10 @@ describe("category page (rebuild kit v2)", () => {
     const cardLink = within(productsSection).getByRole("link", {
       name: /Business Cards 14pt \+ AQ/,
     });
-    const href = cardLink.getAttribute("href") ?? "";
-    expect(href).toMatch(
-      /^\/print-products\/business-cards\/business-cards-14pt-aq\?config=/
+    expect(cardLink).toHaveAttribute(
+      "href",
+      "/print-products/business-cards/business-cards-14pt-aq"
     );
-    const config = JSON.parse(
-      decodeURIComponent(href.split("?config=")[1])
-    ) as { options: Record<string, number>; quantity: null };
-    expect(config).toEqual({
-      options: { size: 4, Stock: 7 },
-      quantity: null,
-    });
     const cardImage = within(cardLink).getByAltText("Business Cards 14pt + AQ");
     expect(cardImage).toHaveAttribute(
       "src",
@@ -229,7 +222,7 @@ describe("category page (rebuild kit v2)", () => {
     expect(railHrefs).toContain("/print-products/flyers");
   });
 
-  it("shows 'Price on request' and a plain link when there is no live price or seed", async () => {
+  it("shows 'Price on request' and a plain link when there is no live price", async () => {
     const element = await Category({
       params: Promise.resolve({ category: "flyers" }),
     });
@@ -445,8 +438,9 @@ describe("category page (rebuild kit v2)", () => {
         "src",
         `/images/products/${slug}.webp`
       );
-      expect(cardLink.getAttribute("href")).toMatch(
-        new RegExp(`^/print-products/door-hangers/${slug}\\?config=`)
+      expect(cardLink).toHaveAttribute(
+        "href",
+        `/print-products/door-hangers/${slug}`
       );
     }
     expect(within(productsSection).queryByText("From $95")).toBeNull();

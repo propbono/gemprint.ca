@@ -1,5 +1,5 @@
 import { JsonLd } from "@/components/json-ld";
-import { ProductConfigurator } from "@/components/product-configurator/product-configurator";
+import { ProductConfiguratorWithSeed } from "@/components/product-configurator/product-configurator-with-seed";
 import { ProductDetails } from "@/components/product-details";
 import { ShopByProduct } from "@/components/rebuild-hero/shop-by-product";
 import { ProductGallery } from "@/components/rebuild-ui";
@@ -15,7 +15,6 @@ import {
   productDescriptionFor,
   productJsonLd,
 } from "@/lib/product-structured-data";
-import { firstQueryValue } from "@/lib/query-params";
 import {
   DEFAULT_MARKUP,
   type StorefrontProduct,
@@ -30,9 +29,19 @@ import { StorefrontLink } from "@/components/storefront-link";
 import { notFound } from "next/navigation";
 import { LuClock, LuFileCheck2, LuMapPin } from "react-icons/lu";
 
-// Note: this route reads `searchParams` (the configurator seed), so it still
-// renders per request; the cached browse routes live in the same `(public)`
-// layout with `revalidate = 300`.
+// ISR: the configurator seed is read client-side, so the server page has no
+// searchParams dependency.
+export const revalidate = 300;
+
+export async function generateStaticParams() {
+  const catalog = await getStorefrontCatalog();
+  return catalog.flatMap((category) =>
+    category.products.map((product) => ({
+      category: category.slug,
+      product: product.slug,
+    }))
+  );
+}
 
 const BASE_URL = "https://gemprint.ca";
 
@@ -70,38 +79,6 @@ function toStorefrontProduct(product: Product): StorefrontProduct {
 }
 
 type Params = Promise<{ category: string; product: string }>;
-
-type ConfigSeed = {
-  options?: Record<string, number>;
-  quantity?: number | null;
-};
-
-function parseConfigSeed(raw: string | undefined): ConfigSeed {
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (typeof parsed !== "object" || parsed == null) return {};
-    const record = parsed as Record<string, unknown>;
-    const options: Record<string, number> = {};
-    const optionsRaw = record.options;
-    if (typeof optionsRaw === "object" && optionsRaw != null) {
-      for (const [key, value] of Object.entries(
-        optionsRaw as Record<string, unknown>
-      )) {
-        if (typeof value === "number" && Number.isFinite(value)) {
-          options[key] = value;
-        }
-      }
-    }
-    const quantity =
-      typeof record.quantity === "number" && Number.isFinite(record.quantity)
-        ? record.quantity
-        : null;
-    return { options, quantity };
-  } catch {
-    return {};
-  }
-}
 
 function finishLabelFor(product: Product, categoryName: string): string | null {
   if (product.paperFinish) return product.paperFinish;
@@ -205,7 +182,7 @@ function breadcrumbLd(args: {
 
 export async function generateMetadata({ params }: { params: Params }) {
   const { category, product: slug } = await params;
-  const product = await getActiveProductBySlug(slug);
+  const product = await getActiveProductBySlug(slug, true);
   if (!product || categoryOf(product)?.slug !== category) notFound();
 
   const title = `${product.name} — Printing in Toronto`;
@@ -264,22 +241,14 @@ function fromPriceForProduct(
   return productFromPrice(product, defaultMarkup);
 }
 
-export default async function ProductPage({
-  params,
-  searchParams,
-}: {
-  params: Params;
-  searchParams: Promise<{ config?: string | string[] }>;
-}) {
+export default async function ProductPage({ params }: { params: Params }) {
   const { category, product: slug } = await params;
-  const { config: configParam } = await searchParams;
-  const configSeed = parseConfigSeed(firstQueryValue(configParam).trim());
 
-  const product = await getActiveProductBySlug(slug);
+  const product = await getActiveProductBySlug(slug, true);
   if (!product || categoryOf(product)?.slug !== category) notFound();
 
   const [pricing, catalog] = await Promise.all([
-    getPricing(),
+    getPricing(true),
     getStorefrontCatalog(),
   ]);
   const defaultMarkup = pricing?.defaultMarkup ?? DEFAULT_MARKUP;
@@ -376,7 +345,7 @@ export default async function ProductPage({
               minQuantity={minQuantity}
             />
 
-            <ProductConfigurator
+            <ProductConfiguratorWithSeed
               productId={product.id}
               productName={product.name}
               productHref={`/print-products/${category}/${slug}`}
@@ -386,8 +355,6 @@ export default async function ProductPage({
               minQuantity={product.minQuantity}
               maxQuantity={product.maxQuantity}
               optionGroups={storefrontProduct.optionGroups ?? []}
-              initialSelected={configSeed.options}
-              initialQuantity={configSeed.quantity}
               finishLabel={finishLabel}
               productImage={primaryImage}
               shippingSurcharge={product.shippingSurcharge ?? 0}

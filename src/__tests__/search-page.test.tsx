@@ -3,6 +3,7 @@ import { SearchResultsView } from "@/components/search/search-results-view";
 import type { CatalogCategory, CatalogProduct } from "@/lib/catalog";
 import { searchCatalog, toSearchIndex } from "@/lib/search";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -91,7 +92,11 @@ async function renderSearchPage(params: {
   const element = await SearchPage({
     searchParams: Promise.resolve(params),
   });
-  render(element);
+  // Wait for the streamed results before asserting.
+  await act(async () => {
+    render(element);
+  });
+  await screen.findByRole("status");
 }
 
 describe("/search metadata", () => {
@@ -138,6 +143,36 @@ describe("/search metadata", () => {
 });
 
 describe("/search results page", () => {
+  it("streams the page shell before the catalogue read resolves", async () => {
+    let resolveCatalog: (value: CatalogCategory[]) => void = () => {};
+    mocks.getStorefrontCatalog.mockReturnValue(
+      new Promise<CatalogCategory[]>((resolve) => {
+        resolveCatalog = resolve;
+      })
+    );
+
+    const element = await SearchPage({
+      searchParams: Promise.resolve({ q: "flyers" }),
+    });
+    await act(async () => {
+      render(element);
+    });
+
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: /^Search results for “flyers”$/,
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Searching…")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveCatalog(CATALOG);
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent(/for “flyers”/);
+  });
+
   it("shows the query echo, count, product cards and category cards with no hero", async () => {
     await renderSearchPage({ q: "business cards" });
 
@@ -181,15 +216,33 @@ describe("/search results page", () => {
     );
   });
 
-  it("prefills, autofocuses and bounds the search field", async () => {
-    await renderSearchPage({ q: "flyers 100lb" });
-
+  it("prefills, autofocuses (fine pointer) and bounds the search field", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(pointer: fine)",
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      await renderSearchPage({ q: "flyers 100lb" });
+      const input = screen.getByRole("combobox", {
+        name: "Search products",
+      }) as HTMLInputElement;
+      expect(input.value).toBe("flyers 100lb");
+      expect(document.activeElement).toBe(input);
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
     const input = screen.getByRole("combobox", {
       name: "Search products",
     }) as HTMLInputElement;
     expect(input.value).toBe("flyers 100lb");
     expect(input).toHaveAttribute("maxlength", "100");
-    expect(document.activeElement).toBe(input);
     expect(input.closest("form")).toHaveAttribute("action", "/search");
 
     const productLinks = screen.getAllByRole("link", {

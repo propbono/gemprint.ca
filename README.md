@@ -674,15 +674,18 @@ deleted.
 
 - Product pages live at `/print-products/<category>/<product>` and read the
   seeded `products` collection (active products only). Category pages list
-  those products with a "from" price.
+  those products with a "from" price and plain product links (no
+  `?config=<JSON>` query is embedded in card hrefs).
 - **Catalogue search** lives on its own `/search` results page (inside the
-  `(public)` group, so the site header/nav are unchanged): a large prefilled,
-  autofocused field, `h1` echoing the query, an `aria-live` result count,
+  `(public)` group, so the site header/nav are unchanged): a large prefilled
+  field (autofocused on fine-pointer devices), `h1` echoing the query, an
+  `aria-live` result count,
   `All · Products · Categories` filter tabs, product cards linking straight to
   `/print-products/<category>/<product>` and category cards — no marketing hero.
   Empty results show every category as a suggestion plus a "Browse all
   products" link. `/print-products` is a pure browse page again; an old
-  `/print-products?q=…` link redirects to `/search?q=…` (query preserved).
+  `/print-products?q=…` link (with or without a trailing slash, and with an
+  encoded `q` like `?q=a%20b`) redirects to `/search?q=…` (query preserved).
   The header pill, the mobile header search row (always visible below `md`, so
   phones get search without opening the drawer) and the drawer search are all
   an accessible WAI-ARIA combobox/listbox typeahead: matched products first
@@ -690,7 +693,23 @@ deleted.
   plus a `See all results for “…”` row to `/search?q=…`. Arrow keys move the
   active row, Enter opens it (or submits to `/search?q=…` with no active row),
   Escape or moving focus out of the field closes the dropdown, and
-  Cmd/Ctrl/Shift-click keeps native new-tab link behaviour. The `/search`
+  Cmd/Ctrl/Shift-click keeps native new-tab link behaviour. Every header
+  typeahead reads one slim searchable catalogue from a single client
+  `SearchCatalogueProvider` (derived once from the already-serialised header
+  categories via `toSearchIndex`), and only the combobox for the active
+  breakpoint mounts (desktop pill or mobile header row; SSR renders the static
+  GET form in both slots), so a page never hydrates two header comboboxes. The
+  combobox keeps its `useSearchParams()` `q` echo behind a tiny inner Suspense
+  boundary, so the mounted combobox never suspends the slot's upgrade.
+  `/search` autofocus runs only on fine-pointer (`matchMedia("(pointer: fine)")`)
+  devices with `preventScroll`, so a phone does not open the soft keyboard on
+  mount. Typeahead matches, the dropdown and keyboard navigation update live
+  from the local catalogue on every keystroke; only the network warm-up of the
+  top result route is debounced (150 ms quiet period). Each keystroke cancels
+  the pending timer, so rapid typing fires no per-keystroke prefetch and at most
+  one prefetch fires after typing pauses. Next's `router.prefetch` is
+  fire-and-forget, so a prefetch that has already been dispatched runs to
+  completion. The `/search`
   page matches on the server from a slim search index (`toSearchIndex` — only
   the fields search reads, no price option groups), only the first result image
   loads eagerly at high priority as the route's LCP candidate and every later
@@ -725,11 +744,25 @@ deleted.
   prefetches on hover/focus instead, so destination RSC payloads and their
   hero-image preloads are not fetched until the user shows intent. The
   `(public)` and `(checkout)` layouts preload only Ubuntu 400/700 (Ubuntu 500
-  and Ubuntu Mono are configured with `preload: false` and
+  and Ubuntu Mono — 400/700 — are configured with `preload: false` and
   `display: "swap"`; `.font-medium` in `globals.css` maps to the
   `--font-ubuntu-medium` variable so the real 500 weight still renders), and the
   desktop-only QuickQuote hero photo preloads behind
   `media="(min-width: 768px)"` so mobile does not fetch a hidden image.
+  `font-semibold` (600, not a loaded weight) is not used in `src/`; strong
+  emphasis uses `font-bold` (700) so the rendered weight matches what the font
+  files actually contain. `scroll-behavior: smooth` is scoped to `html` (not
+  `*`) and falls back to `auto` under `prefers-reduced-motion: reduce`;
+  `scroll-mt-36` still offsets anchored jumps.
+  **QuickQuote default price is server-rendered:** the home page computes the
+  default product/options/quantity price through the same
+  `src/lib/storefront-quote.ts` path as `POST /api/storefront/price` and passes
+  it to the widget, so the price is in the initial HTML with no hydration-time
+  fetch. Only option, quantity or product-tab changes call the price endpoint
+  (debounced); the server-seeded default still emits `price_quoted` once after
+  hydration so the funnel event semantics are unchanged. When the server
+  cannot resolve a price (upstream failure/timeout), no initial quote is seeded
+  and the widget falls back to its client fetch/retry path.
 - **Caching & session.** The `(public)` shell is cacheable
   (`export const revalidate = 300` in `src/app/(public)/layout.tsx`): the
   header no longer reads the session cookie during SSR. `HeaderAccountProvider`
@@ -738,24 +771,54 @@ deleted.
   navigations, and refreshes when an auth flow emits `ACCOUNT_CHANGED_EVENT`
   (`src/lib/account-events.ts` — sign-in/sign-up on `/account` keeps the same
   pathname, so the route-change effect alone would miss it), so the
-  `/account` sign-in/out flows update the header menu immediately.
+  `/account` sign-in/out flows update the header menu immediately. The same
+  signal is mirrored to `localStorage` (and the provider also re-reads on
+  `visibilitychange` → visible and on a bfcache `pageshow` restore), so a
+  sign-in/out in one tab updates the header in the customer's other open tabs
+  too.
   Operator edits in Payload admin invalidate the cached pages immediately via
-  `revalidateStorefrontCache()` in the `Products`, `ProductCategories` and
-  `Pricing` hooks (`revalidatePath("/", "layout")`), otherwise they refresh
-  within 5 minutes. Routes that read per-request state stay dynamic on their
-  own: `/search` (`searchParams`), `/cart`, `/account/*`, `/checkout/*`
-  (`cookies()`/`force-dynamic`), and product pages (the configurator seed is a
-  `searchParams` read). Storefront links prefetch only on hover/focus (see
+  `revalidateStorefrontCache()` in the `Products`, `ProductCategories`,
+  `ProductPrices` (operator `priceOverride` edits, not write-through quote
+  inserts/refreshes) and `Pricing` hooks. The invalidation is scoped to the
+  catalogue surfaces — the home page (`revalidatePath("/", "page")`) and the
+  `/print-products` layout (browse + every nested category/product page) —
+  instead of the root layout, so a catalogue edit does not also purge `/about`,
+  `/faq`, `/contact-us` or the sitemap (those still refresh on their own 300 s /
+  hourly ISR windows). The `Pricing` hook skips bookkeeping-only writes (the
+  nightly price refresh's `lastPriceRefreshAt`, summary and cursors) and only
+  revalidates when a storefront-facing field changes. Payload runs `afterChange`
+  inside the update transaction with no post-commit hook, but in Next 16.5.3
+  `revalidatePath` only enqueues the path in `store.pendingRevalidatedTags`,
+  which is flushed after the route handler or local-API call finishes, so admin
+  REST/local-API saves are already effectively post-commit; only a transaction
+  that stays open across that flush leaves a tiny window where a request can
+  re-cache pre-edit data, which the next revalidate (or the 5-minute window)
+  fixes. Unexpected revalidation failures are logged at warn level (a missing
+  Next request context in CLI/seeding stays a silent no-op). Product pages are
+  ISR-cached too: `[product]/page.tsx` exports `revalidate = 300` and
+  `generateStaticParams()` over the active catalogue, and the optional
+  `?config=<JSON>` configurator seed is read client-side by
+  `ProductConfiguratorWithSeed` inside a `Suspense` boundary (the fallback
+  renders the default configurator for SSR) instead of via server
+  `searchParams`, with legacy JSON seeds still parsed client-side.
+  Routes that read per-request state stay dynamic on their own: `/search`
+  (`searchParams`), `/cart`, `/account/*`, `/checkout/*`
+  (`cookies()`/`force-dynamic`). `/search` remains dynamic per query so its
+  noindex/canonical metadata is exact, but the catalogue index loads behind a
+  `Suspense` boundary: the page shell streams immediately and the client
+  `SearchResultsStream` unwraps the result promise once the catalogue read
+  resolves. Storefront links prefetch only on hover/focus (see
   **Performance guards**), so no link fires an RSC prefetch on page load.
-- Prices come from the sparse write-through `product-prices` cache via
-  `POST /api/storefront/price` (see "Price catalogue") — both the live quote
-  used by the configurator/cart and the "From $X" prices on product, category,
-  home and mega-menu surfaces. The endpoint validates the combination and
-  returns the retail price: `priceOverride` if set (already a final retail
-  unit price, never multiplied by markup), otherwise `round(basePrice ×
-  markup)` where `markup` is the product's per-product override or the
-  `pricing` global's `defaultMarkup`. "From $X" is `basePrice × markup`
-  (never the sparse stored rows) — `products.basePrice` is kept at the
+- Prices come from the sparse write-through `product-prices` cache via the
+  shared quote path behind `POST /api/storefront/price` (server-rendered for
+  the home QuickQuote default — see **Performance guards**; see "Price
+  catalogue") — both the live quote used by the configurator/cart and the
+  "From $X" prices on product, category, home and mega-menu surfaces. The
+  endpoint validates the combination and returns the retail price:
+  `priceOverride` if set (already a final retail unit price, never multiplied
+  by markup), otherwise `round(basePrice × markup)` where `markup` is the
+  product's per-product override or the `pricing` global's `defaultMarkup`.
+  "From $X" is `basePrice × markup` (never the sparse stored rows) — `products.basePrice` is kept at the
   cheapest wholesale price by the nightly min scan and remains
   operator-editable; a category's cheapest is the min of its products' from
   prices.
@@ -986,10 +1049,11 @@ The migrations are `src/migrations/20261229_000000_product_prices.ts`
 and `src/migrations/20261231_000000_price_from_cursor.ts` (`pricing
 price_from_cursor`), both additive and idempotent.
 
-**Storefront reads:** `POST /api/storefront/price`, the checkout line re-quote
-(`src/lib/order-pricing.ts`) and the manual-order recompute all price through
-the shared write-through quote service. The "From $X" catalogue price is **not**
-computed from stored rows (the cache is sparse) — it is always
+**Storefront reads:** `POST /api/storefront/price`, the server-rendered home
+QuickQuote default (`src/lib/quick-quote-server.ts`), the checkout line
+re-quote (`src/lib/order-pricing.ts`) and the manual-order recompute all price
+through the shared write-through quote service. The "From $X" catalogue price
+is **not** computed from stored rows (the cache is sparse) — it is always
 `basePrice × markup` (`productFromPrice`), and `products.basePrice` is kept at
 the cheapest wholesale price by the nightly min scan (and remains
 operator-editable).
@@ -1424,7 +1488,7 @@ names, emails, phones, addresses or artwork file names.
 
 | Event | Where | Properties |
 | --- | --- | --- |
-| `price_quoted` | Instant-price widget, once per settled quote (the quote fetch is debounced and a quote-signature guard prevents double counts) | `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `option_count`, `price`, `currency` |
+| `price_quoted` | Instant-price widget, once per settled quote (the quote fetch is debounced and a quote-signature guard prevents double counts; the server-rendered default quote emits once after hydration, and option/quantity changes emit when their fetch settles) | `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `option_count`, `price`, `currency` |
 | `start_order_clicked` | Instant-price widget "Start this order" link | `source` (`instant_price_widget`), `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `price` |
 | `add_to_cart` | Product configurator "Add to cart" | `product_id`, `product_slug`, `product_name`, `category`, `quantity`, `line_price`, `currency`, `option_count` |
 | `artwork_uploaded` | Cart artwork upload (success or failure) | `ok`, `category` |

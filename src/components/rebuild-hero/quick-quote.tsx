@@ -1,5 +1,6 @@
 "use client";
 
+import { StorefrontLink } from "@/components/storefront-link";
 import {
   FUNNEL_EVENTS,
   buildPriceQuotedProps,
@@ -14,13 +15,14 @@ import {
   orderOptionGroups,
   quickQuoteImage,
   widgetDefaultOptionIds,
-  widgetDefaultOptions,
-  widgetDefaultQuantity,
 } from "@/lib/catalog";
+import {
+  type QuickQuoteInitialQuote,
+  quickQuoteDefaultSelection,
+} from "@/lib/quick-quote";
 import { responsiveImage } from "@/lib/responsive-image";
 import { priceBreakSteps } from "@/lib/storefront";
 import { cn } from "@/utils/cn";
-import { StorefrontLink } from "@/components/storefront-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuArrowRight, LuBadgeCheck } from "react-icons/lu";
 
@@ -50,10 +52,38 @@ function findSizeGroup(optionGroups: CatalogProduct["optionGroups"]) {
   return nonQuantityGroups(optionGroups).find(isSizeGroup) ?? null;
 }
 
-function computeDefaults(product: CatalogProduct, categorySlug: string | null) {
+function computeDefaults(entry: QuickQuoteProduct): {
+  options: Record<string, number>;
+  quantity: number | null;
+} {
+  const { options, quantity } = quickQuoteDefaultSelection(entry);
+  return { options, quantity };
+}
+
+/** Trusted ready state for a matching server-seeded quote, or null to fetch. */
+function seededPriceState(
+  initialQuote: QuickQuoteInitialQuote | null | undefined,
+  product: CatalogProduct | undefined,
+  optionIds: number[],
+  quantity: number | null
+): PriceState | null {
+  if (!initialQuote || initialQuote.price == null) return null;
+  if (!product) return null;
+  if (quantity == null) return null;
+  const optionKey = optionIds.join(",");
+  if (
+    initialQuote.productId !== product.id ||
+    initialQuote.quantity !== quantity ||
+    initialQuote.optionKey !== optionKey
+  ) {
+    return null;
+  }
   return {
-    options: widgetDefaultOptions(product, categorySlug),
-    quantity: widgetDefaultQuantity(product),
+    status: "ready",
+    price: initialQuote.price,
+    productId: product.id,
+    quantity,
+    optionKey,
   };
 }
 
@@ -98,11 +128,15 @@ async function fetchQuote(
 function usePriceQuote(
   product: CatalogProduct | undefined,
   optionIds: number[],
-  quantity: number | null
+  quantity: number | null,
+  initialQuote: QuickQuoteInitialQuote | null | undefined
 ): PriceState {
-  const [priceState, setPriceState] = useState<PriceState>({
-    status: "loading",
-  });
+  const [priceState, setPriceState] = useState<PriceState>(
+    () =>
+      seededPriceState(initialQuote, product, optionIds, quantity) ?? {
+        status: "loading",
+      }
+  );
 
   useEffect(() => {
     if (!product || quantity == null) {
@@ -113,6 +147,12 @@ function usePriceQuote(
         quantity: null,
         optionKey: "",
       });
+      return;
+    }
+    // Use the server-seeded price without a fetch; other selections fetch.
+    const seeded = seededPriceState(initialQuote, product, optionIds, quantity);
+    if (seeded) {
+      setPriceState(seeded);
       return;
     }
     setPriceState({ status: "loading" });
@@ -139,7 +179,7 @@ function usePriceQuote(
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [product, optionIds, quantity]);
+  }, [product, optionIds, quantity, initialQuote]);
 
   return priceState;
 }
@@ -386,26 +426,34 @@ function PriceFooter({
   const price = priceState.status === "ready" ? priceState.price : null;
   return (
     <div className="flex flex-col gap-4 border-t bg-muted/60 p-4 sm:flex-row sm:items-end sm:justify-between md:px-5">
-      <div aria-live="polite" className="flex flex-col">
+      {/* Reserve footer height so the late price cannot shift the hero column. */}
+      <div
+        aria-live="polite"
+        className="flex min-h-[4.25rem] flex-col justify-end"
+      >
         {quantity != null && (
           <span className="text-xs text-muted-foreground">
             {quantity.toLocaleString("en-CA")} {productName}
           </span>
         )}
-        <span className="text-3xl font-bold tracking-tight tabular-nums">
+        <span className="whitespace-nowrap text-3xl font-bold tracking-tight tabular-nums">
           {priceState.status === "loading"
             ? "Updating…"
             : price != null
               ? formatMoney(price)
               : "Price on request"}
         </span>
-        {price != null && quantity != null && (
+        {price != null && quantity != null ? (
           <span className="font-mono text-xs text-muted-foreground">
             {formatPerUnit(price, quantity)} each
           </span>
+        ) : (
+          <span aria-hidden="true" className="invisible font-mono text-xs">
+            &nbsp;
+          </span>
         )}
       </div>
-      <div className="flex flex-col gap-2 sm:items-end">
+      <div className="flex min-h-[4.5rem] flex-col gap-2 sm:items-end">
         <StorefrontLink
           href={orderHref}
           onClick={onStartOrder}
@@ -425,16 +473,18 @@ function PriceFooter({
 
 export function QuickQuote({
   products,
+  initialQuote = null,
 }: {
   products: QuickQuoteProduct[];
+  initialQuote?: QuickQuoteInitialQuote | null;
 }) {
   const first = products[0];
   const [slug, setSlug] = useState(first?.slug ?? "");
   const [options, setOptions] = useState<Record<string, number>>(() =>
-    first ? computeDefaults(first.product, first.categorySlug).options : {}
+    first ? computeDefaults(first).options : {}
   );
   const [quantity, setQuantity] = useState<number | null>(() =>
-    first ? computeDefaults(first.product, first.categorySlug).quantity : null
+    first ? computeDefaults(first).quantity : null
   );
 
   const selected = products.find((entry) => entry.slug === slug) ?? first;
@@ -459,20 +509,16 @@ export function QuickQuote({
   );
 
   useEffect(() => {
-    if (!product) return;
-    const defaults = computeDefaults(product, selected?.categorySlug ?? null);
+    if (!selected) return;
+    const defaults = computeDefaults(selected);
     setOptions(defaults.options);
     setQuantity(defaults.quantity);
-  }, [product, selected?.categorySlug]);
+  }, [selected]);
 
-  const priceState = usePriceQuote(product, optionIds, quantity);
+  const priceState = usePriceQuote(product, optionIds, quantity, initialQuote);
 
-  // One `price_quoted` event per settled quote: the price hook already debounces
-  // fetches, and the signature guard makes sure re-renders (or an identical
-  // re-quote) never double-count a quote. A ready quote is only trusted when it
-  // was fetched for the current product, quantity and option selection (a
-  // product/quantity switch renders once with the previous quote still in
-  // state before the fetch effect flips to loading).
+  // One `price_quoted` per settled quote (server-seeded or fetched); the
+  // signature guard prevents double counts and stale quotes.
   const optionKey = optionIds.join(",");
   const quoteIsCurrent =
     priceState.status === "ready" &&

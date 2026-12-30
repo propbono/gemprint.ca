@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   logoutCustomer: vi.fn(),
   refresh: vi.fn(),
   push: vi.fn(),
+  drawerOnOpenChange: null as ((open: boolean) => void) | null,
 }));
 
 vi.mock("@/actions/account-session", () => ({
@@ -18,12 +19,31 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("../ui/drawer", () => ({
-  Drawer: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  Drawer: ({
+    children,
+    open,
+    onOpenChange,
+  }: {
+    children: ReactNode;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+  }) => {
+    mocks.drawerOnOpenChange = onOpenChange ?? null;
+    return (
+      <div data-testid="drawer" data-open={open ? "true" : "false"}>
+        {children}
+      </div>
+    );
+  },
   DrawerTrigger: ({
     children,
     ...props
   }: { children: ReactNode } & Record<string, unknown>) => (
-    <button type="button" {...props}>
+    <button
+      type="button"
+      {...props}
+      onClick={() => mocks.drawerOnOpenChange?.(true)}
+    >
       {children}
     </button>
   ),
@@ -37,6 +57,18 @@ vi.mock("../ui/drawer", () => ({
 }));
 
 import { MobileMenu } from "./mobile-menu";
+import { SearchCatalogueProvider } from "./search-catalogue";
+
+function renderMenu(
+  categories: ComponentProps<typeof MobileMenu>["categories"],
+  account: ComponentProps<typeof MobileMenu>["account"]
+) {
+  return render(
+    <SearchCatalogueProvider categories={categories}>
+      <MobileMenu categories={categories} account={account} />
+    </SearchCatalogueProvider>
+  );
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -45,30 +77,28 @@ beforeEach(() => {
 
 describe("MobileMenu search", () => {
   it("renders the typeahead combobox targeting /search with matched products", () => {
-    render(
-      <MobileMenu
-        categories={[
-          {
-            slug: "flyers",
-            name: "Flyers",
-            description: null,
-            image: null,
-            fromPrice: 29,
-            blurb: "Full colour, single or double sided",
-            featured: true,
-            products: [
-              {
-                slug: "flyers-100lb-gloss-text",
-                name: "Flyers 100lb Gloss Text",
-                description: null,
-                image: null,
-                fromPrice: 29,
-              },
-            ],
-          },
-        ]}
-        account={null}
-      />
+    renderMenu(
+      [
+        {
+          slug: "flyers",
+          name: "Flyers",
+          description: null,
+          image: null,
+          fromPrice: 29,
+          blurb: "Full colour, single or double sided",
+          featured: true,
+          products: [
+            {
+              slug: "flyers-100lb-gloss-text",
+              name: "Flyers 100lb Gloss Text",
+              description: null,
+              image: null,
+              fromPrice: 29,
+            },
+          ],
+        },
+      ],
+      null
     );
 
     const input = screen.getByRole("combobox", { name: "Search products" });
@@ -92,7 +122,7 @@ describe("MobileMenu search", () => {
 
 describe("MobileMenu account entry", () => {
   it("signed out links to sign in / create account", () => {
-    render(<MobileMenu categories={[]} account={null} />);
+    renderMenu([], null);
 
     expect(
       screen.getByRole("link", { name: "Sign in / Create account" })
@@ -103,16 +133,11 @@ describe("MobileMenu account entry", () => {
   });
 
   it("signed in shows My account and a working Sign out action", async () => {
-    render(
-      <MobileMenu
-        categories={[]}
-        account={{
-          signedIn: true,
-          name: "Jane Doe",
-          email: "jane@example.com",
-        }}
-      />
-    );
+    const { rerender } = renderMenu([], {
+      signedIn: true,
+      name: "Jane Doe",
+      email: "jane@example.com",
+    });
 
     expect(screen.getByRole("link", { name: "My account" })).toHaveAttribute(
       "href",
@@ -122,9 +147,35 @@ describe("MobileMenu account entry", () => {
       screen.queryByRole("link", { name: "Sign in / Create account" })
     ).not.toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(screen.getByTestId("drawer")).toHaveAttribute("data-open", "true");
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
     await waitFor(() => expect(mocks.logoutCustomer).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+    // The drawer closes (like the desktop menu) and the content swaps signed out.
+    await waitFor(() =>
+      expect(screen.getByTestId("drawer")).toHaveAttribute("data-open", "false")
+    );
+    expect(
+      screen.getByRole("link", { name: "Sign in / Create account" })
+    ).toBeInTheDocument();
+
+    // A later explicit account prop can still show a fresh sign-in.
+    rerender(
+      <SearchCatalogueProvider categories={[]}>
+        <MobileMenu
+          categories={[]}
+          account={{
+            signedIn: true,
+            name: "John Smith",
+            email: "john@example.com",
+          }}
+        />
+      </SearchCatalogueProvider>
+    );
+    expect(
+      screen.getByRole("button", { name: "Sign out" })
+    ).toBeInTheDocument();
   });
 });
