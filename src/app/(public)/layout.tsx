@@ -3,6 +3,7 @@ import { Footer } from "@/components/footer";
 import { JsonLd } from "@/components/json-ld";
 import { PostHogProvider } from "@/components/posthog-provider";
 import { RebuildHeader } from "@/components/rebuild-header";
+import { SearchCatalogueProvider } from "@/components/rebuild-header/search-catalogue";
 import type { RebuildHeaderCategory } from "@/components/rebuild-header/types";
 import { Toaster } from "@/components/ui/toaster";
 import { getStorefrontCatalog } from "@/lib/storefront-catalog";
@@ -80,7 +81,8 @@ export default async function RootLayout({
 }: Readonly<{
   children: ReactNode;
 }>) {
-  const headerCategories = toHeaderCategories(await getStorefrontCatalog());
+  const catalog = await getStorefrontCatalog();
+  const headerCategories = toHeaderCategories(catalog);
 
   return (
     <html lang="en">
@@ -95,7 +97,9 @@ export default async function RootLayout({
       >
         <PostHogProvider>
           <CartProvider>
-            <RebuildHeader categories={headerCategories} className="header" />
+            <SearchCatalogueProvider categories={headerCategories}>
+              <RebuildHeader categories={headerCategories} className="header" />
+            </SearchCatalogueProvider>
             <main className="main">{children}</main>
             <Footer links={FOOTER_LINKS} className="footer" />
           </CartProvider>

@@ -1,7 +1,7 @@
-import { Button } from "@/components/ui/button";
-import { TESTIMONIALS } from "@/utils/constants";
 import { StorefrontLink } from "@/components/storefront-link";
+import { Button } from "@/components/ui/button";
 import { responsiveImage } from "@/lib/responsive-image";
+import { TESTIMONIALS } from "@/utils/constants";
 import {
   LuArrowRight,
   LuCheck,
@@ -236,7 +236,7 @@ export function AboutPage() {
                 <blockquote className="text-base leading-relaxed">
                   &ldquo;{quote}&rdquo;
                 </blockquote>
-                <p className="border-t pt-4 text-sm font-semibold text-muted-foreground">
+                <p className="border-t pt-4 text-sm font-bold text-muted-foreground">
                   — {attribution}
                 </p>
               </li>

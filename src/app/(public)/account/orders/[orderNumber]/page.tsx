@@ -1,6 +1,7 @@
 import { ReorderButton } from "@/components/account/reorder-button";
 import { Container } from "@/components/container";
 import { Heading } from "@/components/heading";
+import { StorefrontLink } from "@/components/storefront-link";
 import { getOrderRestrictedDetails } from "@/lib/account-order-details";
 import {
   formatCad,
@@ -16,7 +17,6 @@ import { orderItemProductId } from "@/lib/reorder";
 import { safeTrackingUrl } from "@/lib/tracking";
 import type { Address, Order } from "@/payload-types";
 import type { Metadata } from "next";
-import { StorefrontLink } from "@/components/storefront-link";
 import { notFound, redirect } from "next/navigation";
 import { LuArrowLeft } from "react-icons/lu";
 
@@ -331,7 +331,7 @@ export default async function AccountOrderDetailPage({
               </dd>
             </div>
             <div className="flex justify-between border-t pt-2 text-base">
-              <dt className="font-semibold">Total</dt>
+              <dt className="font-bold">Total</dt>
               <dd className="font-bold tabular-nums">
                 {formatCad(order.totals?.total)} CAD
               </dd>

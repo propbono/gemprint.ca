@@ -49,12 +49,12 @@ export function InteracInstructions({
           Pay by Interac e-Transfer
         </h2>
         {paid ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
             <LuBadgeCheck className="size-3.5" aria-hidden="true" />
             Paid
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-foreground">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-bold text-foreground">
             <LuClock className="size-3.5" aria-hidden="true" />
             Awaiting payment
           </span>
@@ -70,7 +70,7 @@ export function InteracInstructions({
       <dl className="mt-4 grid gap-3 text-sm">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <dt className="text-muted-foreground">Send to</dt>
-          <dd className="font-mono font-semibold break-all">{email}</dd>
+          <dd className="font-mono font-bold break-all">{email}</dd>
         </div>
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <dt className="text-muted-foreground">Amount</dt>

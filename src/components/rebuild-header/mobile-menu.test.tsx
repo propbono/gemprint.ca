@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -37,6 +37,18 @@ vi.mock("../ui/drawer", () => ({
 }));
 
 import { MobileMenu } from "./mobile-menu";
+import { SearchCatalogueProvider } from "./search-catalogue";
+
+function renderMenu(
+  categories: ComponentProps<typeof MobileMenu>["categories"],
+  account: ComponentProps<typeof MobileMenu>["account"]
+) {
+  return render(
+    <SearchCatalogueProvider categories={categories}>
+      <MobileMenu categories={categories} account={account} />
+    </SearchCatalogueProvider>
+  );
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -45,30 +57,28 @@ beforeEach(() => {
 
 describe("MobileMenu search", () => {
   it("renders the typeahead combobox targeting /search with matched products", () => {
-    render(
-      <MobileMenu
-        categories={[
-          {
-            slug: "flyers",
-            name: "Flyers",
-            description: null,
-            image: null,
-            fromPrice: 29,
-            blurb: "Full colour, single or double sided",
-            featured: true,
-            products: [
-              {
-                slug: "flyers-100lb-gloss-text",
-                name: "Flyers 100lb Gloss Text",
-                description: null,
-                image: null,
-                fromPrice: 29,
-              },
-            ],
-          },
-        ]}
-        account={null}
-      />
+    renderMenu(
+      [
+        {
+          slug: "flyers",
+          name: "Flyers",
+          description: null,
+          image: null,
+          fromPrice: 29,
+          blurb: "Full colour, single or double sided",
+          featured: true,
+          products: [
+            {
+              slug: "flyers-100lb-gloss-text",
+              name: "Flyers 100lb Gloss Text",
+              description: null,
+              image: null,
+              fromPrice: 29,
+            },
+          ],
+        },
+      ],
+      null
     );
 
     const input = screen.getByRole("combobox", { name: "Search products" });
@@ -92,7 +102,7 @@ describe("MobileMenu search", () => {
 
 describe("MobileMenu account entry", () => {
   it("signed out links to sign in / create account", () => {
-    render(<MobileMenu categories={[]} account={null} />);
+    renderMenu([], null);
 
     expect(
       screen.getByRole("link", { name: "Sign in / Create account" })
@@ -103,16 +113,11 @@ describe("MobileMenu account entry", () => {
   });
 
   it("signed in shows My account and a working Sign out action", async () => {
-    render(
-      <MobileMenu
-        categories={[]}
-        account={{
-          signedIn: true,
-          name: "Jane Doe",
-          email: "jane@example.com",
-        }}
-      />
-    );
+    renderMenu([], {
+      signedIn: true,
+      name: "Jane Doe",
+      email: "jane@example.com",
+    });
 
     expect(screen.getByRole("link", { name: "My account" })).toHaveAttribute(
       "href",

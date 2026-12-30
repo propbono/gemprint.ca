@@ -676,8 +676,9 @@ deleted.
   seeded `products` collection (active products only). Category pages list
   those products with a "from" price.
 - **Catalogue search** lives on its own `/search` results page (inside the
-  `(public)` group, so the site header/nav are unchanged): a large prefilled,
-  autofocused field, `h1` echoing the query, an `aria-live` result count,
+  `(public)` group, so the site header/nav are unchanged): a large prefilled
+  field (autofocused on fine-pointer devices), `h1` echoing the query, an
+  `aria-live` result count,
   `All · Products · Categories` filter tabs, product cards linking straight to
   `/print-products/<category>/<product>` and category cards — no marketing hero.
   Empty results show every category as a suggestion plus a "Browse all
@@ -690,13 +691,21 @@ deleted.
   plus a `See all results for “…”` row to `/search?q=…`. Arrow keys move the
   active row, Enter opens it (or submits to `/search?q=…` with no active row),
   Escape or moving focus out of the field closes the dropdown, and
-  Cmd/Ctrl/Shift-click keeps native new-tab link behaviour. Typeahead matches,
-  the dropdown and keyboard navigation update live from the local catalogue on
-  every keystroke; only the network warm-up of the top result route is
-  debounced (150 ms quiet period). Each keystroke cancels the pending timer, so
-  rapid typing fires no per-keystroke prefetch and at most one prefetch fires
-  after typing pauses. Next's `router.prefetch` is fire-and-forget, so a
-  prefetch that has already been dispatched runs to completion. The `/search`
+  Cmd/Ctrl/Shift-click keeps native new-tab link behaviour. Every header
+  typeahead reads one slim searchable catalogue from a single client
+  `SearchCatalogueProvider` (derived once from the already-serialised header
+  categories via `toSearchIndex`), and only the combobox for the active
+  breakpoint mounts (desktop pill or mobile header row; SSR renders the static
+  GET form in both slots), so a page never hydrates two header comboboxes.
+  `/search` autofocus runs only on fine-pointer (`matchMedia("(pointer: fine)")`)
+  devices with `preventScroll`, so a phone does not open the soft keyboard on
+  mount. Typeahead matches, the dropdown and keyboard navigation update live
+  from the local catalogue on every keystroke; only the network warm-up of the
+  top result route is debounced (150 ms quiet period). Each keystroke cancels
+  the pending timer, so rapid typing fires no per-keystroke prefetch and at most
+  one prefetch fires after typing pauses. Next's `router.prefetch` is
+  fire-and-forget, so a prefetch that has already been dispatched runs to
+  completion. The `/search`
   page matches on the server from a slim search index (`toSearchIndex` — only
   the fields search reads, no price option groups), only the first result image
   loads eagerly at high priority as the route's LCP candidate and every later
@@ -731,11 +740,16 @@ deleted.
   prefetches on hover/focus instead, so destination RSC payloads and their
   hero-image preloads are not fetched until the user shows intent. The
   `(public)` and `(checkout)` layouts preload only Ubuntu 400/700 (Ubuntu 500
-  and Ubuntu Mono are configured with `preload: false` and
+  and Ubuntu Mono — 400/700 — are configured with `preload: false` and
   `display: "swap"`; `.font-medium` in `globals.css` maps to the
   `--font-ubuntu-medium` variable so the real 500 weight still renders), and the
   desktop-only QuickQuote hero photo preloads behind
   `media="(min-width: 768px)"` so mobile does not fetch a hidden image.
+  `font-semibold` (600, not a loaded weight) is not used in `src/`; strong
+  emphasis uses `font-bold` (700) so the rendered weight matches what the font
+  files actually contain. `scroll-behavior: smooth` is scoped to `html` (not
+  `*`) and falls back to `auto` under `prefers-reduced-motion: reduce`;
+  `scroll-mt-36` still offsets anchored jumps.
 - **Caching & session.** The `(public)` shell is cacheable
   (`export const revalidate = 300` in `src/app/(public)/layout.tsx`): the
   header no longer reads the session cookie during SSR. `HeaderAccountProvider`

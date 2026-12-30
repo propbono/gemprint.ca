@@ -48,7 +48,8 @@ import { LuArrowRight, LuSearch } from "react-icons/lu";
  * - Keyboard: ArrowUp/ArrowDown move the active row, Enter opens it (or, with
  *   no active row, submits to `/search?q=…`), Escape closes the dropdown.
  * - The field echoes the `q` URL param so a search survives navigation, and it
- *   matches the catalogue already serialised into the header props.
+ *   matches the catalogue passed in (the header's shared slim search index or
+ *   the `/search` page index).
  */
 export type SearchComboboxProps<
   TProduct extends SearchableProduct,
@@ -61,7 +62,10 @@ export type SearchComboboxProps<
   id?: string;
   /** Overrides the query echoed from the URL (the `/search` page passes its own). */
   initialQuery?: string;
-  /** Focus the field on mount (the `/search` page's main field). */
+  /**
+   * Focus the field on mount on fine-pointer devices (the `/search` page's main
+   * field); coarse pointers skip it so mobile does not open the soft keyboard.
+   */
   focusOnMount?: boolean;
   label?: string;
   placeholder?: string;
@@ -382,7 +386,15 @@ export function SearchCombobox<
   }, [value]);
 
   useEffect(() => {
-    if (focusOnMount) inputRef.current?.focus();
+    if (!focusOnMount) return;
+    const input = inputRef.current;
+    if (!input) return;
+    // Skip coarse pointers (mobile soft keyboard); preventScroll avoids jumping.
+    const finePointer =
+      typeof window.matchMedia !== "function" ||
+      window.matchMedia("(pointer: fine)").matches;
+    if (!finePointer) return;
+    input.focus({ preventScroll: true });
   }, [focusOnMount]);
 
   const results = useMemo(

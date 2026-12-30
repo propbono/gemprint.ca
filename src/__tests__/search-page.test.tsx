@@ -181,15 +181,33 @@ describe("/search results page", () => {
     );
   });
 
-  it("prefills, autofocuses and bounds the search field", async () => {
-    await renderSearchPage({ q: "flyers 100lb" });
-
+  it("prefills, autofocuses (fine pointer) and bounds the search field", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(pointer: fine)",
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      await renderSearchPage({ q: "flyers 100lb" });
+      const input = screen.getByRole("combobox", {
+        name: "Search products",
+      }) as HTMLInputElement;
+      expect(input.value).toBe("flyers 100lb");
+      expect(document.activeElement).toBe(input);
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
     const input = screen.getByRole("combobox", {
       name: "Search products",
     }) as HTMLInputElement;
     expect(input.value).toBe("flyers 100lb");
     expect(input).toHaveAttribute("maxlength", "100");
-    expect(document.activeElement).toBe(input);
     expect(input.closest("form")).toHaveAttribute("action", "/search");
 
     const productLinks = screen.getAllByRole("link", {

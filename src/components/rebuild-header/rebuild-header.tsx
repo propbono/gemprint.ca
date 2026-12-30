@@ -1,7 +1,7 @@
+import { StorefrontLink } from "@/components/storefront-link";
 import { cn } from "@/utils/cn";
 import { EMAIL, PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import Image from "next/image";
-import { StorefrontLink } from "@/components/storefront-link";
 import { LuMail, LuMessageSquare, LuPhone, LuTruck } from "react-icons/lu";
 import { AccountMenu } from "./account-menu";
 import { RebuildCartLink } from "./cart-link";
@@ -79,7 +79,7 @@ export const RebuildHeader = ({
               className="h-7 w-auto sm:h-8"
             />
           </StorefrontLink>
-          <SearchForm categories={categories} className="hidden md:block" />
+          <SearchForm className="hidden md:block" />
           <div className="ml-auto flex items-center gap-1">
             <StorefrontLink
               href="/contact-us"
@@ -92,7 +92,7 @@ export const RebuildHeader = ({
             <RebuildCartLink />
           </div>
         </div>
-        <MobileHeaderSearch categories={categories} />
+        <MobileHeaderSearch />
         <CategoryNav categories={categories} />
       </div>
     </HeaderAccountProvider>

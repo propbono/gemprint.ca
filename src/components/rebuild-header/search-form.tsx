@@ -1,27 +1,31 @@
-import { MAX_QUERY_LENGTH, type SearchableCategory } from "@/lib/search";
+"use client";
+
+import { MAX_QUERY_LENGTH } from "@/lib/search";
 import { cn } from "@/utils/cn";
 import { Suspense } from "react";
 import { LuSearch } from "react-icons/lu";
+import { useSearchCatalogue } from "./search-catalogue";
 import { SearchCombobox } from "./search-combobox";
+import { useIsDesktop } from "./use-is-desktop";
 
-/**
- * Header search pill (md+): an accessible combobox that submits to
- * `/search?q=…`, autocompletes products and categories from the catalogue
- * already serialised into the header props, and echoes the `q` URL param.
- *
- * Wrapped in `<Suspense>` because the combobox reads `useSearchParams()` while
- * the header is rendered from the layout. The fallback is a plain GET form so
- * search still works before hydration (and with JS disabled).
- */
+/** Desktop header search pill; only mounts its combobox at md+ (Suspense covers useSearchParams). */
 export function SearchForm({
-  categories,
   className,
   inputClassName,
 }: {
-  categories: SearchableCategory[];
   className?: string;
   inputClassName?: string;
 }) {
+  const categories = useSearchCatalogue();
+  const isDesktop = useIsDesktop();
+  if (isDesktop !== true) {
+    return (
+      <SearchFormFallback
+        className={className}
+        inputClassName={inputClassName}
+      />
+    );
+  }
   return (
     <Suspense
       fallback={
