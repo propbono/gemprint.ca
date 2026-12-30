@@ -3,7 +3,6 @@ type IdleWindow = Window & {
   cancelIdleCallback?: (id: number) => void;
 };
 
-/** Run `fn` in the next idle slot (timeout fallback) and return a cancel. */
 export function scheduleIdle(fn: () => void): () => void {
   if (typeof window === "undefined") return () => {};
   const idleWindow = window as IdleWindow;

@@ -1,10 +1,4 @@
-/**
- * Tiny shared soft-navigation start marker.
- *
- * Kept separate from the performance-observer wiring so client components that
- * trigger a router navigation (e.g. the search combobox) only import a few
- * hundred bytes; the observer lives behind a lazy import.
- */
+/** Tiny soft-navigation start marker, separate from the lazy RUM wiring. */
 
 export type SoftNavigationMark = {
   at: number;

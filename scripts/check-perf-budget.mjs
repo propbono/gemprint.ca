@@ -1,34 +1,14 @@
-// CI performance budget check.
-//
-// Measures the gzipped initial client JavaScript referenced by the built
-// storefront pages (`.next/server/app/**/*.html` script tags) and fails when
-// the largest route exceeds the enforced budget. The runbook budgets for lab
-// LCP / TTFB / hydration long tasks are recorded here for the post-promotion
-// audit (`scripts/perf-audit-prod.sh` + README "Performance budgets, RUM &
-// re-audit").
-//
+// CI gate: fail when built initial client JS gzip exceeds the budget.
 // Usage: npm run build && npm run perf:budget
-// Override the budget: PERF_JS_BUDGET_KB=300 npm run perf:budget -- --budget-kb=300
-// (also accepts `--budget-kb 300`)
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
-/**
- * Enforced initial-client-JS budget (gzip KB, 1 KB = 1024 bytes).
- *
- * Measured by this script against the built prerendered HTML (`npm run build`
- * then `npm run perf:budget`, summing the gzipped `/_next/static/**.js`
- * scripts tagged in each route's HTML): 241–261 KB gz across the routes, worst
- * ~261 KB gz (`/contact-us`). The enforced ceiling is the measured worst plus
- * ~5% headroom so the current bundle passes and a regression fails CI. The
- * 200 KB gz stretch goal (issue #160) stays a documented target, not the gate.
- */
+/** Measured worst route ~261 KB gz (/contact-us) + ~5% headroom. */
 export const DEFAULT_JS_BUDGET_KB = 275;
 
-/** Documented budgets enforced by the post-promotion production audit. */
 export const AUDIT_BUDGETS = {
   stretchJsGzipKb: 200,
   mobileLcpMs: 2000,
@@ -39,7 +19,6 @@ export const AUDIT_BUDGETS = {
 
 const SCRIPT_SRC_PATTERN = /<script[^>]*\bsrc="([^"]+\.js(?:\?[^"]*)?)"/g;
 
-/** Extract unique local `/_next/static/...` script paths from built HTML. */
 export function extractScriptPaths(html) {
   const found = new Set();
   for (const match of html.matchAll(SCRIPT_SRC_PATTERN)) {
@@ -50,12 +29,10 @@ export function extractScriptPaths(html) {
   return [...found].sort();
 }
 
-/** Map a `/_next/static/...` URL path to its built file path. */
 export function builtAssetPath(nextDir, urlPath) {
   return path.join(nextDir, urlPath.replace(/^\/_next\//, ""));
 }
 
-/** Collect every prerendered HTML file under `.next/server/app`. */
 export function findBuiltHtmlFiles(appDir) {
   const results = [];
   const walk = (dir) => {
@@ -75,7 +52,6 @@ export function findBuiltHtmlFiles(appDir) {
   return results.sort();
 }
 
-/** Evaluate a measured byte total against the budget (in gzip KB). */
 export function evaluateBudget(measuredBytes, budgetKb = DEFAULT_JS_BUDGET_KB) {
   const measuredKbRaw = measuredBytes / 1024;
   return {
@@ -86,10 +62,6 @@ export function evaluateBudget(measuredBytes, budgetKb = DEFAULT_JS_BUDGET_KB) {
   };
 }
 
-/**
- * Measure the initial client JS gzip size for each built HTML page.
- * Returns the per-route results and the worst (largest) route.
- */
 export function measureInitialJs({
   nextDir,
   appDir = path.join(nextDir, "server", "app"),

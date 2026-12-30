@@ -1,11 +1,4 @@
-// Extract per-run metrics captured by `scripts/perf-audit-prod.sh`.
-//
-// `chrome-devtools-axi eval` prints TOON (`result: "<escaped JSON>"`), not bare
-// JSON, so the captured file has to be unwrapped before the payload can be
-// read. When the payload is missing or malformed the CLI still prints an `n/a`
-// row for summary.tsv but exits non-zero and warns on stderr, so the audit
-// cannot silently record blank metrics.
-//
+// Unwrap `chrome-devtools-axi eval` TOON output into summary.tsv columns.
 // Usage: node scripts/perf-audit-metrics.mjs <metrics-file>
 
 import { readFileSync } from "node:fs";
@@ -14,7 +7,6 @@ import { fileURLToPath } from "node:url";
 
 const TOON_RESULT_PATTERN = /^result:[ \t]*("(?:[^"\\]|\\.)*")[ \t]*$/m;
 
-/** Unwrap the TOON-encoded `eval` output and return its JSON payload text. */
 export function parseEvalResultText(output) {
   const match = String(output ?? "").match(TOON_RESULT_PATTERN);
   if (!match) {
@@ -31,7 +23,6 @@ function toMetric(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-/** Parse the captured eval output into the metric columns of summary.tsv. */
 export function parseEvalMetrics(output) {
   let parsed = JSON.parse(parseEvalResultText(output));
   if (typeof parsed === "string") parsed = JSON.parse(parsed);
@@ -50,7 +41,6 @@ export function parseEvalMetrics(output) {
 
 export const METRIC_COLUMNS = ["ttfb", "fcp", "lcp", "requests", "jsKb"];
 
-/** Space-separated summary.tsv metric columns (`n/a` when unavailable). */
 export function formatMetricsRow(metrics) {
   return METRIC_COLUMNS.map((key) => {
     const value = metrics?.[key];

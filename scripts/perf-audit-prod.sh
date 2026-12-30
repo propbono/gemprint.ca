@@ -1,30 +1,6 @@
 #!/bin/bash
-# Repeatable post-promotion production web-performance audit (issue #160).
-#
-# Runs the 2026-12-29 audit's 5 pages x 2 viewports matrix with 3 cold-cache
-# passes each, using an isolated Chrome profile per run and chrome-devtools-axi
-# performance traces. Run this AFTER the fixes are promoted to production.
-#
-# Usage:
-#   bash scripts/perf-audit-prod.sh [output-dir] [base-url]
-# Defaults: output /tmp/gemprint-webperf-round4, base https://gemprint.ca
-#
-# Per run it writes:
-#   <out>/<pass>-<page>-<viewport>-trace.json.gz   Chrome trace (perf trace)
-#   <out>/<pass>-<page>-<viewport>-report.txt      chrome-devtools-axi perf report
-#   <out>/<pass>-<page>-<viewport>-console.txt     console output (warnings/errors)
-#   <out>/<pass>-<page>-<viewport>-metrics.txt     raw `chrome-devtools-axi eval` output
-#                                                  (TOON; parsed by scripts/perf-audit-metrics.mjs)
-#   <out>/summary.tsv                              one row per run (median in README)
-#
-# Method (matches the round-2 report):
-# - 5 pages: /, /print-products, /print-products/business-cards,
-#   /print-products/business-cards/business-cards-16pt-aq,
-#   /search?q=business%20cards
-# - 2 viewports: desktop 1440x900x1 CPU 1x; mobile 390x844x3 touch CPU 4x on
-#   Fast 4G
-# - 3 passes per page x viewport (cold profile per run, ~8 s settle)
-# - 0 console errors; report the 3-run median + range for LCP/TTFB/JS/long tasks
+# Post-promotion production audit: 5 pages x 2 viewports x 3 cold passes.
+# Usage: bash scripts/perf-audit-prod.sh [output-dir] [base-url]
 set -u
 
 OUT="${1:-/tmp/gemprint-webperf-round4}"

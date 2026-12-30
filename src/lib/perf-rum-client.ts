@@ -1,18 +1,4 @@
-/**
- * Browser wiring for the small performance RUM module. Imported lazily after
- * the page goes idle so the observers never compete with hydration/LCP.
- *
- * - `long-animation-frame` (with a `longtask` fallback) → `perf_loaf`
- * - Event Timing interaction candidates (INP) → `perf_interaction`, with the
- *   correlated frame's script URL and render/style-layout split
- * - Soft navigations (search typeahead/submit and click/keydown interactions)
- *   → `perf_soft_navigation`
- * - LCP / CLS attribution flushed once when the page is hidden → `perf_lcp`,
- *   `perf_cls`
- *
- * Everything is feature-detected; unsupported browsers are a silent no-op and
- * events are capped per page (see `PERF_RUM_LIMITS`).
- */
+/** Lazy client RUM wiring: feature-detected observers reported via captureEvent. */
 
 import { captureEvent } from "./capture";
 import {
@@ -162,9 +148,7 @@ function startInteractionObserver(): void {
       durationThreshold: PERF_RUM_LIMITS.interactionMinDurationMs,
     } as PerformanceObserverInit);
     cleanups.push(() => observer.disconnect());
-  } catch {
-    // Event Timing unsupported: skip interaction candidates.
-  }
+  } catch {}
 }
 
 function startLcpObserver(): void {
@@ -178,9 +162,7 @@ function startLcpObserver(): void {
     });
     observer.observe({ type: "largest-contentful-paint", buffered: true });
     cleanups.push(() => observer.disconnect());
-  } catch {
-    // LCP observer unsupported.
-  }
+  } catch {}
 }
 
 function startClsObserver(): void {
@@ -200,9 +182,7 @@ function startClsObserver(): void {
     });
     observer.observe({ type: "layout-shift", buffered: true });
     cleanups.push(() => observer.disconnect());
-  } catch {
-    // Layout shift observer unsupported.
-  }
+  } catch {}
 }
 
 function startVitalFlush(): void {
@@ -253,18 +233,12 @@ export function stopPerfRum(): void {
   for (const cleanup of cleanups) {
     try {
       cleanup();
-    } catch {
-      // Cleanup must never throw.
-    }
+    } catch {}
   }
   resetState();
   started = false;
 }
 
-/**
- * Report a soft navigation when the route (pathname) changes. Uses the last
- * interaction/search mark as the start; stale marks are ignored.
- */
 export function reportSoftNavigation(pathname: string): void {
   const toPath = sanitizeRoutePath(pathname);
   const fromPath = currentPath;

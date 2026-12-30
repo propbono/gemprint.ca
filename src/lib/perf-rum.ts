@@ -1,9 +1,4 @@
-/**
- * Pure helpers for the lightweight client performance RUM observers
- * (LoAF, Event Timing/INP candidates, soft navigations, LCP/CLS attribution).
- * No browser APIs and no analytics imports live here so the property shapes
- * are unit-testable in isolation.
- */
+/** Pure property builders for the client performance RUM observers. */
 
 export const PERF_RUM_EVENTS = {
   loaf: "perf_loaf",
@@ -17,18 +12,12 @@ export type PerfRumEvent =
   (typeof PERF_RUM_EVENTS)[keyof typeof PERF_RUM_EVENTS];
 
 export const PERF_RUM_LIMITS = {
-  /** Report animation frames at or above this duration. */
   loafMinDurationMs: 50,
-  /** Report interactions at or above this duration (INP candidates). */
   interactionMinDurationMs: 40,
-  /** Cap per-page event volume so RUM never competes with the app. */
   maxLoafReports: 20,
   maxInteractionReports: 20,
-  /** Correlated LoAF ring buffer size. */
   maxLoafBuffer: 20,
-  /** A soft-navigation mark older than this is stale and ignored. */
   softNavigationStaleMs: 10_000,
-  /** Cap URL/function/path fields sent to analytics. */
   maxUrlLength: 180,
 } as const;
 
@@ -46,7 +35,6 @@ function finiteNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-/** Round a millisecond value to one decimal place (keeps payloads compact). */
 export function roundMs(value: number): number {
   return Math.round(value * 10) / 10;
 }
@@ -57,10 +45,6 @@ function truncate(value: string): string {
     : value.slice(0, PERF_RUM_LIMITS.maxUrlLength);
 }
 
-/**
- * Reduce a resource/script URL to its origin-less path, dropping query and
- * hash (search terms/free text must never leave the browser via RUM).
- */
 export function sanitizeResourcePath(
   url: string | null | undefined
 ): string | null {
@@ -75,7 +59,6 @@ export function sanitizeResourcePath(
   }
 }
 
-/** Normalise a route path for soft-navigation reporting (pathname only). */
 export function sanitizeRoutePath(path: string): string {
   const cleaned = sanitizeResourcePath(path);
   if (!cleaned) return "/";
@@ -136,10 +119,6 @@ function primaryScript(scripts: LoafScript[]): LoafScript | null {
   return best;
 }
 
-/**
- * Summarise a Long Animation Frame: total duration, blocking time, the
- * render/style-and-layout split, and the longest script's sanitized URL.
- */
 export function summarizeLoaf(entry: LoafLike): Record<string, unknown> {
   const start = finiteNumber(entry.startTime) ?? 0;
   const duration = finiteNumber(entry.duration) ?? 0;
@@ -174,7 +153,6 @@ export function summarizeLoaf(entry: LoafLike): Record<string, unknown> {
   });
 }
 
-/** Pick the LoAF entry that overlaps an event-timing entry the most. */
 export function findCorrelatedLoaf<T extends LoafLike>(
   loafs: readonly T[],
   entry: { startTime: number; duration: number }
@@ -195,11 +173,6 @@ export function findCorrelatedLoaf<T extends LoafLike>(
   return best;
 }
 
-/**
- * Summarise an Event Timing interaction (INP candidate): input delay,
- * processing and presentation split, plus the correlated frame's script URL
- * and render/style-layout split when a LoAF entry is available.
- */
 export function summarizeInteraction(
   entry: EventTimingLike,
   loaf?: LoafLike | null
@@ -255,7 +228,6 @@ export type LcpEntryLike = LcpLike & {
   element?: { tagName?: string | null } | null;
 };
 
-/** Map a browser `largest-contentful-paint` entry to the summariser shape. */
 export function lcpFromEntry(entry: LcpEntryLike): LcpLike {
   return {
     startTime: entry.startTime,

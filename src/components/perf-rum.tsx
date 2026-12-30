@@ -4,11 +4,7 @@ import { scheduleIdle } from "@/lib/schedule-idle";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef } from "react";
 
-/**
- * Tiny performance-RUM mount: lazily imports the observer wiring after the
- * page goes idle, then reports soft navigations on route changes. Renders
- * nothing and never blocks hydration/LCP.
- */
+/** Lazily starts performance observers after idle and reports soft navigations. */
 
 type PerfRumClient = typeof import("@/lib/perf-rum-client");
 
@@ -27,9 +23,7 @@ function PerfRumInner() {
           clientRef.current = mod;
           mod.startPerfRum();
         })
-        .catch(() => {
-          // RUM must never affect the storefront.
-        });
+        .catch(() => {});
     });
     return () => {
       cancelled = true;
