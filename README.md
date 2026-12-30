@@ -2042,9 +2042,11 @@ crawlers; customers can still reach every one of those routes.
   `election-signs` / `promotional-products` are only listed if they exist in the catalogue).
 - Product pages `/print-products/<category>/<product>` for every **active** product that has a
   known category — inactive or uncategorised products are skipped.
-- Private pages (account, cart, checkout, confirmation) are never included. `lastModified` uses the
-  record's real `updatedAt`/`createdAt` (falling back to the current time), and if the database is
-  unreachable at build/request time the sitemap degrades to the main pages instead of failing.
+- Private pages (account, cart, checkout, confirmation) are never included. Main pages omit
+  `lastModified` rather than stamping a per-request `new Date()` (Google discounts `lastmod` values
+  that change on every visit). Category and product entries use the record's real
+  `updatedAt`/`createdAt` (falling back to the current time), and if the database is unreachable at
+  build/request time the sitemap degrades to the main pages instead of failing.
 - Search results (`/search`) are deliberately **not** in the sitemap: the page sets
   `robots: { index: false, follow: true }` and canonical `/search` for every query, and the title
   echoes the truncated query (URL queries are capped at 100 chars first), e.g.
