@@ -122,4 +122,37 @@ describe("AccountMenu", () => {
     await waitFor(() => expect(mocks.logoutCustomer).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
   });
+
+  it("drops a prop-supplied account after signing out", async () => {
+    const { rerender } = render(
+      <AccountMenu
+        account={{
+          signedIn: true,
+          name: "Jane Doe",
+          email: "jane@example.com",
+        }}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /jane/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /sign in/i })
+      ).toBeInTheDocument()
+    );
+
+    // A later explicit account prop can still show a fresh sign-in.
+    rerender(
+      <AccountMenu
+        account={{
+          signedIn: true,
+          name: "John Smith",
+          email: "john@example.com",
+        }}
+      />
+    );
+    expect(screen.getByRole("button", { name: /john/i })).toBeInTheDocument();
+  });
 });

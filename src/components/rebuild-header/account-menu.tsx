@@ -26,8 +26,15 @@ export function AccountMenu({
 } = {}) {
   const router = useRouter();
   const headerAccount = useHeaderAccount();
+  // `account` is a test seam; clear it on sign-out so it cannot stay signed in.
+  const [overrideSignedOut, setOverrideSignedOut] = useState(false);
+  // A new explicit prop clears the sign-out latch.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the explicit prop changes
+  useEffect(() => {
+    setOverrideSignedOut(false);
+  }, [accountOverride]);
   const account =
-    accountOverride !== undefined
+    accountOverride !== undefined && !overrideSignedOut
       ? accountOverride
       : (headerAccount?.account ?? null);
   const [open, setOpen] = useState(false);
@@ -54,6 +61,7 @@ export function AccountMenu({
     setSigningOut(true);
     try {
       await logoutCustomer();
+      setOverrideSignedOut(true);
       headerAccount?.setSignedOut();
       setOpen(false);
       router.refresh();

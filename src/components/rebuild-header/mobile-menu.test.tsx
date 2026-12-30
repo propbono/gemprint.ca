@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   logoutCustomer: vi.fn(),
   refresh: vi.fn(),
   push: vi.fn(),
+  drawerOnOpenChange: null as ((open: boolean) => void) | null,
 }));
 
 vi.mock("@/actions/account-session", () => ({
@@ -18,12 +19,31 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("../ui/drawer", () => ({
-  Drawer: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  Drawer: ({
+    children,
+    open,
+    onOpenChange,
+  }: {
+    children: ReactNode;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+  }) => {
+    mocks.drawerOnOpenChange = onOpenChange ?? null;
+    return (
+      <div data-testid="drawer" data-open={open ? "true" : "false"}>
+        {children}
+      </div>
+    );
+  },
   DrawerTrigger: ({
     children,
     ...props
   }: { children: ReactNode } & Record<string, unknown>) => (
-    <button type="button" {...props}>
+    <button
+      type="button"
+      {...props}
+      onClick={() => mocks.drawerOnOpenChange?.(true)}
+    >
       {children}
     </button>
   ),
@@ -113,7 +133,7 @@ describe("MobileMenu account entry", () => {
   });
 
   it("signed in shows My account and a working Sign out action", async () => {
-    renderMenu([], {
+    const { rerender } = renderMenu([], {
       signedIn: true,
       name: "Jane Doe",
       email: "jane@example.com",
@@ -127,9 +147,35 @@ describe("MobileMenu account entry", () => {
       screen.queryByRole("link", { name: "Sign in / Create account" })
     ).not.toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(screen.getByTestId("drawer")).toHaveAttribute("data-open", "true");
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
     await waitFor(() => expect(mocks.logoutCustomer).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+    // The drawer closes (like the desktop menu) and the content swaps signed out.
+    await waitFor(() =>
+      expect(screen.getByTestId("drawer")).toHaveAttribute("data-open", "false")
+    );
+    expect(
+      screen.getByRole("link", { name: "Sign in / Create account" })
+    ).toBeInTheDocument();
+
+    // A later explicit account prop can still show a fresh sign-in.
+    rerender(
+      <SearchCatalogueProvider categories={[]}>
+        <MobileMenu
+          categories={[]}
+          account={{
+            signedIn: true,
+            name: "John Smith",
+            email: "john@example.com",
+          }}
+        />
+      </SearchCatalogueProvider>
+    );
+    expect(
+      screen.getByRole("button", { name: "Sign out" })
+    ).toBeInTheDocument();
   });
 });

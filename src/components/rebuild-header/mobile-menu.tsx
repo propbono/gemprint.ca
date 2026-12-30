@@ -6,7 +6,7 @@ import { responsiveImage } from "@/lib/responsive-image";
 import { cn } from "@/utils/cn";
 import { PHONE_DISPLAY, PHONE_TEL } from "@/utils/constants";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LuChevronRight, LuMenu, LuPhone } from "react-icons/lu";
 import {
   Drawer,
@@ -38,8 +38,15 @@ export function MobileMenu({
   const router = useRouter();
   const searchCatalogue = useSearchCatalogue();
   const headerAccount = useHeaderAccount();
+  // `account` is a test seam; clear it on sign-out so it cannot stay signed in.
+  const [overrideSignedOut, setOverrideSignedOut] = useState(false);
+  // A new explicit prop clears the sign-out latch.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the explicit prop changes
+  useEffect(() => {
+    setOverrideSignedOut(false);
+  }, [accountOverride]);
   const account =
-    accountOverride !== undefined
+    accountOverride !== undefined && !overrideSignedOut
       ? accountOverride
       : (headerAccount?.account ?? null);
   const [open, setOpen] = useState(false);
@@ -53,7 +60,10 @@ export function MobileMenu({
     setSigningOut(true);
     try {
       await logoutCustomer();
+      setOverrideSignedOut(true);
       headerAccount?.setSignedOut();
+      // Close the drawer like the desktop menu does.
+      setOpen(false);
       router.refresh();
     } catch {
       // Stay signed in so the customer can retry.
