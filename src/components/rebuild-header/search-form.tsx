@@ -2,13 +2,12 @@
 
 import { MAX_QUERY_LENGTH } from "@/lib/search";
 import { cn } from "@/utils/cn";
-import { Suspense } from "react";
 import { LuSearch } from "react-icons/lu";
 import { useSearchCatalogue } from "./search-catalogue";
 import { SearchCombobox } from "./search-combobox";
 import { useIsDesktop } from "./use-is-desktop";
 
-/** Desktop header search pill; only mounts its combobox at md+ (Suspense covers useSearchParams). */
+/** Desktop header search pill; only mounts its combobox at md+ (inner Suspense covers useSearchParams). */
 export function SearchForm({
   className,
   inputClassName,
@@ -27,26 +26,17 @@ export function SearchForm({
     );
   }
   return (
-    <Suspense
-      fallback={
-        <SearchFormFallback
-          className={className}
-          inputClassName={inputClassName}
-        />
-      }
-    >
-      <SearchCombobox
-        categories={categories}
-        variant="pill"
-        id="header-search"
-        className={className}
-        inputClassName={inputClassName}
-      />
-    </Suspense>
+    <SearchCombobox
+      categories={categories}
+      variant="pill"
+      id="header-search"
+      className={className}
+      inputClassName={inputClassName}
+    />
   );
 }
 
-/** Static pill used while the combobox suspends and as the no-JS fallback. */
+/** Static GET form shown until the breakpoint resolves / in the inactive slot. */
 export function SearchFormFallback({
   className,
   inputClassName,

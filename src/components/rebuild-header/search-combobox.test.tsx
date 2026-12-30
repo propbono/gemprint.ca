@@ -6,12 +6,18 @@ const mocks = vi.hoisted(() => ({
   prefetch: vi.fn(),
   captureEvent: vi.fn(),
   urlQuery: "",
+  suspendUrlQuery: false,
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push, prefetch: mocks.prefetch }),
-  useSearchParams: () =>
-    new URLSearchParams(mocks.urlQuery ? `q=${mocks.urlQuery}` : ""),
+  useSearchParams: () => {
+    if (mocks.suspendUrlQuery) {
+      // Mirrors the prerender bailout of useSearchParams() on a cached page.
+      throw new Promise<never>(() => {});
+    }
+    return new URLSearchParams(mocks.urlQuery ? `q=${mocks.urlQuery}` : "");
+  },
 }));
 
 vi.mock("@/lib/capture", () => ({
@@ -122,6 +128,20 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   mocks.urlQuery = "";
+  mocks.suspendUrlQuery = false;
+});
+
+describe("SearchCombobox prerender shell", () => {
+  it("renders the combobox markup even while the q-param read suspends", () => {
+    mocks.suspendUrlQuery = true;
+    renderCombobox();
+
+    // The no-JS GET form ships in the prerendered combobox, not a fallback.
+    const input = combobox();
+    expect(input).toHaveAttribute("name", "q");
+    expect(input.closest("form")).toHaveAttribute("action", "/search");
+    expect(input.closest("form")).toHaveAttribute("method", "get");
+  });
 });
 
 afterEach(() => {

@@ -13,13 +13,13 @@ import { type NextRequest, NextResponse } from "next/server";
 export function proxy(request: NextRequest) {
   const q = firstQueryValue(request.nextUrl.searchParams.getAll("q")).trim();
   if (!q) return NextResponse.next();
-  const url = request.nextUrl.clone();
-  url.pathname = "/search";
-  url.search = "";
+  // Fresh URL: cloning `nextUrl` keeps the trailing slash on `/search`.
+  const url = new URL("/search", request.nextUrl.origin);
   url.searchParams.set("q", q);
   return NextResponse.redirect(url, 307);
 }
 
 export const config = {
-  matcher: "/print-products",
+  // `skipTrailingSlashRedirect` is on, so match the trailing-slash URL too.
+  matcher: ["/print-products", "/print-products/"],
 };

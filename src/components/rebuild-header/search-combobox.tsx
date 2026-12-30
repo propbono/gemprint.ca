@@ -29,6 +29,8 @@ import {
   type FocusEvent,
   type FormEvent,
   type KeyboardEvent,
+  Suspense,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -342,6 +344,19 @@ function CategoryOption({ row }: { row: TypeaheadRow }) {
   );
 }
 
+/**
+ * Echoes the `q` URL param; isolated so only this read suspends and the
+ * combobox itself never suspends.
+ */
+function UrlQueryEcho({ onQuery }: { onQuery: (query: string) => void }) {
+  const searchParams = useSearchParams();
+  const query = capQuery(searchParams?.get("q") ?? "");
+  useEffect(() => {
+    onQuery(query);
+  }, [query, onQuery]);
+  return null;
+}
+
 export function SearchCombobox<
   TProduct extends SearchableProduct,
   TCategory extends SearchableCategory<TProduct>,
@@ -359,10 +374,10 @@ export function SearchCombobox<
   onEscape,
 }: SearchComboboxProps<TProduct, TCategory>) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const urlQuery = searchParams?.get("q") ?? "";
-  const echoedQuery = capQuery(initialQuery ?? urlQuery);
   const reactId = useId();
+  const [urlQuery, setUrlQuery] = useState("");
+  const echoedQuery = capQuery(initialQuery ?? urlQuery);
+  const handleUrlQuery = useCallback((query: string) => setUrlQuery(query), []);
   const baseId = id ?? `search-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const listboxId = `${baseId}-listbox`;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -533,6 +548,9 @@ export function SearchCombobox<
         // biome-ignore lint/a11y/useSemanticElements: React 19 warns on the <search> element (unrecognized tag); role="search" gives the same landmark.
         role="search"
       >
+        <Suspense fallback={null}>
+          <UrlQueryEcho onQuery={handleUrlQuery} />
+        </Suspense>
         <LuSearch className={ICON_CLASS[variant]} aria-hidden="true" />
         <input
           ref={inputRef}
