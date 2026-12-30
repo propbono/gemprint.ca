@@ -1,9 +1,4 @@
-/**
- * Pure QuickQuote selection + initial-quote contracts shared by the server
- * render (`page.tsx`) and the client widget, so the server-seeded price is
- * computed for exactly the same default product, options and quantity the
- * widget mounts with.
- */
+/** Shared QuickQuote default selection and initial-quote contracts. */
 
 import {
   type QuickQuoteProduct,
@@ -29,12 +24,7 @@ export function quickQuoteDefaultSelection(
   };
 }
 
-/**
- * Server-rendered default quote for the widget's first product. `optionKey` is
- * the joined option ids the client uses to trust the seeded price. A quote
- * that could not be priced on the server is not seeded (the helper returns
- * `null`), so the client falls back to its own fetch/retry path.
- */
+/** Default quote for the widget's first product; unpriceable quotes are not seeded. */
 export type QuickQuoteInitialQuote = {
   productId: number;
   quantity: number;

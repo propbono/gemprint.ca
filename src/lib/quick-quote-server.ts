@@ -1,9 +1,4 @@
-/**
- * Server-only QuickQuote default quote: computes the price the home hero shows
- * before hydration so it is part of the initial HTML (no client fetch on the
- * critical path, issue #158). Option/quantity changes still quote via
- * `POST /api/storefront/price`.
- */
+/** Computes QuickQuote's default price server-side so it ships in the initial HTML. */
 
 import type { QuickQuoteProduct } from "./catalog";
 import { getPricing } from "./payload-data";
@@ -36,8 +31,7 @@ export async function getQuickQuoteInitialQuote(
       price: result.price,
     };
   } catch {
-    // A quote failure must never break the storefront page; the client
-    // widget falls back to its existing fetch when no initial quote is passed.
+    // Fall back to the widget's client fetch when the server cannot quote.
     return null;
   }
 }

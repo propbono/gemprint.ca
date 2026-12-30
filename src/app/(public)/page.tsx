@@ -49,8 +49,7 @@ export async function generateMetadata() {
 
 export default async function Home() {
   const catalog = await getStorefrontCatalog();
-  // Seed the instant-price widget's default quote on the server so the price
-  // is in the initial HTML instead of arriving after hydration + a fetch.
+  // Server-render the widget's default price into the initial HTML.
   const initialQuote = await getQuickQuoteInitialQuote(
     buildQuickQuoteProducts(catalog)
   );

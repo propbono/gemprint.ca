@@ -60,8 +60,7 @@ function computeDefaults(entry: QuickQuoteProduct): {
   return { options, quantity };
 }
 
-/** The ready state for a server-seeded initial quote when it matches the
- * current selection; `null` when the selection needs a client fetch. */
+/** Trusted ready state for a matching server-seeded quote, or null to fetch. */
 function seededPriceState(
   initialQuote: QuickQuoteInitialQuote | null | undefined,
   product: CatalogProduct | undefined,
@@ -150,8 +149,7 @@ function usePriceQuote(
       });
       return;
     }
-    // The server already computed this selection's price: stay on it without
-    // a client round trip. Any other selection still fetches (debounced).
+    // Use the server-seeded price without a fetch; other selections fetch.
     const seeded = seededPriceState(initialQuote, product, optionIds, quantity);
     if (seeded) {
       setPriceState(seeded);
@@ -519,14 +517,8 @@ export function QuickQuote({
 
   const priceState = usePriceQuote(product, optionIds, quantity, initialQuote);
 
-  // One `price_quoted` event per settled quote: the price hook already debounces
-  // fetches, and the signature guard makes sure re-renders (or an identical
-  // re-quote) never double-count a quote. A server-seeded initial quote counts
-  // as the initial settled quote (same event, emitted once after hydration);
-  // option/quantity changes still emit when their fetch settles. A ready quote
-  // is only trusted when it was resolved for the current product, quantity and
-  // option selection (a product/quantity switch renders once with the previous
-  // quote still in state before the hook flips to loading).
+  // One `price_quoted` per settled quote (server-seeded or fetched); the
+  // signature guard prevents double counts and stale quotes.
   const optionKey = optionIds.join(",");
   const quoteIsCurrent =
     priceState.status === "ready" &&
