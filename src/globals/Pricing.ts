@@ -110,8 +110,9 @@ export const Pricing: GlobalConfig = {
         { label: "Every 7 days", value: "7" },
       ],
       admin: {
+        disabled: true,
         description:
-          "How often the nightly refresh re-prices cached rows and updates from-prices.",
+          "How often a stale cached row self-heals on use. The nightly refresh cron is retired; this field is kept for stored data and the on-demand stale-row check.",
       },
     },
     {
@@ -119,6 +120,7 @@ export const Pricing: GlobalConfig = {
       type: "date",
       admin: {
         readOnly: true,
+        hidden: true,
         description: "When the last SinaLite price-cache refresh completed.",
       },
     },
@@ -127,6 +129,7 @@ export const Pricing: GlobalConfig = {
       type: "textarea",
       admin: {
         readOnly: true,
+        hidden: true,
         description:
           "Summary of the last completed refresh (rows refreshed, errors, products scanned).",
       },
@@ -136,6 +139,7 @@ export const Pricing: GlobalConfig = {
       type: "text",
       admin: {
         readOnly: true,
+        hidden: true,
         description:
           "Batch continuation cursor (last processed row id) for the stale-row refresh phase.",
       },
@@ -145,8 +149,9 @@ export const Pricing: GlobalConfig = {
       type: "text",
       admin: {
         readOnly: true,
+        hidden: true,
         description:
-          "Batch continuation cursor (productId:offset:minPrice) for the nightly from-price min scan.",
+          "Batch continuation cursor (productId:offset:minPrice) for the from-price min scan.",
       },
     },
   ],

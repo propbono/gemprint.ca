@@ -9,7 +9,12 @@ type FieldLike = {
   required?: boolean;
   defaultValue?: unknown;
   options?: { value?: string }[];
-  admin?: { readOnly?: boolean; description?: string };
+  admin?: {
+    readOnly?: boolean;
+    hidden?: boolean;
+    disabled?: boolean;
+    description?: string;
+  };
   fields?: FieldLike[];
 };
 
@@ -22,7 +27,7 @@ function fieldNamed(config: { fields?: unknown[] }, name: string) {
 }
 
 describe("Pricing global refresh settings", () => {
-  it("offers a required 1 / 3 / 7 day cadence defaulting to 1", () => {
+  it("keeps the 1 / 3 / 7 day cadence field but disables editing it in admin", () => {
     const field = fieldNamed(Pricing, "priceRefreshDays");
     expect(field.type).toBe("select");
     expect(field.required).toBe(true);
@@ -32,15 +37,18 @@ describe("Pricing global refresh settings", () => {
       "3",
       "7",
     ]);
+    expect(field.admin?.disabled).toBe(true);
   });
 
-  it("keeps lastPriceRefreshAt, summary and cursor readonly in admin", () => {
+  it("hides and keeps readonly the refresh bookkeeping fields in admin", () => {
     for (const name of [
       "lastPriceRefreshAt",
       "lastPriceRefreshSummary",
       "priceRefreshCursor",
+      "priceFromCursor",
     ]) {
       expect(fieldNamed(Pricing, name).admin?.readOnly).toBe(true);
+      expect(fieldNamed(Pricing, name).admin?.hidden).toBe(true);
     }
   });
 
