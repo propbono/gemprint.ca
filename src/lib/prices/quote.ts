@@ -24,6 +24,7 @@ import {
   fetchSinaLitePrice,
   priceCacheKey,
 } from "../sinalite";
+import { type PriceRowsCache, sharedPriceRowsCache } from "./cache";
 import { resolvePriceRefreshDays } from "./refresh";
 import {
   type StoredPriceRow,
@@ -74,6 +75,8 @@ export type QuoteDeps = {
   ) => Promise<QuotePriceRow | null>;
   /** In-process single-flight cache (defaults to a module-level instance). */
   cache?: ReturnType<typeof createPriceCache>;
+  /** Shared Upstash row cache (defaults to the module-level instance). */
+  sharedCache?: PriceRowsCache;
   logger?: (message: string) => void;
 };
 
@@ -84,6 +87,11 @@ export type ResolveCombinationInput = {
   now?: Date;
   /** Cadence (1/3/7) for the stale-row self-heal; defaults to 1 day. */
   priceRefreshDays?: unknown;
+  /**
+   * Read through the shared Upstash row cache (default true). Checkout and
+   * other authority paths pass `false` so they always read Payload directly.
+   */
+  useSharedCache?: boolean;
   deps?: QuoteDeps;
 };
 
@@ -217,30 +225,72 @@ async function readRowsFromDatabase(
   return getProductPriceRows(productId);
 }
 
+async function loadRowsForProduct(
+  payload: Payload | undefined,
+  productId: number,
+  cache: PriceRowsCache | null
+): Promise<QuotePriceRow[]> {
+  let version: string | null = null;
+  if (cache) {
+    const lookup = await cache.lookup(productId).catch(
+      () =>
+        ({
+          hit: false,
+          version: null,
+        }) as const
+    );
+    if (lookup.hit) return lookup.rows as QuotePriceRow[];
+    version = lookup.version;
+  }
+  const rows = await readRowsFromDatabase(payload, productId);
+  if (cache && version != null) {
+    await cache.store(productId, version, rows).catch(() => {});
+  }
+  return rows;
+}
+
 /**
  * Request/batch-scoped row loader: the first call for a product starts the
  * query, later calls (e.g. one per quantity tier in a batch quote) share the
  * same promise so a product's rows are read once per request instead of once
  * per tier. Create one per batch request and pass it as `deps.getPriceRows`.
+ *
+ * The public read path reads through the shared Upstash row cache first; an
+ * explicit Payload client (admin/authority paths) or `useSharedCache: false`
+ * reads the DB directly.
  */
 export function createRequestPriceRowLoader(
   options: {
     payload?: Payload;
+    sharedCache?: PriceRowsCache;
+    useSharedCache?: boolean;
   } = {}
 ): (productId: number) => Promise<QuotePriceRow[]> {
   const pending = new Map<number, Promise<QuotePriceRow[]>>();
+  const useSharedCache =
+    options.useSharedCache !== false && options.payload === undefined;
+  const cache = useSharedCache
+    ? (options.sharedCache ?? sharedPriceRowsCache)
+    : null;
   return (productId: number): Promise<QuotePriceRow[]> => {
     const existing = pending.get(productId);
     if (existing) return existing;
-    const load = readRowsFromDatabase(options.payload, productId);
+    const load = loadRowsForProduct(options.payload, productId, cache);
     pending.set(productId, load);
     return load;
   };
 }
 
-function resolveDeps(deps: QuoteDeps | undefined): ResolvedDeps {
+function resolveDeps(
+  deps: QuoteDeps | undefined,
+  useSharedCache: boolean
+): ResolvedDeps {
   const payload = deps?.payload;
-  const defaultGetRows = createRequestPriceRowLoader({ payload });
+  const defaultGetRows = createRequestPriceRowLoader({
+    payload,
+    sharedCache: deps?.sharedCache,
+    useSharedCache,
+  });
   return {
     fetchPrice: deps?.fetchSinaLitePrice ?? fetchSinaLitePrice,
     getRows: deps?.getPriceRows ?? defaultGetRows,
@@ -364,7 +414,7 @@ export async function resolveCombinationRetailPrice(
 ): Promise<ResolveCombinationResult> {
   const now = input.now ?? new Date();
   const fetchedAt = now.toISOString();
-  const deps = resolveDeps(input.deps);
+  const deps = resolveDeps(input.deps, input.useSharedCache !== false);
   const liveQuote = makeLiveQuote(deps, input.product, input.optionIds);
 
   const rows = await deps.getRows(input.product.id);

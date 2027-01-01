@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { createPriceCache } from "../sinalite";
+
+const payloadDataMocks = vi.hoisted(() => ({
+  getProductPriceRows: vi.fn(),
+}));
+
+vi.mock("../payload-data", () => ({
+  getProductPriceRows: payloadDataMocks.getProductPriceRows,
+}));
 import {
   type PersistPriceRowInput,
   type QuotePriceRow,
@@ -339,5 +347,118 @@ describe("createRequestPriceRowLoader — request-scoped row reads", () => {
 
     expect(find).toHaveBeenCalledTimes(1);
     expect(tiers.map((tier) => tier.price)).toEqual([16, 16]);
+  });
+});
+
+describe("shared Upstash read cache wiring", () => {
+  const cachedRow = {
+    id: 10,
+    optionIds: [4, 9],
+    basePrice: 12,
+    priceOverride: null,
+    manuallyEdited: false,
+    fetchedAt: "2026-01-09T12:00:00.000Z",
+  };
+
+  function fakeCache(lookup: unknown) {
+    return {
+      lookup: vi.fn(async () => lookup),
+      store: vi.fn(async () => {}),
+      bump: vi.fn(async () => {}),
+    };
+  }
+
+  it("serves rows from the shared cache without touching the DB or Sina", async () => {
+    payloadDataMocks.getProductPriceRows.mockReset();
+    const sharedCache = fakeCache({ hit: true, rows: [cachedRow] });
+    const fetchSinaLitePrice = vi.fn(async () => null);
+    const result = await resolveCombinationRetailPrice(
+      input({
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        deps: {
+          sharedCache,
+          fetchSinaLitePrice,
+          persistPriceRow: vi.fn(async () => null),
+          cache: createPriceCache(),
+        },
+      })
+    );
+
+    expect(result).toEqual({ price: 19, source: "cache", recorded: false });
+    expect(sharedCache.lookup).toHaveBeenCalledWith(1);
+    expect(sharedCache.store).not.toHaveBeenCalled();
+    expect(payloadDataMocks.getProductPriceRows).not.toHaveBeenCalled();
+    expect(fetchSinaLitePrice).not.toHaveBeenCalled();
+  });
+
+  it("loads from the DB on a shared-cache miss and stores under the observed version", async () => {
+    payloadDataMocks.getProductPriceRows.mockReset();
+    payloadDataMocks.getProductPriceRows.mockResolvedValue([cachedRow]);
+    const sharedCache = fakeCache({ hit: false, version: "3" });
+    const result = await resolveCombinationRetailPrice(
+      input({
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        deps: {
+          sharedCache,
+          fetchSinaLitePrice: vi.fn(async () => null),
+          persistPriceRow: vi.fn(async () => null),
+          cache: createPriceCache(),
+        },
+      })
+    );
+
+    expect(result.price).toBe(19);
+    expect(payloadDataMocks.getProductPriceRows).toHaveBeenCalledWith(1);
+    expect(sharedCache.store).toHaveBeenCalledWith(1, "3", [cachedRow]);
+  });
+
+  it("bypasses the shared cache for authoritative reads (useSharedCache: false)", async () => {
+    payloadDataMocks.getProductPriceRows.mockReset();
+    payloadDataMocks.getProductPriceRows.mockResolvedValue([cachedRow]);
+    const sharedCache = fakeCache({ hit: true, rows: [] });
+    const result = await resolveCombinationRetailPrice(
+      input({
+        useSharedCache: false,
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        deps: {
+          sharedCache,
+          fetchSinaLitePrice: vi.fn(async () => null),
+          persistPriceRow: vi.fn(async () => null),
+          cache: createPriceCache(),
+        },
+      })
+    );
+
+    expect(result.price).toBe(19);
+    expect(sharedCache.lookup).not.toHaveBeenCalled();
+    expect(sharedCache.store).not.toHaveBeenCalled();
+    expect(payloadDataMocks.getProductPriceRows).toHaveBeenCalledWith(1);
+  });
+
+  it("falls back to the DB when the shared-cache lookup rejects", async () => {
+    payloadDataMocks.getProductPriceRows.mockReset();
+    payloadDataMocks.getProductPriceRows.mockResolvedValue([cachedRow]);
+    const sharedCache = {
+      lookup: vi.fn(async () => {
+        throw new Error("cache down");
+      }),
+      store: vi.fn(async () => {}),
+      bump: vi.fn(async () => {}),
+    };
+    const result = await resolveCombinationRetailPrice(
+      input({
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        deps: {
+          sharedCache,
+          fetchSinaLitePrice: vi.fn(async () => null),
+          persistPriceRow: vi.fn(async () => null),
+          cache: createPriceCache(),
+        },
+      })
+    );
+
+    expect(result.price).toBe(19);
+    expect(payloadDataMocks.getProductPriceRows).toHaveBeenCalledWith(1);
+    expect(sharedCache.store).not.toHaveBeenCalled();
   });
 });

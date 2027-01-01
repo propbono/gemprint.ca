@@ -119,6 +119,9 @@ export async function quoteStorefrontLine(
     optionIds: combination.optionIds,
     markup,
     priceRefreshDays: pricing?.priceRefreshDays,
+    // Checkout is authoritative: always read the stored rows from the DB, never
+    // the shared Upstash read cache.
+    useSharedCache: false,
   });
   if (quote.price === null) {
     return {

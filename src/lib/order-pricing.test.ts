@@ -69,6 +69,7 @@ describe("quoteStorefrontLine", () => {
         product: { id: 1, sinaLiteProductId: "2" },
         optionIds: [4, 10],
         markup: 1.6,
+        useSharedCache: false,
       })
     );
   });

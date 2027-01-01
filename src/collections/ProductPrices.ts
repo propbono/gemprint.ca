@@ -1,4 +1,5 @@
 import type { CollectionConfig } from "payload";
+import { bumpPriceRowsVersion } from "../lib/prices/cache";
 import { revalidateStorefrontCache } from "../lib/storefront-revalidate";
 import { isAdminOrOperator } from "../payload/access";
 
@@ -25,6 +26,22 @@ type PriceRowPriceFields = {
   priceOverride?: number | null;
   manuallyEdited?: boolean | null;
 };
+
+/** The numeric product id on a price row (relationship may be id or doc). */
+function priceRowProductId(value: unknown): number | null {
+  if (!value || typeof value !== "object") return null;
+  const product = (value as { product?: unknown }).product;
+  if (typeof product === "number" && Number.isInteger(product)) return product;
+  if (typeof product === "string" && product.trim() !== "") {
+    const parsed = Number(product);
+    if (Number.isInteger(parsed)) return parsed;
+  }
+  if (product && typeof product === "object" && "id" in product) {
+    const parsed = Number((product as { id?: unknown }).id);
+    if (Number.isInteger(parsed)) return parsed;
+  }
+  return null;
+}
 
 function priceFields(value: unknown): PriceRowPriceFields {
   return value && typeof value === "object"
@@ -85,6 +102,9 @@ export const ProductPrices: CollectionConfig = {
   hooks: {
     afterChange: [
       async ({ doc, previousDoc, req }) => {
+        const productId =
+          priceRowProductId(doc) ?? priceRowProductId(previousDoc);
+        if (productId != null) await bumpPriceRowsVersion(productId);
         if (shouldRevalidatePriceChange({ doc, previousDoc, req })) {
           await revalidateStorefrontCache();
         }
@@ -92,6 +112,8 @@ export const ProductPrices: CollectionConfig = {
     ],
     afterDelete: [
       async ({ doc, req }) => {
+        const productId = priceRowProductId(doc);
+        if (productId != null) await bumpPriceRowsVersion(productId);
         if (shouldRevalidatePriceChange({ doc, previousDoc: undefined, req })) {
           await revalidateStorefrontCache();
         }
