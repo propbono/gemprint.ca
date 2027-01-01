@@ -44,32 +44,33 @@ export async function bumpPriceRowsVersionAfterCommit(
 export function installPostCommitPriceCacheInvalidation(db: unknown): void {
   const transactional = db as TransactionalDb;
   const commit = transactional.commitTransaction;
-  if (typeof commit === "function") {
-    transactional.commitTransaction = async (transactionID: string) => {
-      const key = transactionKey(transactionID);
-      let result: unknown;
-      try {
-        result = await commit.call(db, transactionID);
-      } catch (error) {
-        if (key != null) pendingBumps.delete(key);
-        throw error;
-      }
-      const productIds = key != null ? pendingBumps.get(key) : undefined;
-      if (key != null) pendingBumps.delete(key);
-      if (productIds && productIds.size > 0) {
-        await Promise.all(
-          [...productIds].map((id) => bumpPriceRowsVersion(id).catch(() => {}))
-        );
-      }
-      return result;
-    };
-  }
   const rollback = transactional.rollbackTransaction;
-  if (typeof rollback === "function") {
-    transactional.rollbackTransaction = async (transactionID: string) => {
-      const key = transactionKey(transactionID);
-      if (key != null) pendingBumps.delete(key);
-      return rollback.call(db, transactionID);
-    };
+  if (typeof commit !== "function" || typeof rollback !== "function") {
+    throw new TypeError(
+      "installPostCommitPriceCacheInvalidation requires a runtime database adapter"
+    );
   }
+  transactional.commitTransaction = async (transactionID: string) => {
+    const key = transactionKey(transactionID);
+    let result: unknown;
+    try {
+      result = await commit.call(db, transactionID);
+    } catch (error) {
+      if (key != null) pendingBumps.delete(key);
+      throw error;
+    }
+    const productIds = key != null ? pendingBumps.get(key) : undefined;
+    if (key != null) pendingBumps.delete(key);
+    if (productIds && productIds.size > 0) {
+      await Promise.all(
+        [...productIds].map((id) => bumpPriceRowsVersion(id).catch(() => {}))
+      );
+    }
+    return result;
+  };
+  transactional.rollbackTransaction = async (transactionID: string) => {
+    const key = transactionKey(transactionID);
+    if (key != null) pendingBumps.delete(key);
+    return rollback.call(db, transactionID);
+  };
 }

@@ -63,7 +63,7 @@ const { serverURL, cors, csrf } = resolvePayloadOrigins(process.env);
 // to its console adapter, so local dev / CI / builds without envs never crash.
 const emailConfig = payloadEmailConfig(process.env);
 
-const db = postgresAdapter({
+const postgresDb = postgresAdapter({
   pool: {
     connectionString: process.env.DATABASE_URI || "",
     connectionTimeoutMillis: 15_000,
@@ -74,7 +74,14 @@ const db = postgresAdapter({
   push: false,
   migrationDir: path.resolve(dirname, "src/migrations"),
 });
-installPostCommitPriceCacheInvalidation(db);
+const db = {
+  ...postgresDb,
+  init(args: Parameters<typeof postgresDb.init>[0]) {
+    const runtime = postgresDb.init(args);
+    installPostCommitPriceCacheInvalidation(runtime);
+    return runtime;
+  },
+};
 
 export default buildConfig({
   admin: {
