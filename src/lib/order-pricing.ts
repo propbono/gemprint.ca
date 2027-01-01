@@ -115,6 +115,7 @@ export async function quoteStorefrontLine(
     product: {
       id: product.id,
       sinaLiteProductId: product.sinaLiteProductId,
+      optionGroups: product.optionGroups,
     },
     optionIds: combination.optionIds,
     markup,

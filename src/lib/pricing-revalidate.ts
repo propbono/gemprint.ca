@@ -1,7 +1,7 @@
 /**
- * Fields of the `Pricing` global the storefront renders. The nightly price
- * refresh rewrites the global with bookkeeping only (timestamp, summary,
- * cursors), so `afterChange` skips revalidation for those writes.
+ * Fields of the `Pricing` global the storefront renders. Price refresh
+ * bookkeeping writes (timestamp, summary, cursors) change nothing rendered, so
+ * `afterChange` skips revalidation for those writes.
  */
 export const PRICING_STOREFRONT_FIELDS = [
   "defaultMarkup",

@@ -224,7 +224,7 @@ export async function generateMetadata({ params }: { params: Params }) {
 
 /**
  * The product's "from" price = `basePrice × markup` (basePrice is refreshed
- * by the nightly min scan and operator-editable); falls back to the same
+ * at its seeded/operator-edited value); falls back to the same
  * formula if the product is not in the catalogue.
  */
 function fromPriceForProduct(
@@ -253,7 +253,7 @@ export default async function ProductPage({ params }: { params: Params }) {
   ]);
   const defaultMarkup = pricing?.defaultMarkup ?? DEFAULT_MARKUP;
   // The catalogue's per-product from-price is `basePrice × markup` (basePrice
-  // is the nightly min scan and operator-editable), so it is the same value
+  // is the seeded/operator-edited base price), so it is the same value
   // used on category cards, the mega menu and the home widgets.
   const fromPrice = fromPriceForProduct(product, catalog, defaultMarkup);
   const storefrontProduct = toStorefrontProduct(product);

@@ -72,7 +72,10 @@ describe("getQuickQuoteInitialQuote", () => {
     expect(getPricing).toHaveBeenCalledWith(true);
     expect(resolveCombinationRetailPrice).toHaveBeenCalledWith(
       expect.objectContaining({
-        product: { id: 11, sinaLiteProductId: "2" },
+        product: expect.objectContaining({
+          id: 11,
+          sinaLiteProductId: "2",
+        }),
         optionIds: [4, 9],
         markup: 2,
       })

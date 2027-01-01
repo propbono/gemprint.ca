@@ -686,7 +686,13 @@ async function quoteMissingCombination(args: {
   // out of the static Orders → hook → config import cycle.
   const { resolveCombinationRetailPrice } = await import("@/lib/prices/quote");
   const quote = await resolveCombinationRetailPrice({
-    product: { id: args.productId, sinaLiteProductId },
+    product: {
+      id: args.productId,
+      sinaLiteProductId,
+      optionGroups: (args.product.optionGroups ?? []) as Parameters<
+        typeof completeSelection
+      >[0]["optionGroups"],
+    },
     optionIds: args.fullOptionIds,
     markup: args.markup,
     priceRefreshDays: args.priceRefreshDays,

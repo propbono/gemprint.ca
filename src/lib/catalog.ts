@@ -22,7 +22,7 @@ import type { Product, ProductCategory } from "@/payload-types";
  * the honest "from $X" (per product, and the cheapest price across a
  * category) from `basePrice × markup`. The sparse `product-prices` cache is
  * deliberately NOT used for the from-price: `products.basePrice` is kept at
- * the cheapest wholesale price by the nightly min scan. No Payload, no
+ * its seeded/operator-edited wholesale value (no scheduled scan). No Payload, no
  * SinaLite, no database — so it is unit-testable in isolation.
  */
 
@@ -124,7 +124,7 @@ export const CATEGORY_BLURBS: Record<string, string> = {
 export type CatalogProduct = StorefrontProduct & {
   image: string | null;
   description: string | null;
-  /** The "from $X" price = basePrice × markup (basePrice is the nightly min). */
+  /** The "from $X" price = basePrice × markup (seeded/operator-edited base). */
   fromPrice?: number | null;
 };
 

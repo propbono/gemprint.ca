@@ -375,7 +375,23 @@ export interface ProductPrice {
     | boolean
     | null;
   /**
-   * Wholesale SinaLite price (CAD, 2dp). Written by the nightly refresh only.
+   * Human-readable option labels resolved from the product's optionGroups when the row was saved (e.g. [{ group, label, optionId, value }]). Older rows may omit this.
+   */
+  optionLabels?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Readable summary of this row's options, e.g. "Size: 3.5 x 2, Quantity: 250". Older rows may omit this.
+   */
+  displayLabel?: string | null;
+  /**
+   * Wholesale SinaLite price (CAD, 2dp), written when the combination is quoted.
    */
   basePrice: number;
   /**
@@ -387,7 +403,7 @@ export interface ProductPrice {
    */
   manuallyEdited?: boolean | null;
   /**
-   * When the refresh last wrote this row's basePrice.
+   * When the quote or a stale self-heal last wrote this row's basePrice.
    */
   fetchedAt?: string | null;
   updatedAt: string;
@@ -1000,6 +1016,8 @@ export interface ProductPricesSelect<T extends boolean = true> {
   product?: T;
   key?: T;
   optionIds?: T;
+  optionLabels?: T;
+  displayLabel?: T;
   basePrice?: T;
   priceOverride?: T;
   manuallyEdited?: T;
@@ -1208,7 +1226,7 @@ export interface Pricing {
    */
   shippingNote?: string | null;
   /**
-   * How often the nightly refresh re-prices cached rows and updates from-prices.
+   * How often a stale cached row self-heals on use. The nightly refresh cron is retired; this field is kept for stored data and the on-demand stale-row check.
    */
   priceRefreshDays: '1' | '3' | '7';
   /**

@@ -154,6 +154,9 @@ export const orderQuoteEndpoints: Endpoint[] = [
         product: {
           id: Number(product.id),
           sinaLiteProductId: product.sinaLiteProductId,
+          optionGroups: (product.optionGroups ?? []) as Parameters<
+            typeof completeSelection
+          >[0]["optionGroups"],
         },
         optionIds: complete.fullOptionIds,
         markup,

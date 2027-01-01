@@ -73,7 +73,11 @@ describe("resolveQuotedPriceForCombination", () => {
     ).resolves.toBe(36);
     expect(resolveCombinationRetailPrice).toHaveBeenCalledWith(
       expect.objectContaining({
-        product: { id: 7, sinaLiteProductId: "77" },
+        product: {
+          id: 7,
+          sinaLiteProductId: "77",
+          optionGroups: PRODUCT.optionGroups,
+        },
         optionIds: [4, 9],
         markup: 1.8,
         priceRefreshDays: "3",

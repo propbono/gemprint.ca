@@ -8,6 +8,7 @@ const payloadDataMocks = vi.hoisted(() => ({
 vi.mock("../payload-data", () => ({
   getProductPriceRows: payloadDataMocks.getProductPriceRows,
 }));
+import type { PriceRowsCache } from "./cache";
 import {
   type PersistPriceRowInput,
   type QuotePriceRow,
@@ -240,6 +241,8 @@ describe("resolveCombinationRetailPrice — miss → live + insert", () => {
       optionIds: [4, 9],
       basePrice: 10,
       fetchedAt: "2026-01-10T00:00:00.000Z",
+      optionLabels: [],
+      displayLabel: "4-9",
     });
   });
 
@@ -360,9 +363,9 @@ describe("shared Upstash read cache wiring", () => {
     fetchedAt: "2026-01-09T12:00:00.000Z",
   };
 
-  function fakeCache(lookup: unknown) {
+  function fakeCache(lookup: unknown): PriceRowsCache {
     return {
-      lookup: vi.fn(async () => lookup),
+      lookup: vi.fn(async () => lookup) as PriceRowsCache["lookup"],
       store: vi.fn(async () => {}),
       bump: vi.fn(async () => {}),
     };
@@ -438,10 +441,10 @@ describe("shared Upstash read cache wiring", () => {
   it("falls back to the DB when the shared-cache lookup rejects", async () => {
     payloadDataMocks.getProductPriceRows.mockReset();
     payloadDataMocks.getProductPriceRows.mockResolvedValue([cachedRow]);
-    const sharedCache = {
+    const sharedCache: PriceRowsCache = {
       lookup: vi.fn(async () => {
         throw new Error("cache down");
-      }),
+      }) as PriceRowsCache["lookup"],
       store: vi.fn(async () => {}),
       bump: vi.fn(async () => {}),
     };
@@ -460,5 +463,168 @@ describe("shared Upstash read cache wiring", () => {
     expect(result.price).toBe(19);
     expect(payloadDataMocks.getProductPriceRows).toHaveBeenCalledWith(1);
     expect(sharedCache.store).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveCombinationRetailPrice — human-readable option labels", () => {
+  const productWithOptions = {
+    id: 1,
+    sinaLiteProductId: "2",
+    optionGroups: [
+      {
+        group: "size",
+        label: "Size",
+        values: [{ optionId: 4, value: "3.5 x 2" }],
+      },
+      {
+        group: "qty",
+        label: "Quantity",
+        values: [
+          { optionId: 9, value: "250" },
+          { optionId: 10, value: "500" },
+        ],
+      },
+    ],
+  };
+
+  it("stores resolved optionLabels JSON and a display string on insert", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => []),
+      fetchSinaLitePrice: vi.fn(async () => 10),
+    });
+
+    await resolveCombinationRetailPrice(
+      input({
+        product: productWithOptions,
+        optionIds: [9, 4],
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        deps,
+      })
+    );
+
+    expect(deps.persistPriceRow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "insert",
+        key: "4-9",
+        optionIds: [4, 9],
+        optionLabels: [
+          { group: "size", label: "Size", optionId: 4, value: "3.5 x 2" },
+          { group: "qty", label: "Quantity", optionId: 9, value: "250" },
+        ],
+        displayLabel: "Size: 3.5 x 2, Quantity: 250",
+      })
+    );
+  });
+
+  it("adds labels when self-healing a stale existing row", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => [
+        {
+          id: 10,
+          optionIds: [4, 9],
+          basePrice: 12,
+          priceOverride: null,
+          manuallyEdited: false,
+          fetchedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+      fetchSinaLitePrice: vi.fn(async () => 20),
+      persistPriceRow: vi.fn(async (p) => ({
+        id: 10,
+        basePrice: p.mode === "refresh" ? 20 : p.basePrice,
+        priceOverride: null,
+        manuallyEdited: false,
+      })),
+    });
+
+    await resolveCombinationRetailPrice(
+      input({
+        product: productWithOptions,
+        optionIds: [4, 9],
+        priceRefreshDays: "1",
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        deps,
+      })
+    );
+
+    expect(deps.persistPriceRow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "refresh",
+        rowId: 10,
+        basePrice: 20,
+        optionLabels: [
+          { group: "size", label: "Size", optionId: 4, value: "3.5 x 2" },
+          { group: "qty", label: "Quantity", optionId: 9, value: "250" },
+        ],
+        displayLabel: "Size: 3.5 x 2, Quantity: 250",
+      })
+    );
+  });
+
+  it("writes the labels into the Payload create payload by default", async () => {
+    const create = vi.fn(
+      async ({ data }: { data: Record<string, unknown> }) => ({
+        id: 5,
+        ...data,
+      })
+    );
+    const payload = {
+      find: vi.fn(async () => ({ docs: [] })),
+      create,
+    } as never;
+
+    await resolveCombinationRetailPrice(
+      input({
+        product: productWithOptions,
+        optionIds: [4, 9],
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        deps: {
+          payload,
+          fetchSinaLitePrice: vi.fn(async () => 10),
+          cache: createPriceCache(),
+        },
+      })
+    );
+
+    expect(create).toHaveBeenCalledWith({
+      collection: "product-prices",
+      data: expect.objectContaining({
+        product: 1,
+        key: "4-9",
+        optionIds: [4, 9],
+        basePrice: 10,
+        fetchedAt: "2026-01-10T00:00:00.000Z",
+        optionLabels: [
+          { group: "size", label: "Size", optionId: 4, value: "3.5 x 2" },
+          { group: "qty", label: "Quantity", optionId: 9, value: "250" },
+        ],
+        displayLabel: "Size: 3.5 x 2, Quantity: 250",
+      }),
+      depth: 0,
+      overrideAccess: true,
+    });
+  });
+
+  it("serves existing rows that have no stored labels", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => [
+        {
+          id: 10,
+          optionIds: [4, 9],
+          basePrice: 12,
+          priceOverride: null,
+          fetchedAt: "2026-01-09T12:00:00.000Z",
+        },
+      ]),
+    });
+    const result = await resolveCombinationRetailPrice(
+      input({
+        product: productWithOptions,
+        optionIds: [4, 9],
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        deps,
+      })
+    );
+    expect(result).toEqual({ price: 19, source: "cache", recorded: false });
   });
 });

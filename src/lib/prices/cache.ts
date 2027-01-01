@@ -64,10 +64,12 @@ function upstashConfig(): UpstashConfig | null {
   return { url, token };
 }
 
+type UpstashResult = { ok: true; value: unknown } | { ok: false };
+
 async function upstashCommand(
   config: UpstashConfig,
   command: unknown[]
-): Promise<unknown> {
+): Promise<UpstashResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PRICE_CACHE_TIMEOUT_MS);
   try {
@@ -80,15 +82,15 @@ async function upstashCommand(
       body: JSON.stringify(command),
       signal: controller.signal,
     });
-    if (!response.ok) return null;
+    if (!response.ok) return { ok: false };
     const payload = (await response.json().catch(() => null)) as {
       result?: unknown;
       error?: unknown;
     } | null;
-    if (!payload || payload.error != null) return null;
-    return payload.result ?? null;
+    if (!payload || payload.error != null) return { ok: false };
+    return { ok: true, value: payload.result ?? null };
   } catch {
-    return null;
+    return { ok: false };
   } finally {
     clearTimeout(timer);
   }
@@ -110,19 +112,21 @@ export const sharedPriceRowsCache: PriceRowsCache = {
     const config = upstashConfig();
     if (!config) return { hit: false, version: null };
     try {
-      const versionRaw = await upstashCommand(config, [
+      const versionResult = await upstashCommand(config, [
         "GET",
         priceRowsVersionKey(productId),
       ]);
-      // A missing version key starts at "0"; a failed version GET also falls
-      // back to "0", which is safe because the versioned map key simply misses
-      // and the caller repopulates from the DB.
-      const version = versionRaw == null ? "0" : String(versionRaw);
-      const raw = await upstashCommand(config, [
+      // A failed version read must not assume version "0" (which could still
+      // hold an older map): report the cache disabled for this call instead.
+      if (!versionResult.ok) return { hit: false, version: null };
+      const version =
+        versionResult.value == null ? "0" : String(versionResult.value);
+      const mapResult = await upstashCommand(config, [
         "GET",
         priceRowsCacheKey(productId, version),
       ]);
-      const rows = parseRows(raw);
+      if (!mapResult.ok) return { hit: false, version };
+      const rows = parseRows(mapResult.value);
       if (rows) return { hit: true, rows };
       return { hit: false, version };
     } catch {

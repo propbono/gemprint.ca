@@ -178,7 +178,7 @@ describe("storefront price route write-through quote", () => {
 
     expect(resolveCombinationRetailPrice).toHaveBeenCalledWith(
       expect.objectContaining({
-        product: { id: 88, sinaLiteProductId: "2" },
+        product: expect.objectContaining({ id: 88, sinaLiteProductId: "2" }),
         markup: 2,
         priceRefreshDays: "3",
       })

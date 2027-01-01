@@ -67,8 +67,8 @@ export function computeStorefrontPrice(
 }
 
 /** The catalogue "from $X" price (`basePrice × markup`). `products.basePrice`
- * is kept at the cheapest wholesale price by the nightly min scan and remains
- * operator-editable — the sparse `product-prices` cache is never used here. */
+ * stays at its seeded/operator-edited value (no scheduled scan) — the sparse
+ * `product-prices` cache is never used here. */
 export function productFromPrice(
   product: Pick<StorefrontProduct, "basePrice" | "markup">,
   defaultMarkup: number

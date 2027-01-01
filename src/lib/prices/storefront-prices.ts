@@ -27,6 +27,30 @@ export type StoredPriceRow = {
   priceOverride?: number | null;
   manuallyEdited?: boolean | null;
   fetchedAt?: string | Date | null;
+  /** Human-readable labels resolved at write time (absent on older rows). */
+  optionLabels?: unknown;
+  /** Human-readable one-line summary of the option labels (absent on older rows). */
+  displayLabel?: string | null;
+};
+
+/** A product's option-group shape needed to resolve stored option labels. */
+export type OptionGroupLike = {
+  group?: string | null;
+  label?: string | null;
+  values?:
+    | {
+        optionId?: number | null;
+        value?: string | null;
+      }[]
+    | null;
+};
+
+/** One human-readable option label stored on a `product-prices` row. */
+export type ResolvedOptionLabel = {
+  group: string;
+  label: string;
+  optionId: number;
+  value: string;
 };
 
 function normalizeOptionIdList(input: unknown): number[] {
@@ -120,4 +144,50 @@ export function storedCombinationPrice(
   const row = findStoredPriceRow(rows, optionIds);
   if (!row) return null;
   return rowRetailPrice(row, markup);
+}
+
+/**
+ * Resolve SinaLite option ids to human-readable labels from a product's
+ * `optionGroups` (group label + option value), in the product's group order.
+ * Unknown ids are skipped; an empty list means the product carries no option
+ * metadata for those ids (callers fall back to the raw option key).
+ */
+export function resolveOptionLabels(
+  optionGroups: OptionGroupLike[] | null | undefined,
+  optionIds: number[]
+): ResolvedOptionLabel[] {
+  const wanted = new Set(canonicalOptionIds(optionIds));
+  if (wanted.size === 0) return [];
+  const labels: ResolvedOptionLabel[] = [];
+  const seen = new Set<number>();
+  for (const group of optionGroups ?? []) {
+    const groupKey = typeof group?.group === "string" ? group.group.trim() : "";
+    if (!groupKey) continue;
+    const groupLabel =
+      typeof group.label === "string" && group.label.trim() !== ""
+        ? group.label.trim()
+        : groupKey;
+    for (const option of group.values ?? []) {
+      const optionId = Number(option?.optionId);
+      if (!Number.isInteger(optionId) || !wanted.has(optionId)) continue;
+      if (seen.has(optionId)) continue;
+      const value = typeof option.value === "string" ? option.value.trim() : "";
+      seen.add(optionId);
+      labels.push({
+        group: groupKey,
+        label: groupLabel,
+        optionId,
+        value: value || String(optionId),
+      });
+    }
+  }
+  return labels;
+}
+
+/** One-line summary of resolved option labels, e.g. "Size: 3.5 x 2, Quantity: 250". */
+export function formatOptionDisplayLabel(
+  labels: ResolvedOptionLabel[]
+): string | null {
+  if (labels.length === 0) return null;
+  return labels.map((label) => `${label.label}: ${label.value}`).join(", ");
 }

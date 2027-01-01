@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalOptionIds,
   findStoredPriceRow,
+  formatOptionDisplayLabel,
   optionIdsKey,
+  resolveOptionLabels,
   rowOptionIds,
   rowRetailPrice,
   storedCombinationPrice,
@@ -57,5 +59,67 @@ describe("rowRetailPrice", () => {
   it("returns null when the row has no usable price", () => {
     expect(rowRetailPrice({ basePrice: null }, 1.6)).toBeNull();
     expect(rowRetailPrice({}, 1.6)).toBeNull();
+  });
+});
+
+describe("human-readable option labels", () => {
+  const optionGroups = [
+    {
+      group: "size",
+      label: "Size",
+      values: [{ optionId: 4, value: "3.5 x 2" }],
+    },
+    {
+      group: "qty",
+      values: [
+        { optionId: 9, value: "250" },
+        { optionId: 10, value: "500" },
+      ],
+    },
+    {
+      group: "sides",
+      label: "Printed Sides",
+      values: [{ optionId: 30, value: "Double-sided" }],
+    },
+  ];
+
+  it("resolves option ids to group label + value in product group order", () => {
+    expect(resolveOptionLabels(optionGroups, [9, 4])).toEqual([
+      {
+        group: "size",
+        label: "Size",
+        optionId: 4,
+        value: "3.5 x 2",
+      },
+      { group: "qty", label: "qty", optionId: 9, value: "250" },
+    ]);
+  });
+
+  it("skips unknown option ids and tolerates missing/empty option groups", () => {
+    expect(resolveOptionLabels(optionGroups, [4, 999])).toEqual([
+      { group: "size", label: "Size", optionId: 4, value: "3.5 x 2" },
+    ]);
+    expect(resolveOptionLabels(null, [4])).toEqual([]);
+    expect(resolveOptionLabels([], [])).toEqual([]);
+  });
+
+  it("formats a one-line display label", () => {
+    expect(
+      formatOptionDisplayLabel(resolveOptionLabels(optionGroups, [4, 30, 9]))
+    ).toBe("Size: 3.5 x 2, qty: 250, Printed Sides: Double-sided");
+    expect(formatOptionDisplayLabel([])).toBeNull();
+  });
+
+  it("treats existing rows without labels as valid rows", () => {
+    const rows = [
+      {
+        id: 1,
+        optionIds: [4, 9],
+        basePrice: 12,
+        priceOverride: null,
+        fetchedAt: "2026-01-01T00:00:00.000Z",
+      },
+    ];
+    expect(findStoredPriceRow(rows, [4, 9])).toBe(rows[0]);
   });
 });

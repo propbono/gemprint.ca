@@ -156,7 +156,7 @@ describe("Upstash shared price rows cache", () => {
     fetchMock.mockRejectedValue(new Error("network down"));
     await expect(sharedPriceRowsCache.lookup(8)).resolves.toEqual({
       hit: false,
-      version: "0",
+      version: null,
     });
     await expect(
       sharedPriceRowsCache.store(7, "0", [])

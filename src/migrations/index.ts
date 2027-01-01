@@ -27,6 +27,7 @@ import * as migration_20270106_000000_wave_payment_attempted_amount from './2027
 import * as migration_20270107_000000_wave_payment_claim_timestamp from './20270107_000000_wave_payment_claim_timestamp';
 import * as migration_20270108_000000_order_discount from './20270108_000000_order_discount';
 import * as migration_20270109_000000_business_cards_markup from './20270109_000000_business_cards_markup';
+import * as migration_20270110_000000_product_price_labels from './20270110_000000_product_price_labels';
 
 export const migrations = [
   {
@@ -173,5 +174,10 @@ export const migrations = [
     up: migration_20270109_000000_business_cards_markup.up,
     down: migration_20270109_000000_business_cards_markup.down,
     name: '20270109_000000_business_cards_markup'
+  },
+  {
+    up: migration_20270110_000000_product_price_labels.up,
+    down: migration_20270110_000000_product_price_labels.down,
+    name: '20270110_000000_product_price_labels'
   },
 ];

@@ -6,7 +6,9 @@
  * is then served from Payload on every later lookup. A missing combination
  * never means "no price" — it is quoted once through SinaLite
  * `POST /price/{id}/6`, stored, and returned. `priceOverride` always wins and
- * is never overwritten by the write or the nightly refresh.
+ * is never overwritten by the write path. The public read path also reads
+ * through the shared Upstash row cache (`cache.ts`); checkout/authority reads
+ * pass `useSharedCache: false` and read the DB directly.
  *
  * `resolveCombinationRetailPrice` is the single algorithm shared by the
  * storefront price endpoint, the checkout re-quote, the manual-order server
@@ -27,10 +29,14 @@ import {
 import { type PriceRowsCache, sharedPriceRowsCache } from "./cache";
 import { resolvePriceRefreshDays } from "./refresh";
 import {
+  type OptionGroupLike,
+  type ResolvedOptionLabel,
   type StoredPriceRow,
   canonicalOptionIds,
   findStoredPriceRow,
+  formatOptionDisplayLabel,
   optionIdsKey,
+  resolveOptionLabels,
   rowRetailPrice,
 } from "./storefront-prices";
 
@@ -57,12 +63,16 @@ export type PersistPriceRowInput =
       optionIds: number[];
       basePrice: number;
       fetchedAt: string;
+      optionLabels: ResolvedOptionLabel[];
+      displayLabel: string | null;
     }
   | {
       mode: "refresh";
       rowId: number | string;
       basePrice: number;
       fetchedAt: string;
+      optionLabels?: ResolvedOptionLabel[];
+      displayLabel?: string | null;
     };
 
 export type QuoteDeps = {
@@ -81,7 +91,12 @@ export type QuoteDeps = {
 };
 
 export type ResolveCombinationInput = {
-  product: { id: number; sinaLiteProductId: string };
+  product: {
+    id: number;
+    sinaLiteProductId: string;
+    /** Used to resolve human-readable option labels on stored rows. */
+    optionGroups?: OptionGroupLike[] | null;
+  };
   optionIds: number[];
   markup: number;
   now?: Date;
@@ -133,10 +148,42 @@ function defaultLogger(message: string): void {
 /** Module-level single-flight + short-TTL cache for live SinaLite quotes. */
 const livePriceCache = createPriceCache();
 
+/** Resolve the combination's human-readable labels from the product's groups. */
+function labelsForCombination(
+  product: ResolveCombinationInput["product"],
+  optionIds: number[]
+): { optionLabels: ResolvedOptionLabel[]; displayLabel: string | null } {
+  const optionLabels = resolveOptionLabels(product.optionGroups, optionIds);
+  return {
+    optionLabels,
+    displayLabel: formatOptionDisplayLabel(optionLabels),
+  };
+}
+
+/** The price-row write payload shared by insert, conflict-update and refresh. */
+function priceRowWriteData(input: PersistPriceRowInput): {
+  basePrice: number;
+  fetchedAt: string;
+  optionLabels?: ResolvedOptionLabel[];
+  displayLabel?: string | null;
+} {
+  return {
+    basePrice: input.basePrice,
+    fetchedAt: input.fetchedAt,
+    ...(input.optionLabels !== undefined
+      ? { optionLabels: input.optionLabels }
+      : {}),
+    ...(input.displayLabel !== undefined
+      ? { displayLabel: input.displayLabel }
+      : {}),
+  };
+}
+
 /**
  * Default persist: insert a fresh row (handling the `(product, key)` unique
  * race by re-reading + updating on conflict, never touching an operator
- * override), or refresh just `basePrice`/`fetchedAt` on an existing row.
+ * override), or refresh `basePrice`/`fetchedAt` (and labels when resolved) on
+ * an existing row.
  */
 async function defaultPersistPriceRow(
   payload: Payload | undefined,
@@ -148,7 +195,7 @@ async function defaultPersistPriceRow(
       return (await db.update({
         collection: "product-prices",
         id: input.rowId,
-        data: { basePrice: input.basePrice, fetchedAt: input.fetchedAt },
+        data: priceRowWriteData(input),
         depth: 0,
         overrideAccess: true,
       })) as QuotePriceRow;
@@ -164,8 +211,7 @@ async function defaultPersistPriceRow(
         product: input.productId,
         key: input.key,
         optionIds: input.optionIds,
-        basePrice: input.basePrice,
-        fetchedAt: input.fetchedAt,
+        ...priceRowWriteData(input),
       },
       depth: 0,
       overrideAccess: true,
@@ -199,7 +245,7 @@ async function resolveInsertConflict(
     return (await db.update({
       collection: "product-prices",
       id: existing.id,
-      data: { basePrice: input.basePrice, fetchedAt: input.fetchedAt },
+      data: priceRowWriteData(input),
       depth: 0,
       overrideAccess: true,
     })) as QuotePriceRow;
@@ -342,11 +388,18 @@ async function resolveExistingRow(
     return { price: storedRetail, source: "cache", recorded: false };
   }
 
+  const labels = labelsForCombination(input.product, input.optionIds);
   const updated = await deps.persist({
     mode: "refresh",
     rowId: row.id as number | string,
     basePrice: round2dp(freshBase),
     fetchedAt,
+    ...(labels.optionLabels.length > 0
+      ? {
+          optionLabels: labels.optionLabels,
+          displayLabel: labels.displayLabel,
+        }
+      : {}),
   });
   if (!updated) {
     deps.logger(
@@ -373,13 +426,17 @@ async function resolveMiss(
     return { price: null, source: null, recorded: false };
   }
 
+  const key = optionIdsKey(input.optionIds);
+  const labels = labelsForCombination(input.product, input.optionIds);
   const persisted = await deps.persist({
     mode: "insert",
     productId: input.product.id,
-    key: optionIdsKey(input.optionIds),
+    key,
     optionIds: canonicalOptionIds(input.optionIds),
     basePrice: round2dp(liveBase),
     fetchedAt,
+    optionLabels: labels.optionLabels,
+    displayLabel: labels.displayLabel ?? key,
   });
 
   // On a unique race the re-read row may already carry an operator override —

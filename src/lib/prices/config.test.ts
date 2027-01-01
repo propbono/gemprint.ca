@@ -100,6 +100,8 @@ describe("ProductPrices collection", () => {
       "product",
       "key",
       "optionIds",
+      "optionLabels",
+      "displayLabel",
       "basePrice",
       "priceOverride",
       "manuallyEdited",
@@ -107,6 +109,14 @@ describe("ProductPrices collection", () => {
     ]) {
       expect(fieldNamed(ProductPrices, name)).toBeTruthy();
     }
+    expect(fieldNamed(ProductPrices, "optionLabels").type).toBe("json");
+    expect(fieldNamed(ProductPrices, "displayLabel").type).toBe("text");
+    expect(fieldNamed(ProductPrices, "optionLabels").admin?.readOnly).toBe(
+      true
+    );
+    expect(fieldNamed(ProductPrices, "displayLabel").admin?.readOnly).toBe(
+      true
+    );
     expect(fieldNamed(ProductPrices, "product").type).toBe("relationship");
     expect(fieldNamed(ProductPrices, "product").required).toBe(true);
     expect(fieldNamed(ProductPrices, "basePrice").admin?.readOnly).toBe(true);

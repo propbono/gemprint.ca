@@ -419,7 +419,10 @@ describe("recalculateOrderItems — price recompute", () => {
 
     expect(resolveCombinationRetailPrice).toHaveBeenCalledWith(
       expect.objectContaining({
-        product: { id: 10, sinaLiteProductId: "SKU-10" },
+        product: expect.objectContaining({
+          id: 10,
+          sinaLiteProductId: "SKU-10",
+        }),
         optionIds: [100, 200, 301],
       })
     );

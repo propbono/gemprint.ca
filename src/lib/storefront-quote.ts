@@ -36,7 +36,10 @@ export function validateQuoteSelection(
 }
 
 export async function resolveQuotedPriceForCombination(args: {
-  product: Pick<QuotableProduct, "id" | "sinaLiteProductId" | "markup">;
+  product: Pick<
+    QuotableProduct,
+    "id" | "sinaLiteProductId" | "markup" | "optionGroups"
+  >;
   optionIds: number[];
   pricing: StorefrontPricing;
   /** Optional shared per-request row loader for batch quotes. */
@@ -50,6 +53,7 @@ export async function resolveQuotedPriceForCombination(args: {
     product: {
       id: args.product.id,
       sinaLiteProductId: args.product.sinaLiteProductId,
+      optionGroups: args.product.optionGroups,
     },
     optionIds: args.optionIds,
     markup,

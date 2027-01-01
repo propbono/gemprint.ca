@@ -11,13 +11,16 @@ import { isAdminOrOperator } from "../payload/access";
  * SinaLite matrix (which can be ~21,000 rows per product). A row is written by
  * the shared quote service (`src/lib/prices/quote.ts`) the first time a
  * combination is quoted (`POST /price`), then served from here on every later
- * lookup, keyed by `(product, key)`. The nightly refresh
- * (`src/lib/prices/refresh.ts`) only re-prices the stored rows older than the
- * cadence and never pulls the full matrix. `basePrice` is wholesale (CAD, 2dp);
- * an operator can set `priceOverride` (a final retail unit price in CAD) which
- * always wins over `basePrice × markup` and which the quote service and refresh
- * never overwrite. `manuallyEdited` mirrors `priceOverride != null` via the
- * beforeChange hook so the two stay consistent.
+ * lookup, keyed by `(product, key)`. The scheduled refresh cron is retired;
+ * stale rows self-heal on use, and the dormant refresh endpoint never pulls the
+ * full matrix. `basePrice` is wholesale (CAD, 2dp); an operator can set
+ * `priceOverride` (a final retail unit price in CAD) which always wins over
+ * `basePrice × markup` and which the quote service never overwrites.
+ * `manuallyEdited` mirrors `priceOverride != null` via the beforeChange hook so
+ * the two stay consistent. `optionLabels`/`displayLabel` store the
+ * human-readable option labels resolved at write time (older rows may omit
+ * them). Every write bumps the shared Upstash read-cache version for the row's
+ * product.
  *
  * Access is admin/operator only; the storefront/admin readers use the local API
  * with `overrideAccess: true` in a later slice.
@@ -86,6 +89,7 @@ export const ProductPrices: CollectionConfig = {
     useAsTitle: "key",
     defaultColumns: [
       "product",
+      "displayLabel",
       "key",
       "basePrice",
       "priceOverride",
@@ -160,6 +164,24 @@ export const ProductPrices: CollectionConfig = {
       },
     },
     {
+      name: "optionLabels",
+      type: "json",
+      admin: {
+        readOnly: true,
+        description:
+          "Human-readable option labels resolved from the product's optionGroups when the row was saved (e.g. [{ group, label, optionId, value }]). Older rows may omit this.",
+      },
+    },
+    {
+      name: "displayLabel",
+      type: "text",
+      admin: {
+        readOnly: true,
+        description:
+          'Readable summary of this row\'s options, e.g. "Size: 3.5 x 2, Quantity: 250". Older rows may omit this.',
+      },
+    },
+    {
       name: "basePrice",
       type: "number",
       required: true,
@@ -167,7 +189,7 @@ export const ProductPrices: CollectionConfig = {
       admin: {
         readOnly: true,
         description:
-          "Wholesale SinaLite price (CAD, 2dp). Written by the nightly refresh only.",
+          "Wholesale SinaLite price (CAD, 2dp), written when the combination is quoted.",
       },
     },
     {
@@ -194,7 +216,8 @@ export const ProductPrices: CollectionConfig = {
       type: "date",
       admin: {
         readOnly: true,
-        description: "When the refresh last wrote this row's basePrice.",
+        description:
+          "When the quote or a stale self-heal last wrote this row's basePrice.",
       },
     },
   ],
