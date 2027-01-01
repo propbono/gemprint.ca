@@ -536,8 +536,9 @@ dependencies and ships no client JS:
   (partial)” bar and a friendly empty state.
 - **Recent orders**: the latest 8 with order link, client, channel, job
   **Status**, payment status, total and relative created time.
-- **Ops & catalogue health**: price-refresh last run/cadence (warns when stale
-  past cadence × 1.5 or when the refresh cursor is non-empty), stale price rows,
+- **Ops & catalogue health**: on-demand price self-heal cadence and last
+  manual refresh run (warns only when the manual refresh cursor is non-empty),
+  stale price rows,
   pending uploads, active products and last Wave status sync.
 - **Quick actions** and **Collections & settings**: the launcher is generated
   from the running `payload.config.collections` / `globals`, so every operator
@@ -1008,15 +1009,16 @@ hook. Access is admin/operator only for every operation.
   keep "Price on request".
 - **Request-scoped row reads:** a batch quote (the configurator sends every
   quantity tier in one request) shares one `createRequestPriceRowLoader()`
-  across all tiers, and `getProductPriceRows` is wrapped in React `cache` like
-  `getPricing` — so a product's rows are read once per request instead of once
-  per quantity tier (up to 38 reads → 1).
+  across all tiers — so a product's rows are read once per request instead of
+  once per quantity tier (up to 38 reads → 1).
 - **Shared Upstash read cache** (`src/lib/prices/cache.ts`): the public read
   path checks a versioned per-product JSON map in Upstash
   (`prices:version:{productId}` + `prices:{productId}:v{version}`, TTL 1 hour)
   before querying Payload, and populates it on a miss. `ProductPrices`
-  `afterChange`/`afterDelete` hooks bump the product's version key (INCR) on
-  every write, and a store under an older version is simply unreachable. The
+  `afterChange`/`afterDelete` hooks queue the product's version-key bump (INCR)
+  and the database adapter publishes it only after the write transaction
+  commits, so a store under an older version is simply unreachable and a reader
+  can never cache pre-commit rows under the new version. The
   cache is configured with `KV_REST_API_URL` / `KV_REST_API_TOKEN`; when either
   is unset (or on any network/HTTP error) it degrades to a cache miss and the
   DB is read normally. The database stays authoritative: checkout re-quotes

@@ -5,11 +5,11 @@ import { formatCount, formatRelativeTime } from "./format";
 import { COLORS, pillToneStyle, styles } from "./styles";
 
 /**
- * Ops & catalogue health card: price-refresh freshness/cadence (warn when
- * older than cadence x1.5 or when the batched refresh left a continuation
- * cursor behind), stale price-cache rows, pending storefront uploads, active
- * products and the last Wave status sync. Read-only local DB state only — the
- * crons own remote sync, the dashboard never calls SinaLite or Wave live.
+ * Ops & catalogue health card: on-demand price self-heal cadence (warn when a
+ * manual refresh left a continuation cursor behind), stale price-cache rows,
+ * pending storefront uploads, active products and the last Wave status sync.
+ * Read-only local DB state only — the crons own remote sync, the dashboard
+ * never calls SinaLite or Wave live.
  */
 
 function trimAdminRoute(adminRoute: string): string {
@@ -80,26 +80,17 @@ function priceRefreshValue(
   if (!refresh) {
     return { value: "Unavailable", warning: null };
   }
-  const warnings: string[] = [];
-  if (refresh.stale) {
-    warnings.push(
-      refresh.lastRefreshAt
-        ? `Stale — older than ${refresh.thresholdDays} days (cadence × 1.5)`
-        : "Stale — never refreshed"
-    );
-  }
-  if (ops.priceRefreshCursorActive) {
-    warnings.push("Price refresh mid-run or interrupted");
-  }
-  const cadence = `cadence every ${refresh.expectedDays} day${
+  const cadence = `on-demand self-heal after ${refresh.expectedDays} day${
     refresh.expectedDays === 1 ? "" : "s"
   }`;
   const value = refresh.lastRefreshAt
-    ? `last run ${formatRelativeTime(refresh.lastRefreshAt, now)} · ${cadence}`
+    ? `${cadence} · last manual run ${formatRelativeTime(refresh.lastRefreshAt, now)}`
     : cadence;
   return {
     value,
-    warning: warnings.length > 0 ? warnings.join(" · ") : null,
+    warning: ops.priceRefreshCursorActive
+      ? "Price refresh mid-run or interrupted"
+      : null,
   };
 }
 
@@ -148,7 +139,7 @@ export function OpsHealth({
 
       <div style={{ display: "flex", flexDirection: "column" }}>
         <OpsRow
-          label="Price refresh"
+          label="Price self-heal"
           warning={refresh.warning}
           link={{
             href: `${base}/globals/pricing`,
@@ -168,7 +159,7 @@ export function OpsHealth({
         >
           {ops.stalePriceRows == null
             ? "Unavailable"
-            : `${formatCount(ops.stalePriceRows)} rows past cadence`}
+            : `${formatCount(ops.stalePriceRows)} rows past self-heal cadence`}
         </OpsRow>
 
         <OpsRow

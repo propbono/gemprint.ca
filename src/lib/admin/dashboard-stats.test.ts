@@ -504,74 +504,23 @@ describe("ops health helpers", () => {
     expect(normalizePriceRefreshDays(-2)).toBe(1);
   });
 
-  it("flags a price refresh stale after cadence x 1.5", () => {
-    const fresh = priceRefreshHealth({
-      lastPriceRefreshAt: "2026-01-14T12:00:00.000Z",
-      priceRefreshDays: "1",
-      now: "2026-01-15T12:00:00.000Z",
-    });
-    expect(fresh).toEqual({
-      stale: false,
-      ageHours: 24,
+  it("reports the self-heal cadence and last manual refresh time", () => {
+    expect(
+      priceRefreshHealth({
+        lastPriceRefreshAt: "2026-01-14T12:00:00.000Z",
+        priceRefreshDays: "1",
+      })
+    ).toEqual({
       expectedDays: 1,
-      thresholdDays: 1.5,
       lastRefreshAt: "2026-01-14T12:00:00.000Z",
     });
-
-    // Exactly at the 36h threshold is not stale; one hour past it is.
-    expect(
-      priceRefreshHealth({
-        lastPriceRefreshAt: "2026-01-14T00:00:00.000Z",
-        priceRefreshDays: 1,
-        now: "2026-01-15T12:00:00.000Z",
-      }).stale
-    ).toBe(false);
-    expect(
-      priceRefreshHealth({
-        lastPriceRefreshAt: "2026-01-13T23:00:00.000Z",
-        priceRefreshDays: 1,
-        now: "2026-01-15T12:00:00.000Z",
-      }).stale
-    ).toBe(true);
-  });
-
-  it("scales the threshold with the 3- and 7-day cadences", () => {
-    const threeDays = priceRefreshHealth({
-      lastPriceRefreshAt: "2026-01-11T12:00:00.000Z", // 96h old
-      priceRefreshDays: "3",
-      now: "2026-01-15T12:00:00.000Z",
-    });
-    expect(threeDays.thresholdDays).toBe(4.5);
-    expect(threeDays.stale).toBe(false);
-
-    const threeDaysStale = priceRefreshHealth({
-      lastPriceRefreshAt: "2026-01-10T12:00:00.000Z", // 120h old
-      priceRefreshDays: "3",
-      now: "2026-01-15T12:00:00.000Z",
-    });
-    expect(threeDaysStale.stale).toBe(true);
-
-    const sevenDays = priceRefreshHealth({
-      lastPriceRefreshAt: "2026-01-05T12:00:00.000Z", // 10 days old
-      priceRefreshDays: "7",
-      now: "2026-01-15T12:00:00.000Z",
-    });
-    expect(sevenDays.thresholdDays).toBe(10.5);
-    expect(sevenDays.stale).toBe(false);
-  });
-
-  it("treats a never-refreshed price cache as stale", () => {
     expect(
       priceRefreshHealth({
         lastPriceRefreshAt: null,
-        priceRefreshDays: "1",
-        now: NOW,
+        priceRefreshDays: "3",
       })
     ).toEqual({
-      stale: true,
-      ageHours: null,
-      expectedDays: 1,
-      thresholdDays: 1.5,
+      expectedDays: 3,
       lastRefreshAt: null,
     });
   });
@@ -616,10 +565,7 @@ describe("ops health helpers", () => {
     });
     expect(ops).toEqual({
       priceRefresh: {
-        stale: false,
-        ageHours: 11,
         expectedDays: 1,
-        thresholdDays: 1.5,
         lastRefreshAt: "2026-01-15T06:00:00.000Z",
       },
       priceRefreshCursorActive: false,

@@ -387,10 +387,7 @@ describe("loadDashboardData ops health", () => {
 
     expect(data.ops).toEqual({
       priceRefresh: {
-        stale: false,
-        ageHours: 11,
         expectedDays: 1,
-        thresholdDays: 1.5,
         lastRefreshAt: "2026-01-15T06:00:00.000Z",
       },
       priceRefreshCursorActive: false,

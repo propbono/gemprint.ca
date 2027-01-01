@@ -202,37 +202,36 @@ export async function getProductCategoryById(
  * cached rows; the write-through quote service then quotes SinaLite once and
  * stores the row.
  *
- * Wrapped in React `cache` like `getPricing` so a single render/request reads
- * a product's rows once instead of once per quantity tier; callers that quote
- * a whole batch also share one explicit loader (`createRequestPriceRowLoader`
- * in `src/lib/prices/quote.ts`).
+ * Batch quotes share one explicit loader (`createRequestPriceRowLoader` in
+ * `src/lib/prices/quote.ts`), which owns request-scoped memoization and
+ * freshness semantics.
  */
-export const getProductPriceRows = cache(
-  async (productId: number): Promise<StoredPriceRow[]> => {
-    try {
-      const payload = await getPayload({ config });
-      const result = await payload.find({
+export async function getProductPriceRows(
+  productId: number
+): Promise<StoredPriceRow[]> {
+  try {
+    const payload = await getPayload({ config });
+    const result = await payload.find({
+      collection: "product-prices",
+      where: { product: { equals: productId } },
+      depth: 0,
+      pagination: false,
+      overrideAccess: true,
+    });
+    return result.docs as StoredPriceRow[];
+  } catch (error) {
+    logger.error(
+      "payload read failed",
+      {
+        operation: "getProductPriceRows",
         collection: "product-prices",
-        where: { product: { equals: productId } },
-        depth: 0,
-        pagination: false,
-        overrideAccess: true,
-      });
-      return result.docs as StoredPriceRow[];
-    } catch (error) {
-      logger.error(
-        "payload read failed",
-        {
-          operation: "getProductPriceRows",
-          collection: "product-prices",
-          productId,
-        },
-        error
-      );
-      return [];
-    }
+        productId,
+      },
+      error
+    );
+    return [];
   }
-);
+}
 
 /** The product whose markup applies to a SinaLite SKU, used by the price endpoint. */
 export async function getActiveProductById(

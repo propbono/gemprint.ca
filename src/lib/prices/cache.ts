@@ -10,8 +10,8 @@
  * Payload query.
  *
  * Shape: one JSON blob per product, versioned by a separate version key.
- *   - `prices:version:{productId}` — integer bumped (INCR) by the
- *     `ProductPrices` afterChange/afterDelete hooks on every write.
+ *   - `prices:version:{productId}` — integer bumped (INCR) after the
+ *     `ProductPrices` write transaction commits (see `post-commit.ts`).
  *   - `prices:{productId}:v{version}` — JSON array of stored price rows,
  *     TTL 1 hour.
  *

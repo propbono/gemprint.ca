@@ -22,6 +22,9 @@ import { Pricing } from "./src/globals/Pricing";
 import { WaveSettings } from "./src/globals/WaveSettings";
 import { payloadEmailConfig } from "./src/lib/email";
 import {
+  installPostCommitPriceCacheInvalidation,
+} from "./src/lib/prices/post-commit";
+import {
   isPreviewSandboxDeployment,
   resolvePayloadOrigins,
 } from "./src/lib/site-url";
@@ -59,6 +62,19 @@ const { serverURL, cors, csrf } = resolvePayloadOrigins(process.env);
 // Resend is wired only when its key is present. Without it Payload falls back
 // to its console adapter, so local dev / CI / builds without envs never crash.
 const emailConfig = payloadEmailConfig(process.env);
+
+const db = postgresAdapter({
+  pool: {
+    connectionString: process.env.DATABASE_URI || "",
+    connectionTimeoutMillis: 15_000,
+  },
+  // Schema changes are applied via `npm run migrate`, never by an implicit
+  // dev-mode push (which cannot handle NOT NULL columns on populated
+  // tables). This keeps the local/dev and production paths identical.
+  push: false,
+  migrationDir: path.resolve(dirname, "src/migrations"),
+});
+installPostCommitPriceCacheInvalidation(db);
 
 export default buildConfig({
   admin: {
@@ -103,17 +119,7 @@ export default buildConfig({
   cors,
   csrf,
   sharp,
-  db: postgresAdapter({
-    pool: {
-      connectionString: process.env.DATABASE_URI || "",
-      connectionTimeoutMillis: 15_000,
-    },
-    // Schema changes are applied via `npm run migrate`, never by an implicit
-    // dev-mode push (which cannot handle NOT NULL columns on populated
-    // tables). This keeps the local/dev and production paths identical.
-    push: false,
-    migrationDir: path.resolve(dirname, "src/migrations"),
-  }),
+  db,
   typescript: {
     outputFile: path.resolve(dirname, "src/payload-types.ts"),
   },

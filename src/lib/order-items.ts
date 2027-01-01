@@ -499,7 +499,7 @@ export function priceOrderItemCombination(input: {
     return {
       ok: false,
       reason: "no-price",
-      error: `No stored price for "${productLabel(product)}" with this combination — pick another combination or run the price refresh.`,
+      error: `No stored price for "${productLabel(product)}" with this combination — pick another combination or click Quote price.`,
     };
   }
 

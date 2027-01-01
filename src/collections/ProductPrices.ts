@@ -1,5 +1,5 @@
 import type { CollectionConfig } from "payload";
-import { bumpPriceRowsVersion } from "../lib/prices/cache";
+import { bumpPriceRowsVersionAfterCommit } from "../lib/prices/post-commit";
 import { revalidateStorefrontCache } from "../lib/storefront-revalidate";
 import { isAdminOrOperator } from "../payload/access";
 
@@ -20,7 +20,7 @@ import { isAdminOrOperator } from "../payload/access";
  * the two stay consistent. `optionLabels`/`displayLabel` store the
  * human-readable option labels resolved at write time (older rows may omit
  * them). Every write bumps the shared Upstash read-cache version for the row's
- * product.
+ * product after its transaction commits.
  *
  * Access is admin/operator only; the storefront/admin readers use the local API
  * with `overrideAccess: true` in a later slice.
@@ -44,6 +44,15 @@ function priceRowProductId(value: unknown): number | null {
     if (Number.isInteger(parsed)) return parsed;
   }
   return null;
+}
+
+function priceRowProductIds(...values: unknown[]): number[] {
+  const ids = new Set<number>();
+  for (const value of values) {
+    const id = priceRowProductId(value);
+    if (id != null) ids.add(id);
+  }
+  return [...ids];
 }
 
 function priceFields(value: unknown): PriceRowPriceFields {
@@ -106,9 +115,13 @@ export const ProductPrices: CollectionConfig = {
   hooks: {
     afterChange: [
       async ({ doc, previousDoc, req }) => {
-        const productId =
-          priceRowProductId(doc) ?? priceRowProductId(previousDoc);
-        if (productId != null) await bumpPriceRowsVersion(productId);
+        const productIds = priceRowProductIds(doc, previousDoc);
+        if (productIds.length > 0) {
+          await bumpPriceRowsVersionAfterCommit(
+            productIds,
+            req?.transactionID
+          );
+        }
         if (shouldRevalidatePriceChange({ doc, previousDoc, req })) {
           await revalidateStorefrontCache();
         }
@@ -116,8 +129,13 @@ export const ProductPrices: CollectionConfig = {
     ],
     afterDelete: [
       async ({ doc, req }) => {
-        const productId = priceRowProductId(doc);
-        if (productId != null) await bumpPriceRowsVersion(productId);
+        const productIds = priceRowProductIds(doc);
+        if (productIds.length > 0) {
+          await bumpPriceRowsVersionAfterCommit(
+            productIds,
+            req?.transactionID
+          );
+        }
         if (shouldRevalidatePriceChange({ doc, previousDoc: undefined, req })) {
           await revalidateStorefrontCache();
         }

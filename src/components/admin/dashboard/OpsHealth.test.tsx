@@ -40,9 +40,14 @@ describe("OpsHealth", () => {
       <OpsHealth ops={ops} now={NOW} adminRoute="/admin" />
     );
 
-    expect(screen.getByText(/last run 11h ago/)).toBeInTheDocument();
-    expect(screen.getByText(/cadence every 1 day/)).toBeInTheDocument();
-    expect(screen.getByText("0 rows past cadence")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /on-demand self-heal after 1 day · last manual run 11h ago/
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("0 rows past self-heal cadence")
+    ).toBeInTheDocument();
     expect(screen.getByText("2 in flight")).toBeInTheDocument();
     expect(screen.getByText("25")).toBeInTheDocument();
     expect(screen.getByText("last activity 7h ago")).toBeInTheDocument();
@@ -66,7 +71,7 @@ describe("OpsHealth", () => {
     ).toHaveAttribute("href", "/admin/globals/wave-settings");
   });
 
-  it("warns when the price refresh is stale, cursor is active, or rows are stale", () => {
+  it("does not warn when the last manual run is old, but warns on an active cursor or stale rows", () => {
     const ops = buildOpsHealth({
       pricing: {
         lastPriceRefreshAt: "2026-01-10T06:00:00.000Z",
@@ -85,16 +90,14 @@ describe("OpsHealth", () => {
     const warnings = Array.from(
       container.querySelectorAll('[data-warning="true"]')
     ).map((node) => node.textContent ?? "");
-    expect(warnings.some((text) => /Stale/.test(text))).toBe(true);
-    expect(warnings.some((text) => /cadence × 1\.5/.test(text))).toBe(true);
-    expect(warnings.some((text) => /mid-run or interrupted/.test(text))).toBe(
-      true
-    );
-    expect(warnings.some((text) => /12 stale/.test(text))).toBe(true);
+    expect(warnings).toEqual([
+      "Price refresh mid-run or interrupted",
+      "12 stale",
+    ]);
     expect(screen.getByText("never synced")).toBeInTheDocument();
   });
 
-  it("warns when the price refresh has never run", () => {
+  it("shows the on-demand cadence without a stale warning when no manual run exists", () => {
     const ops = buildOpsHealth({
       pricing: { priceRefreshDays: "3", priceRefreshCursor: null },
       stalePriceRows: 0,
@@ -104,10 +107,14 @@ describe("OpsHealth", () => {
       now: NOW,
     });
 
-    render(<OpsHealth ops={ops} now={NOW} />);
+    const { container } = render(<OpsHealth ops={ops} now={NOW} />);
 
-    expect(screen.getByText(/Stale — never refreshed/)).toBeInTheDocument();
-    expect(screen.getByText(/cadence every 3 days/)).toBeInTheDocument();
+    expect(
+      screen.getByText("on-demand self-heal after 3 days")
+    ).toBeInTheDocument();
+    expect(
+      container.querySelectorAll('[data-warning="true"]')
+    ).toHaveLength(0);
   });
 
   it("renders unavailable values when some ops reads failed", () => {

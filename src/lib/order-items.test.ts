@@ -292,7 +292,7 @@ describe("priceOrderItemCombination", () => {
     if (!result.ok) {
       expect(result.reason).toBe("no-price");
       expect(result.error).toContain("No stored price");
-      expect(result.error).toContain("price refresh");
+      expect(result.error).toContain("Quote price");
     }
   });
 
