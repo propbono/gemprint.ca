@@ -838,12 +838,14 @@ deleted.
   one request, and excess requests get **429** with a `Retry-After` header.
   Override with
   `STOREFRONT_PRICE_RATE_LIMIT_MAX` / `STOREFRONT_PRICE_RATE_LIMIT_WINDOW_MS`.
-  The limiter and the price cache are **per serverless instance** (in-memory;
-  no shared Redis/Upstash store is provisioned), so each warm instance keeps
-  its own counters and misses its own cache. Both are bounded — the cache by a
-  500-entry LRU cap plus the 10-minute TTL, the limiter by a 5000-client cap —
-  so a hostile caller cannot grow memory without bound, and concurrent
-  identical quotes are single-flighted so a burst costs SinaLite one call.
+  The rate limiter and the in-process live-quote cache are **per serverless
+  instance** (in-memory), so each warm instance keeps its own counters and
+  repeats an occasional live quote. Both are bounded — the cache by a 500-entry
+  LRU cap plus the 10-minute TTL, the limiter by a 5000-client cap — so a
+  hostile caller cannot grow memory without bound, and concurrent identical
+  quotes are single-flighted so a burst costs SinaLite one call. (Stored
+  `product-prices` rows instead use the optional shared Upstash read cache
+  described under **Price catalogue**.)
 - The public server actions use the same bounded in-memory limiter, per client
   IP: `sendContactEmail` 5 requests / 15 min (plus a payload/message size cap;
   the honeypot still answers a silent success without sending), `signupCustomer`

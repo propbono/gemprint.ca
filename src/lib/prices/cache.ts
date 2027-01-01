@@ -60,7 +60,7 @@ type UpstashConfig = { url: string; token: string };
 function upstashConfig(): UpstashConfig | null {
   const url = (process.env.KV_REST_API_URL ?? "").trim();
   const token = (process.env.KV_REST_API_TOKEN ?? "").trim();
-  if (!url || !token) return null;
+  if (url.length === 0 || token.length === 0) return null;
   return { url, token };
 }
 

@@ -203,12 +203,15 @@ export interface Customer {
    * The company this login belongs to. A customer sees only this client's orders.
    */
   client?: (number | null) | Client;
-  updatedAt: string;
-  createdAt: string;
-  email: string;
+  /**
+   * Whether the customer confirmed their email via the verification link. Self-signups start unchecked; operator-created and pre-existing customers are verified.
+   */
   emailVerified?: boolean | null;
   emailVerificationToken?: string | null;
   emailVerificationExpiration?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  email: string;
   resetPasswordToken?: string | null;
   resetPasswordExpiration?: string | null;
   salt?: string | null;
@@ -523,7 +526,7 @@ export interface Order {
      */
     tax?: number | null;
     /**
-     * Operator-entered shipping (0 when blank). Subtotal/discount/tax/total recompute around it on save.
+     * Read-only here: enter the shipping price in the sidebar Discount & shipping section. Subtotal/discount/tax/total recompute around it on save.
      */
     shipping?: number | null;
     /**
@@ -902,12 +905,12 @@ export interface CustomersSelect<T extends boolean = true> {
   company?: T;
   phone?: T;
   client?: T;
-  updatedAt?: T;
-  createdAt?: T;
-  email?: T;
   emailVerified?: T;
   emailVerificationToken?: T;
   emailVerificationExpiration?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  email?: T;
   resetPasswordToken?: T;
   resetPasswordExpiration?: T;
   salt?: T;
@@ -1242,7 +1245,7 @@ export interface Pricing {
    */
   priceRefreshCursor?: string | null;
   /**
-   * Batch continuation cursor (productId:offset:minPrice) for the nightly from-price min scan.
+   * Batch continuation cursor (productId:offset:minPrice) for the from-price min scan.
    */
   priceFromCursor?: string | null;
   updatedAt?: string | null;

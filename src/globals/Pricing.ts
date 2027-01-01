@@ -23,7 +23,7 @@ export const Pricing: GlobalConfig = {
   hooks: {
     afterChange: [
       async ({ doc, previousDoc }) => {
-        // Nightly bookkeeping writes change nothing the storefront renders.
+        // Price-refresh bookkeeping writes change nothing the storefront renders.
         if (!pricingAffectsStorefront(previousDoc, doc)) return;
         await revalidateStorefrontCache();
       },

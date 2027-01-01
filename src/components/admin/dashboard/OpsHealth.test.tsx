@@ -112,9 +112,7 @@ describe("OpsHealth", () => {
     expect(
       screen.getByText("on-demand self-heal after 3 days")
     ).toBeInTheDocument();
-    expect(
-      container.querySelectorAll('[data-warning="true"]')
-    ).toHaveLength(0);
+    expect(container.querySelectorAll('[data-warning="true"]')).toHaveLength(0);
   });
 
   it("renders unavailable values when some ops reads failed", () => {

@@ -24,9 +24,9 @@
  * the operator ticked "Design it for me" (otherwise 0).
  */
 
-import { roundMoney } from "./money";
 import { configuratorSteps } from "./configurator-steps";
 import { resolveDesignFee } from "./design-service";
+import { roundMoney } from "./money";
 import {
   type StoredPriceRow,
   storedCombinationPrice,

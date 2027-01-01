@@ -117,10 +117,7 @@ export const ProductPrices: CollectionConfig = {
       async ({ doc, previousDoc, req }) => {
         const productIds = priceRowProductIds(doc, previousDoc);
         if (productIds.length > 0) {
-          await bumpPriceRowsVersionAfterCommit(
-            productIds,
-            req?.transactionID
-          );
+          await bumpPriceRowsVersionAfterCommit(productIds, req?.transactionID);
         }
         if (shouldRevalidatePriceChange({ doc, previousDoc, req })) {
           await revalidateStorefrontCache();
@@ -131,10 +128,7 @@ export const ProductPrices: CollectionConfig = {
       async ({ doc, req }) => {
         const productIds = priceRowProductIds(doc);
         if (productIds.length > 0) {
-          await bumpPriceRowsVersionAfterCommit(
-            productIds,
-            req?.transactionID
-          );
+          await bumpPriceRowsVersionAfterCommit(productIds, req?.transactionID);
         }
         if (shouldRevalidatePriceChange({ doc, previousDoc: undefined, req })) {
           await revalidateStorefrontCache();

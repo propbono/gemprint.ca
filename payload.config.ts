@@ -21,9 +21,7 @@ import { Users } from "./src/collections/Users";
 import { Pricing } from "./src/globals/Pricing";
 import { WaveSettings } from "./src/globals/WaveSettings";
 import { payloadEmailConfig } from "./src/lib/email";
-import {
-  installPostCommitPriceCacheInvalidation,
-} from "./src/lib/prices/post-commit";
+import { installPostCommitPriceCacheInvalidation } from "./src/lib/prices/post-commit";
 import {
   isPreviewSandboxDeployment,
   resolvePayloadOrigins,

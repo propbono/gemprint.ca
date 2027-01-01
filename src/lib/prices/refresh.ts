@@ -1,5 +1,7 @@
 /**
- * Nightly SinaLite price refresh (server-only).
+ * SinaLite price refresh service (server-only; dormant without the retired
+ * scheduled cron — stale rows self-heal on use through `quote.ts`, and this
+ * service only runs if its CRON_SECRET-protected endpoint is invoked manually).
  *
  * The `product-prices` collection is a **sparse write-through cache**, not a
  * full mirror of the SinaLite matrix (`GET /variants/{id}/{offset}` can return
@@ -19,7 +21,7 @@
  * Each phase gets an independent share of the wall-clock budget
  * (`DEFAULT_REFRESH_BUDGET_MS`, well below the Vercel `maxDuration = 60`) so a
  * large phase-1 backlog cannot starve the from-price scan. Cursors are
- * persisted after each phase so the next daily cron continues; when both
+ * persisted after each phase so a later manual invocation continues; when both
  * phases finish, `lastPriceRefreshAt` + `lastPriceRefreshSummary` are written
  * and the cursors reset. Operator `priceOverride` / `manuallyEdited` are never
  * written.

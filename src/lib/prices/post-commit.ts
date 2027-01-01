@@ -1,6 +1,10 @@
 import { bumpPriceRowsVersion } from "./cache";
 
-type TransactionMethod = (transactionID: string) => Promise<unknown> | unknown;
+type TransactionIncoming = string | number | Promise<number | string>;
+
+type TransactionMethod = (
+  transactionID: TransactionIncoming
+) => Promise<unknown> | unknown;
 
 type TransactionalDb = {
   commitTransaction?: TransactionMethod;
@@ -9,22 +13,24 @@ type TransactionalDb = {
 
 const pendingBumps = new Map<string, Set<number>>();
 
-function transactionKey(
-  transactionID: string | number | null | undefined
-): string | null {
+async function transactionKey(
+  transactionID: TransactionIncoming | null | undefined
+): Promise<string | null> {
   if (transactionID == null) return null;
-  const key = String(transactionID);
+  const resolved = await transactionID;
+  if (resolved == null) return null;
+  const key = String(resolved);
   return key === "" ? null : key;
 }
 
 /** Queue a product's cache-version bump until its write transaction commits. */
 export async function bumpPriceRowsVersionAfterCommit(
   productIds: number[],
-  transactionID?: string | number | null
+  transactionID?: TransactionIncoming | null
 ): Promise<void> {
   const unique = [...new Set(productIds)].filter((id) => Number.isInteger(id));
   if (unique.length === 0) return;
-  const key = transactionKey(transactionID);
+  const key = await transactionKey(transactionID);
   if (key == null) {
     await Promise.all(unique.map((id) => bumpPriceRowsVersion(id)));
     return;
@@ -50,8 +56,10 @@ export function installPostCommitPriceCacheInvalidation(db: unknown): void {
       "installPostCommitPriceCacheInvalidation requires a runtime database adapter"
     );
   }
-  transactional.commitTransaction = async (transactionID: string) => {
-    const key = transactionKey(transactionID);
+  transactional.commitTransaction = async (
+    transactionID: TransactionIncoming
+  ) => {
+    const key = await transactionKey(transactionID);
     let result: unknown;
     try {
       result = await commit.call(db, transactionID);
@@ -68,8 +76,10 @@ export function installPostCommitPriceCacheInvalidation(db: unknown): void {
     }
     return result;
   };
-  transactional.rollbackTransaction = async (transactionID: string) => {
-    const key = transactionKey(transactionID);
+  transactional.rollbackTransaction = async (
+    transactionID: TransactionIncoming
+  ) => {
+    const key = await transactionKey(transactionID);
     if (key != null) pendingBumps.delete(key);
     return rollback.call(db, transactionID);
   };

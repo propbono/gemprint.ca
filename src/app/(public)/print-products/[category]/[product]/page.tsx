@@ -3,6 +3,7 @@ import { ProductConfiguratorWithSeed } from "@/components/product-configurator/p
 import { ProductDetails } from "@/components/product-details";
 import { ShopByProduct } from "@/components/rebuild-hero/shop-by-product";
 import { ProductGallery } from "@/components/rebuild-ui";
+import { StorefrontLink } from "@/components/storefront-link";
 import type { CatalogCategory } from "@/lib/catalog";
 import { resolveDesignFee } from "@/lib/design-service";
 import { getActiveProductBySlug, getPricing } from "@/lib/payload-data";
@@ -25,7 +26,6 @@ import type { Product } from "@/payload-types";
 import { FAQ_ITEMS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import type { Metadata } from "next";
-import { StorefrontLink } from "@/components/storefront-link";
 import { notFound } from "next/navigation";
 import { LuClock, LuFileCheck2, LuMapPin } from "react-icons/lu";
 

@@ -146,6 +146,34 @@ export function storedCombinationPrice(
   return rowRetailPrice(row, markup);
 }
 
+function collectGroupOptionLabels(
+  group: OptionGroupLike,
+  wanted: Set<number>,
+  seen: Set<number>,
+  labels: ResolvedOptionLabel[]
+): void {
+  const groupKey = typeof group?.group === "string" ? group.group.trim() : "";
+  if (!groupKey) return;
+  const groupLabel =
+    typeof group.label === "string" && group.label.trim() !== ""
+      ? group.label.trim()
+      : groupKey;
+  for (const option of group.values ?? []) {
+    const optionId = Number(option?.optionId);
+    if (!Number.isInteger(optionId)) continue;
+    if (!wanted.has(optionId)) continue;
+    if (seen.has(optionId)) continue;
+    const value = typeof option.value === "string" ? option.value.trim() : "";
+    seen.add(optionId);
+    labels.push({
+      group: groupKey,
+      label: groupLabel,
+      optionId,
+      value: value || String(optionId),
+    });
+  }
+}
+
 /**
  * Resolve SinaLite option ids to human-readable labels from a product's
  * `optionGroups` (group label + option value), in the product's group order.
@@ -161,25 +189,7 @@ export function resolveOptionLabels(
   const labels: ResolvedOptionLabel[] = [];
   const seen = new Set<number>();
   for (const group of optionGroups ?? []) {
-    const groupKey = typeof group?.group === "string" ? group.group.trim() : "";
-    if (!groupKey) continue;
-    const groupLabel =
-      typeof group.label === "string" && group.label.trim() !== ""
-        ? group.label.trim()
-        : groupKey;
-    for (const option of group.values ?? []) {
-      const optionId = Number(option?.optionId);
-      if (!Number.isInteger(optionId) || !wanted.has(optionId)) continue;
-      if (seen.has(optionId)) continue;
-      const value = typeof option.value === "string" ? option.value.trim() : "";
-      seen.add(optionId);
-      labels.push({
-        group: groupKey,
-        label: groupLabel,
-        optionId,
-        value: value || String(optionId),
-      });
-    }
+    collectGroupOptionLabels(group, wanted, seen, labels);
   }
   return labels;
 }

@@ -1,7 +1,7 @@
 import { getActiveProductById, getPricing } from "@/lib/payload-data";
+import { createRequestPriceRowLoader } from "@/lib/prices/quote";
 import { extractClientIp } from "@/lib/rate-limit";
 import { validatePriceRequestShape } from "@/lib/storefront";
-import { createRequestPriceRowLoader } from "@/lib/prices/quote";
 import {
   resolveQuotedPriceForCombination,
   validateQuoteSelection,

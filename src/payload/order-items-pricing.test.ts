@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ValidationError } from "payload";
 import { resolveCombinationRetailPrice } from "@/lib/prices/quote";
+import { ValidationError } from "payload";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   computeDiscountAmount,
   preserveReadOnlyOrderFields,
