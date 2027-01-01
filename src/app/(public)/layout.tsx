@@ -1,6 +1,7 @@
 import { CartProvider } from "@/components/cart/cart-provider";
 import { Footer } from "@/components/footer";
 import { JsonLd } from "@/components/json-ld";
+import { PerfRum } from "@/components/perf-rum";
 import { PostHogProvider } from "@/components/posthog-provider";
 import { RebuildHeader } from "@/components/rebuild-header";
 import { SearchCatalogueProvider } from "@/components/rebuild-header/search-catalogue";
@@ -96,6 +97,7 @@ export default async function RootLayout({
         )}
       >
         <PostHogProvider>
+          <PerfRum />
           <CartProvider>
             <SearchCatalogueProvider categories={headerCategories}>
               <RebuildHeader categories={headerCategories} className="header" />

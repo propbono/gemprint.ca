@@ -1468,14 +1468,68 @@ Create token).
 ### Client JS payload
 
 The round-2 audit measured 349–387 KB gz (median ~377 KB) across 18–22 requests;
-this round lands around ~336 KB gz by removing the 31 KB gz zod chunk from the
-every-route initial bundle (schemas split into dedicated modules, direct
-`CartProvider` import, zod-free client contact rules with server zod validation)
-and blocking PostHog's ~10 KB gz `dead-clicks-autocapture.js` (see the lazy
-PostHog client below). Remaining large chunks are vaul/radix header UI (~24 KB
-gz) and late UI chunks (~26 KB gz); lazy-loading the header UI is deferred as a
-follow-up. Zod still validates on the routes that use it client-side
-(`/checkout`, account auth/reset forms).
+the round-3 estimate after removing the 31 KB gz zod chunk from the every-route
+initial bundle (schemas split into dedicated modules, direct `CartProvider`
+import, zod-free client contact rules with server zod validation) and blocking
+PostHog's ~10 KB gz `dead-clicks-autocapture.js` (see the lazy PostHog client
+below) was ~336 KB gz. The local built-HTML check (`npm run perf:budget` after
+`npm run build`, summing the gzipped `/_next/static/**.js` scripts tagged in
+each route's HTML) actually measures 241–261 KB gz of script-tagged initial JS
+across the prerendered routes, worst ~261 KB gz, depending on the route.
+Remaining large chunks are vaul/radix header UI (~24 KB gz) and late UI chunks
+(~26 KB gz); lazy-loading the header UI is deferred as a follow-up. Zod still
+validates on the routes that use it client-side (`/checkout`, account auth/reset
+forms).
+
+### Performance budgets, RUM & re-audit
+
+**CI budget check.** `scripts/check-perf-budget.mjs` (`npm run perf:budget`,
+run after `npm run build`; also a `perf-budget` CI job) measures the gzipped
+initial client JS referenced by the built storefront HTML and fails when the
+worst route exceeds **275 KB gz** — the enforced ceiling set at the measured
+worst built route (~261 KB gz, within the 241–261 KB gz measured range) plus
+~5% headroom so the current bundle passes and a regression fails. The
+**≤ 200 KB gz** stretch goal from issue #160 remains a documented target (not
+the gate). Override locally with
+`PERF_JS_BUDGET_KB=300 npm run perf:budget -- --budget-kb=300` (or
+`--budget-kb 300`). The same script records the
+post-promotion audit budgets: **mobile LCP < 2.0 s**, **TTFB < 500 ms**, and
+**0 hydration long tasks > 80 ms**.
+
+**Performance RUM.** `src/components/perf-rum.tsx` renders nothing; after the
+page goes idle it lazily imports `src/lib/perf-rum-client.ts`, which reports
+attributed performance events through the existing `captureEvent`/PostHog
+pipeline (pure builders in `src/lib/perf-rum.ts`, wrapped with campaign
+attribution, capped per page and no-op in unsupported browsers):
+
+| Event | Source | Properties |
+| --- | --- | --- |
+| `perf_loaf` | `PerformanceObserver({ type: "long-animation-frame" })`, `longtask` fallback; frames ≥ 50 ms, max 20/page | `duration_ms`, `blocking_ms`, `render_start_ms`, `style_layout_ms`, `script_ms`, `script_url` (origin-less path), `invoker` |
+| `perf_interaction` | Event Timing (`event`, `durationThreshold: 40`) with `interactionId > 0`, max 20/page, correlated with the overlapping LoAF frame | `interaction_type`, `duration_ms`, `input_delay_ms`, `processing_ms`, `presentation_delay_ms`, plus the frame's `script_url` / `render_start_ms` / `style_layout_ms` |
+| `perf_soft_navigation` | Route change after a search selection/submit (`markSoftNavigationStart`, triggers `search_select` / `search_submit`) or a click/keydown interaction (`interaction`); marks older than 10 s are ignored | `trigger`, `from_path`, `to_path` (pathname only — query/search terms stripped), `duration_ms` |
+| `perf_lcp` | Buffered LCP observation, flushed once when the page is hidden | `value_ms`, `size`, `element_tag`, `element_url` |
+| `perf_cls` | Layout-shift entries (`hadRecentInput` excluded), flushed once when the page is hidden | `value`, `worst_shift_value`, `target_tag` |
+
+**Post-promotion production re-audit.** The 5 pages × 2 viewports × 3 cold
+passes capture can only run after the fixes are promoted to production;
+firstmate runs the re-audit after promotion with:
+
+```bash
+npm run perf:audit                                   # or:
+bash scripts/perf-audit-prod.sh [out-dir] [base-url]  # defaults /tmp/gemprint-webperf-round4, https://gemprint.ca
+```
+
+The script mirrors the 2026-12-29 round-2 method: 3 passes per page × viewport
+(`/`, `/print-products`, `/print-products/business-cards`, the 16pt business
+card product page, `/search?q=business%20cards`; desktop 1440×900×1 CPU 1×,
+mobile 390×844×3 touch CPU 4× on Fast 4G), a fresh isolated Chrome profile per
+run, `chrome-devtools-axi` performance traces plus a metrics payload and console
+log per run, and a `summary.tsv` row per pass. The metrics payload is the
+TOON-wrapped `eval` output, parsed by `scripts/perf-audit-metrics.mjs`; a run
+whose payload is missing records `n/a` columns, warns, and makes the script
+exit non-zero. Report the 3-run median + range
+for LCP/TTFB/JS bytes/long tasks against the budgets above and the round-2
+baseline, and confirm there are no unused-preload console warnings or errors.
 
 ### Storefront conversion funnel analytics
 
@@ -1542,6 +1596,8 @@ npm run migrate             # apply pending migrations
 npm run migrate:status      # show applied/pending migrations
 npm run db:setup            # apply migrations + bootstrap seed when catalogue empty (no-op without DATABASE_URI)
 npm run create-first-user   # bootstrap the first admin operator
+npm run perf:budget         # after `npm run build`: enforce the initial client-JS gzip budget
+npm run perf:audit          # post-promotion production 5×2×3 performance audit (chrome-devtools-axi)
 ```
 
 `create-first-user` reads `PAYLOAD_ADMIN_EMAIL` / `PAYLOAD_ADMIN_PASSWORD` (and
@@ -1560,6 +1616,10 @@ npm run lint:check     # biome lint, non-mutating
 npm run format:check   # biome format check, non-mutating
 npx vitest run         # unit tests (no DB/env required)
 ```
+
+A separate `perf-budget` CI job builds the public site without a database and
+runs `npm run perf:budget` (see [Performance budgets, RUM &
+re-audit](#performance-budgets-rum--re-audit)).
 
 `npm run test:coverage` additionally enforces the coverage floors declared in
 `vitest.config.ts`. The pre-push hook runs `lint:check`, `format:check` and

@@ -10,6 +10,7 @@ import {
 } from "@/lib/analytics";
 import { captureEvent } from "@/lib/capture";
 import { formatCount, fromPriceLabel } from "@/lib/catalog-display";
+import { markSoftNavigationStart } from "@/lib/navigation-timing";
 import { responsiveImage } from "@/lib/responsive-image";
 import {
   MAX_QUERY_LENGTH,
@@ -473,6 +474,7 @@ export function SearchCombobox<
     setActiveIndex(-1);
     if (modified) return;
     onNavigate?.();
+    markSoftNavigationStart("search_select");
     router.push(href);
   }
 
@@ -529,6 +531,7 @@ export function SearchCombobox<
     setOpen(false);
     setActiveIndex(-1);
     onNavigate?.();
+    markSoftNavigationStart("search_submit");
     router.push(href);
   }
 
