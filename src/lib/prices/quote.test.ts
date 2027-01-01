@@ -4,6 +4,7 @@ import {
   type PersistPriceRowInput,
   type QuotePriceRow,
   type ResolveCombinationInput,
+  createRequestPriceRowLoader,
   resolveCombinationRetailPrice,
 } from "./quote";
 
@@ -290,5 +291,53 @@ describe("resolveCombinationRetailPrice — single-flight", () => {
     expect(fetchSinaLitePrice).toHaveBeenCalledTimes(1);
     expect(a.price).toBe(16);
     expect(b.price).toBe(16);
+  });
+});
+
+describe("createRequestPriceRowLoader — request-scoped row reads", () => {
+  it("reads a product's rows once per product across concurrent tiers", async () => {
+    const find = vi.fn(async () => ({
+      docs: [{ id: 1, optionIds: [4], basePrice: 10, priceOverride: null }],
+    }));
+    const payload = { find } as never;
+    const loader = createRequestPriceRowLoader({ payload });
+
+    const [first, second] = await Promise.all([loader(1), loader(1)]);
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(first).toEqual(second);
+
+    await loader(2);
+    expect(find).toHaveBeenCalledTimes(2);
+  });
+
+  it("backs a whole batch quote with one row read per product", async () => {
+    const find = vi.fn(async () => ({ docs: [] }));
+    const loader = createRequestPriceRowLoader({ payload: { find } as never });
+    const fetchSinaLitePrice = vi.fn(async () => 10);
+    const persistPriceRow = vi.fn(async (p: PersistPriceRowInput) => ({
+      id: 1,
+      basePrice: p.basePrice,
+      priceOverride: null,
+      manuallyEdited: false,
+    }));
+
+    const tiers = await Promise.all(
+      [4, 9].map((optionId) =>
+        resolveCombinationRetailPrice({
+          product: { id: 1, sinaLiteProductId: "2" },
+          optionIds: [optionId],
+          markup: 1.6,
+          deps: {
+            getPriceRows: loader,
+            fetchSinaLitePrice,
+            persistPriceRow,
+            cache: createPriceCache(),
+          },
+        })
+      )
+    );
+
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(tiers.map((tier) => tier.price)).toEqual([16, 16]);
   });
 });

@@ -1,6 +1,7 @@
 import { getActiveProductById, getPricing } from "@/lib/payload-data";
 import { extractClientIp } from "@/lib/rate-limit";
 import { validatePriceRequestShape } from "@/lib/storefront";
+import { createRequestPriceRowLoader } from "@/lib/prices/quote";
 import {
   resolveQuotedPriceForCombination,
   validateQuoteSelection,
@@ -157,6 +158,9 @@ async function resolvePrice(input: Exclude<ParsedRequest, { ok: false }>) {
   }
 
   const pricing = await getPricing();
+  // One row loader per request: every quantity tier shares the same product
+  // rows read instead of re-querying Payload once per tier.
+  const getPriceRows = createRequestPriceRowLoader();
 
   // Every tier goes through the shared write-through quote service: a stored
   // `product-prices` row (with `priceOverride` winning) is served from
@@ -167,6 +171,7 @@ async function resolvePrice(input: Exclude<ParsedRequest, { ok: false }>) {
         product,
         optionIds: combinations[index],
         pricing,
+        getPriceRows,
       });
       return tierResponse(price, quantity);
     })

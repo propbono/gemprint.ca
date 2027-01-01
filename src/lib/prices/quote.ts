@@ -200,23 +200,47 @@ async function resolveInsertConflict(
   }
 }
 
+async function readRowsFromDatabase(
+  payload: Payload | undefined,
+  productId: number
+): Promise<QuotePriceRow[]> {
+  if (payload) {
+    const result = await payload.find({
+      collection: "product-prices",
+      where: { product: { equals: productId } },
+      depth: 0,
+      pagination: false,
+      overrideAccess: true,
+    });
+    return result.docs as QuotePriceRow[];
+  }
+  return getProductPriceRows(productId);
+}
+
+/**
+ * Request/batch-scoped row loader: the first call for a product starts the
+ * query, later calls (e.g. one per quantity tier in a batch quote) share the
+ * same promise so a product's rows are read once per request instead of once
+ * per tier. Create one per batch request and pass it as `deps.getPriceRows`.
+ */
+export function createRequestPriceRowLoader(
+  options: {
+    payload?: Payload;
+  } = {}
+): (productId: number) => Promise<QuotePriceRow[]> {
+  const pending = new Map<number, Promise<QuotePriceRow[]>>();
+  return (productId: number): Promise<QuotePriceRow[]> => {
+    const existing = pending.get(productId);
+    if (existing) return existing;
+    const load = readRowsFromDatabase(options.payload, productId);
+    pending.set(productId, load);
+    return load;
+  };
+}
+
 function resolveDeps(deps: QuoteDeps | undefined): ResolvedDeps {
   const payload = deps?.payload;
-  const defaultGetRows = async (
-    productId: number
-  ): Promise<QuotePriceRow[]> => {
-    if (payload) {
-      const result = await payload.find({
-        collection: "product-prices",
-        where: { product: { equals: productId } },
-        depth: 0,
-        pagination: false,
-        overrideAccess: true,
-      });
-      return result.docs as QuotePriceRow[];
-    }
-    return getProductPriceRows(productId);
-  };
+  const defaultGetRows = createRequestPriceRowLoader({ payload });
   return {
     fetchPrice: deps?.fetchSinaLitePrice ?? fetchSinaLitePrice,
     getRows: deps?.getPriceRows ?? defaultGetRows,

@@ -1,7 +1,10 @@
 /** Shared server-side quote path for the price API and the SSR QuickQuote default. */
 
 import { getPricing } from "./payload-data";
-import { resolveCombinationRetailPrice } from "./prices/quote";
+import {
+  type QuotePriceRow,
+  resolveCombinationRetailPrice,
+} from "./prices/quote";
 import {
   DEFAULT_MARKUP,
   type StorefrontConfig,
@@ -36,6 +39,8 @@ export async function resolveQuotedPriceForCombination(args: {
   product: Pick<QuotableProduct, "id" | "sinaLiteProductId" | "markup">;
   optionIds: number[];
   pricing: StorefrontPricing;
+  /** Optional shared per-request row loader for batch quotes. */
+  getPriceRows?: (productId: number) => Promise<QuotePriceRow[]>;
 }): Promise<number | null> {
   const markup = resolveMarkup(
     args.product.markup,
@@ -49,6 +54,7 @@ export async function resolveQuotedPriceForCombination(args: {
     optionIds: args.optionIds,
     markup,
     priceRefreshDays: args.pricing?.priceRefreshDays,
+    deps: args.getPriceRows ? { getPriceRows: args.getPriceRows } : undefined,
   });
   return price;
 }
