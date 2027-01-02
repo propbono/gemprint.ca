@@ -106,6 +106,47 @@ function changePayload(change: PriceSetupChange): Record<string, unknown> {
   return { mode: "default" };
 }
 
+function draftChangeFrom(
+  markupDraft: string,
+  priceDraft: string,
+  lastEdit: "markup" | "price" | null
+): PriceSetupChange {
+  if (markupDraft.trim() === "" && priceDraft.trim() === "") {
+    return { mode: "default" };
+  }
+  if (lastEdit === "price" && priceDraft.trim() !== "") {
+    return { mode: "manual", price: Number(priceDraft) };
+  }
+  if (lastEdit === "markup" && markupDraft.trim() !== "") {
+    return { mode: "markup", markup: Number(markupDraft) };
+  }
+  if (priceDraft.trim() !== "") {
+    return { mode: "manual", price: Number(priceDraft) };
+  }
+  return { mode: "markup", markup: Number(markupDraft) };
+}
+
+function changeMatchesRow(
+  change: PriceSetupChange,
+  row: AdminPriceGroupRow
+): boolean {
+  if (change.mode === "default") {
+    return row.markupOverride == null && row.priceOverride == null;
+  }
+  if (change.mode === "markup") {
+    return (
+      row.priceOverride == null &&
+      row.markupOverride != null &&
+      row.markupOverride === change.markup
+    );
+  }
+  return (
+    row.markupOverride == null &&
+    row.priceOverride != null &&
+    row.priceOverride === change.price
+  );
+}
+
 function markupLabelFor(
   row: AdminPriceGroupRow,
   generalMarkup: number,
@@ -177,13 +218,8 @@ function PriceGroupRowView({
   const validPrice =
     priceNumber != null && Number.isFinite(priceNumber) && priceNumber >= 0;
 
-  const dirty =
-    (lastEdit === "markup" &&
-      validMarkup &&
-      markupNumber !== (row.markupOverride ?? null)) ||
-    (lastEdit === "price" &&
-      validPrice &&
-      priceNumber !== (row.priceOverride ?? null));
+  const draftChange = draftChangeFrom(markupDraft, priceDraft, lastEdit);
+  const dirty = !changeMatchesRow(draftChange, row);
 
   let retailPrice = row.retailPrice;
   let effectiveMarkup = row.effectiveMarkup;
@@ -243,19 +279,7 @@ function PriceGroupRowView({
 
   const handleApply = async () => {
     setLocalError(null);
-    let change: PriceSetupChange;
-    if (markupDraft.trim() === "" && priceDraft.trim() === "") {
-      change = { mode: "default" };
-    } else if (lastEdit === "price" && priceDraft.trim() !== "") {
-      change = { mode: "manual", price: Number(priceDraft) };
-    } else if (lastEdit === "markup" && markupDraft.trim() !== "") {
-      change = { mode: "markup", markup: Number(markupDraft) };
-    } else if (priceDraft.trim() !== "") {
-      change = { mode: "manual", price: Number(priceDraft) };
-    } else {
-      change = { mode: "markup", markup: Number(markupDraft) };
-    }
-    const parsed = parsePriceSetupChange(change);
+    const parsed = parsePriceSetupChange(draftChange);
     if (!parsed.ok) {
       setLocalError(parsed.error);
       return;
@@ -395,6 +419,7 @@ function PriceGroupSection({
   generalMarkup,
   busyRowId,
   baseChangedFrom,
+  revisions,
   onToggle,
   onApply,
   onReset,
@@ -405,6 +430,7 @@ function PriceGroupSection({
   generalMarkup: number;
   busyRowId: string | null;
   baseChangedFrom: Record<string, number>;
+  revisions: Record<string, number>;
   onToggle: () => void;
   onApply: (
     row: AdminPriceGroupRow,
@@ -472,7 +498,7 @@ function PriceGroupSection({
               <tbody>
                 {group.rows.map((row) => (
                   <PriceGroupRowView
-                    key={`${row.id}:${row.basePrice ?? ""}:${row.markupOverride ?? ""}:${row.priceOverride ?? ""}:${row.stored ? "1" : "0"}`}
+                    key={`${row.id}:${row.basePrice ?? ""}:${row.markupOverride ?? ""}:${row.priceOverride ?? ""}:${row.stored ? "1" : "0"}:${revisions[row.id] ?? 0}`}
                     row={row}
                     generalMarkup={generalMarkup}
                     busy={busyRowId === row.id}
@@ -511,6 +537,16 @@ export function ProductPricesPanel({
   const [baseChangedFrom, setBaseChangedFrom] = useState<
     Record<string, number>
   >({});
+  const [rowRevisions, setRowRevisions] = useState<Record<string, number>>(
+    {}
+  );
+
+  const bumpRowRevision = (rowId: string) => {
+    setRowRevisions((previous) => ({
+      ...previous,
+      [rowId]: (previous[rowId] ?? 0) + 1,
+    }));
+  };
 
   const generalMarkup = resolveMarkup(product.markup, defaultMarkup);
   const groups = useMemo(
@@ -549,6 +585,7 @@ export function ProductPricesPanel({
       if (result.row) {
         setRows((previous) => upsertAdminPriceRows(previous, [result.row]));
       }
+      bumpRowRevision(row.id);
       setNotice(successNotice);
       return result.row ?? null;
     } catch (caught) {
@@ -629,6 +666,7 @@ export function ProductPricesPanel({
             [String(row.rowId)]: oldBase,
           }));
         }
+        bumpRowRevision(row.id);
 
         if (newBase == null) {
           setNotice("Synced from SinaLite.");
@@ -766,6 +804,7 @@ export function ProductPricesPanel({
             generalMarkup={generalMarkup}
             busyRowId={busyRowId}
             baseChangedFrom={baseChangedFrom}
+            revisions={rowRevisions}
             onToggle={() =>
               setGroupOpen(group.key, !(openGroups[group.key] ?? index === 0))
             }

@@ -538,6 +538,91 @@ describe("ProductPricesPanel grouped Prices view", () => {
     );
   });
 
+  it("clears stale draft state after resetting a default row to the same setup", async () => {
+    const fetchMock = mockFetch((url, body) => {
+      if (url.endsWith("/product-prices/price-setup")) {
+        const baseRow = makeRows().find((r) => r.id === body.rowId);
+        return {
+          body: {
+            ok: true,
+            row: { ...baseRow, markupOverride: null, priceOverride: null },
+          },
+        };
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    renderPanel();
+
+    const row = rowById("stored:11");
+    fireEvent.change(within(row).getByLabelText("New markup for 100"), {
+      target: { value: "3" },
+    });
+    expect(within(row).getByText("unsaved")).toBeInTheDocument();
+
+    fireEvent.click(within(row).getByRole("button", { name: "Reset" }));
+
+    await waitFor(() => {
+      const updated = rowById("stored:11");
+      expect(within(updated).getByLabelText("New markup for 100")).toHaveValue(
+        null
+      );
+      expect(within(updated).getByLabelText("New price for 100")).toHaveValue(
+        null
+      );
+      expect(within(updated).queryByText("unsaved")).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(
+      within(rowById("stored:11")).getByRole("button", { name: "Apply" })
+    );
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        "/api/product-prices/price-setup",
+        expect.objectContaining({
+          body: JSON.stringify({ rowId: 11, mode: "default" }),
+        })
+      );
+    });
+  });
+
+  it("marks a stored override dirty when both drafts are cleared and applies default", async () => {
+    const fetchMock = mockFetch((url, body) => {
+      if (url.endsWith("/product-prices/price-setup")) {
+        const baseRow = makeRows().find((r) => r.id === body.rowId);
+        return {
+          body: {
+            ok: true,
+            row: { ...baseRow, markupOverride: null, priceOverride: null },
+          },
+        };
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    renderPanel();
+
+    const row = rowById("stored:12");
+    fireEvent.change(within(row).getByLabelText("New markup for 250"), {
+      target: { value: "" },
+    });
+    expect(within(row).getByText("unsaved")).toBeInTheDocument();
+
+    fireEvent.click(within(row).getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/product-prices/price-setup",
+        expect.objectContaining({
+          body: JSON.stringify({ rowId: 12, mode: "default" }),
+        })
+      );
+    });
+    await waitFor(() => {
+      const updated = rowById("stored:12");
+      expect(within(updated).getByText("(default)")).toBeInTheDocument();
+      expect(within(updated).queryByText("unsaved")).not.toBeInTheDocument();
+    });
+  });
+
   it("collapses and expands groups independently", () => {
     render(
       <ProductPricesPanel
