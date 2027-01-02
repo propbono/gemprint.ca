@@ -106,6 +106,31 @@ function changePayload(change: PriceSetupChange): Record<string, unknown> {
   return { mode: "default" };
 }
 
+type RowDraft = {
+  markupDraft: string;
+  priceDraft: string;
+  lastEdit: "markup" | "price" | null;
+};
+
+function initialRowDraft(row: AdminPriceGroupRow): RowDraft {
+  const markupDraft =
+    row.markupOverride != null ? String(row.markupOverride) : "";
+  let priceDraft = "";
+  if (row.priceOverride != null) {
+    priceDraft = String(row.priceOverride);
+  } else if (row.markupOverride != null && row.basePrice != null) {
+    const computed = priceFromMarkup(row.basePrice, row.markupOverride);
+    if (computed != null) priceDraft = String(computed);
+  }
+  const lastEdit =
+    row.priceOverride != null
+      ? "price"
+      : row.markupOverride != null
+        ? "markup"
+        : null;
+  return { markupDraft, priceDraft, lastEdit };
+}
+
 function draftChangeFrom(
   markupDraft: string,
   priceDraft: string,
@@ -179,6 +204,8 @@ function markupLabelFor(
 
 function PriceGroupRowView({
   row,
+  draft,
+  onDraftChange,
   generalMarkup,
   busy,
   baseChangedFrom,
@@ -187,6 +214,8 @@ function PriceGroupRowView({
   onSync,
 }: {
   row: AdminPriceGroupRow;
+  draft: RowDraft | undefined;
+  onDraftChange: (draft: RowDraft) => void;
   generalMarkup: number;
   busy: boolean;
   baseChangedFrom: number | null;
@@ -194,22 +223,7 @@ function PriceGroupRowView({
   onReset: () => Promise<unknown>;
   onSync: () => Promise<unknown>;
 }) {
-  const [markupDraft, setMarkupDraft] = useState(
-    row.markupOverride != null ? String(row.markupOverride) : ""
-  );
-  const [priceDraft, setPriceDraft] = useState(() => {
-    if (row.priceOverride != null) return String(row.priceOverride);
-    if (row.markupOverride != null && row.basePrice != null) {
-      const computed = priceFromMarkup(row.basePrice, row.markupOverride);
-      return computed != null ? String(computed) : "";
-    }
-    return "";
-  });
-  const [lastEdit, setLastEdit] = useState<"markup" | "price" | null>(() => {
-    if (row.priceOverride != null) return "price";
-    if (row.markupOverride != null) return "markup";
-    return null;
-  });
+  const { markupDraft, priceDraft, lastEdit } = draft ?? initialRowDraft(row);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const base = row.basePrice;
@@ -251,36 +265,48 @@ function PriceGroupRowView({
 
   const handleMarkupChange = (raw: string) => {
     setLocalError(null);
-    setMarkupDraft(raw);
     if (raw.trim() === "") {
-      setPriceDraft("");
-      setLastEdit(null);
+      onDraftChange({ markupDraft: raw, priceDraft: "", lastEdit: null });
       return;
     }
-    setLastEdit("markup");
     const markup = Number(raw);
-    if (!Number.isFinite(markup) || markup < 1) return;
+    if (!Number.isFinite(markup) || markup < 1) {
+      onDraftChange({ markupDraft: raw, priceDraft, lastEdit: "markup" });
+      return;
+    }
+    let nextPriceDraft = priceDraft;
     if (base != null) {
       const price = priceFromMarkup(base, markup);
-      setPriceDraft(price != null ? String(price) : "");
+      nextPriceDraft = price != null ? String(price) : "";
     }
+    onDraftChange({
+      markupDraft: raw,
+      priceDraft: nextPriceDraft,
+      lastEdit: "markup",
+    });
   };
 
   const handlePriceChange = (raw: string) => {
     setLocalError(null);
-    setPriceDraft(raw);
     if (raw.trim() === "") {
-      setMarkupDraft("");
-      setLastEdit(null);
+      onDraftChange({ markupDraft: "", priceDraft: raw, lastEdit: null });
       return;
     }
-    setLastEdit("price");
     const price = Number(raw);
-    if (!Number.isFinite(price) || price < 0) return;
+    if (!Number.isFinite(price) || price < 0) {
+      onDraftChange({ markupDraft, priceDraft: raw, lastEdit: "price" });
+      return;
+    }
+    let nextMarkupDraft = markupDraft;
     if (base != null) {
       const markup = markupFromPrice(base, price);
-      setMarkupDraft(markup != null ? String(markup) : "");
+      nextMarkupDraft = markup != null ? String(markup) : "";
     }
+    onDraftChange({
+      markupDraft: nextMarkupDraft,
+      priceDraft: raw,
+      lastEdit: "price",
+    });
   };
 
   const handleApply = async () => {
@@ -426,6 +452,8 @@ function PriceGroupSection({
   busyRowId,
   baseChangedFrom,
   revisions,
+  drafts,
+  onDraftChange,
   onToggle,
   onApply,
   onReset,
@@ -437,6 +465,8 @@ function PriceGroupSection({
   busyRowId: string | null;
   baseChangedFrom: Record<string, number>;
   revisions: Record<string, number>;
+  drafts: Record<string, RowDraft>;
+  onDraftChange: (rowId: string, draft: RowDraft) => void;
   onToggle: () => void;
   onApply: (
     row: AdminPriceGroupRow,
@@ -506,6 +536,8 @@ function PriceGroupSection({
                   <PriceGroupRowView
                     key={`${row.id}:${row.basePrice ?? ""}:${row.markupOverride ?? ""}:${row.priceOverride ?? ""}:${row.stored ? "1" : "0"}:${revisions[row.id] ?? 0}`}
                     row={row}
+                    draft={drafts[row.id]}
+                    onDraftChange={(draft) => onDraftChange(row.id, draft)}
                     generalMarkup={generalMarkup}
                     busy={busyRowId === row.id}
                     baseChangedFrom={
@@ -546,12 +578,26 @@ export function ProductPricesPanel({
   const [rowRevisions, setRowRevisions] = useState<Record<string, number>>(
     {}
   );
+  const [rowDrafts, setRowDrafts] = useState<Record<string, RowDraft>>({});
 
   const bumpRowRevision = (rowId: string) => {
     setRowRevisions((previous) => ({
       ...previous,
       [rowId]: (previous[rowId] ?? 0) + 1,
     }));
+  };
+
+  const setRowDraft = (rowId: string, draft: RowDraft) => {
+    setRowDrafts((previous) => ({ ...previous, [rowId]: draft }));
+  };
+
+  const clearRowDraft = (rowId: string) => {
+    setRowDrafts((previous) => {
+      if (previous[rowId] === undefined) return previous;
+      const next = { ...previous };
+      delete next[rowId];
+      return next;
+    });
   };
 
   const generalMarkup = resolveMarkup(product.markup, defaultMarkup);
@@ -591,6 +637,7 @@ export function ProductPricesPanel({
       if (result.row) {
         setRows((previous) => upsertAdminPriceRows(previous, [result.row]));
       }
+      clearRowDraft(row.id);
       bumpRowRevision(row.id);
       setNotice(successNotice);
       return result.row ?? null;
@@ -672,6 +719,7 @@ export function ProductPricesPanel({
             [String(row.rowId)]: oldBase,
           }));
         }
+        clearRowDraft(row.id);
         bumpRowRevision(row.id);
 
         if (newBase == null) {
@@ -811,6 +859,8 @@ export function ProductPricesPanel({
             busyRowId={busyRowId}
             baseChangedFrom={baseChangedFrom}
             revisions={rowRevisions}
+            drafts={rowDrafts}
+            onDraftChange={setRowDraft}
             onToggle={() =>
               setGroupOpen(group.key, !(openGroups[group.key] ?? index === 0))
             }

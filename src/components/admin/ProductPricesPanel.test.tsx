@@ -690,6 +690,45 @@ describe("ProductPricesPanel grouped Prices view", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("preserves unsaved row drafts across collapse and expand", () => {
+    mockFetch(() => {
+      throw new Error("unexpected fetch");
+    });
+    renderPanel();
+
+    const row = rowById("stored:11");
+    fireEvent.change(within(row).getByLabelText("New markup for 100"), {
+      target: { value: "3" },
+    });
+    expect(within(row).getByText("unsaved")).toBeInTheDocument();
+
+    const frontHeader = screen.getByRole("button", {
+      name: /Sides: Front only/,
+    });
+    fireEvent.click(frontHeader);
+    expect(screen.queryByTestId("price-row-stored:11")).not.toBeInTheDocument();
+    fireEvent.click(frontHeader);
+
+    const restored = rowById("stored:11");
+    expect(within(restored).getByLabelText("New markup for 100")).toHaveValue(
+      3
+    );
+    expect(within(restored).getByLabelText("New price for 100")).toHaveValue(
+      56
+    );
+    expect(within(restored).getByText("unsaved")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(screen.queryByTestId("price-row-stored:11")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+
+    const afterCollapseAll = rowById("stored:11");
+    expect(
+      within(afterCollapseAll).getByLabelText("New markup for 100")
+    ).toHaveValue(3);
+    expect(within(afterCollapseAll).getByText("unsaved")).toBeInTheDocument();
+  });
+
   it("collapses and expands groups independently", () => {
     render(
       <ProductPricesPanel
