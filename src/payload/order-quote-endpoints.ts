@@ -61,7 +61,7 @@ function parseQuoteItemBody(body: unknown): ParsedQuoteItem {
   return { ok: true, productId, optionIds, quantity };
 }
 
-async function loadActiveQuoteProduct(
+async function loadQuoteProduct(
   payload: Payload,
   productId: number
 ): Promise<QuoteProduct | null> {
@@ -74,7 +74,7 @@ async function loadActiveQuoteProduct(
       disableErrors: true,
     })
     .catch(() => null)) as QuoteProduct | null | undefined;
-  return product && product.active === true ? product : null;
+  return product ?? null;
 }
 
 async function loadQuotePricing(payload: Payload): Promise<{
@@ -106,12 +106,9 @@ export const orderQuoteEndpoints: Endpoint[] = [
       const parsed = parseQuoteItemBody(body);
       if (!parsed.ok) return badRequest(parsed.error);
 
-      const product = await loadActiveQuoteProduct(
-        req.payload,
-        parsed.productId
-      );
+      const product = await loadQuoteProduct(req.payload, parsed.productId);
       if (!product) {
-        return badRequest("Product not found or no longer active");
+        return badRequest("Product not found");
       }
 
       const complete = completeSelection(

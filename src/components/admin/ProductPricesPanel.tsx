@@ -726,12 +726,6 @@ export function ProductPricesPanel({
             </select>
           </label>
         </div>
-        {!product.active ? (
-          <p style={styles.help}>
-            This product is inactive; the quote endpoint only prices active
-            products.
-          </p>
-        ) : null}
         <button
           type="button"
           onClick={checkPrice}

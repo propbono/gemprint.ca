@@ -2,6 +2,7 @@
 
 import { useField } from "@payloadcms/ui";
 import type { ReactNode } from "react";
+import { markupFromPrice } from "@/lib/prices/markup";
 
 /**
  * Admin inputs for a Product Price row's independent overrides:
@@ -18,15 +19,6 @@ export function priceFromMarkup(
   if (!Number.isFinite(basePrice) || basePrice <= 0) return null;
   if (!Number.isFinite(markup) || markup <= 0) return null;
   return Math.round(basePrice * markup);
-}
-
-export function markupFromPrice(
-  basePrice: number,
-  price: number
-): number | null {
-  if (!Number.isFinite(basePrice) || basePrice <= 0) return null;
-  if (!Number.isFinite(price) || price < 0) return null;
-  return Math.round((price / basePrice) * 10000) / 10000;
 }
 
 function parseNullableNumber(raw: string): number | null {

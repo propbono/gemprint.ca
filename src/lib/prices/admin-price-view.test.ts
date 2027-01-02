@@ -4,7 +4,6 @@ import {
   applyPriceSetupToRow,
   describePriceRow,
   describePriceRows,
-  effectiveMarkupFor,
   filterPriceRowsByOptionValues,
   formatCadPrice,
   formatMarkupMultiplier,
@@ -19,6 +18,7 @@ import {
   toAdminViewProduct,
   upsertAdminPriceRows,
 } from "./admin-price-view";
+import { markupFromPrice } from "./markup";
 
 function row(
   overrides: Partial<AdminPriceRowInput> & { id: number }
@@ -211,8 +211,8 @@ describe("price resolution order and markup math", () => {
       retailPrice: 0,
       effectiveMarkup: 0,
     });
-    expect(effectiveMarkupFor(50, 0)).toBeNull();
-    expect(effectiveMarkupFor(50, null)).toBeNull();
+    expect(markupFromPrice(0, 50)).toBeNull();
+    expect(markupFromPrice(20, -1)).toBeNull();
     expect(formatCadPrice(null)).toBe("—");
     expect(formatMarkupMultiplier(null)).toBe("—");
     expect(formatCadPrice(50)).toBe("$50.00");

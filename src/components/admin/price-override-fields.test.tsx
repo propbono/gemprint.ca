@@ -9,10 +9,10 @@ vi.mock("@payloadcms/ui", () => ({
   useField: ui.useField,
 }));
 
+import { markupFromPrice } from "@/lib/prices/markup";
 import {
   MarkupOverrideField,
   PriceOverrideField,
-  markupFromPrice,
   priceFromMarkup,
 } from "./price-override-fields";
 

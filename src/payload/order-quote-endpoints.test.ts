@@ -101,6 +101,22 @@ describe("order quote-item endpoint", () => {
     );
   });
 
+  it("quotes an inactive product for an authenticated operator", async () => {
+    const response = await handler(
+      makeReq({
+        payload: makePayload({ ...PRODUCT, active: false }),
+        body: { productId: 10, optionIds: [100], quantity: 100 },
+      }) as never
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      lineTotal: 120,
+      unitPrice: 1.2,
+    });
+    expect(resolveCombinationRetailPrice).toHaveBeenCalledTimes(1);
+  });
+
   it("returns 400 for a malformed body", async () => {
     const response = await handler(
       makeReq({ body: { productId: "x", quantity: 0 } }) as never

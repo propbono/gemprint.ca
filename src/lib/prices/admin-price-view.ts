@@ -30,6 +30,7 @@ import {
   selectedOptionIdsFromSelection,
 } from "../order-items";
 import { resolveMarkup } from "../storefront";
+import { markupFromPrice, roundMarkup } from "./markup";
 import {
   type ResolvedOptionLabel,
   type StoredPriceRow,
@@ -248,22 +249,6 @@ export function toAdminPriceRowInput(raw: unknown): AdminPriceRowInput | null {
   };
 }
 
-/** Round a markup multiplier to 4 decimal places. */
-export function roundMarkup(value: number): number {
-  return Math.round(value * 10000) / 10000;
-}
-
-/** Effective markup = our retail price ÷ Sina base price (4dp). */
-export function effectiveMarkupFor(
-  retailPrice: number | null,
-  basePrice: number | null
-): number | null {
-  if (retailPrice == null || basePrice == null) return null;
-  if (!Number.isFinite(retailPrice) || !Number.isFinite(basePrice)) return null;
-  if (basePrice <= 0 || retailPrice < 0) return null;
-  return roundMarkup(retailPrice / basePrice);
-}
-
 function hasProductMarkup(productMarkup: number | null | undefined): boolean {
   return (
     productMarkup != null &&
@@ -312,12 +297,16 @@ export function describePriceRow(
   const source = priceSourceForRow(row, context.productMarkup);
   const appliedMarkup =
     source === "manual" ? null : effectiveRowMarkup(row, generalMarkup);
+  const effectiveMarkup =
+    retailPrice != null && row.basePrice != null
+      ? markupFromPrice(row.basePrice, retailPrice)
+      : null;
   return {
     ...row,
     source,
     appliedMarkup,
     retailPrice,
-    effectiveMarkup: effectiveMarkupFor(retailPrice, row.basePrice),
+    effectiveMarkup,
   };
 }
 
