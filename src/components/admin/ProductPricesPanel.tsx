@@ -134,6 +134,34 @@ function initialRowDraft(row: AdminPriceGroupRow): RowDraft {
   return { markupDraft, priceDraft, lastEdit };
 }
 
+function rebaseRowDraft(draft: RowDraft, basePrice: number): RowDraft {
+  if (draft.lastEdit === "markup") {
+    const markup = Number(draft.markupDraft);
+    if (
+      draft.markupDraft.trim() === "" ||
+      !Number.isFinite(markup) ||
+      markup < 1
+    ) {
+      return draft;
+    }
+    const price = priceFromMarkup(basePrice, markup);
+    return price == null ? draft : { ...draft, priceDraft: String(price) };
+  }
+  if (draft.lastEdit === "price") {
+    const price = Number(draft.priceDraft);
+    if (
+      draft.priceDraft.trim() === "" ||
+      !Number.isFinite(price) ||
+      price < 0
+    ) {
+      return draft;
+    }
+    const markup = markupFromPrice(basePrice, price);
+    return markup == null ? draft : { ...draft, markupDraft: String(markup) };
+  }
+  return draft;
+}
+
 function draftChangeFrom(
   markupDraft: string,
   priceDraft: string,
@@ -730,7 +758,15 @@ export function ProductPricesPanel({
             [String(row.rowId)]: oldBase,
           }));
         }
-        clearRowDraft(row.id);
+        if (newBase != null && newBase !== oldBase) {
+          setRowDrafts((previous) => {
+            const draft = previous[row.id];
+            if (!draft) return previous;
+            const nextDraft = rebaseRowDraft(draft, newBase);
+            if (nextDraft === draft) return previous;
+            return { ...previous, [row.id]: nextDraft };
+          });
+        }
         bumpRowRevision(row.id);
 
         if (newBase == null) {

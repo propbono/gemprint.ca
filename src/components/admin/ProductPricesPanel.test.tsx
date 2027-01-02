@@ -482,6 +482,110 @@ describe("ProductPricesPanel grouped Prices view", () => {
     );
   });
 
+  it("preserves unsaved row drafts across sync and rebases the linked field", async () => {
+    mockFetch((url, body) => {
+      if (url.endsWith("/product-prices/sync-current")) {
+        if (body.id === 11) {
+          return {
+            body: {
+              ok: true,
+              basePrice: 20,
+              fetchedAt: "2027-01-03T00:00:00.000Z",
+              priceOverride: null,
+              markupOverride: null,
+            },
+          };
+        }
+        if (body.id === 12) {
+          return {
+            body: {
+              ok: true,
+              basePrice: 28.4,
+              fetchedAt: "2027-01-03T00:00:00.000Z",
+              priceOverride: null,
+              markupOverride: 1.9,
+            },
+          };
+        }
+        return {
+          body: {
+            ok: true,
+            basePrice: 46.2,
+            fetchedAt: "2027-01-03T00:00:00.000Z",
+            priceOverride: 99,
+            markupOverride: null,
+          },
+        };
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    renderPanel();
+
+    const markupRow = rowById("stored:11");
+    fireEvent.change(within(markupRow).getByLabelText("New markup for 100"), {
+      target: { value: "3" },
+    });
+    expect(within(markupRow).getByLabelText("New price for 100")).toHaveValue(
+      56
+    );
+    fireEvent.click(
+      within(markupRow).getByRole("button", { name: "Sync from SinaLite" })
+    );
+    await waitFor(() => {
+      const updated = rowById("stored:11");
+      expect(within(updated).getByText("$20.00")).toBeInTheDocument();
+      expect(
+        within(updated).getByLabelText("New markup for 100")
+      ).toHaveValue(3);
+      expect(within(updated).getByLabelText("New price for 100")).toHaveValue(
+        60
+      );
+      expect(within(updated).getByText("$60.00")).toBeInTheDocument();
+      expect(within(updated).getByText("unsaved")).toBeInTheDocument();
+    });
+
+    const unchangedRow = rowById("stored:12");
+    fireEvent.change(
+      within(unchangedRow).getByLabelText("New markup for 250"),
+      { target: { value: "3" } }
+    );
+    fireEvent.click(
+      within(unchangedRow).getByRole("button", { name: "Sync from SinaLite" })
+    );
+    await waitFor(() => {
+      const updated = rowById("stored:12");
+      expect(
+        within(updated).getByLabelText("New markup for 250")
+      ).toHaveValue(3);
+      expect(within(updated).getByLabelText("New price for 250")).toHaveValue(
+        85
+      );
+      expect(within(updated).getByText("unsaved")).toBeInTheDocument();
+    });
+
+    const priceRow = rowById("stored:13");
+    fireEvent.change(within(priceRow).getByLabelText("New price for 500"), {
+      target: { value: "100" },
+    });
+    expect(
+      within(priceRow).getByLabelText("New markup for 500")
+    ).toHaveValue(2.2321);
+    fireEvent.click(
+      within(priceRow).getByRole("button", { name: "Sync from SinaLite" })
+    );
+    await waitFor(() => {
+      const updated = rowById("stored:13");
+      expect(within(updated).getByText("$46.20")).toBeInTheDocument();
+      expect(
+        within(updated).getByLabelText("New markup for 500")
+      ).toHaveValue(2.1645);
+      expect(within(updated).getByLabelText("New price for 500")).toHaveValue(
+        100
+      );
+      expect(within(updated).getByText("unsaved")).toBeInTheDocument();
+    });
+  });
+
   it("syncs and populates a never-quoted tier through the operator quote endpoint", async () => {
     const newRow: AdminPriceRowInput = {
       id: 31,
