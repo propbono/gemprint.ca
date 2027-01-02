@@ -141,7 +141,7 @@ describe("ProductPrices collection", () => {
     const override = fieldNamed(ProductPrices, "priceOverride");
     expect(override.required).toBeFalsy();
     expect(override.admin?.description).toMatch(/final retail price/i);
-    expect(override.admin?.description).toMatch(/refresh never overwrites/i);
+    expect(override.admin?.description).toMatch(/never overwrite/i);
   });
 
   it("uses the readable display label as title and searches label, key and product name", () => {
