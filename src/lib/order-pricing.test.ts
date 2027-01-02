@@ -66,9 +66,15 @@ describe("quoteStorefrontLine", () => {
     // The complete combination (size + quantity break) is passed through.
     expect(resolveCombinationRetailPrice).toHaveBeenCalledWith(
       expect.objectContaining({
-        product: { id: 1, sinaLiteProductId: "2" },
+        product: {
+          id: 1,
+          name: "AQ Business Cards",
+          sinaLiteProductId: "2",
+          optionGroups: product.optionGroups,
+        },
         optionIds: [4, 10],
         markup: 1.6,
+        useSharedCache: false,
       })
     );
   });

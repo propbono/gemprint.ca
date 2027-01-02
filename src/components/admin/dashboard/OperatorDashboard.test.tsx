@@ -110,7 +110,6 @@ function fullData(): DashboardData {
       pricing: {
         lastPriceRefreshAt: "2026-01-15T06:00:00.000Z",
         priceRefreshDays: "1",
-        priceRefreshCursor: null,
       },
       stalePriceRows: 0,
       pendingUploads: 0,

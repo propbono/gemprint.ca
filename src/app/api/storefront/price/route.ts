@@ -1,4 +1,6 @@
 import { getActiveProductById, getPricing } from "@/lib/payload-data";
+import { withPriceCacheTimeout } from "@/lib/prices/cache";
+import { createRequestPriceRowLoader } from "@/lib/prices/quote";
 import { extractClientIp } from "@/lib/rate-limit";
 import { validatePriceRequestShape } from "@/lib/storefront";
 import {
@@ -157,16 +159,21 @@ async function resolvePrice(input: Exclude<ParsedRequest, { ok: false }>) {
   }
 
   const pricing = await getPricing();
+  // One row loader per request: every quantity tier shares the same product
+  // rows read instead of re-querying Payload once per tier.
+  const getPriceRows = createRequestPriceRowLoader();
 
   // Every tier goes through the shared write-through quote service: a stored
-  // `product-prices` row (with `priceOverride` winning) is served from
-  // Payload, otherwise SinaLite is quoted once and the row is stored.
+  // `product-prices` row (`priceOverride` wins, else the row's `markupOverride`
+  // over the product markup) is served from Payload, otherwise SinaLite is
+  // quoted once and the row is stored.
   const tiers = await Promise.all(
     quantities.map(async (quantity, index) => {
       const price = await resolveQuotedPriceForCombination({
         product,
         optionIds: combinations[index],
         pricing,
+        getPriceRows,
       });
       return tierResponse(price, quantity);
     })
@@ -212,5 +219,5 @@ export async function POST(request: Request) {
     return errorResponse(parsed.error, 400);
   }
 
-  return resolvePrice(parsed);
+  return withPriceCacheTimeout(() => resolvePrice(parsed));
 }

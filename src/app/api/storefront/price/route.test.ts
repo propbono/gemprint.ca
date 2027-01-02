@@ -1,5 +1,8 @@
 import { getActiveProductById, getPricing } from "@/lib/payload-data";
-import { resolveCombinationRetailPrice } from "@/lib/prices/quote";
+import {
+  createRequestPriceRowLoader,
+  resolveCombinationRetailPrice,
+} from "@/lib/prices/quote";
 import { resetStorefrontPriceRateLimit } from "@/lib/storefront-rate-limit";
 import type { Product } from "@/payload-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +14,7 @@ vi.mock("@/lib/payload-data", () => ({
 }));
 
 vi.mock("@/lib/prices/quote", () => ({
+  createRequestPriceRowLoader: vi.fn(),
   resolveCombinationRetailPrice: vi.fn(),
 }));
 
@@ -47,6 +51,7 @@ beforeEach(() => {
   resetStorefrontPriceRateLimit();
   vi.mocked(getActiveProductById).mockResolvedValue(product);
   vi.mocked(getPricing).mockResolvedValue(null);
+  vi.mocked(createRequestPriceRowLoader).mockReturnValue(async () => []);
   vi.mocked(resolveCombinationRetailPrice).mockResolvedValue({
     price: 16,
     source: "sina",
@@ -79,6 +84,23 @@ describe("storefront price route batch quoting", () => {
     expect(body.tiers.every((tier) => tier.price === 16)).toBe(true);
     // One quote-service call per quantity tier.
     expect(resolveCombinationRetailPrice).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares one request-scoped row loader across every quantity tier", async () => {
+    const getPriceRows = async () => [];
+    vi.mocked(createRequestPriceRowLoader).mockReturnValue(getPriceRows);
+    await POST(
+      request({
+        productId: 1,
+        variantId: "2",
+        optionIds: [4],
+        quantities: [250, 500],
+      })
+    );
+    expect(createRequestPriceRowLoader).toHaveBeenCalledTimes(1);
+    for (const call of vi.mocked(resolveCombinationRetailPrice).mock.calls) {
+      expect(call[0].deps?.getPriceRows).toBe(getPriceRows);
+    }
   });
 
   it("keeps the single-quantity response shape for backward compatibility", async () => {
@@ -156,7 +178,7 @@ describe("storefront price route write-through quote", () => {
 
     expect(resolveCombinationRetailPrice).toHaveBeenCalledWith(
       expect.objectContaining({
-        product: { id: 88, sinaLiteProductId: "2" },
+        product: expect.objectContaining({ id: 88, sinaLiteProductId: "2" }),
         markup: 2,
         priceRefreshDays: "3",
       })

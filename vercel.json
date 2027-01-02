@@ -11,10 +11,6 @@
     {
       "path": "/api/wave/status-sweep",
       "schedule": "0 13 * * *"
-    },
-    {
-      "path": "/api/prices/refresh",
-      "schedule": "0 7 * * *"
     }
   ]
 }

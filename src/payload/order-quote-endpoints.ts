@@ -1,7 +1,7 @@
-import type { Endpoint, Payload } from "payload";
 import { roundMoney } from "@/lib/money";
 import { completeSelection } from "@/lib/order-items";
 import { DEFAULT_MARKUP, resolveMarkup } from "@/lib/storefront";
+import type { Endpoint, Payload } from "payload";
 import { isAdminOrOperator } from "./access";
 
 /**
@@ -153,7 +153,11 @@ export const orderQuoteEndpoints: Endpoint[] = [
       const result = await resolveCombinationRetailPrice({
         product: {
           id: Number(product.id),
+          name: product.name ?? null,
           sinaLiteProductId: product.sinaLiteProductId,
+          optionGroups: (product.optionGroups ?? []) as Parameters<
+            typeof completeSelection
+          >[0]["optionGroups"],
         },
         optionIds: complete.fullOptionIds,
         markup,
