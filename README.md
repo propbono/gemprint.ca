@@ -1077,9 +1077,10 @@ admin/operator only for every operation.
   option-value filter** matches rows by selected option values (all constrained
   groups must match, values within a group are OR'd) and shows a preview of the
   before → after price and effective markup before applying. **Check price**
-  quotes any combination (one option per non-quantity group + quantity break)
-  through the existing operator endpoint `POST /api/orders/quote-item`, which
-  saves the row so it appears in the list. The view's writes use three
+  quotes any combination, including for an inactive product (one option per
+  non-quantity group + quantity break), through the existing operator endpoint
+  `POST /api/orders/quote-item`, which saves the row so it appears in the list.
+  The view's writes use three
   operator-only `product-prices` endpoints: `POST
   /api/product-prices/price-setup` (one row), `POST
   /api/product-prices/apply-price-setup` (bulk filter) and `POST

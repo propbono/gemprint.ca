@@ -1,3 +1,7 @@
+import type {
+  AdminPriceRowInput,
+  AdminViewProduct,
+} from "@/lib/prices/admin-price-view";
 import {
   fireEvent,
   render,
@@ -6,10 +10,6 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  AdminPriceRowInput,
-  AdminViewProduct,
-} from "@/lib/prices/admin-price-view";
 import { ProductPricesPanel } from "./ProductPricesPanel";
 
 const PRODUCT: AdminViewProduct = {

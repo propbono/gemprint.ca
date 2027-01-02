@@ -1,8 +1,8 @@
 "use client";
 
+import { markupFromPrice } from "@/lib/prices/markup";
 import { useField } from "@payloadcms/ui";
 import type { ReactNode } from "react";
-import { markupFromPrice } from "@/lib/prices/markup";
 
 /**
  * Admin inputs for a Product Price row's independent overrides:

@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo, useState } from "react";
 import {
   type OptionSelection,
   orderedOptionGroups,
@@ -21,6 +20,7 @@ import {
   upsertAdminPriceRows,
 } from "@/lib/prices/admin-price-view";
 import { resolveMarkup } from "@/lib/storefront";
+import { useMemo, useState } from "react";
 
 /**
  * Client panel for the per-product admin **Prices** view.

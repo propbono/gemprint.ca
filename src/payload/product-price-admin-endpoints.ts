@@ -1,4 +1,3 @@
-import type { Endpoint } from "payload";
 import {
   applyBulkPriceSetup,
   listProductPriceRows,
@@ -8,6 +7,7 @@ import {
   parseOptionValueFilter,
   parsePriceSetupChange,
 } from "@/lib/prices/admin-price-view";
+import type { Endpoint } from "payload";
 import { isAdminOrOperator } from "./access";
 
 /**
