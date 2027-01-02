@@ -460,6 +460,54 @@ describe("buildPriceGroups", () => {
     });
   });
 
+  it("strips a stale stored quantity option id from its option group", () => {
+    const editedProduct: AdminViewProduct = {
+      ...product,
+      optionGroups: product.optionGroups.map((group) =>
+        group.group === "qty"
+          ? {
+              ...group,
+              values: group.values.filter((value) => value.optionId !== 20),
+            }
+          : group
+      ),
+    };
+    const groups = buildPriceGroups({
+      product: editedProduct,
+      rows: [storedRows[0]],
+      productMarkup: editedProduct.markup,
+      defaultMarkup: 1.6,
+    });
+    expect(groups).toHaveLength(1);
+    const front = groups[0];
+    expect(front.key).toBe("10-30-40-50");
+    expect(front.optionIds).toEqual(frontIds);
+    expect(front.label).toBe(
+      "Size: 3.5 x 2 · Sides: Front only · Coating: AQ · Turnaround: Standard"
+    );
+    expect(front.rows.map((groupRow) => groupRow.quantityLabel)).toEqual([
+      "100",
+      "250",
+      "500",
+    ]);
+    expect(front.rows.find((groupRow) => groupRow.rowId === 11)).toMatchObject({
+      stored: true,
+      quantity: 100,
+      quantityOptionId: 20,
+      quoteOptionIds: frontIds,
+    });
+    const unquoted = front.rows.filter((groupRow) => !groupRow.stored);
+    expect(unquoted.map((groupRow) => groupRow.quantityOptionId)).toEqual([
+      21, 22,
+    ]);
+    expect(
+      unquoted.every(
+        (groupRow) =>
+          groupRow.quoteOptionIds.join("-") === frontIds.join("-")
+      )
+    ).toBe(true);
+  });
+
   it("keeps stored rows whose quantity is outside the current price breaks", () => {
     const limitedProduct: AdminViewProduct = {
       ...product,

@@ -419,6 +419,30 @@ function isQtyGroup(group: AdminOptionGroup): boolean {
   return group.group === "qty";
 }
 
+function productQtyOptionIds(product: AdminViewProduct): Set<number> {
+  return new Set(
+    product.optionGroups
+      .filter(isQtyGroup)
+      .flatMap((group) => group.values.map((value) => value.optionId))
+  );
+}
+
+function rowQtyOptionIds(
+  row: Pick<AdminPriceRowInput, "optionIds" | "optionLabels">,
+  currentQtyOptionIds: Set<number>
+): Set<number> {
+  const storedQtyIds = new Set(
+    row.optionLabels
+      .filter((label) => label.group === "qty")
+      .map((label) => label.optionId)
+  );
+  return new Set(
+    row.optionIds.filter(
+      (id) => currentQtyOptionIds.has(id) || storedQtyIds.has(id)
+    )
+  );
+}
+
 /** Order option ids by the product's group/value order, extra ids last. */
 function orderedOptionIds(ids: number[], groups: AdminOptionGroup[]): number[] {
   const wanted = new Set(ids);
@@ -445,11 +469,10 @@ function groupLabelFor(
   fallbackRow: AdminPriceRowInput | undefined
 ): string {
   const wanted = new Set(nonQtyIds);
-  const qtyIds = new Set(
-    product.optionGroups
-      .filter(isQtyGroup)
-      .flatMap((group) => group.values.map((value) => value.optionId))
-  );
+  const currentQtyIds = productQtyOptionIds(product);
+  const qtyIds = fallbackRow
+    ? rowQtyOptionIds(fallbackRow, currentQtyIds)
+    : currentQtyIds;
   const labels: string[] = [];
   const labelled = new Set<number>();
   const addLabel = (optionId: number, text: string) => {
@@ -574,7 +597,7 @@ export function buildPriceGroups(args: {
   };
   const qtyGroup = product.optionGroups.find(isQtyGroup) ?? null;
   const qtyValues = qtyGroup?.values ?? [];
-  const qtyOptionIds = new Set(qtyValues.map((value) => value.optionId));
+  const qtyOptionIds = productQtyOptionIds(product);
   const qtyValueById = new Map(
     qtyValues.map((value) => [value.optionId, value.value])
   );
@@ -586,8 +609,9 @@ export function buildPriceGroups(args: {
   const rowsByFullKey = new Map<string, AdminPriceRowInput>();
   for (const row of rows) {
     rowsByFullKey.set(optionIdsKey(row.optionIds), row);
+    const rowQtyIds = rowQtyOptionIds(row, qtyOptionIds);
     const nonQtyIds = orderedOptionIds(
-      row.optionIds.filter((id) => !qtyOptionIds.has(id)),
+      row.optionIds.filter((id) => !rowQtyIds.has(id)),
       nonQtyGroups
     );
     const groupKey = optionIdsKey(nonQtyIds);
@@ -601,8 +625,9 @@ export function buildPriceGroups(args: {
 
   for (const [groupKey, groupStoredRows] of rowsByGroup) {
     const firstRow = groupStoredRows[0];
+    const firstRowQtyIds = rowQtyOptionIds(firstRow, qtyOptionIds);
     const nonQtyIds = orderedOptionIds(
-      firstRow.optionIds.filter((id) => !qtyOptionIds.has(id)),
+      firstRow.optionIds.filter((id) => !firstRowQtyIds.has(id)),
       nonQtyGroups
     );
     const label = groupLabelFor(product, nonQtyIds, firstRow);
@@ -633,10 +658,11 @@ export function buildPriceGroups(args: {
     // price-break list visible instead of silently dropping them.
     for (const storedRow of groupStoredRows) {
       if (matchedStoredIds.has(String(storedRow.id))) continue;
+      const storedRowQtyIds = rowQtyOptionIds(storedRow, qtyOptionIds);
       const qtyOptId =
-        storedRow.optionIds.find((id) => qtyOptionIds.has(id)) ?? null;
+        storedRow.optionIds.find((id) => storedRowQtyIds.has(id)) ?? null;
       const qtyLabel =
-        storedQtyLabel(storedRow, qtyOptionIds) ??
+        storedQtyLabel(storedRow, storedRowQtyIds) ??
         (qtyOptId != null ? qtyValueById.get(qtyOptId) : null) ??
         storedRow.displayLabel ??
         storedRow.key;
