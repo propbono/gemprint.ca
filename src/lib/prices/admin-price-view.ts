@@ -445,20 +445,30 @@ function groupLabelFor(
   fallbackRow: AdminPriceRowInput | undefined
 ): string {
   const wanted = new Set(nonQtyIds);
-  const labels: string[] = [];
-  for (const group of product.optionGroups) {
-    if (isQtyGroup(group)) continue;
-    const match = group.values.find((value) => wanted.has(value.optionId));
-    if (!match) continue;
-    labels.push(`${group.label ?? group.group}: ${match.value}`);
-  }
-  if (labels.length > 0) return labels.join(" · ");
-
   const qtyIds = new Set(
     product.optionGroups
       .filter(isQtyGroup)
       .flatMap((group) => group.values.map((value) => value.optionId))
   );
+  const labels: string[] = [];
+  const labelled = new Set<number>();
+  const addLabel = (optionId: number, text: string) => {
+    if (!wanted.has(optionId) || labelled.has(optionId)) return;
+    labelled.add(optionId);
+    labels.push(text);
+  };
+  for (const group of product.optionGroups) {
+    if (isQtyGroup(group)) continue;
+    for (const value of group.values) {
+      addLabel(value.optionId, `${group.label ?? group.group}: ${value.value}`);
+    }
+  }
+  for (const label of fallbackRow?.optionLabels ?? []) {
+    if (label.group === "qty" || qtyIds.has(label.optionId)) continue;
+    addLabel(label.optionId, `${label.label}: ${label.value}`);
+  }
+  if (labels.length > 0) return labels.join(" · ");
+
   const storedLabels = (fallbackRow?.optionLabels ?? []).filter(
     (label) => label.group !== "qty" && !qtyIds.has(label.optionId)
   );

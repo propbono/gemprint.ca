@@ -140,11 +140,7 @@ function changeMatchesRow(
       row.markupOverride === change.markup
     );
   }
-  return (
-    row.markupOverride == null &&
-    row.priceOverride != null &&
-    row.priceOverride === change.price
-  );
+  return row.priceOverride != null && row.priceOverride === change.price;
 }
 
 function markupLabelFor(
@@ -251,13 +247,13 @@ function PriceGroupRowView({
       setLastEdit(null);
       return;
     }
+    setLastEdit("markup");
     const markup = Number(raw);
     if (!Number.isFinite(markup) || markup < 1) return;
     if (base != null) {
       const price = priceFromMarkup(base, markup);
       setPriceDraft(price != null ? String(price) : "");
     }
-    setLastEdit("markup");
   };
 
   const handlePriceChange = (raw: string) => {
@@ -268,13 +264,13 @@ function PriceGroupRowView({
       setLastEdit(null);
       return;
     }
+    setLastEdit("price");
     const price = Number(raw);
     if (!Number.isFinite(price) || price < 0) return;
     if (base != null) {
       const markup = markupFromPrice(base, price);
       setMarkupDraft(markup != null ? String(markup) : "");
     }
-    setLastEdit("price");
   };
 
   const handleApply = async () => {

@@ -397,6 +397,27 @@ describe("buildPriceGroups", () => {
     });
   });
 
+  it("keeps stored option labels for options no longer matching the product config", () => {
+    const editedProduct: AdminViewProduct = {
+      ...product,
+      optionGroups: product.optionGroups.map((group) =>
+        group.group === "sides"
+          ? { ...group, values: [{ optionId: 31, value: "Both sides" }] }
+          : group
+      ),
+    };
+    const groups = buildPriceGroups({
+      product: editedProduct,
+      rows: storedRows,
+      productMarkup: editedProduct.markup,
+      defaultMarkup: 1.6,
+    });
+    const front = groups.find((group) => group.optionIds.includes(30));
+    expect(front?.label).toBe(
+      "Size: 3.5 x 2 · Coating: AQ · Turnaround: Standard · Sides: Front only"
+    );
+  });
+
   it("lists every product quantity tier, marking never-quoted tiers as unquoted", () => {
     const groups = buildPriceGroups({
       product,

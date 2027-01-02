@@ -623,6 +623,52 @@ describe("ProductPricesPanel grouped Prices view", () => {
     });
   });
 
+  it("treats a row with both overrides as clean under its effective manual price", () => {
+    const rows = makeRows();
+    rows[0] = {
+      ...rows[0],
+      basePrice: 20,
+      markupOverride: 2,
+      priceOverride: 50,
+    };
+    renderPanel(rows);
+
+    const row = rowById("stored:11");
+    expect(within(row).getByText("Manual price")).toBeInTheDocument();
+    expect(within(row).queryByText("(unsaved)")).not.toBeInTheDocument();
+    expect(within(row).queryByText("unsaved")).not.toBeInTheDocument();
+    expect(within(row).getByLabelText("New markup for 100")).toHaveValue(2);
+    expect(within(row).getByLabelText("New price for 100")).toHaveValue(50);
+  });
+
+  it("surfaces validation errors for invalid drafts instead of saving the other field", async () => {
+    const fetchMock = mockFetch(() => {
+      throw new Error("unexpected fetch");
+    });
+    renderPanel();
+
+    const manualRow = rowById("stored:13");
+    fireEvent.change(within(manualRow).getByLabelText("New markup for 500"), {
+      target: { value: "0" },
+    });
+    expect(within(manualRow).getByText("unsaved")).toBeInTheDocument();
+    fireEvent.click(within(manualRow).getByRole("button", { name: "Apply" }));
+    expect(await within(manualRow).findByRole("alert")).toHaveTextContent(
+      "markup must be a number of at least 1"
+    );
+
+    const markupRow = rowById("stored:12");
+    fireEvent.change(within(markupRow).getByLabelText("New price for 250"), {
+      target: { value: "-5" },
+    });
+    expect(within(markupRow).getByText("unsaved")).toBeInTheDocument();
+    fireEvent.click(within(markupRow).getByRole("button", { name: "Apply" }));
+    expect(await within(markupRow).findByRole("alert")).toHaveTextContent(
+      "price must be a number of at least 0"
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("collapses and expands groups independently", () => {
     render(
       <ProductPricesPanel
