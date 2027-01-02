@@ -1,3 +1,7 @@
+import type {
+  AdminPriceRowInput,
+  AdminViewProduct,
+} from "@/lib/prices/admin-price-view";
 import {
   fireEvent,
   render,
@@ -6,10 +10,6 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  AdminPriceRowInput,
-  AdminViewProduct,
-} from "@/lib/prices/admin-price-view";
 import { ProductPricesPanel } from "./ProductPricesPanel";
 
 const PRODUCT: AdminViewProduct = {
@@ -534,9 +534,9 @@ describe("ProductPricesPanel grouped Prices view", () => {
     await waitFor(() => {
       const updated = rowById("stored:11");
       expect(within(updated).getByText("$20.00")).toBeInTheDocument();
-      expect(
-        within(updated).getByLabelText("New markup for 100")
-      ).toHaveValue(3);
+      expect(within(updated).getByLabelText("New markup for 100")).toHaveValue(
+        3
+      );
       expect(within(updated).getByLabelText("New price for 100")).toHaveValue(
         60
       );
@@ -554,9 +554,9 @@ describe("ProductPricesPanel grouped Prices view", () => {
     );
     await waitFor(() => {
       const updated = rowById("stored:12");
-      expect(
-        within(updated).getByLabelText("New markup for 250")
-      ).toHaveValue(3);
+      expect(within(updated).getByLabelText("New markup for 250")).toHaveValue(
+        3
+      );
       expect(within(updated).getByLabelText("New price for 250")).toHaveValue(
         85
       );
@@ -567,18 +567,18 @@ describe("ProductPricesPanel grouped Prices view", () => {
     fireEvent.change(within(priceRow).getByLabelText("New price for 500"), {
       target: { value: "100" },
     });
-    expect(
-      within(priceRow).getByLabelText("New markup for 500")
-    ).toHaveValue(2.2321);
+    expect(within(priceRow).getByLabelText("New markup for 500")).toHaveValue(
+      2.2321
+    );
     fireEvent.click(
       within(priceRow).getByRole("button", { name: "Sync from SinaLite" })
     );
     await waitFor(() => {
       const updated = rowById("stored:13");
       expect(within(updated).getByText("$46.20")).toBeInTheDocument();
-      expect(
-        within(updated).getByLabelText("New markup for 500")
-      ).toHaveValue(2.1645);
+      expect(within(updated).getByLabelText("New markup for 500")).toHaveValue(
+        2.1645
+      );
       expect(within(updated).getByLabelText("New price for 500")).toHaveValue(
         100
       );

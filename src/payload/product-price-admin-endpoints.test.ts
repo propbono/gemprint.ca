@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   listProductPriceRows,
   setRowPriceSetup,
 } from "@/lib/prices/admin-price-actions";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { productPriceAdminEndpoints } from "./product-price-admin-endpoints";
 
 vi.mock("@/lib/prices/admin-price-actions", () => ({

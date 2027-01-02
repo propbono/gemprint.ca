@@ -1049,9 +1049,11 @@ admin/operator only for every operation.
 - **Product Prices collection:** the standalone admin list is **hidden from the
   admin nav** (`admin.hidden: true`) now that operators edit prices inside each
   product; the collection itself remains — fields, hooks, cache invalidation,
-  access rules, the unique `(product, key)` index, REST endpoints and search
-  configuration are unchanged, and the data is still edited/read through the
-  collection. Its row fields still render as before (`displayLabel`,
+  access rules, the unique `(product, key)` index, the collection's existing
+  REST endpoints and search configuration are unchanged (the Prices view adds
+  the operator-only `price-setup` / `product-rows` endpoints below), and the
+  data is still edited/read through the collection. Its row fields still render
+  as before (`displayLabel`,
   plain-text `optionIds`/`optionLabels`, independent `markupOverride` /
   `priceOverride` inputs with equivalent-value previews, `manuallyEdited`
   derived from `priceOverride != null`, and a per-row **Sync from SinaLite**
