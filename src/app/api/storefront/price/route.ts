@@ -164,8 +164,9 @@ async function resolvePrice(input: Exclude<ParsedRequest, { ok: false }>) {
   const getPriceRows = createRequestPriceRowLoader();
 
   // Every tier goes through the shared write-through quote service: a stored
-  // `product-prices` row (with `priceOverride` winning) is served from
-  // Payload, otherwise SinaLite is quoted once and the row is stored.
+  // `product-prices` row (`priceOverride` wins, else the row's `markupOverride`
+  // over the product markup) is served from Payload, otherwise SinaLite is
+  // quoted once and the row is stored.
   const tiers = await Promise.all(
     quantities.map(async (quantity, index) => {
       const price = await resolveQuotedPriceForCombination({

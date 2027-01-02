@@ -147,8 +147,8 @@ export function MarkupOverrideField({ path, field }: OverrideFieldProps) {
       />
       {preview != null ? (
         <div style={previewStyle}>
-          Effective price preview: ${preview.toFixed(2)} (a Price Override
-          still wins)
+          Effective price preview: ${preview.toFixed(2)} (a Price Override still
+          wins)
         </div>
       ) : null}
     </FieldShell>

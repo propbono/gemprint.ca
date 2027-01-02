@@ -537,9 +537,9 @@ dependencies and ships no client JS:
 - **Recent orders**: the latest 8 with order link, client, channel, job
   **Status**, payment status, total and relative created time.
 - **Ops & catalogue health**: on-demand price self-heal cadence and last
-  manual refresh run, stale price rows still eligible for self-heal (manual
-  price overrides are excluded), pending uploads, active products and last Wave
-  status sync.
+  manual refresh run, stale price rows still eligible for self-heal (rows with
+  a manual `priceOverride` are excluded), pending uploads, active products and
+  last Wave status sync.
 - **Quick actions** and **Collections & settings**: the launcher is generated
   from the running `payload.config.collections` / `globals`, so every operator
   collection and settings global (Orders, Products, Product Categories, Product
@@ -1004,11 +1004,13 @@ admin/operator only for every operation.
   served from the cache (`source: "cache"`): `round(basePrice × markup)` where
   the row's `markupOverride` wins over the product markup
   (`resolveMarkup(product.markup, defaultMarkup)`).
-- A non-overridden row older than `priceRefreshDays` self-heals on use: it is
-  re-quoted once through `POST /price/{id}/6` (single-flight in-process) and
-  only `basePrice`/`fetchedAt` (plus labels/product name when resolved) are
-  updated — never `priceOverride`/`markupOverride`/`manuallyEdited`. On
-  failure/null the stored price is used as-is.
+- A row without a manual `priceOverride` older than `priceRefreshDays`
+  self-heals on use: it is re-quoted once through `POST /price/{id}/6`
+  (single-flight in-process) and only `basePrice`/`fetchedAt` (plus
+  labels/product name when resolved) are updated — never
+  `priceOverride`/`markupOverride`/`manuallyEdited`. Rows with a manual
+  `priceOverride` never self-heal. On failure/null the stored price is used
+  as-is.
 - No stored row → one live `POST /price/{id}/6` quote (`source: "sina"`), and a
   new sparse row is inserted (`basePrice`, `optionIds`, `key`, `fetchedAt`,
   `optionLabels`, `displayLabel`, `productName`). A `(product, key)` unique
@@ -1029,9 +1031,11 @@ admin/operator only for every operation.
   can never cache pre-commit rows under the new version. The
   cache is configured with `KV_REST_API_URL` / `KV_REST_API_TOKEN`; when either
   is unset (or on any network/HTTP error) it degrades to a cache miss and the
-  DB is read normally. The database stays authoritative: checkout re-quotes
-  pass `useSharedCache: false`, and admin paths pass an explicit Payload client
-  — both read `product-prices` directly.
+  DB is read normally. Cache work shares one short per-request time budget
+  (`PRICE_CACHE_TIMEOUT_MS`, 1.5s), after which remaining cache commands are
+  skipped so a slow cache cannot stall a quote. The database stays
+  authoritative: checkout re-quotes pass `useSharedCache: false`, and admin
+  paths pass an explicit Payload client — both read `product-prices` directly.
 - **Human-readable labels:** on insert, stale self-heal, manual sync and
   admin save, option ids are resolved through the product's `optionGroups` into
   `optionLabels` JSON and the `displayLabel` string (falling back to the raw
@@ -1067,9 +1071,11 @@ budget-bounded phases if invoked manually (stale stored rows via
 — see `src/lib/prices/refresh.ts`). With the cron gone:
 
 - Stale rows keep **self-healing on use** through the existing quote path
-  (`isStaleRow` in `quote.ts`): a non-overridden row older than the cadence
-  (`pricing.priceRefreshDays`, default 1 day) is re-priced only when someone
-  requests it. Operator overrides never expire.
+  (`isStaleRow` in `quote.ts`): a row without a manual `priceOverride` older
+  than the cadence (`pricing.priceRefreshDays`, default 1 day) is re-priced
+  only when someone requests it (a row with a `markupOverride` still refreshes
+  its wholesale `basePrice`, preserving both overrides). Rows with a manual
+  `priceOverride` never expire or self-heal.
 - `products.basePrice` ("from $X") is no longer refreshed nightly; it stays at
   its seeded or operator-edited value (editable in admin), and the catalogue
   "From $X" price is `basePrice × markup` (`productFromPrice`).

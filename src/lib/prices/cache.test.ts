@@ -195,7 +195,11 @@ describe("Upstash shared price rows cache", () => {
 
     const lookup = await withPriceCacheTimeout(async () => {
       const result = await sharedPriceRowsCache.lookup(7);
-      await sharedPriceRowsCache.store(7, result.version ?? "0", []);
+      await sharedPriceRowsCache.store(
+        7,
+        result.hit ? "0" : (result.version ?? "0"),
+        []
+      );
       return result;
     }, 25);
 

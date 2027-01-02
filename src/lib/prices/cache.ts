@@ -48,9 +48,7 @@ export function withPriceCacheTimeout<T>(
 }
 
 function currentBudget(): CacheBudget {
-  return (
-    cacheBudgetStore.getStore() ?? { remainingMs: PRICE_CACHE_TIMEOUT_MS }
-  );
+  return cacheBudgetStore.getStore() ?? { remainingMs: PRICE_CACHE_TIMEOUT_MS };
 }
 
 export type PriceRowsCacheLookup =

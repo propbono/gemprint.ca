@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { StoredPriceRow } from "./storefront-prices";
 import {
   canonicalOptionIds,
   effectiveRowMarkup,
@@ -88,11 +89,14 @@ describe("rowRetailPrice", () => {
 
   it("treats any finite priceOverride as a manual override", () => {
     expect(hasManualPriceOverride({ priceOverride: 25 })).toBe(true);
-    expect(
-      hasManualPriceOverride({ priceOverride: 25, markupOverride: 2.5 })
-    ).toBe(true);
+    const withBoth: StoredPriceRow = {
+      priceOverride: 25,
+      markupOverride: 2.5,
+    };
+    expect(hasManualPriceOverride(withBoth)).toBe(true);
     expect(hasManualPriceOverride({ priceOverride: null })).toBe(false);
-    expect(hasManualPriceOverride({ markupOverride: 2.5 })).toBe(false);
+    const markupOnly: StoredPriceRow = { markupOverride: 2.5 };
+    expect(hasManualPriceOverride(markupOnly)).toBe(false);
   });
 });
 

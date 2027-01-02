@@ -88,7 +88,7 @@ async function populateDerivedPriceRowLabels(args: {
     merged.displayLabel.trim() !== "";
   const hasProductName =
     typeof merged.productName === "string" && merged.productName.trim() !== "";
-  const missingLabels = !hasLabels || !hasProductName;
+  const missingLabels = !(hasLabels && hasProductName);
   const combinationChanged =
     originalDoc != null &&
     (productId !== originalProductId || key !== originalKey);
@@ -324,8 +324,7 @@ export const ProductPrices: CollectionConfig = {
       min: 1,
       admin: {
         components: {
-          Field:
-            "@/components/admin/price-override-fields#MarkupOverrideField",
+          Field: "@/components/admin/price-override-fields#MarkupOverrideField",
         },
         description:
           "Per-combination markup. Leave empty to use the product's markup (or the pricing global's defaultMarkup); set a value to override the markup for this option combination only. It never writes or clears Price Override, which still wins when set.",

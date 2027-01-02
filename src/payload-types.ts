@@ -404,11 +404,11 @@ export interface ProductPrice {
    */
   basePrice: number;
   /**
-   * Per-combination markup. Leave empty to use the product's markup (or the pricing global's defaultMarkup); set a value to override the markup for this option combination only. A final retail Price Override still wins.
+   * Per-combination markup. Leave empty to use the product's markup (or the pricing global's defaultMarkup); set a value to override the markup for this option combination only. It never writes or clears Price Override, which still wins when set.
    */
   markupOverride?: number | null;
   /**
-   * Leave empty to use basePrice × the applicable markup (row, product or global); set a final retail price to override — stale self-heal and manual sync never overwrite it.
+   * Leave empty to use basePrice × the applicable markup (row, product or global); set a final retail price to override — independent of Markup Override, and stale self-heal and manual sync never overwrite it.
    */
   priceOverride?: number | null;
   /**

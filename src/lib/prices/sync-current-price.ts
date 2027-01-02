@@ -48,17 +48,17 @@ export type SyncCurrentPriceResult =
     }
   | { ok: false; status: number; message: string };
 
-/**
- * Re-quote one stored price row's combination from SinaLite and write the
- * fresh wholesale `basePrice` + labels back to the row. Operator `priceOverride`
- * and `markupOverride` are never touched.
- */
-export async function syncProductPriceRow(args: {
+type SyncContext = {
+  row: PriceRowDoc;
+  product: ProductDoc;
+  sku: string;
+  optionIds: number[];
+};
+
+async function loadSyncContext(args: {
   payload: Payload;
   rowId: number;
-  fetchPrice?: typeof fetchSinaLitePrice;
-  now?: Date;
-}): Promise<SyncCurrentPriceResult> {
+}): Promise<SyncContext | { ok: false; status: number; message: string }> {
   const row = (await args.payload
     .findByID({
       collection: "product-prices",
@@ -105,6 +105,36 @@ export async function syncProductPriceRow(args: {
       message: "This price row has no option ids to quote",
     };
   }
+  return { row, product, sku, optionIds };
+}
+
+function nullablePositive(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : null;
+}
+
+function nullableFinite(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Re-quote one stored price row's combination from SinaLite and write the
+ * fresh wholesale `basePrice` + labels back to the row. Operator `priceOverride`
+ * and `markupOverride` are never touched.
+ */
+export async function syncProductPriceRow(args: {
+  payload: Payload;
+  rowId: number;
+  fetchPrice?: typeof fetchSinaLitePrice;
+  now?: Date;
+}): Promise<SyncCurrentPriceResult> {
+  const context = await loadSyncContext({
+    payload: args.payload,
+    rowId: args.rowId,
+  });
+  if (!("row" in context)) return context;
+  const { row, product, sku, optionIds } = context;
 
   const fetchPrice = args.fetchPrice ?? fetchSinaLitePrice;
   const livePrice = await fetchPrice(sku, optionIds);
@@ -145,16 +175,6 @@ export async function syncProductPriceRow(args: {
     overrideAccess: true,
   });
 
-  const markupOverride =
-    typeof row.markupOverride === "number" &&
-    Number.isFinite(row.markupOverride) &&
-    row.markupOverride > 0
-      ? row.markupOverride
-      : null;
-  const priceOverride =
-    typeof row.priceOverride === "number" && Number.isFinite(row.priceOverride)
-      ? row.priceOverride
-      : null;
   return {
     ok: true,
     basePrice,
@@ -162,7 +182,7 @@ export async function syncProductPriceRow(args: {
     optionLabels: labels.optionLabels,
     displayLabel: labels.displayLabel,
     productName: labels.productName,
-    priceOverride,
-    markupOverride,
+    priceOverride: nullableFinite(row.priceOverride),
+    markupOverride: nullablePositive(row.markupOverride),
   };
 }
