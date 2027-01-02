@@ -488,9 +488,11 @@ async function resolveMiss(
  * - A stored row with an operator `priceOverride` wins as-is (`source:
  *   "override"`).
  * - A stored row without an override is served from the cache (`source:
- *   "cache"`); when it is older than `priceRefreshDays`, it self-heals through
- *   a single-flight live SinaLite quote and only `basePrice`/`fetchedAt` are
- *   updated (the override is never touched).
+ *   "cache"`) using the row's `markupOverride` ahead of the product markup;
+ *   when it is older than `priceRefreshDays`, it self-heals through a
+ *   single-flight live SinaLite quote and only `basePrice`/`fetchedAt` (plus
+ *   labels/product name when resolved) are updated (the overrides are never
+ *   touched).
  * - No row → one live SinaLite quote (`source: "sina"`), inserted as a new
  *   sparse row (a `(product, key)` race is resolved by re-reading/updating).
  * - An unpriceable combination returns `{ price: null, source: null }`.

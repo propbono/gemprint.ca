@@ -3,7 +3,8 @@
  * re-runs the same write-through quote service as `/api/storefront/price` for
  * every line, using only the product id + variant SKU + chosen option ids +
  * quantity. Prices come from the sparse `product-prices` cache (with
- * `priceOverride` winning over `basePrice × markup`), quoting SinaLite once and
+ * `priceOverride` winning over `basePrice × markup`, where a row's
+ * `markupOverride` wins over the product markup), quoting SinaLite once and
  * storing the row when a combination has not been cached yet.
  */
 

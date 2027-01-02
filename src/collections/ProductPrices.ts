@@ -1,4 +1,4 @@
-import type { CollectionConfig } from "payload";
+import type { CollectionConfig, Payload } from "payload";
 import { bumpPriceRowsVersionAfterCommit } from "../lib/prices/post-commit";
 import {
   type OptionGroupLike,
@@ -66,6 +66,63 @@ function priceFields(value: unknown): PriceRowPriceFields {
   return value && typeof value === "object"
     ? (value as PriceRowPriceFields)
     : {};
+}
+
+async function populateDerivedPriceRowLabels(args: {
+  next: Record<string, unknown>;
+  merged: Record<string, unknown>;
+  original: Record<string, unknown>;
+  originalDoc: Record<string, unknown> | undefined;
+  key: string | null;
+  optionIds: number[];
+  payload: Payload | undefined;
+}): Promise<void> {
+  const { next, merged, original, originalDoc, key, optionIds, payload } = args;
+  const productId = priceRowProductId(merged);
+  const originalProductId = priceRowProductId(originalDoc);
+  const originalKey = typeof original.key === "string" ? original.key : null;
+  const hasLabels =
+    Array.isArray(merged.optionLabels) &&
+    typeof merged.displayLabel === "string" &&
+    merged.displayLabel.trim() !== "";
+  const hasProductName =
+    typeof merged.productName === "string" && merged.productName.trim() !== "";
+  const needsDerived =
+    productId != null &&
+    (!originalDoc ||
+      productId !== originalProductId ||
+      key !== originalKey ||
+      !hasLabels ||
+      !hasProductName);
+  if (!(needsDerived && payload)) return;
+  try {
+    const product = await payload.findByID({
+      collection: "products",
+      id: productId,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    });
+    if (!product) return;
+    const derived = derivePriceRowLabels(
+      {
+        name: (product as { name?: string | null }).name ?? null,
+        optionGroups:
+          ((product as { optionGroups?: unknown }).optionGroups as
+            | OptionGroupLike[]
+            | null) ?? null,
+      },
+      optionIds,
+      key
+    );
+    next.optionLabels = derived.optionLabels;
+    next.displayLabel = derived.displayLabel;
+    if (derived.productName != null) {
+      next.productName = derived.productName;
+    }
+  } catch {
+    // Keep supplied/legacy values if the product lookup fails.
+  }
 }
 
 function shouldRevalidatePriceChange({
@@ -155,7 +212,6 @@ export const ProductPrices: CollectionConfig = {
         const original = (originalDoc ?? {}) as Record<string, unknown>;
         const incoming = (data ?? {}) as Record<string, unknown>;
         const merged = { ...original, ...incoming };
-        const priceOverride = merged.priceOverride;
         const key = typeof merged.key === "string" ? merged.key : null;
         const optionIds = rowOptionIds({
           optionIds: merged.optionIds,
@@ -163,7 +219,7 @@ export const ProductPrices: CollectionConfig = {
         });
         const next: Record<string, unknown> = {
           ...incoming,
-          manuallyEdited: priceOverride != null,
+          manuallyEdited: merged.priceOverride != null,
           ...(optionIds.length > 0 ? { optionIds } : {}),
         };
 
@@ -171,55 +227,15 @@ export const ProductPrices: CollectionConfig = {
         // fields populated for legacy rows, manual creates and relation/key
         // edits. Quote writes already supply labels/name, so they skip this
         // extra product lookup.
-        const productId = priceRowProductId(merged);
-        const originalProductId = priceRowProductId(originalDoc);
-        const originalKey =
-          typeof original.key === "string" ? original.key : null;
-        const hasLabels =
-          Array.isArray(merged.optionLabels) &&
-          typeof merged.displayLabel === "string" &&
-          merged.displayLabel.trim() !== "";
-        const hasProductName =
-          typeof merged.productName === "string" &&
-          merged.productName.trim() !== "";
-        const needsDerived =
-          productId != null &&
-          (!originalDoc ||
-            productId !== originalProductId ||
-            key !== originalKey ||
-            !hasLabels ||
-            !hasProductName);
-        if (needsDerived && req?.payload) {
-          try {
-            const product = await req.payload.findByID({
-              collection: "products",
-              id: productId,
-              depth: 0,
-              overrideAccess: true,
-              disableErrors: true,
-            });
-            if (product) {
-              const derived = derivePriceRowLabels(
-                {
-                  name: (product as { name?: string | null }).name ?? null,
-                  optionGroups:
-                    ((product as { optionGroups?: unknown }).optionGroups as
-                      | OptionGroupLike[]
-                      | null) ?? null,
-                },
-                optionIds,
-                key
-              );
-              next.optionLabels = derived.optionLabels;
-              next.displayLabel = derived.displayLabel;
-              if (derived.productName != null) {
-                next.productName = derived.productName;
-              }
-            }
-          } catch {
-            // Keep supplied/legacy values if the product lookup fails.
-          }
-        }
+        await populateDerivedPriceRowLabels({
+          next,
+          merged,
+          original,
+          originalDoc: originalDoc as Record<string, unknown> | undefined,
+          key,
+          optionIds,
+          payload: req?.payload,
+        });
 
         return next;
       },
@@ -312,7 +328,7 @@ export const ProductPrices: CollectionConfig = {
       min: 0,
       admin: {
         description:
-          "Leave empty to use basePrice × markup; set a final retail price to override, refresh never overwrites it.",
+          "Leave empty to use basePrice × the applicable markup (row, product or global); set a final retail price to override — stale self-heal and manual sync never overwrite it.",
       },
     },
     {

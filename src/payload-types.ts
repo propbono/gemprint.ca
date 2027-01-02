@@ -408,7 +408,7 @@ export interface ProductPrice {
    */
   markupOverride?: number | null;
   /**
-   * Leave empty to use basePrice × markup; set a final retail price to override, refresh never overwrites it.
+   * Leave empty to use basePrice × the applicable markup (row, product or global); set a final retail price to override — stale self-heal and manual sync never overwrite it.
    */
   priceOverride?: number | null;
   /**

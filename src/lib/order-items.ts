@@ -462,7 +462,8 @@ export function completeSelection(
  * Server-authoritative price for one order line:
  * - validates the combination (quantity break + one option per group),
  * - looks up the stored `product-prices` row by its option-id set,
- * - `priceOverride` wins, otherwise `basePrice × markup`,
+ * - `priceOverride` wins, otherwise `basePrice × markup` (with the row's
+ *   `markupOverride` ahead of the product markup),
  * - derives `lineTotal` (retail for the combination), `unitPrice`
  *   (`lineTotal / quantity`) and the flat `designFee`.
  *

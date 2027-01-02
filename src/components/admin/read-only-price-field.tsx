@@ -104,30 +104,27 @@ export function formatOptionIdsValue(value: unknown): string {
   return "";
 }
 
+function trimmedString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function formatOptionLabelEntry(entry: unknown): string | null {
+  if (!entry || typeof entry !== "object") return null;
+  const record = entry as Record<string, unknown>;
+  const label = trimmedString(record.label) || trimmedString(record.group);
+  const optionValue = trimmedString(record.value);
+  if (optionValue === "") return null;
+  return label === "" ? optionValue : `${label}: ${optionValue}`;
+}
+
 export function formatOptionLabelEntries(value: unknown): string[] {
   if (!Array.isArray(value)) {
     if (typeof value === "string" && value.trim() !== "") return [value];
     return [];
   }
-  const lines: string[] = [];
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") continue;
-    const record = entry as Record<string, unknown>;
-    const label =
-      typeof record.label === "string" && record.label.trim() !== ""
-        ? record.label.trim()
-        : typeof record.group === "string"
-          ? record.group
-          : "";
-    const optionValue =
-      typeof record.value === "string" ? record.value.trim() : "";
-    if (label !== "" && optionValue !== "") {
-      lines.push(`${label}: ${optionValue}`);
-    } else if (optionValue !== "") {
-      lines.push(optionValue);
-    }
-  }
-  return lines;
+  return value
+    .map(formatOptionLabelEntry)
+    .filter((line): line is string => line !== null);
 }
 
 export function OptionIdsField({ path, field }: ReadOnlyFieldProps) {

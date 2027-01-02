@@ -410,9 +410,9 @@ a category/product list with exactly one entry, any option group with a single
 value, and a quantity step list with a single break are filled in; multi-value
 steps are left for the operator and saved existing picks are kept when still
 valid. Existing rows loaded with saved values keep those values. The live price line
-looks up the cached row by option-id set via `storefront-prices.ts`
-(`priceOverride` wins, otherwise `basePrice × markup`) and shows line total,
-unit price and design fee; when a combination has no cached row it shows a
+looks up the cached row by option-id set via `storefront-prices.ts` (same
+retail rules as **Price catalogue**) and shows line total, unit price and
+design fee; when a combination has no cached row it shows a
 **Quote price** button that calls the operator-only
 `POST /api/orders/quote-item` (see "Price catalogue"), which runs the shared
 write-through quote service and returns the price. Stored rows keep the
@@ -818,8 +818,9 @@ deleted.
   "From $X" prices on product, category, home and mega-menu surfaces. The
   endpoint validates the combination and returns the retail price:
   `priceOverride` if set (already a final retail unit price, never multiplied
-  by markup), otherwise `round(basePrice × markup)` where `markup` is the
-  product's per-product override or the `pricing` global's `defaultMarkup`.
+  by markup), otherwise `round(basePrice × markup)` where the row's
+  `markupOverride` wins over the product's per-product override or the
+  `pricing` global's `defaultMarkup`.
   "From $X" is `basePrice × markup` (never the sparse stored rows) —
   `products.basePrice` stays at its seeded/operator-edited wholesale value
   (editable in admin; there is no scheduled min scan anymore); a category's
