@@ -1046,11 +1046,17 @@ for every operation.
   `displayLabel`; `optionIds` and `optionLabels` render as plain text instead of
   the lazily-loaded JSON editor; the list search covers display label, key and
   `productName` (so searching "business cards" finds that product's rows);
-  `markupOverride` is editable per combination. Each row has a **Sync from
-  SinaLite** action (`POST /api/product-prices/sync-current`, operator-only)
-  that re-quotes the row's combination on demand and updates its wholesale
-  `basePrice`/labels/product name while preserving `markupOverride` and
-  `priceOverride`.
+  `markupOverride` is editable per combination; editing it recalculates
+  `priceOverride = round(basePrice × markup)` and editing `priceOverride`
+  recalculates `markupOverride = price ÷ basePrice` (the admin fields are
+  live-linked and the beforeChange hook keeps API writes consistent). Each row
+  has a **Sync from SinaLite** action (`POST /api/product-prices/sync-current`,
+  operator-only) that re-quotes the row's combination on demand and updates its
+  wholesale `basePrice`/labels/product name; when a row has a `markupOverride`
+  the fresh wholesale price recalculates the retail price from that markup
+  (legacy manual `priceOverride` rows without markup are preserved). Product
+  Price list cells fall back to the stored `productName` snapshot instead of
+  showing `<no product>`.
 
 **No scheduled price sync (stale rows self-heal on use):** the nightly
 `/api/prices/refresh` cron was removed from `vercel.json`. The endpoint stays in

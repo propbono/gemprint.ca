@@ -109,6 +109,38 @@ export function rowMatchesOptionIds(
   return optionIdsKey(rowOptionIds(row)) === target;
 }
 
+/** The row's own positive markupOverride, or null when unset/invalid. */
+export function rowMarkupOverride(
+  row: Pick<StoredPriceRow, "markupOverride">
+): number | null {
+  const override = row.markupOverride;
+  return override != null && Number.isFinite(override) && override > 0
+    ? override
+    : null;
+}
+
+/** True when the row carries its own per-combination markup. */
+export function hasMarkupOverride(
+  row: Pick<StoredPriceRow, "markupOverride">
+): boolean {
+  return rowMarkupOverride(row) != null;
+}
+
+/**
+ * True when the row's `priceOverride` is a manually fixed final retail price
+ * (no per-row markup driving it). Rows with a markupOverride keep priceOverride
+ * as a derived display value that sync/self-heal can recalculate.
+ */
+export function hasManualPriceOverride(
+  row: Pick<StoredPriceRow, "priceOverride" | "markupOverride">
+): boolean {
+  return (
+    row.priceOverride != null &&
+    Number.isFinite(row.priceOverride) &&
+    rowMarkupOverride(row) == null
+  );
+}
+
 /**
  * The markup that applies to a stored row: the row's own `markupOverride`
  * when set (positive finite number), otherwise the product/global `markup`.
@@ -117,11 +149,7 @@ export function effectiveRowMarkup(
   row: Pick<StoredPriceRow, "markupOverride">,
   markup: number
 ): number {
-  const override = row.markupOverride;
-  if (override != null && Number.isFinite(override) && override > 0) {
-    return override;
-  }
-  return markup;
+  return rowMarkupOverride(row) ?? markup;
 }
 
 /**

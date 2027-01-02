@@ -235,6 +235,68 @@ describe("ProductPrices collection", () => {
     ]);
   });
 
+  it("derives priceOverride from markupOverride and vice versa in beforeChange", async () => {
+    const hook = ProductPrices.hooks?.beforeChange?.[0];
+    if (typeof hook !== "function") return;
+    const baseDoc: Record<string, unknown> = {
+      product: 1,
+      key: "4-9",
+      optionIds: [4, 9],
+      basePrice: 20,
+      optionLabels: [
+        { group: "size", label: "Size", optionId: 4, value: "3.5 x 2" },
+      ],
+      displayLabel: "Size: 3.5 x 2",
+      productName: "Business Cards",
+      markupOverride: null,
+      priceOverride: null,
+    };
+    const run = (data: Record<string, unknown>, original = baseDoc) =>
+      hook({ data, originalDoc: original, req: {} } as never) as Promise<
+        Record<string, unknown>
+      >;
+
+    expect(await run({ markupOverride: 2.5 })).toMatchObject({
+      markupOverride: 2.5,
+      priceOverride: 50,
+    });
+    expect(await run({ priceOverride: 50 })).toMatchObject({
+      priceOverride: 50,
+      markupOverride: 2.5,
+    });
+    // A SinaLite basePrice change recalculates the retail price from markup.
+    expect(
+      await run(
+        { basePrice: 25 },
+        {
+          ...baseDoc,
+          markupOverride: 2.5,
+          priceOverride: 50,
+          manuallyEdited: true,
+        }
+      )
+    ).toMatchObject({ basePrice: 25, priceOverride: 63 });
+    // Sync sending both basePrice and a consistent priceOverride keeps markup.
+    expect(
+      await run(
+        { basePrice: 25, markupOverride: 2.5, priceOverride: 63 },
+        {
+          ...baseDoc,
+          markupOverride: 2.5,
+          priceOverride: 50,
+          manuallyEdited: true,
+        }
+      )
+    ).toMatchObject({ priceOverride: 63, markupOverride: 2.5 });
+    // Legacy rows with only priceOverride derive a markup from the base price.
+    expect(
+      await run(
+        { priceOverride: 30 },
+        { ...baseDoc, markupOverride: null, priceOverride: null }
+      )
+    ).toMatchObject({ priceOverride: 30, markupOverride: 1.5 });
+  });
+
   it("regenerates labels and product name from the product on save when missing", async () => {
     const hook = ProductPrices.hooks?.beforeChange?.[0];
     if (typeof hook !== "function") return;

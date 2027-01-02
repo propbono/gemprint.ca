@@ -125,6 +125,90 @@ async function populateDerivedPriceRowLabels(args: {
   }
 }
 
+/**
+ * Keep markupOverride and priceOverride as two sides of one calculation.
+ * - markup change -> derive priceOverride = round(basePrice × markup)
+ * - priceOverride change -> derive markupOverride = priceOverride ÷ basePrice
+ * - basePrice change (SinaLite sync/self-heal) -> re-derive priceOverride from
+ *   an existing markupOverride
+ * Explicit consistent values for both keys (the admin form's live-linked
+ * fields) are trusted as-is.
+ */
+function applyOverrideCalculation(args: {
+  next: Record<string, unknown>;
+  incoming: Record<string, unknown>;
+  original: Record<string, unknown>;
+  merged: Record<string, unknown>;
+}): void {
+  const { next, incoming, original, merged } = args;
+  const base =
+    typeof merged.basePrice === "number" &&
+    Number.isFinite(merged.basePrice) &&
+    merged.basePrice > 0
+      ? merged.basePrice
+      : null;
+  if (base == null) return;
+
+  const hasMarkupKey = Object.prototype.hasOwnProperty.call(
+    incoming,
+    "markupOverride"
+  );
+  const hasPriceKey = Object.prototype.hasOwnProperty.call(
+    incoming,
+    "priceOverride"
+  );
+  const hasBaseKey = Object.prototype.hasOwnProperty.call(
+    incoming,
+    "basePrice"
+  );
+  const rawMarkup = hasMarkupKey
+    ? incoming.markupOverride
+    : merged.markupOverride;
+  const rawPrice = hasPriceKey ? incoming.priceOverride : merged.priceOverride;
+  const markupNumber = Number(rawMarkup);
+  const markupValid =
+    rawMarkup != null && Number.isFinite(markupNumber) && markupNumber > 0;
+  const priceNumber = Number(rawPrice);
+  const priceValid =
+    rawPrice != null && Number.isFinite(priceNumber) && priceNumber >= 0;
+
+  const markupChanged =
+    hasMarkupKey &&
+    (incoming.markupOverride ?? null) !== (original.markupOverride ?? null);
+  const priceChanged =
+    hasPriceKey &&
+    (incoming.priceOverride ?? null) !== (original.priceOverride ?? null);
+  const baseChanged =
+    hasBaseKey && (incoming.basePrice ?? null) !== (original.basePrice ?? null);
+
+  if (markupChanged && !priceChanged) {
+    next.priceOverride = markupValid ? Math.round(base * markupNumber) : null;
+  } else if (priceChanged && !markupChanged) {
+    const existingMarkup = Number(original.markupOverride);
+    const alreadyConsistent =
+      original.markupOverride != null &&
+      Number.isFinite(existingMarkup) &&
+      existingMarkup > 0 &&
+      priceValid &&
+      Math.round(base * existingMarkup) === priceNumber;
+    if (!alreadyConsistent) {
+      next.markupOverride = priceValid
+        ? Math.round((priceNumber / base) * 10000) / 10000
+        : null;
+    }
+  } else if (baseChanged && !priceChanged) {
+    if (markupValid) {
+      next.priceOverride = Math.round(base * markupNumber);
+    }
+  } else if (hasMarkupKey && !hasPriceKey) {
+    next.priceOverride = markupValid ? Math.round(base * markupNumber) : null;
+  } else if (hasPriceKey && !hasMarkupKey) {
+    next.markupOverride = priceValid
+      ? Math.round((priceNumber / base) * 10000) / 10000
+      : null;
+  }
+}
+
 function shouldRevalidatePriceChange({
   doc,
   previousDoc,
@@ -222,6 +306,7 @@ export const ProductPrices: CollectionConfig = {
           manuallyEdited: merged.priceOverride != null,
           ...(optionIds.length > 0 ? { optionIds } : {}),
         };
+        applyOverrideCalculation({ next, incoming, original, merged });
 
         // Keep human-readable labels, the product-name snapshot and search
         // fields populated for legacy rows, manual creates and relation/key
@@ -248,6 +333,11 @@ export const ProductPrices: CollectionConfig = {
       relationTo: "products",
       required: true,
       index: true,
+      admin: {
+        components: {
+          Cell: "@/components/admin/product-price-product-cell#ProductPriceProductCell",
+        },
+      },
     },
     {
       name: "productName",

@@ -145,6 +145,21 @@ export async function syncProductPriceRow(args: {
     overrideAccess: true,
   });
 
+  const markupOverride =
+    typeof row.markupOverride === "number" &&
+    Number.isFinite(row.markupOverride) &&
+    row.markupOverride > 0
+      ? row.markupOverride
+      : null;
+  // A row with a per-row markup recalculates its retail price from the fresh
+  // wholesale price (the beforeChange hook persists the same value); a legacy
+  // manual priceOverride without a markup is preserved unchanged.
+  const priceOverride =
+    markupOverride != null
+      ? Math.round(basePrice * markupOverride)
+      : typeof row.priceOverride === "number"
+        ? row.priceOverride
+        : null;
   return {
     ok: true,
     basePrice,
@@ -152,9 +167,7 @@ export async function syncProductPriceRow(args: {
     optionLabels: labels.optionLabels,
     displayLabel: labels.displayLabel,
     productName: labels.productName,
-    priceOverride:
-      typeof row.priceOverride === "number" ? row.priceOverride : null,
-    markupOverride:
-      typeof row.markupOverride === "number" ? row.markupOverride : null,
+    priceOverride,
+    markupOverride,
   };
 }

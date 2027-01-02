@@ -29,6 +29,8 @@ export function SyncCurrentPriceButton() {
       const payload = (await response.json().catch(() => ({}))) as {
         ok?: boolean;
         basePrice?: number;
+        priceOverride?: number | null;
+        markupOverride?: number | null;
         message?: string;
         error?: string;
       };
@@ -45,9 +47,13 @@ export function SyncCurrentPriceButton() {
         typeof payload.basePrice === "number"
           ? `$${payload.basePrice.toFixed(2)}`
           : "";
+      const retail =
+        typeof payload.priceOverride === "number"
+          ? ` · retail price now $${payload.priceOverride.toFixed(2)}`
+          : "";
       toast.success(
         price
-          ? `Synced current wholesale price: ${price}`
+          ? `Synced wholesale price: ${price}${retail}`
           : "Synced current wholesale price"
       );
       window.location.reload();

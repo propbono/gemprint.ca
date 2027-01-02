@@ -1,4 +1,5 @@
 import { OptionGroupRowLabel as OptionGroupRowLabel_209f86e87d6be5cca549f6e0c7383145 } from '@/components/admin/option-group-row-label'
+import { ProductPriceProductCell as ProductPriceProductCell_5a6c6e027d26c83b5db8356f3cf288cd } from '@/components/admin/product-price-product-cell'
 import { OptionIdsField as OptionIdsField_0272d25a2f10e26e87bb1504b5fb7ec5 } from '@/components/admin/read-only-price-field'
 import { OptionLabelsField as OptionLabelsField_0272d25a2f10e26e87bb1504b5fb7ec5 } from '@/components/admin/read-only-price-field'
 import { SyncCurrentPriceButton as SyncCurrentPriceButton_05e64dc55b5cb725fbb8a59d2422d252 } from '@/components/admin/sync-current-price-button'
@@ -17,6 +18,7 @@ import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } f
 /** @type import('payload').ImportMap */
 export const importMap = {
   "@/components/admin/option-group-row-label#OptionGroupRowLabel": OptionGroupRowLabel_209f86e87d6be5cca549f6e0c7383145,
+  "@/components/admin/product-price-product-cell#ProductPriceProductCell": ProductPriceProductCell_5a6c6e027d26c83b5db8356f3cf288cd,
   "@/components/admin/read-only-price-field#OptionIdsField": OptionIdsField_0272d25a2f10e26e87bb1504b5fb7ec5,
   "@/components/admin/read-only-price-field#OptionLabelsField": OptionLabelsField_0272d25a2f10e26e87bb1504b5fb7ec5,
   "@/components/admin/sync-current-price-button#SyncCurrentPriceButton": SyncCurrentPriceButton_05e64dc55b5cb725fbb8a59d2422d252,

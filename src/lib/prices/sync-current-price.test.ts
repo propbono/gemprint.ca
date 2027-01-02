@@ -63,7 +63,7 @@ describe("syncProductPriceRow", () => {
       fetchedAt: "2026-01-12T00:00:00.000Z",
       displayLabel: "Size: 3.5 x 2, Quantity: 250",
       productName: "Business Cards",
-      priceOverride: 25,
+      priceOverride: 51,
       markupOverride: 2.5,
     });
     expect(payload.update).toHaveBeenCalledWith({
@@ -79,7 +79,6 @@ describe("syncProductPriceRow", () => {
       overrideAccess: true,
     });
     const updateData = payload.update.mock.calls[0][0].data;
-    expect(updateData).not.toHaveProperty("priceOverride");
     expect(updateData).not.toHaveProperty("markupOverride");
   });
 

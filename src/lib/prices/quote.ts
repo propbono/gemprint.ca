@@ -36,6 +36,8 @@ import {
   effectiveRowMarkup,
   findStoredPriceRow,
   formatOptionDisplayLabel,
+  hasManualPriceOverride,
+  hasMarkupOverride,
   optionIdsKey,
   resolveOptionLabels,
   rowRetailPrice,
@@ -133,13 +135,18 @@ function toValidDate(value: string | Date | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/** True when a non-overridden row is older than the configured cadence. */
+/**
+ * True when a row is older than the configured cadence. Manually fixed retail
+ * prices never expire; rows with a per-row markupOverride still self-heal their
+ * wholesale basePrice (and re-derive priceOverride from the markup on save).
+ */
 function isStaleRow(
   row: QuotePriceRow,
   priceRefreshDays: unknown,
   now: Date
 ): boolean {
-  if (row.manuallyEdited === true || row.priceOverride != null) return false;
+  if (hasManualPriceOverride(row)) return false;
+  if (row.manuallyEdited === true && !hasMarkupOverride(row)) return false;
   const fetchedAt = toValidDate(row.fetchedAt);
   if (!fetchedAt) return false;
   const days = resolvePriceRefreshDays(priceRefreshDays);
@@ -398,7 +405,7 @@ async function resolveExistingRow(
   const storedRetail = rowRetailPrice(row, input.markup);
   if (storedRetail == null) return null;
 
-  if (row.priceOverride != null) {
+  if (hasManualPriceOverride(row)) {
     return { price: storedRetail, source: "override", recorded: false };
   }
   if (!isStaleRow(row, input.priceRefreshDays, now)) {
