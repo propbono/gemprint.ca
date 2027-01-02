@@ -1062,6 +1062,30 @@ admin/operator only for every operation.
   product name; both operator overrides are preserved untouched. Product Price
   list cells fall back to the stored `productName` snapshot instead of showing
   `<no product>`.
+- **Per-product Prices view** (`src/components/admin/ProductPricesView.tsx`,
+  admin **Prices** tab at `/admin/collections/products/:id/prices`): lists one
+  product's stored price combinations as readable rows — option labels, Sina
+  base price, the applied markup, our price and the recalculated effective
+  markup (`our price ÷ Sina base`). Each row's **price setup** is one of:
+  default (follow the product's general markup — its `markup` field, else the
+  `pricing` global's `defaultMarkup`; nothing stored on the row), per-row markup
+  (`markupOverride`), or manual price (`priceOverride`); **Reset** clears both
+  overrides. Choosing a mode clears the other override, while the storefront /
+  checkout resolution order itself is unchanged (`priceOverride` wins, then
+  row `markupOverride`, then product `markup`, then global `defaultMarkup`) and
+  sync/self-heal still never overwrite overrides. A **bulk apply by
+  option-value filter** matches rows by selected option values (all constrained
+  groups must match, values within a group are OR'd) and shows a preview of the
+  before → after price and effective markup before applying. **Check price**
+  quotes any combination (one option per non-quantity group + quantity break)
+  through the existing operator endpoint `POST /api/orders/quote-item`, which
+  saves the row so it appears in the list. The view's writes use three
+  operator-only `product-prices` endpoints: `POST
+  /api/product-prices/price-setup` (one row), `POST
+  /api/product-prices/apply-price-setup` (bulk filter) and `POST
+  /api/product-prices/product-rows` (list refresh after a quote). The view
+  reuses the existing `markupOverride` / `priceOverride` fields — no new
+  migration.
 
 **No scheduled price sync (stale rows self-heal on use):** the nightly
 `/api/prices/refresh` cron was removed from `vercel.json`. The endpoint stays in

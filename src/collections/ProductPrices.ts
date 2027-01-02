@@ -7,6 +7,7 @@ import {
 } from "../lib/prices/storefront-prices";
 import { revalidateStorefrontCache } from "../lib/storefront-revalidate";
 import { isAdminOrOperator } from "../payload/access";
+import { productPriceAdminEndpoints } from "../payload/product-price-admin-endpoints";
 import { productPriceSyncEndpoints } from "../payload/product-price-sync-endpoint";
 
 /**
@@ -177,7 +178,7 @@ export const ProductPrices: CollectionConfig = {
     description:
       "Stored price combinations (human-readable labels, wholesale base price, per-row markup and manual price). Search by option label, key or product name.",
   },
-  endpoints: productPriceSyncEndpoints,
+  endpoints: [...productPriceSyncEndpoints, ...productPriceAdminEndpoints],
   access: {
     read: isAdminOrOperator,
     create: isAdminOrOperator,
