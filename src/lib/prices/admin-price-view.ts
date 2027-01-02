@@ -2,14 +2,15 @@
  * Pure helpers behind the per-product admin **Prices** view
  * (`src/components/admin/ProductPricesView.tsx`).
  *
- * The view is a readable price sheet for one product's stored
- * `product-prices` rows. These helpers keep the resolution order and markup
- * math identical to the storefront/checkout authority
- * (`src/lib/prices/storefront-prices.ts`) and are side-effect free so the
- * server view, the client panel, the admin endpoints and the tests all share
- * one implementation.
+ * The view is a readable price sheet for one product: stored
+ * `product-prices` rows are grouped by their non-quantity option combination
+ * (the collapsible group header lists every option in that combination) and
+ * each group lists one row per quantity tier from the product. Tiers that have
+ * never been quoted are shown as unquoted rows (`—`) with a **Sync & populate**
+ * action.
  *
- * Resolution order (unchanged):
+ * These helpers keep the resolution order and markup math identical to the
+ * storefront/checkout authority (`src/lib/prices/storefront-prices.ts`):
  *   1. `priceOverride` — operator-set final retail price, wins as-is;
  *   2. `markupOverride` — per-row markup;
  *   3. product `markup`;
@@ -17,27 +18,22 @@
  * The effective markup shown next to a row is always recalculated from the
  * resulting price: `ourPrice / sinaBasePrice`.
  *
- * Price setup per row (or bulk by option-value filter) is an exclusive choice:
+ * Row price setup is an exclusive choice:
  *   - `default`: clear both overrides → follow the product's general markup;
  *   - `markup`: set `markupOverride` and clear `priceOverride`;
  *   - `manual`: set `priceOverride` and clear `markupOverride`.
  */
 
-import {
-  type OptionSelection,
-  type PriceableProduct,
-  completeSelection,
-  selectedOptionIdsFromSelection,
-} from "../order-items";
-import { resolveMarkup } from "../storefront";
+import { quantityChoices } from "../order-items";
+import { quantityOptionId, resolveMarkup } from "../storefront";
 import { markupFromPrice, roundMarkup } from "./markup";
 import {
   type ResolvedOptionLabel,
   type StoredPriceRow,
-  canonicalOptionIds,
   effectiveRowMarkup,
   formatOptionDisplayLabel,
   hasManualPriceOverride,
+  optionIdsKey,
   rowMarkupOverride,
   rowOptionIds,
   rowRetailPrice,
@@ -97,34 +93,54 @@ export type AdminPriceRowContext = {
   defaultMarkup: number;
 };
 
-/** Exclusive price-setup choice for a row (or a bulk selection of rows). */
+/** Exclusive price-setup choice for a row. */
 export type PriceSetupChange =
   | { mode: "default" }
   | { mode: "markup"; markup: number }
   | { mode: "manual"; price: number };
 
-/**
- * Option-value filter for bulk apply: each key is an option group key and its
- * value is the option ids selected in that group. A row matches when, for
- * every constrained group, it contains at least one of the selected ids.
- */
-export type OptionValueFilter = Record<string, number[]>;
-
-export type PriceSetupPreviewRow = {
-  rowId: number | string;
-  label: string;
-  beforeRetailPrice: number | null;
-  afterRetailPrice: number | null;
-  beforeEffectiveMarkup: number | null;
-  afterEffectiveMarkup: number | null;
-  beforeSource: AdminPriceSource;
-  afterSource: AdminPriceSource;
+/** One quantity tier row inside a collapsible option group. */
+export type AdminPriceGroupRow = {
+  /** Stable key for React/test ids (`stored:<id>` or `unquoted:<full key>`). */
+  id: string;
+  /** Existing `product-prices` row id, or null when this tier is unquoted. */
+  rowId: number | string | null;
+  stored: boolean;
+  /** Numeric quantity break when known (for sorting and quoting). */
+  quantity: number | null;
+  quantityLabel: string;
+  quantityOptionId: number | null;
+  /** Non-quantity option ids in product group order (for quote-item). */
+  quoteOptionIds: number[];
+  /** Full option ids including the quantity tier option id. */
+  optionIds: number[];
+  key: string;
+  displayLabel: string;
+  basePrice: number | null;
+  markupOverride: number | null;
+  priceOverride: number | null;
+  fetchedAt: string | null;
+  source: AdminPriceSource;
+  appliedMarkup: number | null;
+  retailPrice: number | null;
+  effectiveMarkup: number | null;
 };
 
-export type PriceSetupPreview = {
-  matchedIds: (number | string)[];
-  matchedCount: number;
-  rows: PriceSetupPreviewRow[];
+/** A collapsible group: one option combination + one row per quantity tier. */
+export type AdminPriceGroup = {
+  /** Canonical key of the non-quantity option ids (group identity). */
+  key: string;
+  /** Non-quantity option ids in product group order. */
+  optionIds: number[];
+  /** Human description of every option in the group. */
+  label: string;
+  rows: AdminPriceGroupRow[];
+  counts: {
+    quantities: number;
+    rowMarkup: number;
+    manual: number;
+    notQuoted: number;
+  };
 };
 
 function finiteNumberOrNull(value: unknown): number | null {
@@ -331,18 +347,7 @@ export function describePriceRows(
   return sortAdminPriceRows(rows).map((row) => describePriceRow(row, context));
 }
 
-function positiveIntegerList(value: unknown): number[] | null {
-  if (!Array.isArray(value)) return null;
-  const ids: number[] = [];
-  for (const entry of value) {
-    const id = Number(entry);
-    if (!Number.isInteger(id) || id < 1) return null;
-    ids.push(id);
-  }
-  return canonicalOptionIds(ids);
-}
-
-/** Validate a row/bulk price-setup request payload. */
+/** Validate a row price-setup request payload. */
 export function parsePriceSetupChange(
   input: unknown
 ): { ok: true; change: PriceSetupChange } | { ok: false; error: string } {
@@ -399,109 +404,6 @@ export function priceSetupData(change: PriceSetupChange): {
   return { markupOverride: null, priceOverride: null };
 }
 
-/** Apply a price-setup choice to a plain row input (preview/optimistic state). */
-export function applyPriceSetupToRow(
-  row: AdminPriceRowInput,
-  change: PriceSetupChange
-): AdminPriceRowInput {
-  return { ...row, ...priceSetupData(change) };
-}
-
-/** Validate a bulk option-value filter (at least one option value). */
-export function parseOptionValueFilter(
-  input: unknown
-): { ok: true; filter: OptionValueFilter } | { ok: false; error: string } {
-  if (!input || typeof input !== "object" || Array.isArray(input)) {
-    return { ok: false, error: "filter must be an object of option groups" };
-  }
-  const filter: OptionValueFilter = {};
-  let selected = 0;
-  for (const [group, rawIds] of Object.entries(
-    input as Record<string, unknown>
-  )) {
-    const ids = positiveIntegerList(rawIds);
-    if (ids == null) {
-      return {
-        ok: false,
-        error: `filter group "${group}" must be a list of option ids`,
-      };
-    }
-    if (ids.length === 0) continue;
-    filter[group] = ids;
-    selected += ids.length;
-  }
-  if (selected === 0) {
-    return { ok: false, error: "Select at least one option value" };
-  }
-  return { ok: true, filter };
-}
-
-/**
- * True when the row matches every constrained group in the filter (at least
- * one selected option id from each group present on the row).
- */
-export function rowMatchesOptionFilter(
-  row: Pick<AdminPriceRowInput, "optionIds">,
-  filter: OptionValueFilter
-): boolean {
-  const rowIds = new Set(canonicalOptionIds(row.optionIds));
-  let constrained = false;
-  for (const ids of Object.values(filter)) {
-    if (!ids || ids.length === 0) continue;
-    constrained = true;
-    if (!ids.some((id) => rowIds.has(id))) return false;
-  }
-  return constrained;
-}
-
-/** Rows matching an option-value filter. */
-export function filterPriceRowsByOptionValues<T extends AdminPriceRowInput>(
-  rows: T[],
-  filter: OptionValueFilter
-): T[] {
-  return rows.filter((row) => rowMatchesOptionFilter(row, filter));
-}
-
-/**
- * Preview a bulk price-setup apply: which rows match the filter and how each
- * row's retail price / effective markup changes.
- */
-export function previewPriceSetup(args: {
-  rows: AdminPriceRowInput[];
-  filter: OptionValueFilter;
-  change: PriceSetupChange;
-  productMarkup?: number | null;
-  defaultMarkup: number;
-}): PriceSetupPreview {
-  const context: AdminPriceRowContext = {
-    productMarkup: args.productMarkup,
-    defaultMarkup: args.defaultMarkup,
-  };
-  const matched = filterPriceRowsByOptionValues(args.rows, args.filter);
-  const previewRows = matched.map((row) => {
-    const before = describePriceRow(row, context);
-    const after = describePriceRow(
-      applyPriceSetupToRow(row, args.change),
-      context
-    );
-    return {
-      rowId: row.id,
-      label: row.displayLabel,
-      beforeRetailPrice: before.retailPrice,
-      afterRetailPrice: after.retailPrice,
-      beforeEffectiveMarkup: before.effectiveMarkup,
-      afterEffectiveMarkup: after.effectiveMarkup,
-      beforeSource: before.source,
-      afterSource: after.source,
-    };
-  });
-  return {
-    matchedIds: matched.map((row) => row.id),
-    matchedCount: matched.length,
-    rows: previewRows,
-  };
-}
-
 /** Merge updated rows into local state by id (append new rows, keep order). */
 export function upsertAdminPriceRows(
   rows: AdminPriceRowInput[],
@@ -513,30 +415,267 @@ export function upsertAdminPriceRows(
   return sortAdminPriceRows([...byId.values()]);
 }
 
-export type QuoteRequest =
-  | { ok: true; productId: number; optionIds: number[]; quantity: number }
-  | { ok: false; error: string };
+function isQtyGroup(group: AdminOptionGroup): boolean {
+  return group.group === "qty";
+}
+
+/** Order option ids by the product's group/value order, extra ids last. */
+function orderedOptionIds(ids: number[], groups: AdminOptionGroup[]): number[] {
+  const wanted = new Set(ids);
+  const ordered: number[] = [];
+  const seen = new Set<number>();
+  for (const group of groups) {
+    for (const value of group.values) {
+      if (wanted.has(value.optionId) && !seen.has(value.optionId)) {
+        ordered.push(value.optionId);
+        seen.add(value.optionId);
+      }
+    }
+  }
+  for (const id of [...wanted].sort((a, b) => a - b)) {
+    if (!seen.has(id)) ordered.push(id);
+  }
+  return ordered;
+}
+
+/** Human description of every non-quantity option in a group. */
+function groupLabelFor(
+  product: AdminViewProduct,
+  nonQtyIds: number[],
+  fallbackRow: AdminPriceRowInput | undefined
+): string {
+  const wanted = new Set(nonQtyIds);
+  const labels: string[] = [];
+  for (const group of product.optionGroups) {
+    if (isQtyGroup(group)) continue;
+    const match = group.values.find((value) => wanted.has(value.optionId));
+    if (!match) continue;
+    labels.push(`${group.label ?? group.group}: ${match.value}`);
+  }
+  if (labels.length > 0) return labels.join(" · ");
+
+  const qtyIds = new Set(
+    product.optionGroups
+      .filter(isQtyGroup)
+      .flatMap((group) => group.values.map((value) => value.optionId))
+  );
+  const storedLabels = (fallbackRow?.optionLabels ?? []).filter(
+    (label) => label.group !== "qty" && !qtyIds.has(label.optionId)
+  );
+  const fallbackText = storedLabels
+    .map((label) => `${label.label}: ${label.value}`)
+    .join(" · ");
+  if (fallbackText !== "") return fallbackText;
+  return (
+    fallbackRow?.displayLabel || fallbackRow?.key || optionIdsKey(nonQtyIds)
+  );
+}
+
+function storedQtyLabel(
+  row: AdminPriceRowInput,
+  qtyOptionIds: Set<number>
+): string | null {
+  const matched = row.optionLabels.find(
+    (label) => label.group === "qty" || qtyOptionIds.has(label.optionId)
+  );
+  if (matched) return matched.value;
+  return null;
+}
+
+function makeGroupRow(args: {
+  nonQtyIds: number[];
+  product: AdminViewProduct;
+  quantity: number | null;
+  quantityLabel: string;
+  quantityOptionId: number | null;
+  storedRow: AdminPriceRowInput | null;
+  context: AdminPriceRowContext;
+}): AdminPriceGroupRow {
+  const {
+    nonQtyIds,
+    product,
+    quantity,
+    quantityLabel,
+    quantityOptionId,
+    storedRow,
+    context,
+  } = args;
+  const fullOptionIds =
+    quantityOptionId != null
+      ? [...nonQtyIds, quantityOptionId]
+      : [...nonQtyIds];
+  const fullKey = optionIdsKey(fullOptionIds);
+  const baseInput: AdminPriceRowInput = storedRow ?? {
+    id: `unquoted:${fullKey}`,
+    key: fullKey,
+    optionIds: fullOptionIds,
+    optionLabels: [],
+    displayLabel: `${groupLabelFor(product, nonQtyIds, undefined)} · ${quantityLabel}`,
+    basePrice: null,
+    markupOverride: null,
+    priceOverride: null,
+    fetchedAt: null,
+  };
+  const described = describePriceRow(baseInput, context);
+  return {
+    id: storedRow ? `stored:${storedRow.id}` : `unquoted:${fullKey}`,
+    rowId: storedRow?.id ?? null,
+    stored: storedRow != null,
+    quantity,
+    quantityLabel,
+    quantityOptionId,
+    quoteOptionIds: nonQtyIds,
+    optionIds: storedRow ? storedRow.optionIds : fullOptionIds,
+    key: storedRow?.key ?? fullKey,
+    displayLabel: baseInput.displayLabel,
+    basePrice: described.basePrice,
+    markupOverride: described.markupOverride,
+    priceOverride: described.priceOverride,
+    fetchedAt: described.fetchedAt,
+    source: described.source,
+    appliedMarkup: described.appliedMarkup,
+    retailPrice: described.retailPrice,
+    effectiveMarkup: described.effectiveMarkup,
+  };
+}
 
 /**
- * Build the `POST /api/orders/quote-item` body for a "check price" selection:
- * one non-quantity option id per group (in product group order) plus the
- * chosen quantity break. Reuses the same selection validation as manual orders.
+ * Build the collapsible option groups for one product's Prices view:
+ *
+ * - One group per stored non-quantity option combination (canonical option-id
+ *   set), labelled with every option in that combination.
+ * - Inside each group, one row per quantity tier from the product's quantity
+ *   price breaks. A tier with no stored `product-prices` row is still shown as
+ *   an unquoted row (`stored: false`, prices `null`) so Sync & populate can
+ *   create it on demand.
+ * - Stored rows whose quantity is not in the current price-break list are
+ *   appended rather than hidden.
  */
-export function quoteRequestForSelection(
-  product: PriceableProduct & { id: number | string },
-  selection: OptionSelection,
-  quantity: number | null | undefined
-): QuoteRequest {
-  const productId = Number(product.id);
-  if (!Number.isInteger(productId) || productId < 1) {
-    return { ok: false, error: "Product is missing an id" };
+export function buildPriceGroups(args: {
+  product: AdminViewProduct;
+  rows: AdminPriceRowInput[];
+  productMarkup?: number | null;
+  defaultMarkup: number;
+}): AdminPriceGroup[] {
+  const { product, rows, defaultMarkup } = args;
+  const context: AdminPriceRowContext = {
+    productMarkup: args.productMarkup ?? product.markup,
+    defaultMarkup,
+  };
+  const qtyGroup = product.optionGroups.find(isQtyGroup) ?? null;
+  const qtyValues = qtyGroup?.values ?? [];
+  const qtyOptionIds = new Set(qtyValues.map((value) => value.optionId));
+  const qtyValueById = new Map(
+    qtyValues.map((value) => [value.optionId, value.value])
+  );
+  const nonQtyGroups = product.optionGroups.filter(
+    (group) => !isQtyGroup(group)
+  );
+
+  const rowsByGroup = new Map<string, AdminPriceRowInput[]>();
+  const rowsByFullKey = new Map<string, AdminPriceRowInput>();
+  for (const row of rows) {
+    rowsByFullKey.set(optionIdsKey(row.optionIds), row);
+    const nonQtyIds = orderedOptionIds(
+      row.optionIds.filter((id) => !qtyOptionIds.has(id)),
+      nonQtyGroups
+    );
+    const groupKey = optionIdsKey(nonQtyIds);
+    const existing = rowsByGroup.get(groupKey);
+    if (existing) existing.push(row);
+    else rowsByGroup.set(groupKey, [row]);
   }
-  const optionIds = selectedOptionIdsFromSelection(product, selection);
-  const qty = Number(quantity);
-  const complete = completeSelection(product, optionIds, qty);
-  if (!complete.ok) return { ok: false, error: complete.error };
-  if (!Number.isInteger(qty) || qty < 1) {
-    return { ok: false, error: "Choose a quantity" };
+
+  const quantitySteps = quantityChoices(product);
+  const groups: AdminPriceGroup[] = [];
+
+  for (const [groupKey, groupStoredRows] of rowsByGroup) {
+    const firstRow = groupStoredRows[0];
+    const nonQtyIds = orderedOptionIds(
+      firstRow.optionIds.filter((id) => !qtyOptionIds.has(id)),
+      nonQtyGroups
+    );
+    const label = groupLabelFor(product, nonQtyIds, firstRow);
+    const groupRows: AdminPriceGroupRow[] = [];
+    const matchedStoredIds = new Set<string>();
+
+    for (const quantity of quantitySteps) {
+      const qtyOptionId = quantityOptionId(product, quantity);
+      if (qtyOptionId == null) continue;
+      const fullKey = optionIdsKey([...nonQtyIds, qtyOptionId]);
+      const storedRow = rowsByFullKey.get(fullKey) ?? null;
+      if (storedRow) matchedStoredIds.add(String(storedRow.id));
+      const qtyLabel = qtyValueById.get(qtyOptionId) ?? String(quantity);
+      groupRows.push(
+        makeGroupRow({
+          nonQtyIds,
+          product,
+          quantity,
+          quantityLabel: qtyLabel,
+          quantityOptionId: qtyOptionId,
+          storedRow,
+          context,
+        })
+      );
+    }
+
+    // Keep stored rows whose quantity tier is outside the product's current
+    // price-break list visible instead of silently dropping them.
+    for (const storedRow of groupStoredRows) {
+      if (matchedStoredIds.has(String(storedRow.id))) continue;
+      const qtyOptId =
+        storedRow.optionIds.find((id) => qtyOptionIds.has(id)) ?? null;
+      const qtyLabel =
+        storedQtyLabel(storedRow, qtyOptionIds) ??
+        (qtyOptId != null ? qtyValueById.get(qtyOptId) : null) ??
+        storedRow.displayLabel ??
+        storedRow.key;
+      const parsedQty = Number(qtyLabel);
+      groupRows.push(
+        makeGroupRow({
+          nonQtyIds,
+          product,
+          quantity:
+            Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : null,
+          quantityLabel: qtyLabel,
+          quantityOptionId: qtyOptId,
+          storedRow,
+          context,
+        })
+      );
+    }
+
+    groupRows.sort((a, b) => {
+      const aQty = a.quantity ?? Number.POSITIVE_INFINITY;
+      const bQty = b.quantity ?? Number.POSITIVE_INFINITY;
+      if (aQty !== bQty) return aQty - bQty;
+      return a.quantityLabel.localeCompare(b.quantityLabel, undefined, {
+        numeric: true,
+      });
+    });
+
+    groups.push({
+      key: groupKey,
+      optionIds: nonQtyIds,
+      label,
+      rows: groupRows,
+      counts: {
+        quantities: groupRows.length,
+        rowMarkup: groupRows.filter(
+          (row) => row.stored && row.source === "row-markup"
+        ).length,
+        manual: groupRows.filter((row) => row.stored && row.source === "manual")
+          .length,
+        notQuoted: groupRows.filter((row) => !row.stored).length,
+      },
+    });
   }
-  return { ok: true, productId, optionIds, quantity: qty };
+
+  return groups.sort((a, b) => {
+    const byLabel = a.label.localeCompare(b.label, undefined, {
+      numeric: true,
+    });
+    if (byLabel !== 0) return byLabel;
+    return a.key.localeCompare(b.key, undefined, { numeric: true });
+  });
 }

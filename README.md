@@ -1046,47 +1046,48 @@ admin/operator only for every operation.
   cached row it calls `POST /api/orders/quote-item` (operator-only,
   `isAdminOrOperator`) which runs the same service, writes the row and returns
   the retail price — the storefront price route is never used from the admin.
-- **Product Prices admin:** the row title/list column uses the readable
-  `displayLabel`; `optionIds` and `optionLabels` render as plain text instead of
-  the lazily-loaded JSON editor; the list search covers display label, key and
-  `productName` (so searching "business cards" finds that product's rows);
-  `markupOverride` and `priceOverride` are independent editable overrides. The
-  admin inputs preview the equivalent value (`basePrice × markup` or
-  `price ÷ basePrice`) without writing the other field, and the beforeChange
-  hook never derives one override from the other: `priceOverride` is a final
-  manual retail price that always wins and is never recomputed from a
-  `basePrice` change, while clearing `markupOverride` leaves it in place. Each
-  row has a **Sync from SinaLite** action
-  (`POST /api/product-prices/sync-current`, operator-only) that re-quotes the
-  row's combination on demand and updates its wholesale `basePrice`/labels/
-  product name; both operator overrides are preserved untouched. Product Price
-  list cells fall back to the stored `productName` snapshot instead of showing
-  `<no product>`.
+- **Product Prices collection:** the standalone admin list is **hidden from the
+  admin nav** (`admin.hidden: true`) now that operators edit prices inside each
+  product; the collection itself remains — fields, hooks, cache invalidation,
+  access rules, the unique `(product, key)` index, REST endpoints and search
+  configuration are unchanged, and the data is still edited/read through the
+  collection. Its row fields still render as before (`displayLabel`,
+  plain-text `optionIds`/`optionLabels`, independent `markupOverride` /
+  `priceOverride` inputs with equivalent-value previews, `manuallyEdited`
+  derived from `priceOverride != null`, and a per-row **Sync from SinaLite**
+  action through `POST /api/product-prices/sync-current`, operator-only).
 - **Per-product Prices view** (`src/components/admin/ProductPricesView.tsx`,
-  admin **Prices** tab at `/admin/collections/products/:id/prices`): lists one
-  product's stored price combinations as readable rows — option labels, Sina
-  base price, the applied markup, our price and the recalculated effective
-  markup (`our price ÷ Sina base`). Each row's **price setup** is one of:
-  default (follow the product's general markup — its `markup` field, else the
-  `pricing` global's `defaultMarkup`; nothing stored on the row), per-row markup
-  (`markupOverride`), or manual price (`priceOverride`); **Reset** clears both
-  overrides. Choosing a mode clears the other override, while the storefront /
-  checkout resolution order itself is unchanged (`priceOverride` wins, then
-  row `markupOverride`, then product `markup`, then global `defaultMarkup`) and
-  sync/self-heal still never overwrite overrides. A **bulk apply by
-  option-value filter** matches rows by selected option values (all constrained
-  groups must match, values within a group are OR'd) and shows a preview of the
-  before → after price and effective markup before applying. **Check price**
-  quotes any combination, including for an inactive product (one option per
-  non-quantity group + quantity break), through the existing operator endpoint
-  `POST /api/orders/quote-item`, which saves the row so it appears in the list.
-  The view's writes use three
-  operator-only `product-prices` endpoints: `POST
-  /api/product-prices/price-setup` (one row), `POST
-  /api/product-prices/apply-price-setup` (bulk filter) and `POST
-  /api/product-prices/product-rows` (list refresh after a quote). The view
-  reuses the existing `markupOverride` / `priceOverride` fields — no new
-  migration.
+  admin **Prices** tab at `/admin/collections/products/:id/prices`): the
+  operator's price sheet for one product. Stored combinations are grouped into
+  collapsible option groups — one group per stored non-quantity option
+  combination, with the full option description as the header (every option in
+  the group, e.g. `Size · Sides · Coating · Turnaround`). Inside a group, one
+  row per quantity tier from the product's quantity price breaks; tiers that
+  have never been quoted are shown with `—` and a **Sync & populate** action.
+  Columns: Quantity · Sina price · Markup · Our price · New markup · New price ·
+  Actions. `Markup` shows the applied rule (`2.5× (default)` when nothing is
+  stored on the row, `1.9× (row)` for `markupOverride`, `Manual price` for
+  `priceOverride`) with the recalculated effective markup (`our price ÷ Sina
+  base`) as a subline. **New markup** and **New price** are linked: typing in
+  either recalculates the other and previews Our price/effective markup as
+  unsaved; **Apply** saves the row's exclusive mode (per-row markup sets
+  `markupOverride`, manual price sets `priceOverride` and clears the other
+  override) through operator-only `POST /api/product-prices/price-setup`.
+  **Reset** clears both overrides back to the product's general markup (its
+  `markup` field, else the `pricing` global's `defaultMarkup`). **Sync from
+  SinaLite** re-quotes a stored row through `POST
+  /api/product-prices/sync-current`, updates its wholesale base price and
+  labels, and recalculates Our price (or, for a manual-price row, preserves the
+  manual price, shows a `was $…` base-change marker, and recalculates effective
+  markup from the new base so the operator sees it). **Sync & populate** on a
+  never-quoted tier quotes it through the operator quote endpoint `POST
+  /api/orders/quote-item` (which also works for inactive products), saves the
+  row, and reloads the product's rows via `POST
+  /api/product-prices/product-rows`. Storefront/checkout resolution order is
+  unchanged (`priceOverride` wins, then row `markupOverride`, then product
+  `markup`, then global `defaultMarkup`) and sync/self-heal still never
+  overwrite overrides. The view reuses the existing `markupOverride` /
+  `priceOverride` fields — no new migration.
 
 **No scheduled price sync (stale rows self-heal on use):** the nightly
 `/api/prices/refresh` cron was removed from `vercel.json`. The endpoint stays in

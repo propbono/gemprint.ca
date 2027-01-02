@@ -18,8 +18,10 @@ import { ProductPricesPanel } from "./ProductPricesPanel";
  * `pricing` global's default markup through the request's own Payload client,
  * then renders the interactive client panel. Access is the same admin/operator
  * gate as every other price admin surface; the panel's writes go through the
- * operator-only `product-prices` endpoints (`price-setup`, `apply-price-setup`,
- * `product-rows`) and the existing `POST /api/orders/quote-item`.
+ * operator-only `product-prices` endpoints (`price-setup`, `product-rows`),
+ * the existing per-row sync endpoint (`product-prices/sync-current`) and the
+ * operator quote endpoint (`POST /api/orders/quote-item`) for populating
+ * never-quoted quantity tiers.
  */
 
 function messagePage(title: string, body: string) {

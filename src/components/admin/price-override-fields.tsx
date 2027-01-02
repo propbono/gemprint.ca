@@ -1,6 +1,6 @@
 "use client";
 
-import { markupFromPrice } from "@/lib/prices/markup";
+import { markupFromPrice, priceFromMarkup } from "@/lib/prices/markup";
 import { useField } from "@payloadcms/ui";
 import type { ReactNode } from "react";
 
@@ -11,15 +11,6 @@ import type { ReactNode } from "react";
  * - Price Override stores the final manual retail price and previews the
  *   equivalent markup without writing Markup Override.
  */
-
-export function priceFromMarkup(
-  basePrice: number,
-  markup: number
-): number | null {
-  if (!Number.isFinite(basePrice) || basePrice <= 0) return null;
-  if (!Number.isFinite(markup) || markup <= 0) return null;
-  return Math.round(basePrice * markup);
-}
 
 function parseNullableNumber(raw: string): number | null {
   const trimmed = raw.trim();

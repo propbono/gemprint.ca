@@ -10,10 +10,7 @@
 import type { Payload } from "payload";
 import {
   type AdminPriceRowInput,
-  type OptionValueFilter,
   type PriceSetupChange,
-  applyPriceSetupToRow,
-  filterPriceRowsByOptionValues,
   priceSetupData,
   sortAdminPriceRows,
   toAdminPriceRowInput,
@@ -108,48 +105,4 @@ export async function setRowPriceSetup(args: {
     };
   }
   return { ok: true, row };
-}
-
-const UPDATE_BATCH_SIZE = 10;
-
-/**
- * Apply one price-setup choice to every stored row of a product that matches
- * an option-value filter (all constrained groups must match).
- */
-export async function applyBulkPriceSetup(args: {
-  payload: Payload;
-  productId: number;
-  filter: OptionValueFilter;
-  change: PriceSetupChange;
-}): Promise<{ ok: true; count: number; rows: AdminPriceRowInput[] } | Failure> {
-  if (!(await productExists(args.payload, args.productId))) {
-    return { ok: false, status: 404, message: "Product not found" };
-  }
-  const allRows = await readProductRows(args.payload, args.productId);
-  const matched = filterPriceRowsByOptionValues(allRows, args.filter);
-  if (matched.length === 0) {
-    return { ok: true, count: 0, rows: [] };
-  }
-
-  const data = priceSetupData(args.change);
-  const updated: AdminPriceRowInput[] = [];
-  for (let index = 0; index < matched.length; index += UPDATE_BATCH_SIZE) {
-    const batch = matched.slice(index, index + UPDATE_BATCH_SIZE);
-    const saved = await Promise.all(
-      batch.map(async (row) => {
-        const doc = await args.payload.update({
-          collection: "product-prices",
-          id: row.id,
-          data,
-          depth: 0,
-          overrideAccess: true,
-        });
-        return (
-          toAdminPriceRowInput(doc) ?? applyPriceSetupToRow(row, args.change)
-        );
-      })
-    );
-    updated.push(...saved);
-  }
-  return { ok: true, count: updated.length, rows: sortAdminPriceRows(updated) };
 }

@@ -1,36 +1,37 @@
 "use client";
 
 import {
-  type OptionSelection,
-  orderedOptionGroups,
-  quantityChoices,
-} from "@/lib/order-items";
-import {
+  type AdminPriceGroup,
+  type AdminPriceGroupRow,
   type AdminPriceRowInput,
-  type AdminPriceViewRow,
   type AdminViewProduct,
   type PriceSetupChange,
-  describePriceRows,
+  buildPriceGroups,
   formatCadPrice,
   formatMarkupMultiplier,
-  parseOptionValueFilter,
   parsePriceSetupChange,
-  previewPriceSetup,
-  quoteRequestForSelection,
   upsertAdminPriceRows,
 } from "@/lib/prices/admin-price-view";
+import {
+  markupFromPrice,
+  priceFromMarkup,
+  roundMarkup,
+} from "@/lib/prices/markup";
 import { resolveMarkup } from "@/lib/storefront";
 import { useMemo, useState } from "react";
 
 /**
  * Client panel for the per-product admin **Prices** view.
  *
- * Shows each stored price combination as a readable row (option labels, Sina
- * base price, applied markup, our price, recalculated effective markup) and
- * lets the operator set each row to the product's general markup, a per-row
- * markup or a manual price (or reset back to general markup), bulk-apply a
- * price setup by option-value filter with a preview, and check/quote any
- * combination through the operator quote endpoint (which saves the row).
+ * Stored price combinations are grouped by their non-quantity option
+ * combination (each group is collapsible and labelled with every option in
+ * it) and each group lists one row per quantity tier. Every row shows the
+ * Sina base price, applied markup (default / per-row / manual), our price and
+ * the recalculated effective markup, with linked **New markup** / **New price**
+ * fields that recalculate each other. Rows can be synced from SinaLite
+ * (`Sync from SinaLite` refreshes basePrice and recalculates our price;
+ * `Sync & populate` quotes and saves a never-quoted tier), applied, or reset
+ * back to the product's general markup.
  */
 
 export type ProductPricesPanelProps = {
@@ -41,6 +42,26 @@ export type ProductPricesPanelProps = {
 };
 
 type ErrorWithMessage = { message?: string };
+
+type SyncCurrentResult = {
+  ok?: boolean;
+  basePrice?: number;
+  fetchedAt?: string;
+  optionLabels?: AdminPriceRowInput["optionLabels"];
+  displayLabel?: string | null;
+  priceOverride?: number | null;
+  markupOverride?: number | null;
+  message?: string;
+  error?: string;
+};
+
+type QuoteItemResult = {
+  ok?: boolean;
+  lineTotal?: number;
+  unitPrice?: number;
+  message?: string;
+  error?: string;
+};
 
 function errorMessage(caught: unknown, fallback: string): string {
   if (caught && typeof caught === "object" && "message" in caught) {
@@ -85,56 +106,156 @@ function changePayload(change: PriceSetupChange): Record<string, unknown> {
   return { mode: "default" };
 }
 
-function markupColumnLabel(row: AdminPriceViewRow): string {
-  switch (row.source) {
-    case "manual":
-      return "Manual price";
-    case "row-markup":
-      return `${formatMarkupMultiplier(row.appliedMarkup)} (per-row)`;
-    case "product-markup":
-      return `${formatMarkupMultiplier(row.appliedMarkup)} (product)`;
-    default:
-      return `${formatMarkupMultiplier(row.appliedMarkup)} (default)`;
+function markupLabelFor(
+  row: AdminPriceGroupRow,
+  generalMarkup: number,
+  dirty: boolean,
+  lastEdit: "markup" | "price" | null,
+  markupNumber: number | null
+): { main: string; basis: string } {
+  if (dirty && lastEdit === "price") {
+    return { main: "Manual price", basis: "(unsaved)" };
   }
+  if (dirty && lastEdit === "markup" && markupNumber != null) {
+    return { main: `${roundMarkup(markupNumber)}×`, basis: "(unsaved row)" };
+  }
+  if (row.stored && row.source === "manual") {
+    return { main: "Manual price", basis: "" };
+  }
+  if (row.stored && row.source === "row-markup" && row.markupOverride != null) {
+    return {
+      main: `${roundMarkup(row.markupOverride)}×`,
+      basis: "(row)",
+    };
+  }
+  return {
+    main: `${roundMarkup(generalMarkup)}×`,
+    basis: "(default)",
+  };
 }
 
-function PriceRowSetup({
+function PriceGroupRowView({
   row,
   generalMarkup,
   busy,
+  baseChangedFrom,
   onApply,
+  onReset,
+  onSync,
 }: {
-  row: AdminPriceViewRow;
+  row: AdminPriceGroupRow;
   generalMarkup: number;
   busy: boolean;
-  onApply: (change: PriceSetupChange) => Promise<void>;
+  baseChangedFrom: number | null;
+  onApply: (change: PriceSetupChange) => Promise<unknown>;
+  onReset: () => Promise<unknown>;
+  onSync: () => Promise<unknown>;
 }) {
-  const initialMode: "default" | "markup" | "manual" =
-    row.priceOverride != null
-      ? "manual"
-      : row.markupOverride != null
-        ? "markup"
-        : "default";
-  const [mode, setMode] = useState<"default" | "markup" | "manual">(
-    initialMode
-  );
   const [markupDraft, setMarkupDraft] = useState(
     row.markupOverride != null ? String(row.markupOverride) : ""
   );
-  const [priceDraft, setPriceDraft] = useState(
-    row.priceOverride != null ? String(row.priceOverride) : ""
-  );
+  const [priceDraft, setPriceDraft] = useState(() => {
+    if (row.priceOverride != null) return String(row.priceOverride);
+    if (row.markupOverride != null && row.basePrice != null) {
+      const computed = priceFromMarkup(row.basePrice, row.markupOverride);
+      return computed != null ? String(computed) : "";
+    }
+    return "";
+  });
+  const [lastEdit, setLastEdit] = useState<"markup" | "price" | null>(() => {
+    if (row.priceOverride != null) return "price";
+    if (row.markupOverride != null) return "markup";
+    return null;
+  });
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const apply = async () => {
+  const base = row.basePrice;
+  const markupNumber = markupDraft.trim() === "" ? null : Number(markupDraft);
+  const priceNumber = priceDraft.trim() === "" ? null : Number(priceDraft);
+  const validMarkup =
+    markupNumber != null && Number.isFinite(markupNumber) && markupNumber >= 1;
+  const validPrice =
+    priceNumber != null && Number.isFinite(priceNumber) && priceNumber >= 0;
+
+  const dirty =
+    (lastEdit === "markup" &&
+      validMarkup &&
+      markupNumber !== (row.markupOverride ?? null)) ||
+    (lastEdit === "price" &&
+      validPrice &&
+      priceNumber !== (row.priceOverride ?? null));
+
+  let retailPrice = row.retailPrice;
+  let effectiveMarkup = row.effectiveMarkup;
+  if (dirty && base != null) {
+    if (lastEdit === "price" && validPrice) {
+      retailPrice = priceNumber;
+      effectiveMarkup = markupFromPrice(base, priceNumber);
+    } else if (lastEdit === "markup" && validMarkup) {
+      retailPrice = priceFromMarkup(base, markupNumber);
+      effectiveMarkup =
+        retailPrice != null ? markupFromPrice(base, retailPrice) : null;
+    }
+  }
+  const markupLabel = markupLabelFor(
+    row,
+    generalMarkup,
+    dirty,
+    lastEdit,
+    validMarkup ? markupNumber : null
+  );
+
+  const inputsDisabled = !row.stored;
+
+  const handleMarkupChange = (raw: string) => {
     setLocalError(null);
-    const parsed = parsePriceSetupChange(
-      mode === "default"
-        ? { mode }
-        : mode === "markup"
-          ? { mode, markup: markupDraft }
-          : { mode, price: priceDraft }
-    );
+    setMarkupDraft(raw);
+    if (raw.trim() === "") {
+      setPriceDraft("");
+      setLastEdit(null);
+      return;
+    }
+    const markup = Number(raw);
+    if (!Number.isFinite(markup) || markup < 1) return;
+    if (base != null) {
+      const price = priceFromMarkup(base, markup);
+      setPriceDraft(price != null ? String(price) : "");
+    }
+    setLastEdit("markup");
+  };
+
+  const handlePriceChange = (raw: string) => {
+    setLocalError(null);
+    setPriceDraft(raw);
+    if (raw.trim() === "") {
+      setMarkupDraft("");
+      setLastEdit(null);
+      return;
+    }
+    const price = Number(raw);
+    if (!Number.isFinite(price) || price < 0) return;
+    if (base != null) {
+      const markup = markupFromPrice(base, price);
+      setMarkupDraft(markup != null ? String(markup) : "");
+    }
+    setLastEdit("price");
+  };
+
+  const handleApply = async () => {
+    setLocalError(null);
+    let change: PriceSetupChange;
+    if (markupDraft.trim() === "" && priceDraft.trim() === "") {
+      change = { mode: "default" };
+    } else if (lastEdit === "price" && priceDraft.trim() !== "") {
+      change = { mode: "manual", price: Number(priceDraft) };
+    } else if (lastEdit === "markup" && markupDraft.trim() !== "") {
+      change = { mode: "markup", markup: Number(markupDraft) };
+    } else if (priceDraft.trim() !== "") {
+      change = { mode: "manual", price: Number(priceDraft) };
+    } else {
+      change = { mode: "markup", markup: Number(markupDraft) };
+    }
+    const parsed = parsePriceSetupChange(change);
     if (!parsed.ok) {
       setLocalError(parsed.error);
       return;
@@ -142,78 +263,235 @@ function PriceRowSetup({
     await onApply(parsed.change);
   };
 
-  const reset = async () => {
+  const handleReset = async () => {
     setLocalError(null);
-    await onApply({ mode: "default" });
+    await onReset();
   };
 
   const isDefault = row.markupOverride == null && row.priceOverride == null;
 
   return (
-    <div style={styles.rowSetup}>
-      <select
-        aria-label={`Price setup for ${row.displayLabel}`}
-        value={mode}
-        onChange={(event) =>
-          setMode(event.target.value as "default" | "markup" | "manual")
-        }
-        style={styles.input}
-      >
-        <option value="default">
-          General markup ({formatMarkupMultiplier(generalMarkup)})
-        </option>
-        <option value="markup">Per-row markup</option>
-        <option value="manual">Manual price</option>
-      </select>
-      {mode === "markup" ? (
+    <tr
+      data-testid={`price-row-${row.id}`}
+      data-stored={row.stored ? "true" : "false"}
+    >
+      <td style={styles.tdQuantity}>
+        <span style={styles.qtyValue}>{row.quantityLabel}</span>
+        {row.optionIds.length > 0 && row.quantityOptionId != null ? (
+          <span style={styles.subtle}>option {row.quantityOptionId}</span>
+        ) : null}
+      </td>
+      <td style={styles.tdMoney}>
+        {row.basePrice != null ? (
+          <span style={styles.money}>{formatCadPrice(row.basePrice)}</span>
+        ) : (
+          <span style={styles.muted}>—</span>
+        )}
+        {baseChangedFrom != null &&
+        row.basePrice != null &&
+        baseChangedFrom !== row.basePrice ? (
+          <span style={styles.baseWas}>
+            was {formatCadPrice(baseChangedFrom)}
+          </span>
+        ) : null}
+        {!row.stored ? <span style={styles.subtle}>Not quoted yet</span> : null}
+      </td>
+      <td style={styles.tdMarkup}>
+        <div style={styles.markupMain}>
+          {markupLabel.main}
+          {markupLabel.basis ? (
+            <span style={styles.basis}>{markupLabel.basis}</span>
+          ) : null}
+        </div>
+        <span style={styles.effective}>
+          effective {formatMarkupMultiplier(effectiveMarkup)}
+        </span>
+      </td>
+      <td style={styles.tdMoney}>
+        {retailPrice != null ? (
+          <span style={styles.money}>{formatCadPrice(retailPrice)}</span>
+        ) : (
+          <span style={styles.muted}>—</span>
+        )}
+      </td>
+      <td style={styles.tdInput}>
         <input
-          aria-label={`Markup for ${row.displayLabel}`}
+          aria-label={`New markup for ${row.quantityLabel}`}
           type="number"
           min={1}
           step="0.01"
-          placeholder="Markup"
           value={markupDraft}
-          onChange={(event) => setMarkupDraft(event.target.value)}
+          disabled={inputsDisabled}
+          placeholder={
+            inputsDisabled
+              ? "not priced"
+              : `default ${roundMarkup(generalMarkup)}`
+          }
+          onChange={(event) => handleMarkupChange(event.target.value)}
           style={styles.input}
         />
-      ) : null}
-      {mode === "manual" ? (
-        <input
-          aria-label={`Manual price for ${row.displayLabel}`}
-          type="number"
-          min={0}
-          step="0.01"
-          placeholder="Retail price"
-          value={priceDraft}
-          onChange={(event) => setPriceDraft(event.target.value)}
-          style={styles.input}
-        />
-      ) : null}
-      <div style={styles.rowButtons}>
-        <button
-          type="button"
-          onClick={apply}
-          disabled={busy}
-          style={styles.button}
-        >
-          {busy ? "Saving…" : "Apply"}
-        </button>
-        <button
-          type="button"
-          aria-label={`Reset price setup for ${row.displayLabel}`}
-          onClick={reset}
-          disabled={busy || isDefault}
-          style={styles.buttonSecondary}
-        >
-          Reset
-        </button>
-      </div>
-      {localError ? (
-        <div role="alert" style={styles.errorInline}>
-          {localError}
+      </td>
+      <td style={styles.tdInput}>
+        <div style={styles.moneyInputWrap}>
+          <span style={styles.moneyPrefix}>$</span>
+          <input
+            aria-label={`New price for ${row.quantityLabel}`}
+            type="number"
+            min={0}
+            step="0.01"
+            value={priceDraft}
+            disabled={inputsDisabled}
+            placeholder={inputsDisabled ? "not priced" : "auto"}
+            onChange={(event) => handlePriceChange(event.target.value)}
+            style={{ ...styles.input, paddingLeft: "18px" }}
+          />
+        </div>
+      </td>
+      <td style={styles.tdActions}>
+        <div style={styles.actions}>
+          <button
+            type="button"
+            onClick={onSync}
+            disabled={busy}
+            style={styles.syncButton}
+          >
+            {busy
+              ? "Syncing…"
+              : row.stored
+                ? "Sync from SinaLite"
+                : "Sync & populate"}
+          </button>
+          <button
+            type="button"
+            onClick={handleReset}
+            disabled={busy || !row.stored || (isDefault && !dirty)}
+            style={styles.button}
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            onClick={handleApply}
+            disabled={busy || !row.stored}
+            style={styles.applyButton}
+          >
+            Apply
+          </button>
+          {dirty ? <span style={styles.unsaved}>unsaved</span> : null}
+        </div>
+        {localError ? (
+          <div role="alert" style={styles.errorInline}>
+            {localError}
+          </div>
+        ) : null}
+      </td>
+    </tr>
+  );
+}
+
+function PriceGroupSection({
+  group,
+  open,
+  generalMarkup,
+  busyRowId,
+  baseChangedFrom,
+  onToggle,
+  onApply,
+  onReset,
+  onSync,
+}: {
+  group: AdminPriceGroup;
+  open: boolean;
+  generalMarkup: number;
+  busyRowId: string | null;
+  baseChangedFrom: Record<string, number>;
+  onToggle: () => void;
+  onApply: (
+    row: AdminPriceGroupRow,
+    change: PriceSetupChange
+  ) => Promise<unknown>;
+  onReset: (row: AdminPriceGroupRow) => Promise<unknown>;
+  onSync: (row: AdminPriceGroupRow) => Promise<unknown>;
+}) {
+  return (
+    <section style={styles.group} data-testid={`price-group-${group.key}`}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        style={styles.groupHeader}
+      >
+        <span style={styles.caret}>{open ? "▾" : "▸"}</span>
+        <span style={styles.groupTitle}>{group.label}</span>
+        <span style={styles.groupMeta}>
+          <span style={styles.chip}>
+            {group.counts.quantities} quantit
+            {group.counts.quantities === 1 ? "y" : "ies"}
+          </span>
+          {group.counts.rowMarkup > 0 ? (
+            <span style={styles.chipRow}>
+              {group.counts.rowMarkup} row markup
+            </span>
+          ) : null}
+          {group.counts.manual > 0 ? (
+            <span style={styles.chipManual}>
+              {group.counts.manual} manual price
+            </span>
+          ) : null}
+          {group.counts.notQuoted > 0 ? (
+            <span style={styles.chipWarn}>
+              {group.counts.notQuoted} not quoted
+            </span>
+          ) : null}
+        </span>
+      </button>
+      {open ? (
+        <div style={styles.groupBody}>
+          <div style={{ overflowX: "auto" }}>
+            <table style={styles.table}>
+              <colgroup>
+                <col style={{ width: "9%" }} />
+                <col style={{ width: "11%" }} />
+                <col style={{ width: "15%" }} />
+                <col style={{ width: "10%" }} />
+                <col style={{ width: "13%" }} />
+                <col style={{ width: "13%" }} />
+                <col style={{ width: "29%" }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th style={styles.th}>Quantity</th>
+                  <th style={styles.th}>Sina price</th>
+                  <th style={styles.th}>Markup</th>
+                  <th style={styles.th}>Our price</th>
+                  <th style={styles.th}>New markup</th>
+                  <th style={styles.th}>New price</th>
+                  <th style={styles.th}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {group.rows.map((row) => (
+                  <PriceGroupRowView
+                    key={`${row.id}:${row.basePrice ?? ""}:${row.markupOverride ?? ""}:${row.priceOverride ?? ""}:${row.stored ? "1" : "0"}`}
+                    row={row}
+                    generalMarkup={generalMarkup}
+                    busy={busyRowId === row.id}
+                    baseChangedFrom={
+                      row.rowId != null
+                        ? (baseChangedFrom[String(row.rowId)] ?? null)
+                        : null
+                    }
+                    onApply={(change) => onApply(row, change)}
+                    onReset={() => onReset(row)}
+                    onSync={() => onSync(row)}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : null}
-    </div>
+    </section>
   );
 }
 
@@ -226,82 +504,38 @@ export function ProductPricesPanel({
   const [rows, setRows] = useState<AdminPriceRowInput[]>(() =>
     upsertAdminPriceRows([], initialRows)
   );
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [rowBusyId, setRowBusyId] = useState<number | string | null>(null);
-  const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkSelection, setBulkSelection] = useState<Record<string, number[]>>(
-    {}
-  );
-  const [bulkMode, setBulkMode] = useState<"default" | "markup" | "manual">(
-    "markup"
-  );
-  const [bulkMarkup, setBulkMarkup] = useState("");
-  const [bulkPrice, setBulkPrice] = useState("");
-
-  const nonQtyGroups = useMemo(
-    () => orderedOptionGroups(product.optionGroups),
-    [product.optionGroups]
-  );
-  const quantitySteps = useMemo(() => quantityChoices(product), [product]);
-  const [quoteSelection, setQuoteSelection] = useState<OptionSelection>(() => {
-    const selection: OptionSelection = {};
-    for (const group of orderedOptionGroups(product.optionGroups)) {
-      const values = group.values ?? [];
-      if (values.length === 1) selection[group.group] = values[0].optionId;
-    }
-    return selection;
-  });
-  const [quoteQuantity, setQuoteQuantity] = useState<number | "">(
-    () => quantityChoices(product)[0] ?? ""
-  );
-  const [quoteBusy, setQuoteBusy] = useState(false);
-  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [busyRowId, setBusyRowId] = useState<string | null>(null);
+  const [baseChangedFrom, setBaseChangedFrom] = useState<
+    Record<string, number>
+  >({});
 
   const generalMarkup = resolveMarkup(product.markup, defaultMarkup);
-  const viewRows = useMemo(
+  const groups = useMemo(
     () =>
-      describePriceRows(rows, {
+      buildPriceGroups({
+        product,
+        rows,
         productMarkup: product.markup,
         defaultMarkup,
       }),
-    [rows, product.markup, defaultMarkup]
+    [product, rows, defaultMarkup]
   );
+  const totalRows = groups.reduce((sum, group) => sum + group.rows.length, 0);
 
-  const bulkFilter = useMemo(() => {
-    const filter: Record<string, number[]> = {};
-    for (const [group, ids] of Object.entries(bulkSelection)) {
-      if (ids.length > 0) filter[group] = ids;
-    }
-    return filter;
-  }, [bulkSelection]);
-  const parsedBulkFilter = useMemo(
-    () => parseOptionValueFilter(bulkFilter),
-    [bulkFilter]
-  );
-  const bulkChangeInput =
-    bulkMode === "default"
-      ? { mode: "default" }
-      : bulkMode === "markup"
-        ? { mode: "markup", markup: bulkMarkup }
-        : { mode: "manual", price: bulkPrice };
-  const parsedBulkChange = parsePriceSetupChange(bulkChangeInput);
-  const bulkPreview = useMemo(() => {
-    if (!parsedBulkFilter.ok || !parsedBulkChange.ok) return null;
-    return previewPriceSetup({
-      rows,
-      filter: parsedBulkFilter.filter,
-      change: parsedBulkChange.change,
-      productMarkup: product.markup,
-      defaultMarkup,
-    });
-  }, [rows, parsedBulkFilter, parsedBulkChange, product.markup, defaultMarkup]);
+  const setGroupOpen = (groupKey: string, open: boolean) => {
+    setOpenGroups((previous) => ({ ...previous, [groupKey]: open }));
+  };
 
   const applyRowChange = async (
-    rowId: number | string,
-    change: PriceSetupChange
-  ) => {
-    setRowBusyId(rowId);
+    row: AdminPriceGroupRow,
+    change: PriceSetupChange,
+    successNotice: string
+  ): Promise<AdminPriceRowInput | null> => {
+    if (row.rowId == null) return null;
+    setBusyRowId(row.id);
     setError(null);
     setNotice(null);
     try {
@@ -309,107 +543,153 @@ export function ProductPricesPanel({
         ok: true;
         row: AdminPriceRowInput;
       }>(`${apiRoute}/product-prices/price-setup`, {
-        rowId,
+        rowId: row.rowId,
         ...changePayload(change),
       });
       if (result.row) {
         setRows((previous) => upsertAdminPriceRows(previous, [result.row]));
       }
-      setNotice("Price setup saved.");
+      setNotice(successNotice);
+      return result.row ?? null;
     } catch (caught) {
       setError(errorMessage(caught, "Could not save the price setup"));
+      return null;
     } finally {
-      setRowBusyId(null);
+      setBusyRowId(null);
     }
   };
 
-  const toggleBulkValue = (group: string, optionId: number) => {
-    setBulkSelection((previous) => {
-      const current = previous[group] ?? [];
-      const next = current.includes(optionId)
-        ? current.filter((id) => id !== optionId)
-        : [...current, optionId];
-      return { ...previous, [group]: next };
-    });
+  const handleApply = async (
+    row: AdminPriceGroupRow,
+    change: PriceSetupChange
+  ) => {
+    await applyRowChange(row, change, "Price setup saved.");
   };
 
-  const applyBulk = async () => {
-    if (
-      !parsedBulkFilter.ok ||
-      !parsedBulkChange.ok ||
-      !bulkPreview ||
-      bulkPreview.matchedCount === 0
-    ) {
-      return;
-    }
-    setBulkBusy(true);
+  const handleReset = async (row: AdminPriceGroupRow) => {
+    await applyRowChange(
+      row,
+      { mode: "default" },
+      "Reset to the general markup."
+    );
+  };
+
+  const handleSync = async (row: AdminPriceGroupRow) => {
+    setBusyRowId(row.id);
     setError(null);
     setNotice(null);
-    try {
-      const result = await postJson<{
-        ok: true;
-        count: number;
-        rows: AdminPriceRowInput[];
-      }>(`${apiRoute}/product-prices/apply-price-setup`, {
-        productId: product.id,
-        filter: parsedBulkFilter.filter,
-        ...changePayload(parsedBulkChange.change),
-      });
-      if (Array.isArray(result.rows)) {
-        setRows((previous) => upsertAdminPriceRows(previous, result.rows));
-      }
-      setNotice(
-        `Applied price setup to ${result.count} row${result.count === 1 ? "" : "s"}.`
-      );
-    } catch (caught) {
-      setError(errorMessage(caught, "Could not bulk-apply the price setup"));
-    } finally {
-      setBulkBusy(false);
-    }
-  };
+    if (row.stored && row.rowId != null) {
+      const oldBase = row.basePrice;
+      const oldEffective = row.effectiveMarkup;
+      try {
+        const result = await postJson<SyncCurrentResult>(
+          `${apiRoute}/product-prices/sync-current`,
+          { id: row.rowId }
+        );
+        const newBase =
+          typeof result.basePrice === "number" &&
+          Number.isFinite(result.basePrice)
+            ? result.basePrice
+            : oldBase;
+        setRows((previous) => {
+          const existing = previous.find(
+            (candidate) => String(candidate.id) === String(row.rowId)
+          );
+          if (!existing) return previous;
+          const updated: AdminPriceRowInput = {
+            ...existing,
+            basePrice: newBase ?? existing.basePrice,
+            fetchedAt:
+              typeof result.fetchedAt === "string"
+                ? result.fetchedAt
+                : existing.fetchedAt,
+            optionLabels: Array.isArray(result.optionLabels)
+              ? result.optionLabels
+              : existing.optionLabels,
+            displayLabel:
+              typeof result.displayLabel === "string" &&
+              result.displayLabel.trim() !== ""
+                ? result.displayLabel
+                : existing.displayLabel,
+            markupOverride:
+              result.markupOverride !== undefined
+                ? result.markupOverride
+                : existing.markupOverride,
+            priceOverride:
+              result.priceOverride !== undefined
+                ? result.priceOverride
+                : existing.priceOverride,
+          };
+          return upsertAdminPriceRows(previous, [updated]);
+        });
 
-  const checkPrice = async () => {
-    setQuoteError(null);
-    setNotice(null);
-    const request = quoteRequestForSelection(
-      product,
-      quoteSelection,
-      quoteQuantity === "" ? null : Number(quoteQuantity)
-    );
-    if (!request.ok) {
-      setQuoteError(request.error);
+        if (oldBase != null && newBase != null && newBase !== oldBase) {
+          setBaseChangedFrom((previous) => ({
+            ...previous,
+            [String(row.rowId)]: oldBase,
+          }));
+        }
+
+        if (newBase == null) {
+          setNotice("Synced from SinaLite.");
+        } else if (oldBase == null) {
+          setNotice(
+            `Synced SinaLite price ${formatCadPrice(newBase)} and populated our price.`
+          );
+        } else if (newBase === oldBase) {
+          setNotice(`SinaLite price unchanged at ${formatCadPrice(newBase)}.`);
+        } else if (row.priceOverride != null) {
+          const newEffective = markupFromPrice(newBase, row.priceOverride);
+          setNotice(
+            `SinaLite base updated ${formatCadPrice(oldBase)} → ${formatCadPrice(newBase)}; manual price kept at ${formatCadPrice(row.priceOverride)} — effective markup recalculated ${formatMarkupMultiplier(oldEffective)} → ${formatMarkupMultiplier(newEffective)}.`
+          );
+        } else {
+          setNotice(
+            `SinaLite base updated ${formatCadPrice(oldBase)} → ${formatCadPrice(newBase)}; our price recalculated.`
+          );
+        }
+      } catch (caught) {
+        setError(
+          errorMessage(caught, "Could not sync this price from SinaLite")
+        );
+      } finally {
+        setBusyRowId(null);
+      }
       return;
     }
-    setQuoteBusy(true);
+
+    if (row.quantity == null) {
+      setError("This quantity tier is unknown and cannot be quoted.");
+      setBusyRowId(null);
+      return;
+    }
     try {
-      const quoted = await postJson<{
-        ok: true;
-        lineTotal?: number;
-        unitPrice?: number;
-      }>(`${apiRoute}/orders/quote-item`, {
-        productId: request.productId,
-        optionIds: request.optionIds,
-        quantity: request.quantity,
-      });
-      setNotice(
-        `Quoted retail price ${formatCadPrice(quoted.lineTotal ?? null)} (unit ${formatCadPrice(quoted.unitPrice ?? null)}). Combination saved to the list.`
-      );
-      try {
-        const list = await postJson<{
-          ok: true;
-          rows: AdminPriceRowInput[];
-        }>(`${apiRoute}/product-prices/product-rows`, {
+      const quoted = await postJson<QuoteItemResult>(
+        `${apiRoute}/orders/quote-item`,
+        {
           productId: product.id,
-        });
-        if (Array.isArray(list.rows)) setRows(list.rows);
-      } catch {
-        // The row was saved by the quote endpoint; the list refresh can be
-        // retried by reloading the view.
-      }
+          optionIds: row.quoteOptionIds,
+          quantity: row.quantity,
+        }
+      );
+      const list = await postJson<{
+        ok: true;
+        rows: AdminPriceRowInput[];
+      }>(`${apiRoute}/product-prices/product-rows`, {
+        productId: product.id,
+      });
+      if (Array.isArray(list.rows)) setRows(list.rows);
+      setNotice(
+        quoted.lineTotal != null
+          ? `Synced SinaLite price and populated our price (${formatCadPrice(quoted.lineTotal)}).`
+          : "Synced SinaLite price and populated our price."
+      );
     } catch (caught) {
-      setQuoteError(errorMessage(caught, "Could not quote this combination"));
+      setError(
+        errorMessage(caught, "Could not quote and populate this combination")
+      );
     } finally {
-      setQuoteBusy(false);
+      setBusyRowId(null);
     }
   };
 
@@ -419,21 +699,48 @@ export function ProductPricesPanel({
         <div>
           <h1 style={styles.title}>Prices</h1>
           <p style={styles.subtitle}>
-            {product.name || "Product"} · {viewRows.length} stored combination
-            {viewRows.length === 1 ? "" : "s"}
+            {product.name || "Product"} · {groups.length} option group
+            {groups.length === 1 ? "" : "s"} · {totalRows} quantity row
+            {totalRows === 1 ? "" : "s"}
           </p>
         </div>
         <div style={styles.summary}>
-          <div>
+          <span style={styles.chip}>
             General markup:{" "}
             <strong>{formatMarkupMultiplier(generalMarkup)}</strong> (
             {product.markup != null ? "product markup" : "pricing default"})
-          </div>
-          <div>
-            Pricing global default: {formatMarkupMultiplier(defaultMarkup)}
-          </div>
+          </span>
+          <span style={styles.chip}>
+            Pricing default:{" "}
+            <strong>{formatMarkupMultiplier(defaultMarkup)}</strong>
+          </span>
         </div>
       </header>
+
+      <div style={styles.toolbar}>
+        <button
+          type="button"
+          onClick={() =>
+            setOpenGroups(
+              Object.fromEntries(groups.map((group) => [group.key, true]))
+            )
+          }
+          style={styles.button}
+        >
+          Expand all
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            setOpenGroups(
+              Object.fromEntries(groups.map((group) => [group.key, false]))
+            )
+          }
+          style={styles.button}
+        >
+          Collapse all
+        </button>
+      </div>
 
       {notice ? <output style={styles.notice}>{notice}</output> : null}
       {error ? (
@@ -442,304 +749,32 @@ export function ProductPricesPanel({
         </p>
       ) : null}
 
-      <section style={styles.section}>
-        <h2 style={styles.sectionTitle}>Stored price combinations</h2>
-        {viewRows.length === 0 ? (
+      {groups.length === 0 ? (
+        <section style={styles.emptyCard}>
           <p style={styles.help}>
-            No stored price combinations yet. Use “Check price” below to quote
-            and save a combination.
+            No stored price combinations yet. Rows appear here once a
+            combination has been quoted for this product (storefront, checkout,
+            or a manual order).
           </p>
-        ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={styles.table}>
-              <caption style={styles.caption}>
-                Stored price combinations for {product.name || "this product"}
-              </caption>
-              <thead>
-                <tr>
-                  <th style={styles.th}>Options</th>
-                  <th style={styles.th}>Sina base price</th>
-                  <th style={styles.th}>Markup</th>
-                  <th style={styles.th}>Our price</th>
-                  <th style={styles.th}>Effective markup</th>
-                  <th style={styles.th}>Price setup</th>
-                </tr>
-              </thead>
-              <tbody>
-                {viewRows.map((row) => (
-                  <tr key={row.id} data-testid={`price-row-${row.id}`}>
-                    <td style={styles.td}>
-                      <div style={styles.rowLabel}>{row.displayLabel}</div>
-                      {row.key && row.key !== row.displayLabel ? (
-                        <div style={styles.rowKey}>{row.key}</div>
-                      ) : null}
-                    </td>
-                    <td style={styles.td}>{formatCadPrice(row.basePrice)}</td>
-                    <td style={styles.td}>{markupColumnLabel(row)}</td>
-                    <td style={styles.td}>{formatCadPrice(row.retailPrice)}</td>
-                    <td style={styles.td}>
-                      {formatMarkupMultiplier(row.effectiveMarkup)}
-                    </td>
-                    <td style={styles.td}>
-                      <PriceRowSetup
-                        key={`${String(row.id)}:${row.markupOverride ?? ""}:${row.priceOverride ?? ""}`}
-                        row={row}
-                        generalMarkup={generalMarkup}
-                        busy={rowBusyId === row.id}
-                        onApply={(change) => applyRowChange(row.id, change)}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section
-        style={styles.section}
-        aria-label="Bulk apply by option-value filter"
-      >
-        <h2 style={styles.sectionTitle}>Bulk apply by option-value filter</h2>
-        <p style={styles.help}>
-          Pick option values to match stored rows (all selected groups must
-          match), choose a price setup, review the preview and apply.
-        </p>
-        <fieldset style={styles.fieldset}>
-          <legend style={styles.legend}>Filter by option values</legend>
-          {product.optionGroups.length === 0 ? (
-            <p style={styles.help}>This product has no option groups.</p>
-          ) : (
-            product.optionGroups.map((group) => {
-              const groupLabel = group.label ?? group.group;
-              const selected = bulkSelection[group.group] ?? [];
-              return (
-                <div key={group.group} style={styles.filterGroup}>
-                  <div style={styles.filterGroupLabel}>{groupLabel}</div>
-                  <div style={styles.filterValues}>
-                    {group.values.map((option) => (
-                      <label key={option.optionId} style={styles.checkboxLabel}>
-                        <input
-                          type="checkbox"
-                          aria-label={`Filter ${groupLabel}: ${option.value}`}
-                          checked={selected.includes(option.optionId)}
-                          onChange={() =>
-                            toggleBulkValue(group.group, option.optionId)
-                          }
-                        />
-                        {option.value}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </fieldset>
-
-        <div style={styles.fieldRow}>
-          <label style={styles.field}>
-            <span>Price setup</span>
-            <select
-              aria-label="Bulk price setup"
-              value={bulkMode}
-              onChange={(event) =>
-                setBulkMode(
-                  event.target.value as "default" | "markup" | "manual"
-                )
-              }
-              style={styles.input}
-            >
-              <option value="default">
-                General markup ({formatMarkupMultiplier(generalMarkup)})
-              </option>
-              <option value="markup">Per-row markup</option>
-              <option value="manual">Manual price</option>
-            </select>
-          </label>
-          {bulkMode === "markup" ? (
-            <label style={styles.field}>
-              <span>Markup</span>
-              <input
-                aria-label="Bulk markup"
-                type="number"
-                min={1}
-                step="0.01"
-                value={bulkMarkup}
-                onChange={(event) => setBulkMarkup(event.target.value)}
-                style={styles.input}
-              />
-            </label>
-          ) : null}
-          {bulkMode === "manual" ? (
-            <label style={styles.field}>
-              <span>Manual price</span>
-              <input
-                aria-label="Bulk manual price"
-                type="number"
-                min={0}
-                step="0.01"
-                value={bulkPrice}
-                onChange={(event) => setBulkPrice(event.target.value)}
-                style={styles.input}
-              />
-            </label>
-          ) : null}
-        </div>
-
-        {!parsedBulkFilter.ok ? (
-          <p style={styles.help}>{parsedBulkFilter.error} to preview rows.</p>
-        ) : !parsedBulkChange.ok ? (
-          <p style={styles.help}>{parsedBulkChange.error}.</p>
-        ) : bulkPreview ? (
-          <div style={styles.preview} data-testid="bulk-preview">
-            <p style={styles.previewTitle}>
-              Preview: {bulkPreview.matchedCount} matching row
-              {bulkPreview.matchedCount === 1 ? "" : "s"}
-            </p>
-            {bulkPreview.rows.length > 0 ? (
-              <div style={{ overflowX: "auto" }}>
-                <table style={styles.table}>
-                  <thead>
-                    <tr>
-                      <th style={styles.th}>Options</th>
-                      <th style={styles.th}>Current price</th>
-                      <th style={styles.th}>New price</th>
-                      <th style={styles.th}>Current effective markup</th>
-                      <th style={styles.th}>New effective markup</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {bulkPreview.rows.slice(0, 25).map((previewRow) => (
-                      <tr key={String(previewRow.rowId)}>
-                        <td style={styles.td}>{previewRow.label}</td>
-                        <td style={styles.td}>
-                          {formatCadPrice(previewRow.beforeRetailPrice)}
-                        </td>
-                        <td style={styles.td}>
-                          {formatCadPrice(previewRow.afterRetailPrice)}
-                        </td>
-                        <td style={styles.td}>
-                          {formatMarkupMultiplier(
-                            previewRow.beforeEffectiveMarkup
-                          )}
-                        </td>
-                        <td style={styles.td}>
-                          {formatMarkupMultiplier(
-                            previewRow.afterEffectiveMarkup
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {bulkPreview.matchedCount > 25 ? (
-                  <p style={styles.help}>
-                    …and {bulkPreview.matchedCount - 25} more matching row
-                    {bulkPreview.matchedCount - 25 === 1 ? "" : "s"}.
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        <button
-          type="button"
-          onClick={applyBulk}
-          disabled={
-            bulkBusy ||
-            !parsedBulkFilter.ok ||
-            !parsedBulkChange.ok ||
-            !bulkPreview ||
-            bulkPreview.matchedCount === 0
-          }
-          style={styles.button}
-        >
-          {bulkBusy
-            ? "Applying…"
-            : `Apply to ${bulkPreview?.matchedCount ?? 0} row${(bulkPreview?.matchedCount ?? 0) === 1 ? "" : "s"}`}
-        </button>
-      </section>
-
-      <section
-        style={styles.section}
-        aria-label="Check price for any combination"
-      >
-        <h2 style={styles.sectionTitle}>Check price for any combination</h2>
-        <p style={styles.help}>
-          Quotes through the operator quote endpoint and saves the combination
-          so it appears in the list above.
-        </p>
-        <div style={styles.fieldRow}>
-          {nonQtyGroups.map((group) => {
-            const groupLabel = group.label ?? group.group;
-            return (
-              <label key={group.group} style={styles.field}>
-                <span>{groupLabel}</span>
-                <select
-                  aria-label={groupLabel}
-                  value={quoteSelection[group.group] ?? ""}
-                  onChange={(event) => {
-                    const raw = event.target.value;
-                    setQuoteSelection((previous) => {
-                      const next = { ...previous };
-                      if (raw === "") {
-                        delete next[group.group];
-                      } else {
-                        next[group.group] = Number(raw);
-                      }
-                      return next;
-                    });
-                  }}
-                  style={styles.input}
-                >
-                  <option value="">Choose…</option>
-                  {(group.values ?? []).map((option) => (
-                    <option key={option.optionId} value={option.optionId}>
-                      {option.value}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            );
-          })}
-          <label style={styles.field}>
-            <span>Quantity</span>
-            <select
-              aria-label="Quantity"
-              value={quoteQuantity === "" ? "" : String(quoteQuantity)}
-              onChange={(event) =>
-                setQuoteQuantity(
-                  event.target.value === "" ? "" : Number(event.target.value)
-                )
-              }
-              style={styles.input}
-            >
-              <option value="">Choose…</option>
-              {quantitySteps.map((step) => (
-                <option key={step} value={step}>
-                  {step}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <button
-          type="button"
-          onClick={checkPrice}
-          disabled={quoteBusy}
-          style={styles.button}
-        >
-          {quoteBusy ? "Checking…" : "Check price"}
-        </button>
-        {quoteError ? (
-          <p role="alert" style={styles.error}>
-            {quoteError}
-          </p>
-        ) : null}
-      </section>
+        </section>
+      ) : (
+        groups.map((group, index) => (
+          <PriceGroupSection
+            key={group.key}
+            group={group}
+            open={openGroups[group.key] ?? index === 0}
+            generalMarkup={generalMarkup}
+            busyRowId={busyRowId}
+            baseChangedFrom={baseChangedFrom}
+            onToggle={() =>
+              setGroupOpen(group.key, !(openGroups[group.key] ?? index === 0))
+            }
+            onApply={handleApply}
+            onReset={handleReset}
+            onSync={handleSync}
+          />
+        ))
+      )}
     </div>
   );
 }
@@ -749,45 +784,35 @@ const styles = {
     padding: "24px 0",
     display: "flex",
     flexDirection: "column" as const,
-    gap: "20px",
+    gap: "14px",
   },
   header: {
     display: "flex",
     flexWrap: "wrap" as const,
     justifyContent: "space-between",
     gap: "12px",
+    alignItems: "flex-start",
   },
   title: {
     margin: 0,
-    fontSize: "24px",
+    fontSize: "26px",
+    fontWeight: 600,
   },
   subtitle: {
-    margin: "4px 0 0",
+    margin: "5px 0 0",
     fontSize: "13px",
     color: "var(--theme-elevation-600, #475569)",
   },
   summary: {
-    fontSize: "13px",
-    lineHeight: 1.6,
-    color: "var(--theme-elevation-700, #334155)",
-  },
-  section: {
-    border: "1px solid var(--theme-elevation-150, #e2e8f0)",
-    borderRadius: "8px",
-    padding: "16px",
     display: "flex",
-    flexDirection: "column" as const,
-    gap: "12px",
+    flexWrap: "wrap" as const,
+    gap: "6px",
+    alignItems: "center",
   },
-  sectionTitle: {
-    margin: 0,
-    fontSize: "16px",
-  },
-  help: {
-    margin: 0,
-    fontSize: "12px",
-    lineHeight: 1.5,
-    color: "var(--theme-elevation-600, #475569)",
+  toolbar: {
+    display: "flex",
+    gap: "6px",
+    flexWrap: "wrap" as const,
   },
   notice: {
     display: "block",
@@ -809,122 +834,274 @@ const styles = {
   errorInline: {
     color: "var(--theme-error-600, #dc2626)",
     fontSize: "12px",
+    marginTop: "4px",
   },
-  table: {
-    borderCollapse: "collapse" as const,
+  help: {
+    margin: 0,
+    fontSize: "12px",
+    lineHeight: 1.5,
+    color: "var(--theme-elevation-600, #475569)",
+  },
+  emptyCard: {
+    border: "1px solid var(--theme-elevation-150, #e2e8f0)",
+    borderRadius: "8px",
+    padding: "16px",
+    background: "var(--theme-elevation-0, #ffffff)",
+  },
+  group: {
+    border: "1px solid var(--theme-elevation-150, #e2e8f0)",
+    borderRadius: "8px",
+    overflow: "hidden",
+    background: "var(--theme-elevation-0, #ffffff)",
+  },
+  groupHeader: {
     width: "100%",
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap" as const,
+    gap: "10px",
+    padding: "12px 14px",
+    border: 0,
+    borderBottom: "1px solid var(--theme-elevation-100, #f1f5f9)",
+    background: "transparent",
+    color: "inherit",
+    cursor: "pointer",
+    textAlign: "left" as const,
     fontSize: "13px",
   },
-  caption: {
-    textAlign: "left" as const,
-    fontSize: "12px",
-    color: "var(--theme-elevation-600, #475569)",
-    paddingBottom: "6px",
-  },
-  th: {
-    textAlign: "left" as const,
-    padding: "8px",
-    borderBottom: "1px solid var(--theme-elevation-200, #cbd5e1)",
-    whiteSpace: "nowrap" as const,
-  },
-  td: {
-    padding: "8px",
-    borderBottom: "1px solid var(--theme-elevation-100, #f1f5f9)",
-    verticalAlign: "top" as const,
-  },
-  rowLabel: {
-    fontWeight: 600,
-  },
-  rowKey: {
-    fontSize: "11px",
-    color: "var(--theme-elevation-500, #64748b)",
-  },
-  rowSetup: {
-    display: "flex",
-    flexDirection: "column" as const,
-    gap: "6px",
-    minWidth: "180px",
-  },
-  rowButtons: {
-    display: "flex",
-    gap: "6px",
-  },
-  fieldset: {
+  caret: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "18px",
+    height: "18px",
+    borderRadius: "4px",
     border: "1px solid var(--theme-elevation-150, #e2e8f0)",
-    borderRadius: "6px",
-    padding: "10px",
-    margin: 0,
+    fontSize: "11px",
+    flex: "0 0 auto",
+    color: "var(--theme-elevation-700, #334155)",
   },
-  legend: {
-    fontSize: "12px",
-    fontWeight: 600,
-    padding: "0 4px",
+  groupTitle: {
+    fontWeight: 650,
+    fontSize: "13.5px",
   },
-  filterGroup: {
-    marginBottom: "8px",
-  },
-  filterGroupLabel: {
-    fontSize: "12px",
-    fontWeight: 600,
-  },
-  filterValues: {
-    display: "flex",
+  groupMeta: {
+    display: "inline-flex",
     flexWrap: "wrap" as const,
-    gap: "8px",
+    gap: "6px",
+    marginLeft: "auto",
+    alignItems: "center",
   },
-  checkboxLabel: {
+  chip: {
     display: "inline-flex",
     alignItems: "center",
     gap: "4px",
-    fontSize: "12px",
+    whiteSpace: "nowrap" as const,
+    fontSize: "11.5px",
+    padding: "3px 9px",
+    borderRadius: "999px",
+    background: "var(--theme-elevation-0, #ffffff)",
+    border: "1px solid var(--theme-elevation-150, #e2e8f0)",
+    color: "var(--theme-elevation-600, #475569)",
   },
-  fieldRow: {
-    display: "flex",
-    flexWrap: "wrap" as const,
-    gap: "12px",
-    alignItems: "flex-end",
+  chipRow: {
+    display: "inline-flex",
+    alignItems: "center",
+    whiteSpace: "nowrap" as const,
+    fontSize: "11.5px",
+    padding: "3px 9px",
+    borderRadius: "999px",
+    background: "var(--theme-warning-100, #fdf1df)",
+    border: "1px solid var(--theme-warning-200, #f1dcb8)",
+    color: "var(--theme-warning-700, #9a5b10)",
   },
-  field: {
+  chipManual: {
+    display: "inline-flex",
+    alignItems: "center",
+    whiteSpace: "nowrap" as const,
+    fontSize: "11.5px",
+    padding: "3px 9px",
+    borderRadius: "999px",
+    background: "var(--theme-elevation-100, #f1e8fb)",
+    border: "1px solid var(--theme-elevation-200, #dfcdf4)",
+    color: "var(--theme-elevation-800, #6d3e9e)",
+  },
+  chipWarn: {
+    display: "inline-flex",
+    alignItems: "center",
+    whiteSpace: "nowrap" as const,
+    fontSize: "11.5px",
+    padding: "3px 9px",
+    borderRadius: "999px",
+    background: "var(--theme-error-100, #fbe9e9)",
+    border: "1px solid var(--theme-error-200, #f0caca)",
+    color: "var(--theme-error-700, #b33636)",
+  },
+  groupBody: {
+    padding: "0 0 3px",
+  },
+  table: {
+    width: "100%",
+    minWidth: "920px",
+    borderCollapse: "collapse" as const,
+    tableLayout: "fixed" as const,
+    fontSize: "12.5px",
+  },
+  th: {
+    textAlign: "left" as const,
+    fontSize: "10.5px",
+    textTransform: "uppercase" as const,
+    letterSpacing: ".08em",
+    color: "var(--theme-elevation-500, #5b7283)",
+    fontWeight: 650,
+    padding: "8px 10px",
+    background: "var(--theme-elevation-50, #fbfdff)",
+    borderBottom: "1px solid var(--theme-elevation-100, #edf3f8)",
+    whiteSpace: "nowrap" as const,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  tdQuantity: {
+    padding: "8px 10px",
+    borderBottom: "1px solid var(--theme-elevation-100, #edf3f8)",
+    verticalAlign: "top" as const,
+  },
+  qtyValue: {
+    fontWeight: 650,
+    display: "block",
+    whiteSpace: "nowrap" as const,
+  },
+  subtle: {
+    display: "block",
+    fontSize: "10.5px",
+    color: "var(--theme-elevation-400, #8ba0af)",
+    marginTop: "1px",
+    whiteSpace: "nowrap" as const,
+  },
+  tdMoney: {
+    padding: "8px 10px",
+    borderBottom: "1px solid var(--theme-elevation-100, #edf3f8)",
+    verticalAlign: "top" as const,
+    textAlign: "right" as const,
+  },
+  money: {
+    fontWeight: 600,
+    fontVariantNumeric: "tabular-nums",
+    whiteSpace: "nowrap" as const,
+  },
+  muted: {
+    color: "var(--theme-elevation-400, #8ba0af)",
+  },
+  baseWas: {
+    display: "block",
+    fontSize: "10px",
+    color: "var(--theme-elevation-500, #64748b)",
+    marginTop: "1px",
+    whiteSpace: "nowrap" as const,
+  },
+  tdMarkup: {
+    padding: "8px 10px",
+    borderBottom: "1px solid var(--theme-elevation-100, #edf3f8)",
+    verticalAlign: "top" as const,
+  },
+  markupMain: {
+    fontWeight: 600,
+    whiteSpace: "nowrap" as const,
+  },
+  basis: {
+    fontWeight: 400,
+    fontSize: "11px",
+    color: "var(--theme-elevation-500, #5b7283)",
+    marginLeft: "3px",
+  },
+  effective: {
+    display: "block",
+    fontSize: "10.5px",
+    color: "var(--theme-elevation-400, #8ba0af)",
+    marginTop: "1px",
+    whiteSpace: "nowrap" as const,
+  },
+  tdInput: {
+    padding: "8px 10px",
+    borderBottom: "1px solid var(--theme-elevation-100, #edf3f8)",
+    verticalAlign: "top" as const,
+  },
+  moneyInputWrap: {
+    position: "relative" as const,
     display: "flex",
-    flexDirection: "column" as const,
-    gap: "4px",
-    fontSize: "12px",
+    alignItems: "center",
+    width: "100%",
+    minWidth: 0,
+  },
+  moneyPrefix: {
+    position: "absolute" as const,
+    left: "6px",
+    fontSize: "11px",
+    color: "var(--theme-elevation-400, #8ba0af)",
+    pointerEvents: "none" as const,
   },
   input: {
-    padding: "6px 8px",
-    fontSize: "13px",
+    width: "100%",
+    minWidth: 0,
+    padding: "5px 7px",
+    fontSize: "12px",
+    textAlign: "right" as const,
     borderRadius: "4px",
     border: "1px solid var(--theme-elevation-200, #cbd5e1)",
     background: "var(--theme-input-bg, transparent)",
     color: "inherit",
+    fontVariantNumeric: "tabular-nums",
+  },
+  tdActions: {
+    padding: "8px 10px",
+    borderBottom: "1px solid var(--theme-elevation-100, #edf3f8)",
+    verticalAlign: "top" as const,
+  },
+  actions: {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+    flexWrap: "wrap" as const,
+  },
+  syncButton: {
+    padding: "4px 8px",
+    fontSize: "11.5px",
+    borderRadius: "4px",
+    border: "1px solid var(--theme-elevation-200, #bedbea)",
+    background: "var(--theme-elevation-50, #f6fcff)",
+    color: "var(--theme-elevation-700, #0563a6)",
+    cursor: "pointer",
+    whiteSpace: "nowrap" as const,
   },
   button: {
-    padding: "6px 12px",
-    fontSize: "13px",
-    borderRadius: "4px",
-    border: "1px solid var(--theme-elevation-300, #94a3b8)",
-    background: "var(--theme-elevation-100, #f1f5f9)",
-    color: "inherit",
-    cursor: "pointer",
-    alignSelf: "flex-start" as const,
-  },
-  buttonSecondary: {
-    padding: "6px 10px",
-    fontSize: "13px",
+    padding: "4px 8px",
+    fontSize: "11.5px",
     borderRadius: "4px",
     border: "1px solid var(--theme-elevation-200, #cbd5e1)",
     background: "transparent",
     color: "inherit",
     cursor: "pointer",
+    whiteSpace: "nowrap" as const,
   },
-  preview: {
-    display: "flex",
-    flexDirection: "column" as const,
-    gap: "6px",
-  },
-  previewTitle: {
-    margin: 0,
-    fontSize: "13px",
+  applyButton: {
+    padding: "4px 9px",
+    fontSize: "11.5px",
     fontWeight: 600,
+    borderRadius: "4px",
+    border: "1px solid var(--theme-success-500, #0093f4)",
+    background: "var(--theme-success-500, #0093f4)",
+    color: "#ffffff",
+    cursor: "pointer",
+    whiteSpace: "nowrap" as const,
+  },
+  unsaved: {
+    fontSize: "10px",
+    fontWeight: 650,
+    letterSpacing: ".02em",
+    padding: "1px 5px",
+    borderRadius: "999px",
+    background: "var(--theme-elevation-100, #d7f0fc)",
+    color: "var(--theme-elevation-800, #0563a6)",
+    whiteSpace: "nowrap" as const,
   },
 };

@@ -1,20 +1,17 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  applyBulkPriceSetup,
   listProductPriceRows,
   setRowPriceSetup,
 } from "@/lib/prices/admin-price-actions";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { productPriceAdminEndpoints } from "./product-price-admin-endpoints";
 
 vi.mock("@/lib/prices/admin-price-actions", () => ({
   setRowPriceSetup: vi.fn(),
-  applyBulkPriceSetup: vi.fn(),
   listProductPriceRows: vi.fn(),
 }));
 
 const priceSetupHandler = productPriceAdminEndpoints[0].handler;
-const bulkApplyHandler = productPriceAdminEndpoints[1].handler;
-const productRowsHandler = productPriceAdminEndpoints[2].handler;
+const productRowsHandler = productPriceAdminEndpoints[1].handler;
 
 function makeReq(overrides: { user?: unknown; body?: unknown } = {}) {
   return {
@@ -42,11 +39,6 @@ const sampleRow = {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(setRowPriceSetup).mockResolvedValue({ ok: true, row: sampleRow });
-  vi.mocked(applyBulkPriceSetup).mockResolvedValue({
-    ok: true,
-    count: 1,
-    rows: [sampleRow],
-  });
   vi.mocked(listProductPriceRows).mockResolvedValue({
     ok: true,
     rows: [sampleRow],
@@ -54,12 +46,8 @@ beforeEach(() => {
 });
 
 describe("product-prices admin endpoints", () => {
-  it("reject anonymous and customer sessions with 401", async () => {
-    for (const handler of [
-      priceSetupHandler,
-      bulkApplyHandler,
-      productRowsHandler,
-    ]) {
+  it("rejects anonymous and customer sessions with 401", async () => {
+    for (const handler of [priceSetupHandler, productRowsHandler]) {
       expect(
         (await handler(makeReq({ user: null, body: {} }) as never)).status
       ).toBe(401);
@@ -75,7 +63,6 @@ describe("product-prices admin endpoints", () => {
       ).toBe(401);
     }
     expect(setRowPriceSetup).not.toHaveBeenCalled();
-    expect(applyBulkPriceSetup).not.toHaveBeenCalled();
     expect(listProductPriceRows).not.toHaveBeenCalled();
   });
 
@@ -108,56 +95,6 @@ describe("product-prices admin endpoints", () => {
       expect.objectContaining({
         rowId: 11,
         change: { mode: "manual", price: 45.5 },
-      })
-    );
-  });
-
-  it("validates bulk apply input and passes the filter + change", async () => {
-    expect(
-      (
-        await bulkApplyHandler(
-          makeReq({
-            body: {
-              productId: 7,
-              filter: {},
-              mode: "current",
-            },
-          }) as never
-        )
-      ).status
-    ).toBe(400);
-    expect(
-      (
-        await bulkApplyHandler(
-          makeReq({
-            body: {
-              productId: 7,
-              filter: { sides: [30] },
-              mode: "markup",
-            },
-          }) as never
-        )
-      ).status
-    ).toBe(400);
-    expect(applyBulkPriceSetup).not.toHaveBeenCalled();
-
-    const response = await bulkApplyHandler(
-      makeReq({
-        body: {
-          productId: 7,
-          filter: { sides: [30] },
-          mode: "markup",
-          markup: 2,
-        },
-      }) as never
-    );
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ ok: true, count: 1 });
-    expect(applyBulkPriceSetup).toHaveBeenCalledWith(
-      expect.objectContaining({
-        productId: 7,
-        filter: { sides: [30] },
-        change: { mode: "markup", markup: 2 },
       })
     );
   });

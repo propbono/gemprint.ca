@@ -1,24 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   type AdminPriceRowInput,
-  applyPriceSetupToRow,
+  type AdminViewProduct,
+  buildPriceGroups,
   describePriceRow,
   describePriceRows,
-  filterPriceRowsByOptionValues,
   formatCadPrice,
   formatMarkupMultiplier,
-  parseOptionValueFilter,
   parsePriceSetupChange,
-  previewPriceSetup,
   priceSetupData,
-  quoteRequestForSelection,
-  rowMatchesOptionFilter,
   sortAdminPriceRows,
   toAdminPriceRowInput,
   toAdminViewProduct,
   upsertAdminPriceRows,
 } from "./admin-price-view";
-import { markupFromPrice } from "./markup";
 
 function row(
   overrides: Partial<AdminPriceRowInput> & { id: number }
@@ -36,13 +31,13 @@ function row(
   };
 }
 
-const product = {
+const product: AdminViewProduct = {
   id: 7,
   name: "Business Cards",
   active: true,
   markup: 2.5,
   minQuantity: 100,
-  maxQuantity: 250,
+  maxQuantity: 500,
   optionGroups: [
     {
       group: "size",
@@ -58,15 +53,42 @@ const product = {
       ],
     },
     {
+      group: "coating",
+      label: "Coating",
+      values: [{ optionId: 40, value: "AQ" }],
+    },
+    {
+      group: "turnaround",
+      label: "Turnaround",
+      values: [{ optionId: 50, value: "Standard" }],
+    },
+    {
       group: "qty",
       label: "Quantity",
       values: [
         { optionId: 20, value: "100" },
         { optionId: 21, value: "250" },
+        { optionId: 22, value: "500" },
       ],
     },
   ],
 };
+
+function optionLabels(optionIds: number[], qtyValue: string) {
+  const labels = [
+    { group: "size", label: "Size", optionId: 10, value: "3.5 x 2" },
+    { group: "sides", label: "Sides", optionId: 30, value: "Front only" },
+    { group: "coating", label: "Coating", optionId: 40, value: "AQ" },
+    {
+      group: "turnaround",
+      label: "Turnaround",
+      optionId: 50,
+      value: "Standard",
+    },
+    { group: "qty", label: "Quantity", optionId: 20, value: qtyValue },
+  ];
+  return labels.filter((label) => optionIds.includes(label.optionId));
+}
 
 describe("admin price row normalisation", () => {
   it("normalises a stored product-prices doc and falls back to labels/key", () => {
@@ -211,8 +233,6 @@ describe("price resolution order and markup math", () => {
       retailPrice: 0,
       effectiveMarkup: 0,
     });
-    expect(markupFromPrice(0, 50)).toBeNull();
-    expect(markupFromPrice(20, -1)).toBeNull();
     expect(formatCadPrice(null)).toBe("—");
     expect(formatMarkupMultiplier(null)).toBe("—");
     expect(formatCadPrice(50)).toBe("$50.00");
@@ -265,154 +285,194 @@ describe("price setup choices", () => {
       markupOverride: null,
       priceOverride: 45,
     });
+  });
+});
 
-    const withBoth = row({ id: 1, markupOverride: 3, priceOverride: 60 });
-    expect(
-      applyPriceSetupToRow(withBoth, { mode: "markup", markup: 2 })
-    ).toMatchObject({ markupOverride: 2, priceOverride: null });
-    expect(
-      applyPriceSetupToRow(withBoth, { mode: "manual", price: 45 })
-    ).toMatchObject({ markupOverride: null, priceOverride: 45 });
-    expect(applyPriceSetupToRow(withBoth, { mode: "default" })).toMatchObject({
+describe("buildPriceGroups", () => {
+  const frontIds = [10, 30, 40, 50];
+  const bothIds = [10, 31, 40, 50];
+  const storedRows: AdminPriceRowInput[] = [
+    {
+      id: 11,
+      key: "10-30-40-50-20",
+      optionIds: [...frontIds, 20],
+      optionLabels: optionLabels([...frontIds, 20], "100"),
+      displayLabel:
+        "Size: 3.5 x 2, Sides: Front only, Coating: AQ, Turnaround: Standard, Quantity: 100",
+      basePrice: 18.6,
       markupOverride: null,
       priceOverride: null,
-    });
-  });
-});
-
-describe("bulk option-value filter and preview", () => {
-  const rows = [
-    row({
-      id: 1,
-      optionIds: [10, 20, 30],
-      displayLabel: "3.5 x 2 · Front only · 100",
-    }),
-    row({
-      id: 2,
-      optionIds: [10, 21, 30],
-      displayLabel: "3.5 x 2 · Front only · 250",
-      basePrice: 30,
-    }),
-    row({
-      id: 3,
-      optionIds: [10, 20, 31],
-      displayLabel: "3.5 x 2 · Both sides · 100",
-      basePrice: 25,
-    }),
+      fetchedAt: "2027-01-02T00:00:00.000Z",
+    },
+    {
+      id: 12,
+      key: "10-30-40-50-21",
+      optionIds: [...frontIds, 21],
+      optionLabels: optionLabels([...frontIds, 21], "250"),
+      displayLabel:
+        "Size: 3.5 x 2, Sides: Front only, Coating: AQ, Turnaround: Standard, Quantity: 250",
+      basePrice: 28.4,
+      markupOverride: 1.9,
+      priceOverride: null,
+      fetchedAt: "2027-01-02T00:00:00.000Z",
+    },
+    {
+      id: 13,
+      key: "10-30-40-50-22",
+      optionIds: [...frontIds, 22],
+      optionLabels: optionLabels([...frontIds, 22], "500"),
+      displayLabel:
+        "Size: 3.5 x 2, Sides: Front only, Coating: AQ, Turnaround: Standard, Quantity: 500",
+      basePrice: 44.8,
+      markupOverride: null,
+      priceOverride: 99,
+      fetchedAt: "2027-01-02T00:00:00.000Z",
+    },
+    {
+      id: 21,
+      key: "10-31-40-50-20",
+      optionIds: [...bothIds, 20],
+      optionLabels: optionLabels([...bothIds, 20], "100"),
+      displayLabel:
+        "Size: 3.5 x 2, Sides: Both sides, Coating: AQ, Turnaround: Standard, Quantity: 100",
+      basePrice: 23.2,
+      markupOverride: null,
+      priceOverride: null,
+      fetchedAt: "2027-01-02T00:00:00.000Z",
+    },
   ];
 
-  it("validates option-value filters", () => {
-    expect(parseOptionValueFilter({ size: [10], sides: [30, 31] })).toEqual({
-      ok: true,
-      filter: { size: [10], sides: [30, 31] },
-    });
-    expect(parseOptionValueFilter({}).ok).toBe(false);
-    expect(parseOptionValueFilter({ size: [] }).ok).toBe(false);
-    expect(parseOptionValueFilter({ size: ["x"] }).ok).toBe(false);
-    expect(parseOptionValueFilter(null).ok).toBe(false);
-  });
-
-  it("ANDs constrained groups and ORs values within a group", () => {
-    expect(rowMatchesOptionFilter(rows[0], { sides: [30, 31] })).toBe(true);
-    expect(rowMatchesOptionFilter(rows[2], { sides: [30, 31] })).toBe(true);
-    expect(rowMatchesOptionFilter(rows[1], { sides: [31] })).toBe(false);
-    expect(rowMatchesOptionFilter(rows[1], { sides: [30], qty: [21] })).toBe(
-      true
-    );
-    expect(rowMatchesOptionFilter(rows[0], { sides: [30], qty: [21] })).toBe(
-      false
-    );
-    expect(rowMatchesOptionFilter(rows[0], {})).toBe(false);
-    expect(
-      filterPriceRowsByOptionValues(rows, { sides: [30] }).map((r) => r.id)
-    ).toEqual([1, 2]);
-  });
-
-  it("previews before/after price and effective markup for matched rows", () => {
-    const preview = previewPriceSetup({
-      rows,
-      filter: { sides: [30] },
-      change: { mode: "markup", markup: 3 },
-      productMarkup: 2.5,
+  it("groups stored rows by non-quantity options and labels every option", () => {
+    const groups = buildPriceGroups({
+      product,
+      rows: storedRows,
+      productMarkup: product.markup,
       defaultMarkup: 1.6,
     });
-    expect(preview.matchedCount).toBe(2);
-    expect(preview.matchedIds).toEqual([1, 2]);
-    expect(preview.rows).toEqual([
-      {
-        rowId: 1,
-        label: "3.5 x 2 · Front only · 100",
-        beforeRetailPrice: 50,
-        afterRetailPrice: 60,
-        beforeEffectiveMarkup: 2.5,
-        afterEffectiveMarkup: 3,
-        beforeSource: "product-markup",
-        afterSource: "row-markup",
-      },
-      {
-        rowId: 2,
-        label: "3.5 x 2 · Front only · 250",
-        beforeRetailPrice: 75,
-        afterRetailPrice: 90,
-        beforeEffectiveMarkup: 2.5,
-        afterEffectiveMarkup: 3,
-        beforeSource: "product-markup",
-        afterSource: "row-markup",
-      },
+    expect(groups).toHaveLength(2);
+
+    const front = groups.find((group) => group.label.includes("Front only"));
+    expect(front?.label).toBe(
+      "Size: 3.5 x 2 · Sides: Front only · Coating: AQ · Turnaround: Standard"
+    );
+    expect(front?.optionIds).toEqual(frontIds);
+    expect(front?.rows.map((groupRow) => groupRow.quantityLabel)).toEqual([
+      "100",
+      "250",
+      "500",
     ]);
-
-    const manualPreview = previewPriceSetup({
-      rows,
-      filter: { qty: [21] },
-      change: { mode: "manual", price: 100 },
-      productMarkup: 2.5,
-      defaultMarkup: 1.6,
+    expect(front?.rows.map((groupRow) => groupRow.stored)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(front?.rows[0]).toMatchObject({
+      rowId: 11,
+      source: "product-markup",
+      basePrice: 18.6,
+      retailPrice: 47,
+      effectiveMarkup: 2.5269,
+      quoteOptionIds: frontIds,
+      quantityOptionId: 20,
     });
-    expect(manualPreview.rows[0]).toMatchObject({
-      beforeRetailPrice: 75,
-      afterRetailPrice: 100,
-      afterEffectiveMarkup: 3.3333,
-      afterSource: "manual",
+    expect(front?.rows[1]).toMatchObject({
+      rowId: 12,
+      source: "row-markup",
+      appliedMarkup: 1.9,
+      retailPrice: 54,
+      effectiveMarkup: 1.9014,
     });
-
-    const resetPreview = previewPriceSetup({
-      rows: [row({ id: 9, markupOverride: 4, priceOverride: 90 })],
-      filter: { size: [10] },
-      change: { mode: "default" },
-      productMarkup: 2.5,
-      defaultMarkup: 1.6,
+    expect(front?.rows[2]).toMatchObject({
+      rowId: 13,
+      source: "manual",
+      appliedMarkup: null,
+      retailPrice: 99,
+      effectiveMarkup: 2.2098,
     });
-    expect(resetPreview.rows[0]).toMatchObject({
-      beforeRetailPrice: 90,
-      afterRetailPrice: 50,
-      beforeSource: "manual",
-      afterSource: "product-markup",
+    expect(front?.counts).toEqual({
+      quantities: 3,
+      rowMarkup: 1,
+      manual: 1,
+      notQuoted: 0,
     });
   });
-});
 
-describe("quote request builder for check price", () => {
-  it("builds the quote-item request from selected non-qty options and quantity", () => {
-    expect(
-      quoteRequestForSelection(product, { size: 10, sides: 31 }, 250)
-    ).toEqual({
-      ok: true,
-      productId: 7,
-      optionIds: [10, 31],
+  it("lists every product quantity tier, marking never-quoted tiers as unquoted", () => {
+    const groups = buildPriceGroups({
+      product,
+      rows: storedRows,
+      productMarkup: product.markup,
+      defaultMarkup: 1.6,
+    });
+    const both = groups.find((group) => group.label.includes("Both sides"));
+    expect(both?.label).toBe(
+      "Size: 3.5 x 2 · Sides: Both sides · Coating: AQ · Turnaround: Standard"
+    );
+    expect(both?.rows.map((groupRow) => groupRow.quantityLabel)).toEqual([
+      "100",
+      "250",
+      "500",
+    ]);
+    expect(both?.rows.map((groupRow) => groupRow.stored)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(both?.rows[1]).toMatchObject({
+      rowId: null,
+      stored: false,
+      basePrice: null,
+      markupOverride: null,
+      priceOverride: null,
+      retailPrice: null,
+      effectiveMarkup: null,
+      source: "product-markup",
+      quoteOptionIds: bothIds,
       quantity: 250,
+      quantityOptionId: 21,
+    });
+    expect(both?.counts).toEqual({
+      quantities: 3,
+      rowMarkup: 0,
+      manual: 0,
+      notQuoted: 2,
     });
   });
 
-  it("rejects incomplete or invalid selections", () => {
-    expect(quoteRequestForSelection(product, { sides: 31 }, 100).ok).toBe(
-      false
-    );
-    expect(quoteRequestForSelection(product, { size: 10 }, null).ok).toBe(
-      false
-    );
+  it("keeps stored rows whose quantity is outside the current price breaks", () => {
+    const limitedProduct: AdminViewProduct = {
+      ...product,
+      minQuantity: 100,
+      maxQuantity: 250,
+    };
+    const groups = buildPriceGroups({
+      product: limitedProduct,
+      rows: storedRows,
+      productMarkup: limitedProduct.markup,
+      defaultMarkup: 1.6,
+    });
+    const front = groups.find((group) => group.label.includes("Front only"));
+    expect(front?.rows.map((groupRow) => groupRow.quantityLabel)).toEqual([
+      "100",
+      "250",
+      "500",
+    ]);
+    expect(front?.rows[2]).toMatchObject({
+      rowId: 13,
+      quantity: 500,
+      stored: true,
+    });
+  });
+
+  it("returns no groups when the product has no stored rows", () => {
     expect(
-      quoteRequestForSelection(product, { size: 10, sides: 31 }, 999).ok
-    ).toBe(false);
+      buildPriceGroups({
+        product,
+        rows: [],
+        productMarkup: product.markup,
+        defaultMarkup: 1.6,
+      })
+    ).toEqual([]);
   });
 });
 

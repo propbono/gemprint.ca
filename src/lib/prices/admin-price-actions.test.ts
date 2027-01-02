@@ -1,10 +1,6 @@
 import type { Payload } from "payload";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  applyBulkPriceSetup,
-  listProductPriceRows,
-  setRowPriceSetup,
-} from "./admin-price-actions";
+import { listProductPriceRows, setRowPriceSetup } from "./admin-price-actions";
 
 type FakeRow = Record<string, unknown> & { id: number };
 
@@ -16,7 +12,10 @@ function makePayload(seed: { rows?: FakeRow[]; productExists?: boolean } = {}) {
       async ({
         collection,
         id,
-      }: { collection: string; id: number | string }) => {
+      }: {
+        collection: string;
+        id: number | string;
+      }) => {
         if (collection === "products") {
           return seed.productExists === false || Number(id) !== 7
             ? null
@@ -154,48 +153,6 @@ describe("admin price actions", () => {
       await setRowPriceSetup({
         payload,
         rowId: 999,
-        change: { mode: "default" },
-      })
-    ).toMatchObject({ ok: false, status: 404 });
-  });
-
-  it("bulk-applies only to rows matching every constrained option group", async () => {
-    const { payload, updates } = makePayload({ rows: baseRows() });
-    const result = await applyBulkPriceSetup({
-      payload,
-      productId: 7,
-      filter: { sides: [30] },
-      change: { mode: "markup", markup: 3 },
-    });
-    expect(result).toMatchObject({ ok: true, count: 2 });
-    expect(updates.map((update) => update.id).sort()).toEqual([11, 12]);
-    expect(updates.every((update) => update.data.markupOverride === 3)).toBe(
-      true
-    );
-    expect(updates.every((update) => update.data.priceOverride === null)).toBe(
-      true
-    );
-  });
-
-  it("returns zero matches without updating when the filter selects nothing", async () => {
-    const { payload, updates } = makePayload({ rows: baseRows() });
-    const result = await applyBulkPriceSetup({
-      payload,
-      productId: 7,
-      filter: { sides: [99] },
-      change: { mode: "default" },
-    });
-    expect(result).toEqual({ ok: true, count: 0, rows: [] });
-    expect(updates).toHaveLength(0);
-  });
-
-  it("404s bulk apply for a missing product", async () => {
-    const { payload } = makePayload({ productExists: false });
-    expect(
-      await applyBulkPriceSetup({
-        payload,
-        productId: 7,
-        filter: { sides: [30] },
         change: { mode: "default" },
       })
     ).toMatchObject({ ok: false, status: 404 });

@@ -163,6 +163,7 @@ export const ProductPrices: CollectionConfig = {
     plural: "Product Prices",
   },
   admin: {
+    hidden: true,
     useAsTitle: "displayLabel",
     listSearchableFields: ["displayLabel", "key", "productName"],
     defaultColumns: [

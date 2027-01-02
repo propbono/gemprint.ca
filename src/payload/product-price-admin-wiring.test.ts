@@ -16,6 +16,11 @@ describe("admin Prices view wiring", () => {
     });
   });
 
+  it("hides the standalone Product Prices admin list while keeping the collection", () => {
+    expect(ProductPrices.admin?.hidden).toBe(true);
+    expect(ProductPrices.slug).toBe("product-prices");
+  });
+
   it("registers the admin price endpoints on ProductPrices", () => {
     const endpoints = Array.isArray(ProductPrices.endpoints)
       ? ProductPrices.endpoints
@@ -27,9 +32,9 @@ describe("admin Prices view wiring", () => {
       expect.arrayContaining([
         "POST /sync-current",
         "POST /price-setup",
-        "POST /apply-price-setup",
         "POST /product-rows",
       ])
     );
+    expect(paths).not.toContain("POST /apply-price-setup");
   });
 });
