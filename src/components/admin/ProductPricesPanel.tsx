@@ -541,7 +541,7 @@ function PriceGroupSection({
                   <th style={styles.th}>Our price</th>
                   <th style={styles.th}>New markup</th>
                   <th style={styles.th}>New price</th>
-                  <th style={styles.th}>Actions</th>
+                  <th style={{ ...styles.th, textAlign: "right" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -1172,10 +1172,12 @@ const styles = {
     padding: "8px 10px",
     borderBottom: "1px solid var(--theme-elevation-100, #edf3f8)",
     verticalAlign: "top" as const,
+    textAlign: "right" as const,
   },
   actions: {
     display: "flex",
     alignItems: "center",
+    justifyContent: "flex-end",
     gap: "4px",
     flexWrap: "wrap" as const,
   },
