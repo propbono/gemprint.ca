@@ -147,14 +147,20 @@ function markupLabelFor(
   row: AdminPriceGroupRow,
   generalMarkup: number,
   dirty: boolean,
-  lastEdit: "markup" | "price" | null,
+  draftChange: PriceSetupChange,
   markupNumber: number | null
 ): { main: string; basis: string } {
-  if (dirty && lastEdit === "price") {
+  if (dirty && draftChange.mode === "manual") {
     return { main: "Manual price", basis: "(unsaved)" };
   }
-  if (dirty && lastEdit === "markup" && markupNumber != null) {
+  if (dirty && draftChange.mode === "markup" && markupNumber != null) {
     return { main: `${roundMarkup(markupNumber)}×`, basis: "(unsaved row)" };
+  }
+  if (dirty && draftChange.mode === "default") {
+    return {
+      main: `${roundMarkup(generalMarkup)}×`,
+      basis: "(unsaved default)",
+    };
   }
   if (row.stored && row.source === "manual") {
     return { main: "Manual price", basis: "" };
@@ -220,10 +226,14 @@ function PriceGroupRowView({
   let retailPrice = row.retailPrice;
   let effectiveMarkup = row.effectiveMarkup;
   if (dirty && base != null) {
-    if (lastEdit === "price" && validPrice) {
+    if (draftChange.mode === "default") {
+      retailPrice = priceFromMarkup(base, generalMarkup);
+      effectiveMarkup =
+        retailPrice != null ? markupFromPrice(base, retailPrice) : null;
+    } else if (draftChange.mode === "manual" && validPrice) {
       retailPrice = priceNumber;
       effectiveMarkup = markupFromPrice(base, priceNumber);
-    } else if (lastEdit === "markup" && validMarkup) {
+    } else if (draftChange.mode === "markup" && validMarkup) {
       retailPrice = priceFromMarkup(base, markupNumber);
       effectiveMarkup =
         retailPrice != null ? markupFromPrice(base, retailPrice) : null;
@@ -233,7 +243,7 @@ function PriceGroupRowView({
     row,
     generalMarkup,
     dirty,
-    lastEdit,
+    draftChange,
     validMarkup ? markupNumber : null
   );
 

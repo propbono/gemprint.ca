@@ -604,6 +604,10 @@ describe("ProductPricesPanel grouped Prices view", () => {
     fireEvent.change(within(row).getByLabelText("New markup for 250"), {
       target: { value: "" },
     });
+    expect(within(row).getByText("2.5×")).toBeInTheDocument();
+    expect(within(row).getByText("(unsaved default)")).toBeInTheDocument();
+    expect(within(row).getByText("effective 2.5×")).toBeInTheDocument();
+    expect(within(row).getByText("$71.00")).toBeInTheDocument();
     expect(within(row).getByText("unsaved")).toBeInTheDocument();
 
     fireEvent.click(within(row).getByRole("button", { name: "Apply" }));
@@ -621,6 +625,23 @@ describe("ProductPricesPanel grouped Prices view", () => {
       expect(within(updated).getByText("(default)")).toBeInTheDocument();
       expect(within(updated).queryByText("unsaved")).not.toBeInTheDocument();
     });
+  });
+
+  it("previews the general markup when a manual row's drafts are cleared", () => {
+    mockFetch(() => {
+      throw new Error("unexpected fetch");
+    });
+    renderPanel();
+
+    const row = rowById("stored:13");
+    fireEvent.change(within(row).getByLabelText("New price for 500"), {
+      target: { value: "" },
+    });
+    expect(within(row).getByText("2.5×")).toBeInTheDocument();
+    expect(within(row).getByText("(unsaved default)")).toBeInTheDocument();
+    expect(within(row).getByText("effective 2.5×")).toBeInTheDocument();
+    expect(within(row).getByText("$112.00")).toBeInTheDocument();
+    expect(within(row).getByText("unsaved")).toBeInTheDocument();
   });
 
   it("treats a row with both overrides as clean under its effective manual price", () => {
