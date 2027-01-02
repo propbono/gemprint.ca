@@ -7,7 +7,8 @@
  * (the collapsible group header lists every option in that combination) and
  * each group lists one row per quantity tier from the product. Tiers that have
  * never been quoted are shown as unquoted rows (`—`) with a **Sync & populate**
- * action.
+ * action when their non-quantity combination is still a valid selection for the
+ * product's current options; otherwise the action is disabled with the reason.
  *
  * These helpers keep the resolution order and markup math identical to the
  * storefront/checkout authority (`src/lib/prices/storefront-prices.ts`):
@@ -630,7 +631,8 @@ function makeGroupRow(args: {
  * - Inside each group, one row per quantity tier from the product's quantity
  *   price breaks. A tier with no stored `product-prices` row is still shown as
  *   an unquoted row (`stored: false`, prices `null`) so Sync & populate can
- *   create it on demand.
+ *   create it on demand when `quotable`; otherwise the row shows why it cannot
+ *   be quoted for the current options.
  * - Stored rows whose quantity is not in the current price-break list are
  *   appended rather than hidden.
  */

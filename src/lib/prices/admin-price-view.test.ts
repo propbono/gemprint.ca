@@ -502,8 +502,7 @@ describe("buildPriceGroups", () => {
     ]);
     expect(
       unquoted.every(
-        (groupRow) =>
-          groupRow.quoteOptionIds.join("-") === frontIds.join("-")
+        (groupRow) => groupRow.quoteOptionIds.join("-") === frontIds.join("-")
       )
     ).toBe(true);
   });

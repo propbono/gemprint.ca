@@ -13,7 +13,9 @@ import { isAdminOrOperator } from "./access";
  * sparse `product-prices` cache, quotes SinaLite once when the combination is
  * not cached, and stores the row. The admin items UI calls this when the
  * preloaded catalogue snapshot has no cached row for the chosen combination,
- * so the form displays a price and the next save finds it cached.
+ * so the form displays a price and the next save finds it cached. The
+ * per-product admin Prices view also calls it to populate never-quoted tiers,
+ * including for inactive products.
  *
  * Guarded by `isAdminOrOperator`; anonymous and customer sessions get 401. The
  * public storefront price route is never used from the admin.

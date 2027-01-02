@@ -30,8 +30,8 @@ import { useMemo, useState } from "react";
  * the recalculated effective markup, with linked **New markup** / **New price**
  * fields that recalculate each other. Rows can be synced from SinaLite
  * (`Sync from SinaLite` refreshes basePrice and recalculates our price;
- * `Sync & populate` quotes and saves a never-quoted tier), applied, or reset
- * back to the product's general markup.
+ * `Sync & populate` quotes and saves a never-quoted tier when its combination
+ * is still quotable), applied, or reset back to the product's general markup.
  */
 
 export type ProductPricesPanelProps = {
@@ -411,9 +411,9 @@ function PriceGroupRowView({
           <button
             type="button"
             onClick={onSync}
-            disabled={busy || (!row.stored && !row.quotable)}
+            disabled={busy || !(row.stored || row.quotable)}
             title={
-              !row.stored && !row.quotable
+              !(row.stored || row.quotable)
                 ? (row.quoteUnavailableReason ?? undefined)
                 : undefined
             }
@@ -443,7 +443,7 @@ function PriceGroupRowView({
           </button>
           {dirty ? <span style={styles.unsaved}>unsaved</span> : null}
         </div>
-        {!row.stored && !row.quotable ? (
+        {!(row.stored || row.quotable) ? (
           <div style={styles.quoteUnavailable}>
             {row.quoteUnavailableReason ?? DEFAULT_QUOTE_UNAVAILABLE_REASON}
           </div>
@@ -588,9 +588,7 @@ export function ProductPricesPanel({
   const [baseChangedFrom, setBaseChangedFrom] = useState<
     Record<string, number>
   >({});
-  const [rowRevisions, setRowRevisions] = useState<Record<string, number>>(
-    {}
-  );
+  const [rowRevisions, setRowRevisions] = useState<Record<string, number>>({});
   const [rowDrafts, setRowDrafts] = useState<Record<string, RowDraft>>({});
 
   const bumpRowRevision = (rowId: string) => {
@@ -764,9 +762,7 @@ export function ProductPricesPanel({
     }
 
     if (!row.quotable) {
-      setError(
-        row.quoteUnavailableReason ?? DEFAULT_QUOTE_UNAVAILABLE_REASON
-      );
+      setError(row.quoteUnavailableReason ?? DEFAULT_QUOTE_UNAVAILABLE_REASON);
       setBusyRowId(null);
       return;
     }

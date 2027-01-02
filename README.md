@@ -1064,6 +1064,10 @@ admin/operator only for every operation.
   the group, e.g. `Size · Sides · Coating · Turnaround`). Inside a group, one
   row per quantity tier from the product's quantity price breaks; tiers that
   have never been quoted are shown with `—` and a **Sync & populate** action.
+  If a stored option group no longer matches the product's current non-quantity
+  options (a value was removed, two values map to one group, or a new required
+  group was added), its stored rows still render but **Sync & populate** is
+  disabled and the row explains which options must be chosen to quote it.
   Columns: Quantity · Sina price · Markup · Our price · New markup · New price ·
   Actions. `Markup` shows the applied rule (`2.5× (default)` when nothing is
   stored on the row, `1.9× (row)` for `markupOverride`, `Manual price` for
@@ -1080,9 +1084,9 @@ admin/operator only for every operation.
   labels, and recalculates Our price (or, for a manual-price row, preserves the
   manual price, shows a `was $…` base-change marker, and recalculates effective
   markup from the new base so the operator sees it). **Sync & populate** on a
-  never-quoted tier quotes it through the operator quote endpoint `POST
-  /api/orders/quote-item` (which also works for inactive products), saves the
-  row, and reloads the product's rows via `POST
+  quotable never-quoted tier quotes it through the operator quote endpoint
+  `POST /api/orders/quote-item` (which also works for inactive products), saves
+  the row, and reloads the product's rows via `POST
   /api/product-prices/product-rows`. Storefront/checkout resolution order is
   unchanged (`priceOverride` wins, then row `markupOverride`, then product
   `markup`, then global `defaultMarkup`) and sync/self-heal still never
