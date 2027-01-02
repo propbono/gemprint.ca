@@ -508,6 +508,57 @@ describe("buildPriceGroups", () => {
     ).toBe(true);
   });
 
+  it("marks groups non-quotable when their options drift from the product", () => {
+    const staleSidesProduct: AdminViewProduct = {
+      ...product,
+      optionGroups: product.optionGroups.map((group) =>
+        group.group === "sides"
+          ? { ...group, values: [{ optionId: 30, value: "Front only" }] }
+          : group
+      ),
+    };
+    const staleGroups = buildPriceGroups({
+      product: staleSidesProduct,
+      rows: storedRows,
+      productMarkup: staleSidesProduct.markup,
+      defaultMarkup: 1.6,
+    });
+    const both = staleGroups.find((group) => group.optionIds.includes(31));
+    expect(both?.rows.every((groupRow) => !groupRow.quotable)).toBe(true);
+    expect(both?.rows[0].quoteUnavailableReason).toBe(
+      "This combination uses option values that are no longer available."
+    );
+    const front = staleGroups.find((group) => group.optionIds.includes(30));
+    expect(front?.rows.every((groupRow) => groupRow.quotable)).toBe(true);
+    expect(
+      front?.rows.every((groupRow) => groupRow.quoteUnavailableReason === null)
+    ).toBe(true);
+
+    const missingGroupProduct: AdminViewProduct = {
+      ...product,
+      optionGroups: [
+        ...product.optionGroups,
+        {
+          group: "finish",
+          label: "Finish",
+          values: [{ optionId: 60, value: "Gloss" }],
+        },
+      ],
+    };
+    const missingGroups = buildPriceGroups({
+      product: missingGroupProduct,
+      rows: storedRows,
+      productMarkup: missingGroupProduct.markup,
+      defaultMarkup: 1.6,
+    });
+    expect(missingGroups[0].rows.every((groupRow) => !groupRow.quotable)).toBe(
+      true
+    );
+    expect(missingGroups[0].rows[0].quoteUnavailableReason).toBe(
+      "Choose Finish to quote this combination."
+    );
+  });
+
   it("keeps stored rows whose quantity is outside the current price breaks", () => {
     const limitedProduct: AdminViewProduct = {
       ...product,

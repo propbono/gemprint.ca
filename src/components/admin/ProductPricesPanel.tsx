@@ -43,6 +43,9 @@ export type ProductPricesPanelProps = {
 
 type ErrorWithMessage = { message?: string };
 
+const DEFAULT_QUOTE_UNAVAILABLE_REASON =
+  "This combination cannot be quoted for the current product options.";
+
 type SyncCurrentResult = {
   ok?: boolean;
   basePrice?: number;
@@ -408,7 +411,12 @@ function PriceGroupRowView({
           <button
             type="button"
             onClick={onSync}
-            disabled={busy}
+            disabled={busy || (!row.stored && !row.quotable)}
+            title={
+              !row.stored && !row.quotable
+                ? (row.quoteUnavailableReason ?? undefined)
+                : undefined
+            }
             style={styles.syncButton}
           >
             {busy
@@ -435,6 +443,11 @@ function PriceGroupRowView({
           </button>
           {dirty ? <span style={styles.unsaved}>unsaved</span> : null}
         </div>
+        {!row.stored && !row.quotable ? (
+          <div style={styles.quoteUnavailable}>
+            {row.quoteUnavailableReason ?? DEFAULT_QUOTE_UNAVAILABLE_REASON}
+          </div>
+        ) : null}
         {localError ? (
           <div role="alert" style={styles.errorInline}>
             {localError}
@@ -750,6 +763,13 @@ export function ProductPricesPanel({
       return;
     }
 
+    if (!row.quotable) {
+      setError(
+        row.quoteUnavailableReason ?? DEFAULT_QUOTE_UNAVAILABLE_REASON
+      );
+      setBusyRowId(null);
+      return;
+    }
     if (row.quantity == null) {
       setError("This quantity tier is unknown and cannot be quoted.");
       setBusyRowId(null);
@@ -929,6 +949,11 @@ const styles = {
   errorInline: {
     color: "var(--theme-error-600, #dc2626)",
     fontSize: "12px",
+    marginTop: "4px",
+  },
+  quoteUnavailable: {
+    color: "var(--theme-elevation-600, #475569)",
+    fontSize: "10.5px",
     marginTop: "4px",
   },
   help: {

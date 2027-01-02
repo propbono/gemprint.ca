@@ -112,6 +112,10 @@ export type AdminPriceGroupRow = {
   quantityOptionId: number | null;
   /** Non-quantity option ids in product group order (for quote-item). */
   quoteOptionIds: number[];
+  /** True when quoteOptionIds form a complete selection for current options. */
+  quotable: boolean;
+  /** Operator-facing reason the combination cannot be quoted. */
+  quoteUnavailableReason: string | null;
   /** Full option ids including the quantity tier option id. */
   optionIds: number[];
   key: string;
@@ -515,6 +519,49 @@ function storedQtyLabel(
   return null;
 }
 
+function quoteAvailabilityFor(
+  product: AdminViewProduct,
+  nonQtyIds: number[]
+): { quotable: boolean; reason: string | null } {
+  const nonQtyGroups = product.optionGroups.filter(
+    (group) => !isQtyGroup(group)
+  );
+  const idToGroup = new Map<number, AdminOptionGroup>();
+  for (const group of nonQtyGroups) {
+    for (const value of group.values) idToGroup.set(value.optionId, group);
+  }
+  const selectedGroups = new Map<string, AdminOptionGroup>();
+  for (const id of nonQtyIds) {
+    const group = idToGroup.get(id);
+    if (!group) {
+      return {
+        quotable: false,
+        reason:
+          "This combination uses option values that are no longer available.",
+      };
+    }
+    if (selectedGroups.has(group.group)) {
+      return {
+        quotable: false,
+        reason: "This combination selects more than one value for an option.",
+      };
+    }
+    selectedGroups.set(group.group, group);
+  }
+  const missing = nonQtyGroups.filter(
+    (group) => !selectedGroups.has(group.group)
+  );
+  if (missing.length > 0) {
+    return {
+      quotable: false,
+      reason: `Choose ${missing
+        .map((group) => group.label ?? group.group)
+        .join(", ")} to quote this combination.`,
+    };
+  }
+  return { quotable: true, reason: null };
+}
+
 function makeGroupRow(args: {
   nonQtyIds: number[];
   product: AdminViewProduct;
@@ -538,6 +585,7 @@ function makeGroupRow(args: {
       ? [...nonQtyIds, quantityOptionId]
       : [...nonQtyIds];
   const fullKey = optionIdsKey(fullOptionIds);
+  const quoteAvailability = quoteAvailabilityFor(product, nonQtyIds);
   const baseInput: AdminPriceRowInput = storedRow ?? {
     id: `unquoted:${fullKey}`,
     key: fullKey,
@@ -558,6 +606,8 @@ function makeGroupRow(args: {
     quantityLabel,
     quantityOptionId,
     quoteOptionIds: nonQtyIds,
+    quotable: quoteAvailability.quotable,
+    quoteUnavailableReason: quoteAvailability.reason,
     optionIds: storedRow ? storedRow.optionIds : fullOptionIds,
     key: storedRow?.key ?? fullKey,
     displayLabel: baseInput.displayLabel,

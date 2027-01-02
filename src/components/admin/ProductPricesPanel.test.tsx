@@ -690,6 +690,43 @@ describe("ProductPricesPanel grouped Prices view", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("disables Sync & populate for unquoted tiers whose options drifted", () => {
+    const driftedProduct: AdminViewProduct = {
+      ...PRODUCT,
+      optionGroups: PRODUCT.optionGroups.map((group) =>
+        group.group === "sides"
+          ? { ...group, values: [{ optionId: 30, value: "Front only" }] }
+          : group
+      ),
+    };
+    mockFetch(() => {
+      throw new Error("unexpected fetch");
+    });
+    render(
+      <ProductPricesPanel
+        product={driftedProduct}
+        initialRows={makeRows()}
+        defaultMarkup={1.6}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+
+    const unquoted = rowById("unquoted:10-21-31-40-50");
+    expect(
+      within(unquoted).getByRole("button", { name: "Sync & populate" })
+    ).toBeDisabled();
+    expect(
+      within(unquoted).getByText(
+        "This combination uses option values that are no longer available."
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(rowById("stored:21")).getByRole("button", {
+        name: "Sync from SinaLite",
+      })
+    ).toBeEnabled();
+  });
+
   it("preserves unsaved row drafts across collapse and expand", () => {
     mockFetch(() => {
       throw new Error("unexpected fetch");
