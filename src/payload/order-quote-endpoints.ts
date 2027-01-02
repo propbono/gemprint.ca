@@ -1,7 +1,7 @@
-import type { Endpoint, Payload } from "payload";
 import { roundMoney } from "@/lib/money";
 import { completeSelection } from "@/lib/order-items";
 import { DEFAULT_MARKUP, resolveMarkup } from "@/lib/storefront";
+import type { Endpoint, Payload } from "payload";
 import { isAdminOrOperator } from "./access";
 
 /**
@@ -13,7 +13,9 @@ import { isAdminOrOperator } from "./access";
  * sparse `product-prices` cache, quotes SinaLite once when the combination is
  * not cached, and stores the row. The admin items UI calls this when the
  * preloaded catalogue snapshot has no cached row for the chosen combination,
- * so the form displays a price and the next save finds it cached.
+ * so the form displays a price and the next save finds it cached. The
+ * per-product admin Prices view also calls it to populate never-quoted tiers,
+ * including for inactive products.
  *
  * Guarded by `isAdminOrOperator`; anonymous and customer sessions get 401. The
  * public storefront price route is never used from the admin.
@@ -61,7 +63,7 @@ function parseQuoteItemBody(body: unknown): ParsedQuoteItem {
   return { ok: true, productId, optionIds, quantity };
 }
 
-async function loadActiveQuoteProduct(
+async function loadQuoteProduct(
   payload: Payload,
   productId: number
 ): Promise<QuoteProduct | null> {
@@ -74,7 +76,7 @@ async function loadActiveQuoteProduct(
       disableErrors: true,
     })
     .catch(() => null)) as QuoteProduct | null | undefined;
-  return product && product.active === true ? product : null;
+  return product ?? null;
 }
 
 async function loadQuotePricing(payload: Payload): Promise<{
@@ -106,12 +108,9 @@ export const orderQuoteEndpoints: Endpoint[] = [
       const parsed = parseQuoteItemBody(body);
       if (!parsed.ok) return badRequest(parsed.error);
 
-      const product = await loadActiveQuoteProduct(
-        req.payload,
-        parsed.productId
-      );
+      const product = await loadQuoteProduct(req.payload, parsed.productId);
       if (!product) {
-        return badRequest("Product not found or no longer active");
+        return badRequest("Product not found");
       }
 
       const complete = completeSelection(
@@ -153,7 +152,11 @@ export const orderQuoteEndpoints: Endpoint[] = [
       const result = await resolveCombinationRetailPrice({
         product: {
           id: Number(product.id),
+          name: product.name ?? null,
           sinaLiteProductId: product.sinaLiteProductId,
+          optionGroups: (product.optionGroups ?? []) as Parameters<
+            typeof completeSelection
+          >[0]["optionGroups"],
         },
         optionIds: complete.fullOptionIds,
         markup,

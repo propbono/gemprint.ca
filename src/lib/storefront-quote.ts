@@ -1,7 +1,10 @@
 /** Shared server-side quote path for the price API and the SSR QuickQuote default. */
 
 import { getPricing } from "./payload-data";
-import { resolveCombinationRetailPrice } from "./prices/quote";
+import {
+  type QuotePriceRow,
+  resolveCombinationRetailPrice,
+} from "./prices/quote";
 import {
   DEFAULT_MARKUP,
   type StorefrontConfig,
@@ -11,6 +14,7 @@ import {
 
 export type QuotableProduct = StorefrontConfig & {
   id: number;
+  name?: string | null;
   sinaLiteProductId: string;
   markup?: number | null;
 };
@@ -33,9 +37,14 @@ export function validateQuoteSelection(
 }
 
 export async function resolveQuotedPriceForCombination(args: {
-  product: Pick<QuotableProduct, "id" | "sinaLiteProductId" | "markup">;
+  product: Pick<
+    QuotableProduct,
+    "id" | "name" | "sinaLiteProductId" | "markup" | "optionGroups"
+  >;
   optionIds: number[];
   pricing: StorefrontPricing;
+  /** Optional shared per-request row loader for batch quotes. */
+  getPriceRows?: (productId: number) => Promise<QuotePriceRow[]>;
 }): Promise<number | null> {
   const markup = resolveMarkup(
     args.product.markup,
@@ -44,11 +53,14 @@ export async function resolveQuotedPriceForCombination(args: {
   const { price } = await resolveCombinationRetailPrice({
     product: {
       id: args.product.id,
+      name: args.product.name,
       sinaLiteProductId: args.product.sinaLiteProductId,
+      optionGroups: args.product.optionGroups,
     },
     optionIds: args.optionIds,
     markup,
     priceRefreshDays: args.pricing?.priceRefreshDays,
+    deps: args.getPriceRows ? { getPriceRows: args.getPriceRows } : undefined,
   });
   return price;
 }

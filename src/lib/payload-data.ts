@@ -201,9 +201,14 @@ export async function getProductCategoryById(
  * query). Returns `[]` when the database is unreachable or the product has no
  * cached rows; the write-through quote service then quotes SinaLite once and
  * stores the row.
+ *
+ * Batch quotes share one explicit loader (`createRequestPriceRowLoader` in
+ * `src/lib/prices/quote.ts`), which owns request-scoped memoization and
+ * freshness semantics.
  */
 export async function getProductPriceRows(
-  productId: number
+  productId: number,
+  throwOnError = false
 ): Promise<StoredPriceRow[]> {
   try {
     const payload = await getPayload({ config });
@@ -225,6 +230,7 @@ export async function getProductPriceRows(
       },
       error
     );
+    if (throwOnError) throw error;
     return [];
   }
 }

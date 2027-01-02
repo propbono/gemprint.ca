@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ValidationError } from "payload";
 import { resolveCombinationRetailPrice } from "@/lib/prices/quote";
+import { ValidationError } from "payload";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   computeDiscountAmount,
   preserveReadOnlyOrderFields,
@@ -419,7 +419,10 @@ describe("recalculateOrderItems — price recompute", () => {
 
     expect(resolveCombinationRetailPrice).toHaveBeenCalledWith(
       expect.objectContaining({
-        product: { id: 10, sinaLiteProductId: "SKU-10" },
+        product: expect.objectContaining({
+          id: 10,
+          sinaLiteProductId: "SKU-10",
+        }),
         optionIds: [100, 200, 301],
       })
     );

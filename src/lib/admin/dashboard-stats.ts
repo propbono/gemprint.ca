@@ -48,7 +48,6 @@ export type JobStatusMatchesOrder = Assert<
 /** All dashboard day boundaries use the print shop's local time. */
 export const DASHBOARD_TIME_ZONE = "America/Toronto";
 export const DAY_MS = 86_400_000;
-export const HOURS_PER_DAY = 24;
 
 const dayKeyFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: DASHBOARD_TIME_ZONE,
@@ -653,14 +652,8 @@ export type RecentOrderRow = {
   createdAt: string;
 };
 
-/** A price refresh is stale once it is older than cadence × this factor. */
-export const PRICE_REFRESH_STALE_FACTOR = 1.5;
-
 export type PriceRefreshHealth = {
-  stale: boolean;
-  ageHours: number | null;
   expectedDays: number;
-  thresholdDays: number;
   lastRefreshAt: string | null;
 };
 
@@ -677,31 +670,13 @@ export function priceRefreshHealth(
   input: {
     lastPriceRefreshAt?: string | Date | null;
     priceRefreshDays?: string | number | null;
-    now?: DateInput;
   } = {}
 ): PriceRefreshHealth {
-  const now = toDate(input.now) ?? new Date();
   const expectedDays = normalizePriceRefreshDays(input.priceRefreshDays);
-  const thresholdDays = expectedDays * PRICE_REFRESH_STALE_FACTOR;
   const last = toDate(input.lastPriceRefreshAt);
-
-  if (!last) {
-    return {
-      stale: true,
-      ageHours: null,
-      expectedDays,
-      thresholdDays,
-      lastRefreshAt: null,
-    };
-  }
-
-  const ageHours = Math.max(0, (now.getTime() - last.getTime()) / 3_600_000);
   return {
-    stale: ageHours > thresholdDays * HOURS_PER_DAY,
-    ageHours: Math.round(ageHours * 10) / 10,
     expectedDays,
-    thresholdDays,
-    lastRefreshAt: last.toISOString(),
+    lastRefreshAt: last ? last.toISOString() : null,
   };
 }
 
@@ -736,8 +711,6 @@ export function formatElapsedAge(
 
 export type OpsHealth = {
   priceRefresh: PriceRefreshHealth | null;
-  /** True when the batched refresh left a continuation cursor behind. */
-  priceRefreshCursorActive: boolean;
   stalePriceRows: number | null;
   pendingUploads: number | null;
   activeProducts: number | null;
@@ -750,7 +723,6 @@ export type OpsHealthInputs = {
   pricing: {
     lastPriceRefreshAt?: string | null;
     priceRefreshDays?: string | number | null;
-    priceRefreshCursor?: string | null;
   } | null;
   stalePriceRows: number | null;
   pendingUploads: number | null;
@@ -767,12 +739,8 @@ export function buildOpsHealth(inputs: OpsHealthInputs): OpsHealth {
       ? priceRefreshHealth({
           lastPriceRefreshAt: inputs.pricing.lastPriceRefreshAt,
           priceRefreshDays: inputs.pricing.priceRefreshDays,
-          now,
         })
       : null,
-    priceRefreshCursorActive:
-      typeof inputs.pricing?.priceRefreshCursor === "string" &&
-      inputs.pricing.priceRefreshCursor.trim() !== "",
     stalePriceRows: inputs.stalePriceRows,
     pendingUploads: inputs.pendingUploads,
     activeProducts: inputs.activeProducts,

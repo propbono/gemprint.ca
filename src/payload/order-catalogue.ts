@@ -60,6 +60,7 @@ type RawPriceRow = {
   optionIds?: unknown;
   key?: string | null;
   basePrice?: number | null;
+  markupOverride?: number | null;
   priceOverride?: number | null;
 };
 
@@ -109,6 +110,7 @@ function normalizePriceRow(row: RawPriceRow): SnapshotPriceRow {
       priceOverride: row.priceOverride ?? null,
     }),
     basePrice: row.basePrice ?? null,
+    markupOverride: row.markupOverride ?? null,
     priceOverride: row.priceOverride ?? null,
   };
 }

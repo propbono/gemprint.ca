@@ -52,7 +52,7 @@ describe("sitemap constants", () => {
 
 describe("mainPageEntries", () => {
   it("lists only the public marketing pages", () => {
-    expect(urls(mainPageEntries(NOW))).toEqual([
+    expect(urls(mainPageEntries())).toEqual([
       "https://gemprint.ca",
       "https://gemprint.ca/about",
       "https://gemprint.ca/contact-us",
@@ -60,13 +60,13 @@ describe("mainPageEntries", () => {
       "https://gemprint.ca/faq",
       "https://gemprint.ca/return-refund-policy",
     ]);
-    for (const entry of mainPageEntries(NOW)) {
-      expect(entry.lastModified).toEqual(NOW);
+    for (const entry of mainPageEntries()) {
+      expect(entry.lastModified).toBeUndefined();
     }
   });
 
   it("never includes private/customer pages", () => {
-    const all = urls(mainPageEntries(NOW)).join(" ");
+    const all = urls(mainPageEntries()).join(" ");
     expect(all).not.toContain("/account");
     expect(all).not.toContain("/cart");
     expect(all).not.toContain("/checkout");
@@ -220,8 +220,28 @@ describe("buildSitemapEntries", () => {
     ).toEqual(NOW);
   });
 
+  it("omits lastModified on main pages while keeping catalogue timestamps", () => {
+    const entries = buildSitemapEntries({
+      categories: [category(1, "business-cards")],
+      products: [product("card-1", 1)],
+      now: NOW,
+    });
+    const byUrl = new Map(entries.map((entry) => [entry.url, entry]));
+    for (const entry of mainPageEntries()) {
+      expect(byUrl.get(entry.url)?.lastModified).toBeUndefined();
+    }
+    expect(
+      byUrl.get("https://gemprint.ca/print-products/business-cards")
+        ?.lastModified
+    ).toEqual(new Date("2026-05-01T00:00:00.000Z"));
+    expect(
+      byUrl.get("https://gemprint.ca/print-products/business-cards/card-1")
+        ?.lastModified
+    ).toEqual(new Date("2026-05-15T00:00:00.000Z"));
+  });
+
   it("falls back to the main pages only when the catalogue is empty", () => {
     const entries = buildSitemapEntries({ now: NOW });
-    expect(urls(entries)).toEqual(urls(mainPageEntries(NOW)));
+    expect(urls(entries)).toEqual(urls(mainPageEntries()));
   });
 });

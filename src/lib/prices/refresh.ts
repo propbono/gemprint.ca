@@ -1,5 +1,7 @@
 /**
- * Nightly SinaLite price refresh (server-only).
+ * SinaLite price refresh service (server-only; dormant without the retired
+ * scheduled cron — stale rows self-heal on use through `quote.ts`, and this
+ * service only runs if its CRON_SECRET-protected endpoint is invoked manually).
  *
  * The `product-prices` collection is a **sparse write-through cache**, not a
  * full mirror of the SinaLite matrix (`GET /variants/{id}/{offset}` can return
@@ -8,8 +10,9 @@
  *
  *   1. **Stale stored rows** — re-prices only the `product-prices` rows whose
  *      `fetchedAt` is older than the `pricing.priceRefreshDays` cadence
- *      (1/3/7), skipping operator overrides and counting failures. Resumes via
- *      `pricing.priceRefreshCursor` (last processed row id).
+ *      (1/3/7), skipping rows with a manual `priceOverride` and counting
+ *      failures. Resumes via `pricing.priceRefreshCursor` (last processed row
+ *      id).
  *   2. **From-price min scan** — pages the SinaLite variants matrix per active
  *      product and writes only the cheapest wholesale `price` back to the
  *      product's `basePrice` (2dp). Resumes via `pricing.priceFromCursor`
@@ -19,10 +22,10 @@
  * Each phase gets an independent share of the wall-clock budget
  * (`DEFAULT_REFRESH_BUDGET_MS`, well below the Vercel `maxDuration = 60`) so a
  * large phase-1 backlog cannot starve the from-price scan. Cursors are
- * persisted after each phase so the next daily cron continues; when both
+ * persisted after each phase so a later manual invocation continues; when both
  * phases finish, `lastPriceRefreshAt` + `lastPriceRefreshSummary` are written
- * and the cursors reset. Operator `priceOverride` / `manuallyEdited` are never
- * written.
+ * and the cursors reset. Operator `priceOverride`, `markupOverride`, and
+ * derived `manuallyEdited` are never written.
  *
  * Everything external is injectable (`fetchFn`, `now`, `payload`, `logger`,
  * `timeBudgetMs`) so the service is unit-testable without network or DB.
@@ -131,9 +134,9 @@ function toValidDate(value: string | Date | null | undefined): Date | null {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Grace window so a fixed daily cron (e.g. `0 7 * * *`) is due even when the
- * previous run recorded `lastPriceRefreshAt` a few milliseconds after the
- * cron second (e.g. 07:00:00.250 vs the next day's 07:00:00.000).
+ * Grace window so a fixed daily schedule is due even when the previous run
+ * recorded `lastPriceRefreshAt` a few milliseconds after the schedule second
+ * (e.g. 07:00:00.250 vs the next day's 07:00:00.000).
  */
 export const CADENCE_GRACE_MS = 5 * 60 * 1000;
 
@@ -477,12 +480,6 @@ function buildStaleRowsWhere(
 ): Where {
   return {
     and: [
-      {
-        or: [
-          { manuallyEdited: { equals: false } },
-          { manuallyEdited: { exists: false } },
-        ],
-      },
       { priceOverride: { exists: false } },
       { fetchedAt: { less_than: thresholdIso } },
       ...(cursorId != null ? [{ id: { greater_than: cursorId } }] : []),
@@ -943,7 +940,8 @@ export async function refreshProductPrices(
 
   // Run both phases each invocation with independent budget shares so a large
   // phase-1 backlog cannot starve the from-price scan. Each phase persists its
-  // own cursor and the next cron continues whichever one is still in progress.
+  // own cursor and the next manual invocation continues whichever one is still
+  // in progress.
   const phase1StartedAt = Date.now();
   const phase1BudgetMs = Math.floor(timeBudgetMs / 2);
   const phase1 = await refreshStaleRows({

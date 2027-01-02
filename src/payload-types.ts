@@ -203,12 +203,15 @@ export interface Customer {
    * The company this login belongs to. A customer sees only this client's orders.
    */
   client?: (number | null) | Client;
-  updatedAt: string;
-  createdAt: string;
-  email: string;
+  /**
+   * Whether the customer confirmed their email via the verification link. Self-signups start unchecked; operator-created and pre-existing customers are verified.
+   */
   emailVerified?: boolean | null;
   emailVerificationToken?: string | null;
   emailVerificationExpiration?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  email: string;
   resetPasswordToken?: string | null;
   resetPasswordExpiration?: string | null;
   salt?: string | null;
@@ -352,6 +355,8 @@ export interface Product {
   createdAt: string;
 }
 /**
+ * Stored price combinations (human-readable labels, wholesale base price, per-row markup and manual price). Search by option label, key or product name.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "product-prices".
  */
@@ -359,11 +364,15 @@ export interface ProductPrice {
   id: number;
   product: number | Product;
   /**
+   * Product name snapshot used for admin search/filtering (filled by the quote/sync write paths and label regeneration).
+   */
+  productName?: string | null;
+  /**
    * The SinaLite option key exactly as returned by GET /variants/{id}/{offset}, e.g. 4-5-30-79-93-540.
    */
   key: string;
   /**
-   * The SinaLite option ids from `key`, in order (e.g. [4, 5, 30, 79, 93, 540]).
+   * The SinaLite option ids from `key`, in order (e.g. 4, 5, 30, 79, 93, 540).
    */
   optionIds?:
     | {
@@ -375,11 +384,31 @@ export interface ProductPrice {
     | boolean
     | null;
   /**
-   * Wholesale SinaLite price (CAD, 2dp). Written by the nightly refresh only.
+   * Human-readable option labels resolved from the product's optionGroups when the row was saved (e.g. Size: 3.5 x 2, Quantity: 250). Older rows are regenerated on migrate/save/sync.
+   */
+  optionLabels?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Readable summary of this row's options, e.g. "Size: 3.5 x 2, Quantity: 250". Used as the row title and searchable in the list.
+   */
+  displayLabel?: string | null;
+  /**
+   * Wholesale SinaLite price (CAD, 2dp), written when the combination is quoted or synced on demand.
    */
   basePrice: number;
   /**
-   * Leave empty to use basePrice × markup; set a final retail price to override, refresh never overwrites it.
+   * Per-combination markup. Leave empty to use the product's markup (or the pricing global's defaultMarkup); set a value to override the markup for this option combination only. It never writes or clears Price Override, which still wins when set.
+   */
+  markupOverride?: number | null;
+  /**
+   * Leave empty to use basePrice × the applicable markup (row, product or global); set a final retail price to override — independent of Markup Override, and stale self-heal and manual sync never overwrite it.
    */
   priceOverride?: number | null;
   /**
@@ -387,7 +416,7 @@ export interface ProductPrice {
    */
   manuallyEdited?: boolean | null;
   /**
-   * When the refresh last wrote this row's basePrice.
+   * When the quote, stale self-heal or manual sync last wrote this row's basePrice.
    */
   fetchedAt?: string | null;
   updatedAt: string;
@@ -507,7 +536,7 @@ export interface Order {
      */
     tax?: number | null;
     /**
-     * Operator-entered shipping (0 when blank). Subtotal/discount/tax/total recompute around it on save.
+     * Read-only here: enter the shipping price in the sidebar Discount & shipping section. Subtotal/discount/tax/total recompute around it on save.
      */
     shipping?: number | null;
     /**
@@ -886,12 +915,12 @@ export interface CustomersSelect<T extends boolean = true> {
   company?: T;
   phone?: T;
   client?: T;
-  updatedAt?: T;
-  createdAt?: T;
-  email?: T;
   emailVerified?: T;
   emailVerificationToken?: T;
   emailVerificationExpiration?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  email?: T;
   resetPasswordToken?: T;
   resetPasswordExpiration?: T;
   salt?: T;
@@ -998,9 +1027,13 @@ export interface ProductsSelect<T extends boolean = true> {
  */
 export interface ProductPricesSelect<T extends boolean = true> {
   product?: T;
+  productName?: T;
   key?: T;
   optionIds?: T;
+  optionLabels?: T;
+  displayLabel?: T;
   basePrice?: T;
+  markupOverride?: T;
   priceOverride?: T;
   manuallyEdited?: T;
   fetchedAt?: T;
@@ -1208,7 +1241,7 @@ export interface Pricing {
    */
   shippingNote?: string | null;
   /**
-   * How often the nightly refresh re-prices cached rows and updates from-prices.
+   * How often a stale cached row self-heals on use. The nightly refresh cron is retired; this field is kept for stored data and the on-demand stale-row check.
    */
   priceRefreshDays: '1' | '3' | '7';
   /**
@@ -1224,7 +1257,7 @@ export interface Pricing {
    */
   priceRefreshCursor?: string | null;
   /**
-   * Batch continuation cursor (productId:offset:minPrice) for the nightly from-price min scan.
+   * Batch continuation cursor (productId:offset:minPrice) for the from-price min scan.
    */
   priceFromCursor?: string | null;
   updatedAt?: string | null;

@@ -24,9 +24,9 @@
  * the operator ticked "Design it for me" (otherwise 0).
  */
 
-import { roundMoney } from "./money";
 import { configuratorSteps } from "./configurator-steps";
 import { resolveDesignFee } from "./design-service";
+import { roundMoney } from "./money";
 import {
   type StoredPriceRow,
   storedCombinationPrice,
@@ -72,6 +72,7 @@ export type SnapshotPriceRow = {
   optionIds: number[];
   key?: string | null;
   basePrice?: number | null;
+  markupOverride?: number | null;
   priceOverride?: number | null;
 };
 
@@ -461,7 +462,8 @@ export function completeSelection(
  * Server-authoritative price for one order line:
  * - validates the combination (quantity break + one option per group),
  * - looks up the stored `product-prices` row by its option-id set,
- * - `priceOverride` wins, otherwise `basePrice × markup`,
+ * - `priceOverride` wins, otherwise `basePrice × markup` (with the row's
+ *   `markupOverride` ahead of the product markup),
  * - derives `lineTotal` (retail for the combination), `unitPrice`
  *   (`lineTotal / quantity`) and the flat `designFee`.
  *
@@ -499,7 +501,7 @@ export function priceOrderItemCombination(input: {
     return {
       ok: false,
       reason: "no-price",
-      error: `No stored price for "${productLabel(product)}" with this combination — pick another combination or run the price refresh.`,
+      error: `No stored price for "${productLabel(product)}" with this combination — pick another combination or click Quote price.`,
     };
   }
 

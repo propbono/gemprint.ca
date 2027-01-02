@@ -26,6 +26,21 @@ export const Products: CollectionConfig = {
   admin: {
     useAsTitle: "name",
     group: "Catalog",
+    components: {
+      views: {
+        edit: {
+          prices: {
+            path: "/prices",
+            Component: "@/components/admin/ProductPricesView#ProductPricesView",
+            tab: {
+              label: "Prices",
+              href: "/prices",
+              order: 150,
+            },
+          },
+        },
+      },
+    },
   },
   access: {
     read: isAdminOrOperator,

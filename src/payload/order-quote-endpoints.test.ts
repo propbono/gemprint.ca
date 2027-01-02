@@ -91,11 +91,30 @@ describe("order quote-item endpoint", () => {
     expect(body).toEqual({ ok: true, lineTotal: 120, unitPrice: 1.2 });
     expect(resolveCombinationRetailPrice).toHaveBeenCalledWith(
       expect.objectContaining({
-        product: { id: 10, sinaLiteProductId: "SKU-10" },
+        product: expect.objectContaining({
+          id: 10,
+          sinaLiteProductId: "SKU-10",
+        }),
         optionIds: [100, 300],
         markup: 2,
       })
     );
+  });
+
+  it("quotes an inactive product for an authenticated operator", async () => {
+    const response = await handler(
+      makeReq({
+        payload: makePayload({ ...PRODUCT, active: false }),
+        body: { productId: 10, optionIds: [100], quantity: 100 },
+      }) as never
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      lineTotal: 120,
+      unitPrice: 1.2,
+    });
+    expect(resolveCombinationRetailPrice).toHaveBeenCalledTimes(1);
   });
 
   it("returns 400 for a malformed body", async () => {

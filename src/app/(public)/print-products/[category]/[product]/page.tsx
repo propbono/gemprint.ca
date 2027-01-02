@@ -3,6 +3,7 @@ import { ProductConfiguratorWithSeed } from "@/components/product-configurator/p
 import { ProductDetails } from "@/components/product-details";
 import { ShopByProduct } from "@/components/rebuild-hero/shop-by-product";
 import { ProductGallery } from "@/components/rebuild-ui";
+import { StorefrontLink } from "@/components/storefront-link";
 import type { CatalogCategory } from "@/lib/catalog";
 import { resolveDesignFee } from "@/lib/design-service";
 import { getActiveProductBySlug, getPricing } from "@/lib/payload-data";
@@ -25,7 +26,6 @@ import type { Product } from "@/payload-types";
 import { FAQ_ITEMS } from "@/utils/constants";
 import { ogImageUrl } from "@/utils/ogImageUrl";
 import type { Metadata } from "next";
-import { StorefrontLink } from "@/components/storefront-link";
 import { notFound } from "next/navigation";
 import { LuClock, LuFileCheck2, LuMapPin } from "react-icons/lu";
 
@@ -224,7 +224,7 @@ export async function generateMetadata({ params }: { params: Params }) {
 
 /**
  * The product's "from" price = `basePrice × markup` (basePrice is refreshed
- * by the nightly min scan and operator-editable); falls back to the same
+ * at its seeded/operator-edited value); falls back to the same
  * formula if the product is not in the catalogue.
  */
 function fromPriceForProduct(
@@ -253,7 +253,7 @@ export default async function ProductPage({ params }: { params: Params }) {
   ]);
   const defaultMarkup = pricing?.defaultMarkup ?? DEFAULT_MARKUP;
   // The catalogue's per-product from-price is `basePrice × markup` (basePrice
-  // is the nightly min scan and operator-editable), so it is the same value
+  // is the seeded/operator-edited base price), so it is the same value
   // used on category cards, the mega menu and the home widgets.
   const fromPrice = fromPriceForProduct(product, catalog, defaultMarkup);
   const storefrontProduct = toStorefrontProduct(product);

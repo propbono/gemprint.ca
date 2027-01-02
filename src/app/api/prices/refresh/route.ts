@@ -16,17 +16,18 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Scheduled SinaLite price-cache refresh. A Vercel cron invokes this daily
- * (see `vercel.json`); the run itself respects the `pricing` global's
- * `priceRefreshDays` cadence (1 / 3 / 7 days) and returns `{ skipped: true }`
- * when no refresh is due. Runs are batched (~30s budget + `priceRefreshCursor`
- * / `priceFromCursor`) so a large catalogue continues on the next nightly
- * invocation, comfortably inside `maxDuration = 60`.
+ * SinaLite price-cache refresh endpoint — dormant without the scheduled cron
+ * (removed from `vercel.json`; prices now self-heal on demand when a stale row
+ * is quoted). Kept CRON_SECRET-protected for manual/operator use: the run
+ * respects the `pricing` global's `priceRefreshDays` cadence (1 / 3 / 7 days)
+ * and returns `{ skipped: true }` when no refresh is due. Runs are batched
+ * (~30s budget + `priceRefreshCursor` / `priceFromCursor`), comfortably inside
+ * `maxDuration = 60`.
  *
- * Force is deliberately NOT exposed here (no `?force=1` query param) — the
- * endpoint is cron-only. It requires the `Authorization: Bearer <CRON_SECRET>`
- * header Vercel attaches to cron requests; wrong/missing header or an
- * unconfigured secret returns 401.
+ * Force is deliberately NOT exposed here (no `?force=1` query param) — a run
+ * only proceeds when due according to `priceRefreshDays`. It requires the
+ * `Authorization: Bearer <CRON_SECRET>` header (previously attached by Vercel
+ * cron requests); wrong/missing header or an unconfigured secret returns 401.
  */
 export async function GET(request: Request) {
   const expected = process.env.CRON_SECRET;

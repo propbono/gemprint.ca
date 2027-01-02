@@ -1,3 +1,6 @@
+import { computeTotalsWithDiscount } from "@/lib/checkout";
+import { resolveDesignFee } from "@/lib/design-service";
+import { roundMoney } from "@/lib/money";
 import {
   type CatalogItemFields,
   catalogItemFields,
@@ -7,17 +10,14 @@ import {
   optionLabelsForIds,
   relationshipId,
 } from "@/lib/order-items";
-import { resolveDesignFee } from "@/lib/design-service";
-import { computeTotalsWithDiscount } from "@/lib/checkout";
-import { roundMoney } from "@/lib/money";
 import {
   type StoredPriceRow,
   storedCombinationPrice,
 } from "@/lib/prices/storefront-prices";
 import {
   DEFAULT_MARKUP,
-  resolveMarkup,
   type StorefrontOptionGroup,
+  resolveMarkup,
 } from "@/lib/storefront";
 import type { CollectionBeforeChangeHook, Payload } from "payload";
 import { ValidationError } from "payload";
@@ -686,7 +686,14 @@ async function quoteMissingCombination(args: {
   // out of the static Orders → hook → config import cycle.
   const { resolveCombinationRetailPrice } = await import("@/lib/prices/quote");
   const quote = await resolveCombinationRetailPrice({
-    product: { id: args.productId, sinaLiteProductId },
+    product: {
+      id: args.productId,
+      name: args.product.name ?? null,
+      sinaLiteProductId,
+      optionGroups: (args.product.optionGroups ?? []) as Parameters<
+        typeof completeSelection
+      >[0]["optionGroups"],
+    },
     optionIds: args.fullOptionIds,
     markup: args.markup,
     priceRefreshDays: args.priceRefreshDays,

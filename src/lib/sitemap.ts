@@ -63,11 +63,14 @@ function lastModifiedFor(
   return fallback;
 }
 
-/** The public marketing/policy pages, used as the fallback when the DB is down. */
-export function mainPageEntries(now: Date = new Date()): MetadataRoute.Sitemap {
+/**
+ * The public marketing/policy pages, used as the fallback when the DB is down.
+ * They deliberately omit `lastModified`: a per-request timestamp changes on
+ * every crawl, and Google discounts unstable `lastmod` values.
+ */
+export function mainPageEntries(): MetadataRoute.Sitemap {
   return MAIN_PAGES.map((page) => ({
     url: page.path === "/" ? SITE_URL : `${SITE_URL}${page.path}`,
-    lastModified: now,
     changeFrequency: page.changeFrequency,
     priority: page.priority,
   }));
@@ -159,5 +162,5 @@ export function buildSitemapEntries(args: {
     slugById,
     now
   );
-  return [...mainPageEntries(now), ...categoryEntries, ...productEntries];
+  return [...mainPageEntries(), ...categoryEntries, ...productEntries];
 }
