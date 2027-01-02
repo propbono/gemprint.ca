@@ -537,9 +537,9 @@ dependencies and ships no client JS:
 - **Recent orders**: the latest 8 with order link, client, channel, job
   **Status**, payment status, total and relative created time.
 - **Ops & catalogue health**: on-demand price self-heal cadence and last
-  manual refresh run (warns only when the manual refresh cursor is non-empty),
-  stale price rows,
-  pending uploads, active products and last Wave status sync.
+  manual refresh run, stale price rows still eligible for self-heal (manual
+  price overrides are excluded), pending uploads, active products and last Wave
+  status sync.
 - **Quick actions** and **Collections & settings**: the launcher is generated
   from the running `payload.config.collections` / `globals`, so every operator
   collection and settings global (Orders, Products, Product Categories, Product

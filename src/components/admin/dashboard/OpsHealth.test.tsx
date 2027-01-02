@@ -27,7 +27,6 @@ describe("OpsHealth", () => {
       pricing: {
         lastPriceRefreshAt: "2026-01-15T06:00:00.000Z",
         priceRefreshDays: "1",
-        priceRefreshCursor: null,
       },
       stalePriceRows: 0,
       pendingUploads: 2,
@@ -71,12 +70,11 @@ describe("OpsHealth", () => {
     ).toHaveAttribute("href", "/admin/globals/wave-settings");
   });
 
-  it("does not warn when the last manual run is old, but warns on an active cursor or stale rows", () => {
+  it("does not warn when the last manual run is old, but warns on stale rows", () => {
     const ops = buildOpsHealth({
       pricing: {
         lastPriceRefreshAt: "2026-01-10T06:00:00.000Z",
         priceRefreshDays: "1",
-        priceRefreshCursor: "4821",
       },
       stalePriceRows: 12,
       pendingUploads: 0,
@@ -90,16 +88,13 @@ describe("OpsHealth", () => {
     const warnings = Array.from(
       container.querySelectorAll('[data-warning="true"]')
     ).map((node) => node.textContent ?? "");
-    expect(warnings).toEqual([
-      "Price refresh mid-run or interrupted",
-      "12 stale",
-    ]);
+    expect(warnings).toEqual(["12 stale"]);
     expect(screen.getByText("never synced")).toBeInTheDocument();
   });
 
   it("shows the on-demand cadence without a stale warning when no manual run exists", () => {
     const ops = buildOpsHealth({
-      pricing: { priceRefreshDays: "3", priceRefreshCursor: null },
+      pricing: { priceRefreshDays: "3" },
       stalePriceRows: 0,
       pendingUploads: 0,
       activeProducts: 0,

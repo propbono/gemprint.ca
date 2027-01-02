@@ -711,8 +711,6 @@ export function formatElapsedAge(
 
 export type OpsHealth = {
   priceRefresh: PriceRefreshHealth | null;
-  /** True when the batched refresh left a continuation cursor behind. */
-  priceRefreshCursorActive: boolean;
   stalePriceRows: number | null;
   pendingUploads: number | null;
   activeProducts: number | null;
@@ -725,7 +723,6 @@ export type OpsHealthInputs = {
   pricing: {
     lastPriceRefreshAt?: string | null;
     priceRefreshDays?: string | number | null;
-    priceRefreshCursor?: string | null;
   } | null;
   stalePriceRows: number | null;
   pendingUploads: number | null;
@@ -744,9 +741,6 @@ export function buildOpsHealth(inputs: OpsHealthInputs): OpsHealth {
           priceRefreshDays: inputs.pricing.priceRefreshDays,
         })
       : null,
-    priceRefreshCursorActive:
-      typeof inputs.pricing?.priceRefreshCursor === "string" &&
-      inputs.pricing.priceRefreshCursor.trim() !== "",
     stalePriceRows: inputs.stalePriceRows,
     pendingUploads: inputs.pendingUploads,
     activeProducts: inputs.activeProducts,

@@ -183,7 +183,7 @@ async function loadOpsHealth(
 ): Promise<OpsHealth | null> {
   const pricing = await attempt<Pick<
     Pricing,
-    "lastPriceRefreshAt" | "priceRefreshDays" | "priceRefreshCursor"
+    "lastPriceRefreshAt" | "priceRefreshDays"
   > | null>(
     () =>
       payload.findGlobal({
@@ -206,7 +206,12 @@ async function loadOpsHealth(
       attempt(async () => {
         const result = await payload.count({
           collection: "product-prices",
-          where: { fetchedAt: { less_than: cutoffIso } },
+          where: {
+            and: [
+              { fetchedAt: { less_than: cutoffIso } },
+              { priceOverride: { exists: false } },
+            ],
+          },
           overrideAccess: false,
           req,
         });

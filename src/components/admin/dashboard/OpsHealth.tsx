@@ -5,11 +5,10 @@ import { formatCount, formatRelativeTime } from "./format";
 import { COLORS, pillToneStyle, styles } from "./styles";
 
 /**
- * Ops & catalogue health card: on-demand price self-heal cadence (warn when a
- * manual refresh left a continuation cursor behind), stale price-cache rows,
- * pending storefront uploads, active products and the last Wave status sync.
- * Read-only local DB state only — the crons own remote sync, the dashboard
- * never calls SinaLite or Wave live.
+ * Ops & catalogue health card: on-demand price self-heal cadence, stale
+ * price-cache rows eligible for self-heal, pending storefront uploads, active
+ * products and the last Wave status sync. Read-only local DB state only — the
+ * crons own remote sync, the dashboard never calls SinaLite or Wave live.
  */
 
 function trimAdminRoute(adminRoute: string): string {
@@ -72,26 +71,15 @@ type OpsHealthProps = {
   now?: string | Date;
 };
 
-function priceRefreshValue(
-  ops: OpsHealthData,
-  now: string | Date
-): { value: string; warning: string | null } {
+function priceRefreshValue(ops: OpsHealthData, now: string | Date): string {
   const refresh = ops.priceRefresh;
-  if (!refresh) {
-    return { value: "Unavailable", warning: null };
-  }
+  if (!refresh) return "Unavailable";
   const cadence = `on-demand self-heal after ${refresh.expectedDays} day${
     refresh.expectedDays === 1 ? "" : "s"
   }`;
-  const value = refresh.lastRefreshAt
+  return refresh.lastRefreshAt
     ? `${cadence} · last manual run ${formatRelativeTime(refresh.lastRefreshAt, now)}`
     : cadence;
-  return {
-    value,
-    warning: ops.priceRefreshCursorActive
-      ? "Price refresh mid-run or interrupted"
-      : null,
-  };
 }
 
 export function OpsHealth({
@@ -120,7 +108,7 @@ export function OpsHealth({
     ops.stalePriceRows != null && ops.stalePriceRows > 0
       ? `${formatCount(ops.stalePriceRows)} stale`
       : null;
-  const refresh = priceRefreshValue(ops, now);
+  const refreshValue = priceRefreshValue(ops, now);
 
   return (
     <section
@@ -140,13 +128,12 @@ export function OpsHealth({
       <div style={{ display: "flex", flexDirection: "column" }}>
         <OpsRow
           label="Price self-heal"
-          warning={refresh.warning}
           link={{
             href: `${base}/globals/pricing`,
             label: "Pricing & shipping",
           }}
         >
-          {refresh.value}
+          {refreshValue}
         </OpsRow>
 
         <OpsRow

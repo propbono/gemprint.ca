@@ -390,7 +390,6 @@ describe("loadDashboardData ops health", () => {
         expectedDays: 1,
         lastRefreshAt: "2026-01-15T06:00:00.000Z",
       },
-      priceRefreshCursorActive: false,
       stalePriceRows: 12,
       pendingUploads: 4,
       activeProducts: 25,
@@ -402,7 +401,12 @@ describe("loadDashboardData ops health", () => {
     expect(counts.find((call) => call.collection === "product-prices")).toEqual(
       {
         collection: "product-prices",
-        where: { fetchedAt: { less_than: "2026-01-14T17:00:00.000Z" } },
+        where: {
+          and: [
+            { fetchedAt: { less_than: "2026-01-14T17:00:00.000Z" } },
+            { priceOverride: { exists: false } },
+          ],
+        },
         overrideAccess: false,
         req,
       }
@@ -440,7 +444,7 @@ describe("loadDashboardData ops health", () => {
     });
   });
 
-  it("reports an active price refresh cursor from the pricing global", async () => {
+  it("ignores a leftover price refresh cursor from the retired refresh", async () => {
     mocks.findGlobal.mockResolvedValue({
       priceRefreshDays: "1",
       lastPriceRefreshAt: "2026-01-15T06:00:00.000Z",
@@ -448,7 +452,7 @@ describe("loadDashboardData ops health", () => {
     });
 
     const data = await loadDashboardData(mocks.payload, req);
-    expect(data.ops?.priceRefreshCursorActive).toBe(true);
+    expect(data.ops).not.toHaveProperty("priceRefreshCursorActive");
     expect(data.ops?.priceRefresh).not.toBeNull();
   });
 
