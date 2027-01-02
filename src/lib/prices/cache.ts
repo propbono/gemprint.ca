@@ -93,7 +93,11 @@ async function upstashCommand(
   if (timeoutMs <= 0) return { ok: false };
   const startedAt = Date.now();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   try {
     const response = await fetch(config.url, {
       method: "POST",
@@ -115,7 +119,9 @@ async function upstashCommand(
     return { ok: false };
   } finally {
     clearTimeout(timer);
-    budget.remainingMs -= Math.max(0, Date.now() - startedAt);
+    budget.remainingMs = timedOut
+      ? 0
+      : Math.max(0, timeoutMs - (Date.now() - startedAt));
   }
 }
 
