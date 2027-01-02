@@ -90,13 +90,13 @@ export function optionIdsKey(optionIds: number[]): string {
 }
 
 /**
- * The option ids of a stored row: prefers the structured `optionIds` JSON
- * field, falling back to parsing the SinaLite `key` string (`4-5-30-...`).
+ * The option ids of a stored row: parses the canonical SinaLite `key` string
+ * (`4-5-30-...`), falling back to the structured `optionIds` JSON field.
  */
 export function rowOptionIds(row: StoredPriceRow): number[] {
-  const fromArray = normalizeOptionIdList(row.optionIds);
-  if (fromArray.length > 0) return fromArray;
-  return optionIdsFromKey(row.key);
+  const fromKey = optionIdsFromKey(row.key);
+  if (fromKey.length > 0) return fromKey;
+  return normalizeOptionIdList(row.optionIds);
 }
 
 /** True when a row's option ids match the combination as a set. */

@@ -26,6 +26,13 @@ describe("option-id set matching", () => {
     expect(storedCombinationPrice(rows, [540, 4, 30], 1.6)).toBe(19);
   });
 
+  it("uses the canonical key over a stale optionIds array", () => {
+    const row = { key: "4-10", optionIds: [4, 9], basePrice: 10 };
+    expect(rowOptionIds(row)).toEqual([4, 10]);
+    expect(findStoredPriceRow([row], [4, 10])).toBe(row);
+    expect(findStoredPriceRow([row], [4, 9])).toBeNull();
+  });
+
   it("falls back to parsing the SinaLite key when optionIds is missing", () => {
     const row = { key: "4-5-30-79-93-540", basePrice: 10 };
     expect(rowOptionIds(row)).toEqual([4, 5, 30, 79, 93, 540]);

@@ -156,9 +156,15 @@ export const ProductPrices: CollectionConfig = {
         const incoming = (data ?? {}) as Record<string, unknown>;
         const merged = { ...original, ...incoming };
         const priceOverride = merged.priceOverride;
+        const key = typeof merged.key === "string" ? merged.key : null;
+        const optionIds = rowOptionIds({
+          optionIds: merged.optionIds,
+          key,
+        });
         const next: Record<string, unknown> = {
           ...incoming,
           manuallyEdited: priceOverride != null,
+          ...(optionIds.length > 0 ? { optionIds } : {}),
         };
 
         // Keep human-readable labels, the product-name snapshot and search
@@ -167,7 +173,6 @@ export const ProductPrices: CollectionConfig = {
         // extra product lookup.
         const productId = priceRowProductId(merged);
         const originalProductId = priceRowProductId(originalDoc);
-        const key = typeof merged.key === "string" ? merged.key : null;
         const originalKey =
           typeof original.key === "string" ? original.key : null;
         const hasLabels =
@@ -194,10 +199,6 @@ export const ProductPrices: CollectionConfig = {
               disableErrors: true,
             });
             if (product) {
-              const optionIds = rowOptionIds({
-                optionIds: merged.optionIds,
-                key,
-              });
               const derived = derivePriceRowLabels(
                 {
                   name: (product as { name?: string | null }).name ?? null,
@@ -209,7 +210,6 @@ export const ProductPrices: CollectionConfig = {
                 optionIds,
                 key
               );
-              next.optionIds = optionIds;
               next.optionLabels = derived.optionLabels;
               next.displayLabel = derived.displayLabel;
               if (derived.productName != null) {

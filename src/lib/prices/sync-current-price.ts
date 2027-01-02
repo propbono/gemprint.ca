@@ -97,7 +97,7 @@ export async function syncProductPriceRow(args: {
     };
   }
 
-  const optionIds = rowOptionIds({ optionIds: row.optionIds, key: row.key });
+  const optionIds = rowOptionIds(row);
   if (optionIds.length === 0) {
     return {
       ok: false,
@@ -134,6 +134,7 @@ export async function syncProductPriceRow(args: {
     collection: "product-prices",
     id: row.id,
     data: {
+      optionIds,
       basePrice,
       fetchedAt,
       optionLabels: labels.optionLabels,

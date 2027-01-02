@@ -261,7 +261,7 @@ async function resolveInsertConflict(
     return (await db.update({
       collection: "product-prices",
       id: existing.id,
-      data: priceRowWriteData(input),
+      data: { ...priceRowWriteData(input), optionIds: input.optionIds },
       depth: 0,
       overrideAccess: true,
     })) as QuotePriceRow;
@@ -284,7 +284,7 @@ async function readRowsFromDatabase(
     });
     return result.docs as QuotePriceRow[];
   }
-  return getProductPriceRows(productId);
+  return getProductPriceRows(productId, true);
 }
 
 async function loadRowsForProduct(
@@ -304,7 +304,13 @@ async function loadRowsForProduct(
     if (lookup.hit) return lookup.rows as QuotePriceRow[];
     version = lookup.version;
   }
-  const rows = await readRowsFromDatabase(payload, productId);
+  let rows: QuotePriceRow[];
+  try {
+    rows = await readRowsFromDatabase(payload, productId);
+  } catch (error) {
+    if (payload) throw error;
+    return [];
+  }
   if (cache && version != null) {
     await cache.store(productId, version, rows).catch(() => {});
   }
@@ -461,16 +467,17 @@ async function resolveMiss(
     productName: productNameFor(input.product),
   });
 
-  // On a unique race the re-read row may already carry an operator override —
-  // that override is the authoritative retail price, not the fresh quote.
-  const overridden =
-    persisted != null && persisted.priceOverride != null
-      ? rowRetailPrice(persisted, input.markup)
-      : null;
+  const storedRetail = persisted
+    ? rowRetailPrice(persisted, input.markup)
+    : null;
+  const hasOverride =
+    persisted != null &&
+    persisted.priceOverride != null &&
+    Number.isFinite(persisted.priceOverride);
 
   return {
-    price: overridden ?? computeStorefrontPrice(liveBase, input.markup),
-    source: overridden != null ? "override" : "sina",
+    price: storedRetail ?? computeStorefrontPrice(liveBase, input.markup),
+    source: hasOverride ? "override" : "sina",
     recorded: persisted != null,
   };
 }

@@ -207,7 +207,8 @@ export async function getProductCategoryById(
  * freshness semantics.
  */
 export async function getProductPriceRows(
-  productId: number
+  productId: number,
+  throwOnError = false
 ): Promise<StoredPriceRow[]> {
   try {
     const payload = await getPayload({ config });
@@ -229,6 +230,7 @@ export async function getProductPriceRows(
       },
       error
     );
+    if (throwOnError) throw error;
     return [];
   }
 }

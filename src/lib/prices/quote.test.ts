@@ -317,6 +317,24 @@ describe("resolveCombinationRetailPrice — miss → live + insert", () => {
     expect(result).toEqual({ price: 40, source: "override", recorded: true });
   });
 
+  it("applies the re-read row's markupOverride on a unique race", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => []),
+      fetchSinaLitePrice: vi.fn(async () => 10),
+      persistPriceRow: vi.fn(async () => ({
+        id: 5,
+        basePrice: 10,
+        markupOverride: 2.5,
+        priceOverride: null,
+        manuallyEdited: false,
+      })),
+    });
+
+    const result = await resolveCombinationRetailPrice(input({ deps }));
+
+    expect(result).toEqual({ price: 25, source: "sina", recorded: true });
+  });
+
   it("returns null when SinaLite cannot price the combination", async () => {
     const deps = makeDeps({
       getPriceRows: vi.fn(async () => []),
@@ -465,7 +483,7 @@ describe("shared Upstash read cache wiring", () => {
     );
 
     expect(result.price).toBe(19);
-    expect(payloadDataMocks.getProductPriceRows).toHaveBeenCalledWith(1);
+    expect(payloadDataMocks.getProductPriceRows).toHaveBeenCalledWith(1, true);
     expect(sharedCache.store).toHaveBeenCalledWith(1, "3", [cachedRow]);
   });
 
@@ -489,7 +507,29 @@ describe("shared Upstash read cache wiring", () => {
     expect(result.price).toBe(19);
     expect(sharedCache.lookup).not.toHaveBeenCalled();
     expect(sharedCache.store).not.toHaveBeenCalled();
-    expect(payloadDataMocks.getProductPriceRows).toHaveBeenCalledWith(1);
+    expect(payloadDataMocks.getProductPriceRows).toHaveBeenCalledWith(1, true);
+  });
+
+  it("does not store a failed database read in the shared cache", async () => {
+    payloadDataMocks.getProductPriceRows.mockReset();
+    payloadDataMocks.getProductPriceRows.mockRejectedValue(
+      new Error("database unavailable")
+    );
+    const sharedCache = fakeCache({ hit: false, version: "3" });
+    const result = await resolveCombinationRetailPrice(
+      input({
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        deps: {
+          sharedCache,
+          fetchSinaLitePrice: vi.fn(async () => 10),
+          persistPriceRow: vi.fn(async () => null),
+          cache: createPriceCache(),
+        },
+      })
+    );
+
+    expect(result.price).toBe(16);
+    expect(sharedCache.store).not.toHaveBeenCalled();
   });
 
   it("falls back to the DB when the shared-cache lookup rejects", async () => {
@@ -515,7 +555,7 @@ describe("shared Upstash read cache wiring", () => {
     );
 
     expect(result.price).toBe(19);
-    expect(payloadDataMocks.getProductPriceRows).toHaveBeenCalledWith(1);
+    expect(payloadDataMocks.getProductPriceRows).toHaveBeenCalledWith(1, true);
     expect(sharedCache.store).not.toHaveBeenCalled();
   });
 });

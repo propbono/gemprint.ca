@@ -187,6 +187,54 @@ describe("ProductPrices collection", () => {
     ).toMatchObject({ manuallyEdited: false });
   });
 
+  it("derives optionIds and labels from the edited key on save", async () => {
+    const hook = ProductPrices.hooks?.beforeChange?.[0];
+    if (typeof hook !== "function") return;
+    const payload = {
+      findByID: async () => ({
+        id: 1,
+        name: "Business Cards",
+        optionGroups: [
+          {
+            group: "size",
+            label: "Size",
+            values: [{ optionId: 4, value: "3.5 x 2" }],
+          },
+          {
+            group: "qty",
+            label: "Quantity",
+            values: [
+              { optionId: 9, value: "250" },
+              { optionId: 10, value: "500" },
+            ],
+          },
+        ],
+      }),
+    };
+    const result = (await hook({
+      data: { key: "4-10" },
+      originalDoc: {
+        product: 1,
+        key: "4-9",
+        optionIds: [4, 9],
+        optionLabels: [
+          { group: "size", label: "Size", optionId: 4, value: "3.5 x 2" },
+          { group: "qty", label: "Quantity", optionId: 9, value: "250" },
+        ],
+        displayLabel: "Size: 3.5 x 2, Quantity: 250",
+        productName: "Business Cards",
+      },
+      req: { payload },
+    } as never)) as Record<string, unknown>;
+
+    expect(result.optionIds).toEqual([4, 10]);
+    expect(result.displayLabel).toBe("Size: 3.5 x 2, Quantity: 500");
+    expect(result.optionLabels).toEqual([
+      { group: "size", label: "Size", optionId: 4, value: "3.5 x 2" },
+      { group: "qty", label: "Quantity", optionId: 10, value: "500" },
+    ]);
+  });
+
   it("regenerates labels and product name from the product on save when missing", async () => {
     const hook = ProductPrices.hooks?.beforeChange?.[0];
     if (typeof hook !== "function") return;

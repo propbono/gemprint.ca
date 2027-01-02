@@ -36,7 +36,10 @@ const product = {
     {
       group: "qty",
       label: "Quantity",
-      values: [{ optionId: 9, value: "250" }],
+      values: [
+        { optionId: 9, value: "250" },
+        { optionId: 10, value: "500" },
+      ],
     },
   ],
 };
@@ -78,6 +81,30 @@ describe("syncProductPriceRow", () => {
     const updateData = payload.update.mock.calls[0][0].data;
     expect(updateData).not.toHaveProperty("priceOverride");
     expect(updateData).not.toHaveProperty("markupOverride");
+  });
+
+  it("re-quotes the combination from the edited key rather than stale optionIds", async () => {
+    const payload = fakePayload(
+      { ...row, key: "4-10", optionIds: [4, 9] },
+      product
+    );
+    const fetchPrice = vi.fn(async () => 20);
+
+    const result = await syncProductPriceRow({
+      payload: payload as never,
+      rowId: 10,
+      fetchPrice,
+      now: new Date("2026-01-12T00:00:00.000Z"),
+    });
+
+    expect(fetchPrice).toHaveBeenCalledWith("2", [4, 10]);
+    expect(result).toMatchObject({
+      ok: true,
+      displayLabel: "Size: 3.5 x 2, Quantity: 500",
+    });
+    expect(payload.update.mock.calls[0][0].data).toMatchObject({
+      optionIds: [4, 10],
+    });
   });
 
   it("returns 422 when SinaLite cannot price the combination", async () => {

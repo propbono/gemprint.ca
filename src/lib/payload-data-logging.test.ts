@@ -107,6 +107,21 @@ describe("payload-data fail-open logging", () => {
     expect(entry.productId).toBe(7);
   });
 
+  it("propagates a quote price rows read failure when requested", async () => {
+    mocks.getPayload.mockResolvedValue({
+      find: vi.fn(async () => {
+        throw new Error('relation "product_prices" does not exist');
+      }),
+    });
+
+    await expect(getProductPriceRows(7, true)).rejects.toThrow(
+      'relation "product_prices" does not exist'
+    );
+
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(loggedError().operation).toBe("getProductPriceRows");
+  });
+
   it("logs and still returns null when the print-file existence check fails", async () => {
     mocks.getPayload.mockResolvedValue({
       find: vi.fn(async () => {
