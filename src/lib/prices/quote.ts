@@ -33,6 +33,7 @@ import {
   type ResolvedOptionLabel,
   type StoredPriceRow,
   canonicalOptionIds,
+  effectiveRowMarkup,
   findStoredPriceRow,
   formatOptionDisplayLabel,
   optionIdsKey,
@@ -65,6 +66,7 @@ export type PersistPriceRowInput =
       fetchedAt: string;
       optionLabels: ResolvedOptionLabel[];
       displayLabel: string | null;
+      productName: string | null;
     }
   | {
       mode: "refresh";
@@ -73,6 +75,7 @@ export type PersistPriceRowInput =
       fetchedAt: string;
       optionLabels?: ResolvedOptionLabel[];
       displayLabel?: string | null;
+      productName?: string | null;
     };
 
 export type QuoteDeps = {
@@ -94,6 +97,8 @@ export type ResolveCombinationInput = {
   product: {
     id: number;
     sinaLiteProductId: string;
+    /** Product name stored on the row for admin search/filtering. */
+    name?: string | null;
     /** Used to resolve human-readable option labels on stored rows. */
     optionGroups?: OptionGroupLike[] | null;
   };
@@ -166,6 +171,7 @@ function priceRowWriteData(input: PersistPriceRowInput): {
   fetchedAt: string;
   optionLabels?: ResolvedOptionLabel[];
   displayLabel?: string | null;
+  productName?: string | null;
 } {
   return {
     basePrice: input.basePrice,
@@ -176,7 +182,17 @@ function priceRowWriteData(input: PersistPriceRowInput): {
     ...(input.displayLabel !== undefined
       ? { displayLabel: input.displayLabel }
       : {}),
+    ...(input.productName !== undefined
+      ? { productName: input.productName }
+      : {}),
   };
+}
+
+function productNameFor(
+  product: ResolveCombinationInput["product"]
+): string | null {
+  const name = typeof product.name === "string" ? product.name.trim() : "";
+  return name === "" ? null : name;
 }
 
 /**
@@ -389,6 +405,7 @@ async function resolveExistingRow(
   }
 
   const labels = labelsForCombination(input.product, input.optionIds);
+  const productName = productNameFor(input.product);
   const updated = await deps.persist({
     mode: "refresh",
     rowId: row.id as number | string,
@@ -400,6 +417,7 @@ async function resolveExistingRow(
           displayLabel: labels.displayLabel,
         }
       : {}),
+    ...(productName != null ? { productName } : {}),
   });
   if (!updated) {
     deps.logger(
@@ -408,7 +426,10 @@ async function resolveExistingRow(
     return { price: storedRetail, source: "cache", recorded: false };
   }
   return {
-    price: computeStorefrontPrice(freshBase, input.markup),
+    price: computeStorefrontPrice(
+      freshBase,
+      effectiveRowMarkup(row, input.markup)
+    ),
     source: "cache",
     recorded: false,
   };
@@ -437,6 +458,7 @@ async function resolveMiss(
     fetchedAt,
     optionLabels: labels.optionLabels,
     displayLabel: labels.displayLabel ?? key,
+    productName: productNameFor(input.product),
   });
 
   // On a unique race the re-read row may already carry an operator override —

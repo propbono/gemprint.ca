@@ -22,6 +22,7 @@ vi.mock("./prices/quote", () => ({
 
 const PRODUCT = {
   id: 7,
+  name: "Business Cards",
   sinaLiteProductId: "77",
   markup: null,
   minQuantity: 100,
@@ -75,6 +76,7 @@ describe("resolveQuotedPriceForCombination", () => {
       expect.objectContaining({
         product: {
           id: 7,
+          name: "Business Cards",
           sinaLiteProductId: "77",
           optionGroups: PRODUCT.optionGroups,
         },

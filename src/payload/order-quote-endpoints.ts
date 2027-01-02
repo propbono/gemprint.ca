@@ -153,6 +153,7 @@ export const orderQuoteEndpoints: Endpoint[] = [
       const result = await resolveCombinationRetailPrice({
         product: {
           id: Number(product.id),
+          name: product.name ?? null,
           sinaLiteProductId: product.sinaLiteProductId,
           optionGroups: (product.optionGroups ?? []) as Parameters<
             typeof completeSelection

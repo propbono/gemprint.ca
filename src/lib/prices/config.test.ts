@@ -14,6 +14,7 @@ type FieldLike = {
     hidden?: boolean;
     disabled?: boolean;
     description?: string;
+    components?: { Field?: unknown };
   };
   fields?: FieldLike[];
 };
@@ -95,17 +96,20 @@ describe("ProductPrices collection", () => {
     expect(ProductPrices.access?.read).toBe(isAdminOrOperator);
   });
 
-  it("exposes the price-matrix fields with the override description and readonly basePrice/fetchedAt", () => {
+  it("exposes the readable, searchable price fields with custom read-only displays", () => {
     for (const name of [
       "product",
+      "productName",
       "key",
       "optionIds",
       "optionLabels",
       "displayLabel",
       "basePrice",
+      "markupOverride",
       "priceOverride",
       "manuallyEdited",
       "fetchedAt",
+      "syncCurrentPrice",
     ]) {
       expect(fieldNamed(ProductPrices, name)).toBeTruthy();
     }
@@ -114,17 +118,44 @@ describe("ProductPrices collection", () => {
     expect(fieldNamed(ProductPrices, "optionLabels").admin?.readOnly).toBe(
       true
     );
+    expect(fieldNamed(ProductPrices, "optionIds").admin?.readOnly).toBe(true);
     expect(fieldNamed(ProductPrices, "displayLabel").admin?.readOnly).toBe(
       true
     );
+    expect(fieldNamed(ProductPrices, "productName").admin?.readOnly).toBe(true);
+    expect(
+      fieldNamed(ProductPrices, "optionIds").admin?.components?.Field
+    ).toContain("OptionIdsField");
+    expect(
+      fieldNamed(ProductPrices, "optionLabels").admin?.components?.Field
+    ).toContain("OptionLabelsField");
     expect(fieldNamed(ProductPrices, "product").type).toBe("relationship");
     expect(fieldNamed(ProductPrices, "product").required).toBe(true);
     expect(fieldNamed(ProductPrices, "basePrice").admin?.readOnly).toBe(true);
     expect(fieldNamed(ProductPrices, "fetchedAt").admin?.readOnly).toBe(true);
+    expect(fieldNamed(ProductPrices, "markupOverride").type).toBe("number");
+    expect(fieldNamed(ProductPrices, "markupOverride").required).toBeFalsy();
+    expect(
+      fieldNamed(ProductPrices, "markupOverride").admin?.readOnly
+    ).toBeFalsy();
     const override = fieldNamed(ProductPrices, "priceOverride");
     expect(override.required).toBeFalsy();
     expect(override.admin?.description).toMatch(/final retail price/i);
     expect(override.admin?.description).toMatch(/refresh never overwrites/i);
+  });
+
+  it("uses the readable display label as title and searches label, key and product name", () => {
+    expect(ProductPrices.admin?.useAsTitle).toBe("displayLabel");
+    expect(ProductPrices.admin?.listSearchableFields).toEqual([
+      "displayLabel",
+      "key",
+      "productName",
+    ]);
+    expect(
+      Array.isArray(ProductPrices.endpoints)
+        ? ProductPrices.endpoints.length
+        : 0
+    ).toBeGreaterThan(0);
   });
 
   it("derives manuallyEdited from priceOverride in beforeChange", async () => {
@@ -154,5 +185,40 @@ describe("ProductPrices collection", () => {
         originalDoc: { priceOverride: null },
       })
     ).toMatchObject({ manuallyEdited: false });
+  });
+
+  it("regenerates labels and product name from the product on save when missing", async () => {
+    const hook = ProductPrices.hooks?.beforeChange?.[0];
+    if (typeof hook !== "function") return;
+    const payload = {
+      findByID: async () => ({
+        id: 1,
+        name: "Business Cards",
+        optionGroups: [
+          {
+            group: "size",
+            label: "Size",
+            values: [{ optionId: 4, value: "3.5 x 2" }],
+          },
+          {
+            group: "qty",
+            label: "Quantity",
+            values: [{ optionId: 9, value: "250" }],
+          },
+        ],
+      }),
+    };
+    const result = (await hook({
+      data: { product: 1, key: "4-9", optionIds: [4, 9], basePrice: 12 },
+      originalDoc: undefined,
+      req: { payload },
+    } as never)) as Record<string, unknown>;
+
+    expect(result.productName).toBe("Business Cards");
+    expect(result.displayLabel).toBe("Size: 3.5 x 2, Quantity: 250");
+    expect(result.optionLabels).toEqual([
+      { group: "size", label: "Size", optionId: 4, value: "3.5 x 2" },
+      { group: "qty", label: "Quantity", optionId: 9, value: "250" },
+    ]);
   });
 });

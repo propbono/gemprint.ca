@@ -144,10 +144,20 @@ describe("buildOrderCatalogue", () => {
 
     // price rows grouped by product, optionIds derived from the key fallback
     expect(snapshot.prices["10"]).toEqual([
-      { optionIds: [100, 300], basePrice: 50, priceOverride: null },
+      {
+        optionIds: [100, 300],
+        basePrice: 50,
+        markupOverride: null,
+        priceOverride: null,
+      },
     ]);
     expect(snapshot.prices["11"]).toEqual([
-      { optionIds: [400], basePrice: 10, priceOverride: 24 },
+      {
+        optionIds: [400],
+        basePrice: 10,
+        markupOverride: null,
+        priceOverride: 24,
+      },
     ]);
     expect(snapshot.defaultMarkup).toBe(2);
     expect(snapshot.printFiles).toEqual([

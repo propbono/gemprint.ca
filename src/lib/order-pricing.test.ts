@@ -68,6 +68,7 @@ describe("quoteStorefrontLine", () => {
       expect.objectContaining({
         product: {
           id: 1,
+          name: "AQ Business Cards",
           sinaLiteProductId: "2",
           optionGroups: product.optionGroups,
         },

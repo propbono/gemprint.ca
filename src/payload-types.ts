@@ -355,6 +355,8 @@ export interface Product {
   createdAt: string;
 }
 /**
+ * Stored price combinations (human-readable labels, wholesale base price, per-row markup and manual price). Search by option label, key or product name.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "product-prices".
  */
@@ -362,11 +364,15 @@ export interface ProductPrice {
   id: number;
   product: number | Product;
   /**
+   * Product name snapshot used for admin search/filtering (filled by the quote/sync write paths and label regeneration).
+   */
+  productName?: string | null;
+  /**
    * The SinaLite option key exactly as returned by GET /variants/{id}/{offset}, e.g. 4-5-30-79-93-540.
    */
   key: string;
   /**
-   * The SinaLite option ids from `key`, in order (e.g. [4, 5, 30, 79, 93, 540]).
+   * The SinaLite option ids from `key`, in order (e.g. 4, 5, 30, 79, 93, 540).
    */
   optionIds?:
     | {
@@ -378,7 +384,7 @@ export interface ProductPrice {
     | boolean
     | null;
   /**
-   * Human-readable option labels resolved from the product's optionGroups when the row was saved (e.g. [{ group, label, optionId, value }]). Older rows may omit this.
+   * Human-readable option labels resolved from the product's optionGroups when the row was saved (e.g. Size: 3.5 x 2, Quantity: 250). Older rows are regenerated on migrate/save/sync.
    */
   optionLabels?:
     | {
@@ -390,13 +396,17 @@ export interface ProductPrice {
     | boolean
     | null;
   /**
-   * Readable summary of this row's options, e.g. "Size: 3.5 x 2, Quantity: 250". Older rows may omit this.
+   * Readable summary of this row's options, e.g. "Size: 3.5 x 2, Quantity: 250". Used as the row title and searchable in the list.
    */
   displayLabel?: string | null;
   /**
-   * Wholesale SinaLite price (CAD, 2dp), written when the combination is quoted.
+   * Wholesale SinaLite price (CAD, 2dp), written when the combination is quoted or synced on demand.
    */
   basePrice: number;
+  /**
+   * Per-combination markup. Leave empty to use the product's markup (or the pricing global's defaultMarkup); set a value to override the markup for this option combination only. A final retail Price Override still wins.
+   */
+  markupOverride?: number | null;
   /**
    * Leave empty to use basePrice × markup; set a final retail price to override, refresh never overwrites it.
    */
@@ -406,7 +416,7 @@ export interface ProductPrice {
    */
   manuallyEdited?: boolean | null;
   /**
-   * When the quote or a stale self-heal last wrote this row's basePrice.
+   * When the quote, stale self-heal or manual sync last wrote this row's basePrice.
    */
   fetchedAt?: string | null;
   updatedAt: string;
@@ -1017,11 +1027,13 @@ export interface ProductsSelect<T extends boolean = true> {
  */
 export interface ProductPricesSelect<T extends boolean = true> {
   product?: T;
+  productName?: T;
   key?: T;
   optionIds?: T;
   optionLabels?: T;
   displayLabel?: T;
   basePrice?: T;
+  markupOverride?: T;
   priceOverride?: T;
   manuallyEdited?: T;
   fetchedAt?: T;

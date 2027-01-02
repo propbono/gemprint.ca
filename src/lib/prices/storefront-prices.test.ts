@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canonicalOptionIds,
+  effectiveRowMarkup,
   findStoredPriceRow,
   formatOptionDisplayLabel,
   optionIdsKey,
@@ -54,6 +55,22 @@ describe("rowRetailPrice", () => {
       25.5
     );
     expect(rowRetailPrice({ basePrice: 10, priceOverride: 0 }, 2.5)).toBe(0);
+  });
+
+  it("applies a per-row markupOverride over the product markup", () => {
+    expect(rowRetailPrice({ basePrice: 10, markupOverride: 2.5 }, 1.6)).toBe(
+      25
+    );
+    expect(effectiveRowMarkup({ markupOverride: 2.5 }, 1.6)).toBe(2.5);
+    expect(effectiveRowMarkup({ markupOverride: null }, 1.6)).toBe(1.6);
+    expect(effectiveRowMarkup({}, 1.6)).toBe(1.6);
+    // A final retail priceOverride still wins over markupOverride.
+    expect(
+      rowRetailPrice(
+        { basePrice: 10, markupOverride: 2.5, priceOverride: 19.99 },
+        1.6
+      )
+    ).toBe(19.99);
   });
 
   it("returns null when the row has no usable price", () => {

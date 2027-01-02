@@ -1,7 +1,13 @@
 import type { CollectionConfig } from "payload";
 import { bumpPriceRowsVersionAfterCommit } from "../lib/prices/post-commit";
+import {
+  type OptionGroupLike,
+  derivePriceRowLabels,
+  rowOptionIds,
+} from "../lib/prices/storefront-prices";
 import { revalidateStorefrontCache } from "../lib/storefront-revalidate";
 import { isAdminOrOperator } from "../payload/access";
+import { productPriceSyncEndpoints } from "../payload/product-price-sync-endpoint";
 
 /**
  * SinaLite price cache, one sparse row per (product × option combination) that
@@ -27,6 +33,7 @@ import { isAdminOrOperator } from "../payload/access";
  */
 type PriceRowPriceFields = {
   priceOverride?: number | null;
+  markupOverride?: number | null;
   manuallyEdited?: boolean | null;
 };
 
@@ -78,6 +85,9 @@ function shouldRevalidatePriceChange({
   if ((next.priceOverride ?? null) !== (previous.priceOverride ?? null)) {
     return true;
   }
+  if ((next.markupOverride ?? null) !== (previous.markupOverride ?? null)) {
+    return true;
+  }
   if ((next.manuallyEdited ?? false) !== (previous.manuallyEdited ?? false)) {
     return true;
   }
@@ -95,17 +105,22 @@ export const ProductPrices: CollectionConfig = {
     plural: "Product Prices",
   },
   admin: {
-    useAsTitle: "key",
+    useAsTitle: "displayLabel",
+    listSearchableFields: ["displayLabel", "key", "productName"],
     defaultColumns: [
       "product",
       "displayLabel",
       "key",
+      "markupOverride",
       "basePrice",
       "priceOverride",
       "fetchedAt",
     ],
     group: "Products",
+    description:
+      "Stored price combinations (human-readable labels, wholesale base price, per-row markup and manual price). Search by option label, key or product name.",
   },
+  endpoints: productPriceSyncEndpoints,
   access: {
     read: isAdminOrOperator,
     create: isAdminOrOperator,
@@ -136,16 +151,77 @@ export const ProductPrices: CollectionConfig = {
       },
     ],
     beforeChange: [
-      ({ data, originalDoc }) => {
-        const priceOverride =
-          data?.priceOverride !== undefined
-            ? data.priceOverride
-            : (originalDoc as { priceOverride?: number | null } | undefined)
-                ?.priceOverride;
-        return {
-          ...data,
+      async ({ data, originalDoc, req }) => {
+        const original = (originalDoc ?? {}) as Record<string, unknown>;
+        const incoming = (data ?? {}) as Record<string, unknown>;
+        const merged = { ...original, ...incoming };
+        const priceOverride = merged.priceOverride;
+        const next: Record<string, unknown> = {
+          ...incoming,
           manuallyEdited: priceOverride != null,
         };
+
+        // Keep human-readable labels, the product-name snapshot and search
+        // fields populated for legacy rows, manual creates and relation/key
+        // edits. Quote writes already supply labels/name, so they skip this
+        // extra product lookup.
+        const productId = priceRowProductId(merged);
+        const originalProductId = priceRowProductId(originalDoc);
+        const key = typeof merged.key === "string" ? merged.key : null;
+        const originalKey =
+          typeof original.key === "string" ? original.key : null;
+        const hasLabels =
+          Array.isArray(merged.optionLabels) &&
+          typeof merged.displayLabel === "string" &&
+          merged.displayLabel.trim() !== "";
+        const hasProductName =
+          typeof merged.productName === "string" &&
+          merged.productName.trim() !== "";
+        const needsDerived =
+          productId != null &&
+          (!originalDoc ||
+            productId !== originalProductId ||
+            key !== originalKey ||
+            !hasLabels ||
+            !hasProductName);
+        if (needsDerived && req?.payload) {
+          try {
+            const product = await req.payload.findByID({
+              collection: "products",
+              id: productId,
+              depth: 0,
+              overrideAccess: true,
+              disableErrors: true,
+            });
+            if (product) {
+              const optionIds = rowOptionIds({
+                optionIds: merged.optionIds,
+                key,
+              });
+              const derived = derivePriceRowLabels(
+                {
+                  name: (product as { name?: string | null }).name ?? null,
+                  optionGroups:
+                    ((product as { optionGroups?: unknown }).optionGroups as
+                      | OptionGroupLike[]
+                      | null) ?? null,
+                },
+                optionIds,
+                key
+              );
+              next.optionIds = optionIds;
+              next.optionLabels = derived.optionLabels;
+              next.displayLabel = derived.displayLabel;
+              if (derived.productName != null) {
+                next.productName = derived.productName;
+              }
+            }
+          } catch {
+            // Keep supplied/legacy values if the product lookup fails.
+          }
+        }
+
+        return next;
       },
     ],
   },
@@ -156,6 +232,16 @@ export const ProductPrices: CollectionConfig = {
       relationTo: "products",
       required: true,
       index: true,
+    },
+    {
+      name: "productName",
+      type: "text",
+      index: true,
+      admin: {
+        readOnly: true,
+        description:
+          "Product name snapshot used for admin search/filtering (filled by the quote/sync write paths and label regeneration).",
+      },
     },
     {
       name: "key",
@@ -171,8 +257,12 @@ export const ProductPrices: CollectionConfig = {
       name: "optionIds",
       type: "json",
       admin: {
+        readOnly: true,
         description:
-          "The SinaLite option ids from `key`, in order (e.g. [4, 5, 30, 79, 93, 540]).",
+          "The SinaLite option ids from `key`, in order (e.g. 4, 5, 30, 79, 93, 540).",
+        components: {
+          Field: "@/components/admin/read-only-price-field#OptionIdsField",
+        },
       },
     },
     {
@@ -181,7 +271,10 @@ export const ProductPrices: CollectionConfig = {
       admin: {
         readOnly: true,
         description:
-          "Human-readable option labels resolved from the product's optionGroups when the row was saved (e.g. [{ group, label, optionId, value }]). Older rows may omit this.",
+          "Human-readable option labels resolved from the product's optionGroups when the row was saved (e.g. Size: 3.5 x 2, Quantity: 250). Older rows are regenerated on migrate/save/sync.",
+        components: {
+          Field: "@/components/admin/read-only-price-field#OptionLabelsField",
+        },
       },
     },
     {
@@ -190,7 +283,7 @@ export const ProductPrices: CollectionConfig = {
       admin: {
         readOnly: true,
         description:
-          'Readable summary of this row\'s options, e.g. "Size: 3.5 x 2, Quantity: 250". Older rows may omit this.',
+          'Readable summary of this row\'s options, e.g. "Size: 3.5 x 2, Quantity: 250". Used as the row title and searchable in the list.',
       },
     },
     {
@@ -201,7 +294,16 @@ export const ProductPrices: CollectionConfig = {
       admin: {
         readOnly: true,
         description:
-          "Wholesale SinaLite price (CAD, 2dp), written when the combination is quoted.",
+          "Wholesale SinaLite price (CAD, 2dp), written when the combination is quoted or synced on demand.",
+      },
+    },
+    {
+      name: "markupOverride",
+      type: "number",
+      min: 1,
+      admin: {
+        description:
+          "Per-combination markup. Leave empty to use the product's markup (or the pricing global's defaultMarkup); set a value to override the markup for this option combination only. A final retail Price Override still wins.",
       },
     },
     {
@@ -229,7 +331,18 @@ export const ProductPrices: CollectionConfig = {
       admin: {
         readOnly: true,
         description:
-          "When the quote or a stale self-heal last wrote this row's basePrice.",
+          "When the quote, stale self-heal or manual sync last wrote this row's basePrice.",
+      },
+    },
+    {
+      name: "syncCurrentPrice",
+      type: "ui",
+      label: "Sync current price",
+      admin: {
+        components: {
+          Field:
+            "@/components/admin/sync-current-price-button#SyncCurrentPriceButton",
+        },
       },
     },
   ],

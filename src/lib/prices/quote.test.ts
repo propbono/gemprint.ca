@@ -93,6 +93,59 @@ describe("resolveCombinationRetailPrice — cached hit", () => {
   });
 });
 
+describe("resolveCombinationRetailPrice — per-row markup override", () => {
+  it("applies the row's markupOverride ahead of the product/global markup", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => [
+        {
+          id: 10,
+          optionIds: [4, 9],
+          basePrice: 12,
+          markupOverride: 2.5,
+          priceOverride: null,
+          fetchedAt: "2026-01-09T12:00:00.000Z",
+        },
+      ]),
+    });
+    const result = await resolveCombinationRetailPrice(
+      input({ now: new Date("2026-01-10T00:00:00.000Z"), deps })
+    );
+    expect(result).toEqual({ price: 30, source: "cache", recorded: false });
+  });
+
+  it("uses the row's markupOverride when a stale row self-heals", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => [
+        {
+          id: 10,
+          optionIds: [4, 9],
+          basePrice: 12,
+          markupOverride: 2.5,
+          priceOverride: null,
+          manuallyEdited: false,
+          fetchedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+      fetchSinaLitePrice: vi.fn(async () => 20),
+      persistPriceRow: vi.fn(async (p) => ({
+        id: 10,
+        basePrice: p.basePrice,
+        markupOverride: 2.5,
+        priceOverride: null,
+        manuallyEdited: false,
+      })),
+    });
+    const result = await resolveCombinationRetailPrice(
+      input({
+        priceRefreshDays: "1",
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        deps,
+      })
+    );
+    expect(result).toEqual({ price: 50, source: "cache", recorded: false });
+  });
+});
+
 describe("resolveCombinationRetailPrice — operator override", () => {
   it("wins as-is and never calls SinaLite or persists", async () => {
     const deps = makeDeps({
@@ -243,6 +296,7 @@ describe("resolveCombinationRetailPrice — miss → live + insert", () => {
       fetchedAt: "2026-01-10T00:00:00.000Z",
       optionLabels: [],
       displayLabel: "4-9",
+      productName: null,
     });
   });
 
@@ -599,6 +653,7 @@ describe("resolveCombinationRetailPrice — human-readable option labels", () =>
           { group: "qty", label: "Quantity", optionId: 9, value: "250" },
         ],
         displayLabel: "Size: 3.5 x 2, Quantity: 250",
+        productName: null,
       }),
       depth: 0,
       overrideAccess: true,

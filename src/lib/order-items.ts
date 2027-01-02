@@ -72,6 +72,7 @@ export type SnapshotPriceRow = {
   optionIds: number[];
   key?: string | null;
   basePrice?: number | null;
+  markupOverride?: number | null;
   priceOverride?: number | null;
 };
 

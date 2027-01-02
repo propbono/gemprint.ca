@@ -978,16 +978,19 @@ not a full mirror: one row per (product × option combination) that has actually
 been quoted, keyed by the SinaLite option key (`4-5-30-79-93-540` etc.) and
 unique on `(product, key)` (enforced by a migration index). Each row stores
 `optionIds` (the key split into ids), `basePrice` (wholesale CAD, 2dp),
-`fetchedAt`, an optional `priceOverride` (a final retail unit price in CAD),
-and human-readable labels resolved from the product's `optionGroups` at write
-time: `optionLabels` (JSON array of `{ group, label, optionId, value }`) and
-`displayLabel` (a one-line summary such as `Size: 3.5 x 2, Quantity: 250`).
-Older rows without labels remain valid and are served unchanged. `basePrice`,
-`fetchedAt`, `optionLabels` and `displayLabel` are read-only in admin;
-`priceOverride` is editable with the description "Leave empty to use basePrice ×
-markup; set a final retail price to override, refresh never overwrites it".
-`manuallyEdited` is derived from `priceOverride != null` by a `beforeChange`
-hook. Access is admin/operator only for every operation.
+`fetchedAt`, an optional `markupOverride` (per-combination markup), an optional
+`priceOverride` (a final retail unit price in CAD), `productName` (a product
+name snapshot for admin search), and human-readable labels resolved from the
+product's `optionGroups`: `optionLabels` (JSON array of
+`{ group, label, optionId, value }`) and `displayLabel` (a one-line summary
+such as `Size: 3.5 x 2, Quantity: 250`). Existing rows get their labels and
+product name backfilled by the `20270111` migration, and any row saved/synced
+without labels has them regenerated from the product. `basePrice`, `fetchedAt`,
+`optionIds`, `optionLabels`, `displayLabel` and `productName` are read-only in
+admin; `markupOverride` and `priceOverride` are editable (a final retail
+`priceOverride` still wins over markup). `manuallyEdited` is derived from
+`priceOverride != null` by a `beforeChange` hook. Access is admin/operator only
+for every operation.
 
 **Write-through quote service** (`src/lib/prices/quote.ts`, server-only):
 
@@ -997,18 +1000,20 @@ hook. Access is admin/operator only for every operation.
   manual-order server recompute and the guarded admin quote endpoint.
 - A stored row with an operator `priceOverride` wins as-is (`source:
   "override"`) and is never overwritten. Otherwise the row is served from the
-  cache (`source: "cache"`): `round(basePrice × markup)`.
+  cache (`source: "cache"`): `round(basePrice × markup)` where the row's
+  `markupOverride` wins over the product markup (`resolveMarkup(product.markup,
+  defaultMarkup)`).
 - A non-overridden row older than `priceRefreshDays` self-heals on use: it is
   re-quoted once through `POST /price/{id}/6` (single-flight in-process) and
-  only `basePrice`/`fetchedAt` (plus labels when resolved) are updated — never
-  `priceOverride`/`manuallyEdited`. On failure/null the stored price is used
-  as-is.
+  only `basePrice`/`fetchedAt` (plus labels/product name when resolved) are
+  updated — never `priceOverride`/`markupOverride`/`manuallyEdited`. On
+  failure/null the stored price is used as-is.
 - No stored row → one live `POST /price/{id}/6` quote (`source: "sina"`), and a
   new sparse row is inserted (`basePrice`, `optionIds`, `key`, `fetchedAt`,
-  `optionLabels`, `displayLabel`). A `(product, key)` unique race is resolved by
-  re-reading + updating the existing row (never an operator override). An
-  unpriceable combination returns `{ price: null, source: null }` and callers
-  keep "Price on request".
+  `optionLabels`, `displayLabel`, `productName`). A `(product, key)` unique
+  race is resolved by re-reading + updating the existing row (never an operator
+  override). An unpriceable combination returns `{ price: null, source: null }`
+  and callers keep "Price on request".
 - **Request-scoped row reads:** a batch quote (the configurator sends every
   quantity tier in one request) shares one `createRequestPriceRowLoader()`
   across all tiers — so a product's rows are read once per request instead of
@@ -1026,15 +1031,25 @@ hook. Access is admin/operator only for every operation.
   DB is read normally. The database stays authoritative: checkout re-quotes
   pass `useSharedCache: false`, and admin paths pass an explicit Payload client
   — both read `product-prices` directly.
-- **Human-readable labels:** on insert and stale self-heal, option ids are
-  resolved through the product's `optionGroups` into `optionLabels` JSON and the
-  `displayLabel` string (falling back to the raw option key when a product has
-  no matching groups). Existing rows without labels keep working.
+- **Human-readable labels:** on insert, stale self-heal, manual sync and
+  admin save, option ids are resolved through the product's `optionGroups` into
+  `optionLabels` JSON and the `displayLabel` string (falling back to the raw
+  option key when a product has no matching groups). The migration backfills
+  existing rows; rows without labels keep working.
 - The manual-order admin form (`src/components/admin/order-items.tsx`) shows
   cached prices from the preloaded snapshot; when the chosen combination has no
   cached row it calls `POST /api/orders/quote-item` (operator-only,
   `isAdminOrOperator`) which runs the same service, writes the row and returns
   the retail price — the storefront price route is never used from the admin.
+- **Product Prices admin:** the row title/list column uses the readable
+  `displayLabel`; `optionIds` and `optionLabels` render as plain text instead of
+  the lazily-loaded JSON editor; the list search covers display label, key and
+  `productName` (so searching "business cards" finds that product's rows);
+  `markupOverride` is editable per combination. Each row has a **Sync from
+  SinaLite** action (`POST /api/product-prices/sync-current`, operator-only)
+  that re-quotes the row's combination on demand and updates its wholesale
+  `basePrice`/labels/product name while preserving `markupOverride` and
+  `priceOverride`.
 
 **No scheduled price sync (stale rows self-heal on use):** the nightly
 `/api/prices/refresh` cron was removed from `vercel.json`. The endpoint stays in
@@ -1059,8 +1074,11 @@ budget-bounded phases if invoked manually (stale stored rows via
 `src/migrations/20261229_000000_product_prices.ts` (`product_prices` table +
 unique `(product_id, key)` index + `pricing` columns),
 `src/migrations/20261231_000000_price_from_cursor.ts` (`pricing
-price_from_cursor`) and `src/migrations/20270110_000000_product_price_labels.ts`
-(`product_prices.option_labels`, `product_prices.display_label`).
+price_from_cursor`), `src/migrations/20270110_000000_product_price_labels.ts`
+(`product_prices.option_labels`, `product_prices.display_label`) and
+`src/migrations/20270111_000000_product_price_markup_and_search.ts`
+(`product_prices.markup_override`, `product_prices.product_name`, plus the
+idempotent label/product-name backfill for existing rows).
 
 **Storefront reads:** `POST /api/storefront/price`, the server-rendered home
 QuickQuote default (`src/lib/quick-quote-server.ts`), the checkout line

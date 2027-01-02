@@ -10,8 +10,9 @@
  * Retail price rules:
  * - `priceOverride` is an operator-set **final retail unit price** — it wins
  *   as-is and is never multiplied by the markup.
- * - Otherwise retail = `computeStorefrontPrice(basePrice, markup)` where
- *   `markup = resolveMarkup(product.markup, defaultMarkup)`.
+ * - Otherwise retail = `computeStorefrontPrice(basePrice, markup)` where the
+ *   row's `markupOverride` wins over the product markup
+ *   (`resolveMarkup(product.markup, defaultMarkup)`).
  * - A combination matches a stored row by the **set** of option ids (array
  *   order does not matter).
  */
@@ -24,6 +25,8 @@ export type StoredPriceRow = {
   optionIds?: unknown;
   key?: string | null;
   basePrice?: number | null;
+  /** Per-row markup override; wins over the product/global markup. */
+  markupOverride?: number | null;
   priceOverride?: number | null;
   manuallyEdited?: boolean | null;
   fetchedAt?: string | Date | null;
@@ -31,6 +34,8 @@ export type StoredPriceRow = {
   optionLabels?: unknown;
   /** Human-readable one-line summary of the option labels (absent on older rows). */
   displayLabel?: string | null;
+  /** Product name snapshot for admin search/filtering (absent on older rows). */
+  productName?: string | null;
 };
 
 /** A product's option-group shape needed to resolve stored option labels. */
@@ -105,10 +110,25 @@ export function rowMatchesOptionIds(
 }
 
 /**
+ * The markup that applies to a stored row: the row's own `markupOverride`
+ * when set (positive finite number), otherwise the product/global `markup`.
+ */
+export function effectiveRowMarkup(
+  row: Pick<StoredPriceRow, "markupOverride">,
+  markup: number
+): number {
+  const override = row.markupOverride;
+  if (override != null && Number.isFinite(override) && override > 0) {
+    return override;
+  }
+  return markup;
+}
+
+/**
  * Retail price for one stored row: `priceOverride` wins untouched (it is a
  * final retail price, never multiplied by markup), otherwise
- * `round(basePrice × markup)`. Returns `null` when the row carries no usable
- * price.
+ * `round(basePrice × effectiveRowMarkup)`. Returns `null` when the row carries
+ * no usable price.
  */
 export function rowRetailPrice(
   row: StoredPriceRow,
@@ -118,7 +138,7 @@ export function rowRetailPrice(
   if (override != null && Number.isFinite(override)) return override;
   const base = row.basePrice;
   if (base == null || !Number.isFinite(base)) return null;
-  return computeStorefrontPrice(base, markup);
+  return computeStorefrontPrice(base, effectiveRowMarkup(row, markup));
 }
 
 /** Find the stored row matching a combination by option-id set, or `null`. */
@@ -200,4 +220,36 @@ export function formatOptionDisplayLabel(
 ): string | null {
   if (labels.length === 0) return null;
   return labels.map((label) => `${label.label}: ${label.value}`).join(", ");
+}
+
+/**
+ * Derive the stored human-readable label fields for a price row from its
+ * product's option groups + product name. Used on write paths and when
+ * regenerating labels for legacy rows.
+ */
+export function derivePriceRowLabels(
+  product:
+    | {
+        name?: string | null;
+        optionGroups?: OptionGroupLike[] | null;
+      }
+    | null
+    | undefined,
+  optionIds: number[],
+  key?: string | null
+): {
+  optionLabels: ResolvedOptionLabel[];
+  displayLabel: string | null;
+  productName: string | null;
+} {
+  const optionLabels = resolveOptionLabels(product?.optionGroups, optionIds);
+  const display = formatOptionDisplayLabel(optionLabels);
+  const fallbackKey =
+    typeof key === "string" && key.trim() !== "" ? key.trim() : null;
+  const name = typeof product?.name === "string" ? product.name.trim() : "";
+  return {
+    optionLabels,
+    displayLabel: display ?? fallbackKey,
+    productName: name === "" ? null : name,
+  };
 }

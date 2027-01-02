@@ -114,6 +114,7 @@ export async function quoteStorefrontLine(
   const quote = await resolveCombinationRetailPrice({
     product: {
       id: product.id,
+      name: product.name,
       sinaLiteProductId: product.sinaLiteProductId,
       optionGroups: product.optionGroups,
     },

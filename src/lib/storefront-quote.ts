@@ -14,6 +14,7 @@ import {
 
 export type QuotableProduct = StorefrontConfig & {
   id: number;
+  name?: string | null;
   sinaLiteProductId: string;
   markup?: number | null;
 };
@@ -38,7 +39,7 @@ export function validateQuoteSelection(
 export async function resolveQuotedPriceForCombination(args: {
   product: Pick<
     QuotableProduct,
-    "id" | "sinaLiteProductId" | "markup" | "optionGroups"
+    "id" | "name" | "sinaLiteProductId" | "markup" | "optionGroups"
   >;
   optionIds: number[];
   pricing: StorefrontPricing;
@@ -52,6 +53,7 @@ export async function resolveQuotedPriceForCombination(args: {
   const { price } = await resolveCombinationRetailPrice({
     product: {
       id: args.product.id,
+      name: args.product.name,
       sinaLiteProductId: args.product.sinaLiteProductId,
       optionGroups: args.product.optionGroups,
     },

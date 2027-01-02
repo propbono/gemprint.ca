@@ -688,6 +688,7 @@ async function quoteMissingCombination(args: {
   const quote = await resolveCombinationRetailPrice({
     product: {
       id: args.productId,
+      name: args.product.name ?? null,
       sinaLiteProductId,
       optionGroups: (args.product.optionGroups ?? []) as Parameters<
         typeof completeSelection
