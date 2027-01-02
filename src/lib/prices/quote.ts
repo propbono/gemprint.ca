@@ -26,7 +26,11 @@ import {
   priceCacheKey,
 } from "../sinalite";
 import { computeStorefrontPrice } from "../storefront";
-import { type PriceRowsCache, sharedPriceRowsCache } from "./cache";
+import {
+  type PriceRowsCache,
+  sharedPriceRowsCache,
+  withPriceCacheTimeout,
+} from "./cache";
 import { resolvePriceRefreshDays } from "./refresh";
 import {
   type OptionGroupLike,
@@ -505,25 +509,27 @@ async function resolveMiss(
 export async function resolveCombinationRetailPrice(
   input: ResolveCombinationInput
 ): Promise<ResolveCombinationResult> {
-  const now = input.now ?? new Date();
-  const fetchedAt = now.toISOString();
-  const deps = resolveDeps(input.deps, input.useSharedCache !== false);
-  const liveQuote = makeLiveQuote(deps, input.product, input.optionIds);
+  return withPriceCacheTimeout(async () => {
+    const now = input.now ?? new Date();
+    const fetchedAt = now.toISOString();
+    const deps = resolveDeps(input.deps, input.useSharedCache !== false);
+    const liveQuote = makeLiveQuote(deps, input.product, input.optionIds);
 
-  const rows = await deps.getRows(input.product.id);
-  const row = findStoredPriceRow(rows, input.optionIds);
+    const rows = await deps.getRows(input.product.id);
+    const row = findStoredPriceRow(rows, input.optionIds);
 
-  if (row) {
-    const resolved = await resolveExistingRow(
-      row,
-      input,
-      deps,
-      now,
-      fetchedAt,
-      liveQuote
-    );
-    if (resolved) return resolved;
-  }
+    if (row) {
+      const resolved = await resolveExistingRow(
+        row,
+        input,
+        deps,
+        now,
+        fetchedAt,
+        liveQuote
+      );
+      if (resolved) return resolved;
+    }
 
-  return resolveMiss(input, deps, fetchedAt, liveQuote);
+    return resolveMiss(input, deps, fetchedAt, liveQuote);
+  });
 }

@@ -1,4 +1,5 @@
 import { getActiveProductById, getPricing } from "@/lib/payload-data";
+import { withPriceCacheTimeout } from "@/lib/prices/cache";
 import { createRequestPriceRowLoader } from "@/lib/prices/quote";
 import { extractClientIp } from "@/lib/rate-limit";
 import { validatePriceRequestShape } from "@/lib/storefront";
@@ -217,5 +218,5 @@ export async function POST(request: Request) {
     return errorResponse(parsed.error, 400);
   }
 
-  return resolvePrice(parsed);
+  return withPriceCacheTimeout(() => resolvePrice(parsed));
 }

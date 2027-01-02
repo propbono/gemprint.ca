@@ -6,6 +6,7 @@ import {
   priceRowsCacheKey,
   priceRowsVersionKey,
   sharedPriceRowsCache,
+  withPriceCacheTimeout,
 } from "./cache";
 
 type FetchCall = { url: string; init: RequestInit };
@@ -15,6 +16,24 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { "content-type": "application/json" },
   });
+}
+
+function hangingFetch() {
+  return (_url: string, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) {
+        reject(new Error("missing abort signal"));
+        return;
+      }
+      if (signal.aborted) {
+        reject(new Error("aborted"));
+        return;
+      }
+      signal.addEventListener("abort", () => reject(new Error("aborted")), {
+        once: true,
+      });
+    });
 }
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -163,5 +182,49 @@ describe("Upstash shared price rows cache", () => {
     ).resolves.toBeUndefined();
     await expect(bumpPriceRowsVersion(7)).resolves.toBeUndefined();
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("shares one cache timeout budget across lookup and store", async () => {
+    const hang = hangingFetch();
+    let calls = 0;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      calls += 1;
+      if (calls === 1) return Promise.resolve(jsonResponse({ result: "1" }));
+      return hang(url, init);
+    });
+
+    const lookup = await withPriceCacheTimeout(async () => {
+      const result = await sharedPriceRowsCache.lookup(7);
+      await sharedPriceRowsCache.store(7, result.version ?? "0", []);
+      return result;
+    }, 25);
+
+    expect(lookup).toEqual({ hit: false, version: "1" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips later cache calls after the shared budget is exhausted", async () => {
+    fetchMock.mockImplementation(hangingFetch());
+
+    await withPriceCacheTimeout(async () => {
+      await expect(sharedPriceRowsCache.lookup(7)).resolves.toEqual({
+        hit: false,
+        version: null,
+      });
+      await expect(bumpPriceRowsVersion(7)).resolves.toBeUndefined();
+    }, 25);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not spend the cache budget on non-cache work between calls", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ result: 5 }));
+
+    await withPriceCacheTimeout(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      await bumpPriceRowsVersion(7);
+    }, 20);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

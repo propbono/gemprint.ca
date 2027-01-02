@@ -25,13 +25,33 @@
  * network/HTTP/parse failure degrades to a cache miss and never throws.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { StoredPriceRow } from "./storefront-prices";
 
 /** Cache TTL for one product's price map. */
 export const PRICE_CACHE_TTL_SECONDS = 3600;
 
-/** Upper bound on one Upstash REST call so a slow cache never stalls a quote. */
+/** Total time budget for optional Upstash work within one operation scope. */
 export const PRICE_CACHE_TIMEOUT_MS = 1500;
+
+type CacheBudget = { remainingMs: number };
+
+const cacheBudgetStore = new AsyncLocalStorage<CacheBudget>();
+
+/** Run optional cache work under one shared time budget. */
+export function withPriceCacheTimeout<T>(
+  operation: () => Promise<T>,
+  timeoutMs: number = PRICE_CACHE_TIMEOUT_MS
+): Promise<T> {
+  if (cacheBudgetStore.getStore() != null) return operation();
+  return cacheBudgetStore.run({ remainingMs: timeoutMs }, operation);
+}
+
+function currentBudget(): CacheBudget {
+  return (
+    cacheBudgetStore.getStore() ?? { remainingMs: PRICE_CACHE_TIMEOUT_MS }
+  );
+}
 
 export type PriceRowsCacheLookup =
   | { hit: true; rows: StoredPriceRow[] }
@@ -68,10 +88,14 @@ type UpstashResult = { ok: true; value: unknown } | { ok: false };
 
 async function upstashCommand(
   config: UpstashConfig,
-  command: unknown[]
+  command: unknown[],
+  budget: CacheBudget
 ): Promise<UpstashResult> {
+  const timeoutMs = budget.remainingMs;
+  if (timeoutMs <= 0) return { ok: false };
+  const startedAt = Date.now();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), PRICE_CACHE_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(config.url, {
       method: "POST",
@@ -93,6 +117,7 @@ async function upstashCommand(
     return { ok: false };
   } finally {
     clearTimeout(timer);
+    budget.remainingMs -= Math.max(0, Date.now() - startedAt);
   }
 }
 
@@ -111,20 +136,23 @@ export const sharedPriceRowsCache: PriceRowsCache = {
   async lookup(productId: number): Promise<PriceRowsCacheLookup> {
     const config = upstashConfig();
     if (!config) return { hit: false, version: null };
+    const budget = currentBudget();
     try {
-      const versionResult = await upstashCommand(config, [
-        "GET",
-        priceRowsVersionKey(productId),
-      ]);
+      const versionResult = await upstashCommand(
+        config,
+        ["GET", priceRowsVersionKey(productId)],
+        budget
+      );
       // A failed version read must not assume version "0" (which could still
       // hold an older map): report the cache disabled for this call instead.
       if (!versionResult.ok) return { hit: false, version: null };
       const version =
         versionResult.value == null ? "0" : String(versionResult.value);
-      const mapResult = await upstashCommand(config, [
-        "GET",
-        priceRowsCacheKey(productId, version),
-      ]);
+      const mapResult = await upstashCommand(
+        config,
+        ["GET", priceRowsCacheKey(productId, version)],
+        budget
+      );
       if (!mapResult.ok) return { hit: false, version };
       const rows = parseRows(mapResult.value);
       if (rows) return { hit: true, rows };
@@ -141,14 +169,19 @@ export const sharedPriceRowsCache: PriceRowsCache = {
   ): Promise<void> {
     const config = upstashConfig();
     if (!config) return;
+    const budget = currentBudget();
     try {
-      await upstashCommand(config, [
-        "SET",
-        priceRowsCacheKey(productId, version),
-        JSON.stringify(rows),
-        "EX",
-        PRICE_CACHE_TTL_SECONDS,
-      ]);
+      await upstashCommand(
+        config,
+        [
+          "SET",
+          priceRowsCacheKey(productId, version),
+          JSON.stringify(rows),
+          "EX",
+          PRICE_CACHE_TTL_SECONDS,
+        ],
+        budget
+      );
     } catch {
       // Cache writes are best-effort; the DB remains the source of truth.
     }
@@ -157,8 +190,13 @@ export const sharedPriceRowsCache: PriceRowsCache = {
   async bump(productId: number): Promise<void> {
     const config = upstashConfig();
     if (!config) return;
+    const budget = currentBudget();
     try {
-      await upstashCommand(config, ["INCR", priceRowsVersionKey(productId)]);
+      await upstashCommand(
+        config,
+        ["INCR", priceRowsVersionKey(productId)],
+        budget
+      );
     } catch {
       // Invalidation is best-effort; the TTL bounds any stale read.
     }
