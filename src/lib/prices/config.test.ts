@@ -1,7 +1,7 @@
 import { ProductPrices } from "@/collections/ProductPrices";
 import { Pricing } from "@/globals/Pricing";
 import { isAdminOrOperator } from "@/payload/access";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 type FieldLike = {
   name?: string;
@@ -140,8 +140,10 @@ describe("ProductPrices collection", () => {
     ).toBeFalsy();
     const override = fieldNamed(ProductPrices, "priceOverride");
     expect(override.required).toBeFalsy();
-    expect(override.admin?.description).toMatch(/final retail price/i);
-    expect(override.admin?.description).toMatch(/never overwrite/i);
+    expect(
+      fieldNamed(ProductPrices, "markupOverride").admin?.components?.Field
+    ).toContain("MarkupOverrideField");
+    expect(override.admin?.components?.Field).toContain("PriceOverrideField");
   });
 
   it("uses the readable display label as title and searches label, key and product name", () => {
@@ -185,6 +187,18 @@ describe("ProductPrices collection", () => {
         originalDoc: { priceOverride: null },
       })
     ).toMatchObject({ manuallyEdited: false });
+    const clearedMarkup = await run({
+      data: { markupOverride: null },
+      originalDoc: { priceOverride: 30, markupOverride: 2 },
+    });
+    expect(clearedMarkup).toMatchObject({ manuallyEdited: true });
+    expect(clearedMarkup).not.toHaveProperty("priceOverride");
+    expect(
+      await run({
+        data: { priceOverride: null, markupOverride: 2.5 },
+        originalDoc: { priceOverride: 30 },
+      })
+    ).toMatchObject({ priceOverride: null, manuallyEdited: false });
   });
 
   it("derives optionIds and labels from the edited key on save", async () => {
@@ -235,7 +249,7 @@ describe("ProductPrices collection", () => {
     ]);
   });
 
-  it("derives priceOverride from markupOverride and vice versa in beforeChange", async () => {
+  it("keeps markupOverride and priceOverride independent in beforeChange", async () => {
     const hook = ProductPrices.hooks?.beforeChange?.[0];
     if (typeof hook !== "function") return;
     const baseDoc: Record<string, unknown> = {
@@ -256,45 +270,94 @@ describe("ProductPrices collection", () => {
         Record<string, unknown>
       >;
 
-    expect(await run({ markupOverride: 2.5 })).toMatchObject({
+    const markupOnly = await run({ markupOverride: 2.5 });
+    expect(markupOnly).toMatchObject({
       markupOverride: 2.5,
-      priceOverride: 50,
+      manuallyEdited: false,
     });
-    expect(await run({ priceOverride: 50 })).toMatchObject({
+    expect(markupOnly).not.toHaveProperty("priceOverride");
+
+    const priceOnly = await run({ priceOverride: 50 });
+    expect(priceOnly).toMatchObject({
       priceOverride: 50,
-      markupOverride: 2.5,
+      manuallyEdited: true,
     });
-    // A SinaLite basePrice change recalculates the retail price from markup.
-    expect(
-      await run(
-        { basePrice: 25 },
-        {
-          ...baseDoc,
-          markupOverride: 2.5,
-          priceOverride: 50,
-          manuallyEdited: true,
-        }
-      )
-    ).toMatchObject({ basePrice: 25, priceOverride: 63 });
-    // Sync sending both basePrice and a consistent priceOverride keeps markup.
-    expect(
-      await run(
-        { basePrice: 25, markupOverride: 2.5, priceOverride: 63 },
-        {
-          ...baseDoc,
-          markupOverride: 2.5,
-          priceOverride: 50,
-          manuallyEdited: true,
-        }
-      )
-    ).toMatchObject({ priceOverride: 63, markupOverride: 2.5 });
-    // Legacy rows with only priceOverride derive a markup from the base price.
-    expect(
-      await run(
-        { priceOverride: 30 },
-        { ...baseDoc, markupOverride: null, priceOverride: null }
-      )
-    ).toMatchObject({ priceOverride: 30, markupOverride: 1.5 });
+    expect(priceOnly).not.toHaveProperty("markupOverride");
+
+    // A SinaLite basePrice change never recomputes or creates priceOverride.
+    const manualBaseChange = await run(
+      { basePrice: 25 },
+      {
+        ...baseDoc,
+        markupOverride: 2.5,
+        priceOverride: 50,
+        manuallyEdited: true,
+      }
+    );
+    expect(manualBaseChange).toMatchObject({
+      basePrice: 25,
+      manuallyEdited: true,
+    });
+    expect(manualBaseChange).not.toHaveProperty("priceOverride");
+
+    const markupBaseChange = await run(
+      { basePrice: 25 },
+      { ...baseDoc, markupOverride: 2.5, priceOverride: null }
+    );
+    expect(markupBaseChange).toMatchObject({
+      basePrice: 25,
+      manuallyEdited: false,
+    });
+    expect(markupBaseChange).not.toHaveProperty("priceOverride");
+
+    // Clearing Markup Override leaves an independent Price Override alone.
+    const clearedMarkup = await run(
+      { markupOverride: null },
+      { ...baseDoc, markupOverride: 2.5, priceOverride: 30 }
+    );
+    expect(clearedMarkup).toMatchObject({
+      markupOverride: null,
+      manuallyEdited: true,
+    });
+    expect(clearedMarkup).not.toHaveProperty("priceOverride");
+
+    // A manual retail price below wholesale stays valid without a markup.
+    const belowWholesale = await run({ priceOverride: 15 });
+    expect(belowWholesale).toMatchObject({
+      priceOverride: 15,
+      manuallyEdited: true,
+    });
+    expect(belowWholesale).not.toHaveProperty("markupOverride");
+  });
+
+  it("skips the product lookup when a create already supplies labels and product name", async () => {
+    const hook = ProductPrices.hooks?.beforeChange?.[0];
+    if (typeof hook !== "function") return;
+    const findByID = vi.fn(async () => {
+      throw new Error("product lookup should be skipped");
+    });
+    const result = (await hook({
+      data: {
+        product: 1,
+        key: "4-9",
+        optionIds: [4, 9],
+        basePrice: 12,
+        optionLabels: [
+          { group: "size", label: "Size", optionId: 4, value: "3.5 x 2" },
+          { group: "qty", label: "Quantity", optionId: 9, value: "250" },
+        ],
+        displayLabel: "Size: 3.5 x 2, Quantity: 250",
+        productName: "Business Cards",
+      },
+      originalDoc: undefined,
+      req: { payload: { findByID } },
+    } as never)) as Record<string, unknown>;
+
+    expect(findByID).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      productName: "Business Cards",
+      displayLabel: "Size: 3.5 x 2, Quantity: 250",
+    });
   });
 
   it("regenerates labels and product name from the product on save when missing", async () => {

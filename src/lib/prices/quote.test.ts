@@ -173,6 +173,38 @@ describe("resolveCombinationRetailPrice — operator override", () => {
     expect(deps.fetchSinaLitePrice).not.toHaveBeenCalled();
     expect(deps.persistPriceRow).not.toHaveBeenCalled();
   });
+
+  it("keeps a stale manual priceOverride even when markupOverride is also set", async () => {
+    const deps = makeDeps({
+      getPriceRows: vi.fn(async () => [
+        {
+          id: 10,
+          optionIds: [4, 9],
+          basePrice: 12,
+          markupOverride: 2.5,
+          priceOverride: 25.5,
+          manuallyEdited: true,
+          fetchedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+    });
+
+    const result = await resolveCombinationRetailPrice(
+      input({
+        priceRefreshDays: "1",
+        now: new Date("2026-01-10T00:00:00.000Z"),
+        deps,
+      })
+    );
+
+    expect(result).toEqual({
+      price: 25.5,
+      source: "override",
+      recorded: false,
+    });
+    expect(deps.fetchSinaLitePrice).not.toHaveBeenCalled();
+    expect(deps.persistPriceRow).not.toHaveBeenCalled();
+  });
 });
 
 describe("resolveCombinationRetailPrice — stale row self-heal", () => {

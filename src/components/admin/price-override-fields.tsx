@@ -4,11 +4,11 @@ import { useField } from "@payloadcms/ui";
 import type { ReactNode } from "react";
 
 /**
- * Linked admin inputs for a Product Price row:
- * - editing Markup Override recalculates Price Override (basePrice × markup)
- * - editing Price Override recalculates Markup Override (price ÷ basePrice)
- * Both values are saved together so later SinaLite syncs/self-heals can
- * re-derive the retail price from the markup.
+ * Admin inputs for a Product Price row's independent overrides:
+ * - Markup Override stores the per-combination markup and previews
+ *   basePrice × markup without writing Price Override.
+ * - Price Override stores the final manual retail price and previews the
+ *   equivalent markup without writing Markup Override.
  */
 
 export function priceFromMarkup(
@@ -97,28 +97,29 @@ const inputStyle = {
   color: "inherit",
 };
 
+const previewStyle = {
+  fontSize: "12px",
+  lineHeight: 1.45,
+  color: "var(--theme-elevation-600, #475569)",
+};
+
 export function MarkupOverrideField({ path, field }: OverrideFieldProps) {
   const markupPath = path ?? "markupOverride";
   const { value: markupValue, setValue: setMarkup } = useField<
     number | null | undefined
   >({ path: markupPath });
-  const { setValue: setPrice } = useField<number | null | undefined>({
-    path: "priceOverride",
-  });
   const { value: baseValue } = useField<number | null | undefined>({
     path: "basePrice",
   });
   const basePrice = Number(baseValue);
+  const markupNumber = Number(markupValue);
+  const preview =
+    markupValue != null && Number.isFinite(markupNumber)
+      ? priceFromMarkup(basePrice, markupNumber)
+      : null;
 
   const onChange = (raw: string) => {
-    const nextMarkup = parseNullableNumber(raw);
-    setMarkup(nextMarkup);
-    if (nextMarkup == null) {
-      setPrice(null);
-      return;
-    }
-    const nextPrice = priceFromMarkup(basePrice, nextMarkup);
-    if (nextPrice != null) setPrice(nextPrice);
+    setMarkup(parseNullableNumber(raw));
   };
 
   return (
@@ -126,7 +127,7 @@ export function MarkupOverrideField({ path, field }: OverrideFieldProps) {
       label={labelText(field, "Markup Override")}
       description={
         field?.admin?.description ??
-        "Per-combination markup. Editing it recalculates Price Override."
+        "Per-combination markup. Leave empty to use the product/global markup."
       }
     >
       <input
@@ -144,6 +145,12 @@ export function MarkupOverrideField({ path, field }: OverrideFieldProps) {
         onChange={(event) => onChange(event.target.value)}
         style={inputStyle}
       />
+      {preview != null ? (
+        <div style={previewStyle}>
+          Effective price preview: ${preview.toFixed(2)} (a Price Override
+          still wins)
+        </div>
+      ) : null}
     </FieldShell>
   );
 }
@@ -153,23 +160,18 @@ export function PriceOverrideField({ path, field }: OverrideFieldProps) {
   const { value: priceValue, setValue: setPrice } = useField<
     number | null | undefined
   >({ path: pricePath });
-  const { setValue: setMarkup } = useField<number | null | undefined>({
-    path: "markupOverride",
-  });
   const { value: baseValue } = useField<number | null | undefined>({
     path: "basePrice",
   });
   const basePrice = Number(baseValue);
+  const priceNumber = Number(priceValue);
+  const previewMarkup =
+    priceValue != null && Number.isFinite(priceNumber)
+      ? markupFromPrice(basePrice, priceNumber)
+      : null;
 
   const onChange = (raw: string) => {
-    const nextPrice = parseNullableNumber(raw);
-    setPrice(nextPrice);
-    if (nextPrice == null) {
-      setMarkup(null);
-      return;
-    }
-    const nextMarkup = markupFromPrice(basePrice, nextPrice);
-    if (nextMarkup != null) setMarkup(nextMarkup);
+    setPrice(parseNullableNumber(raw));
   };
 
   return (
@@ -177,7 +179,7 @@ export function PriceOverrideField({ path, field }: OverrideFieldProps) {
       label={labelText(field, "Price Override")}
       description={
         field?.admin?.description ??
-        "Final retail price for this combination. Editing it recalculates Markup Override."
+        "Final retail price for this combination. Independent of Markup Override."
       }
     >
       <input
@@ -195,6 +197,12 @@ export function PriceOverrideField({ path, field }: OverrideFieldProps) {
         onChange={(event) => onChange(event.target.value)}
         style={inputStyle}
       />
+      {previewMarkup != null ? (
+        <div style={previewStyle}>
+          Equivalent markup preview: {previewMarkup}× (does not set Markup
+          Override)
+        </div>
+      ) : null}
     </FieldShell>
   );
 }

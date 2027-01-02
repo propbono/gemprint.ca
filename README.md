@@ -988,10 +988,10 @@ such as `Size: 3.5 x 2, Quantity: 250`). Existing rows get their labels and
 product name backfilled by the `20270111` migration, and any row saved/synced
 without labels has them regenerated from the product. `basePrice`, `fetchedAt`,
 `optionIds`, `optionLabels`, `displayLabel` and `productName` are read-only in
-admin; `markupOverride` and `priceOverride` are editable (a final retail
-`priceOverride` still wins over markup). `manuallyEdited` is derived from
-`priceOverride != null` by a `beforeChange` hook. Access is admin/operator only
-for every operation.
+admin; `markupOverride` and `priceOverride` are independent editable overrides
+(a final retail `priceOverride` still wins over markup). `manuallyEdited` is
+derived from `priceOverride != null` by a `beforeChange` hook. Access is
+admin/operator only for every operation.
 
 **Write-through quote service** (`src/lib/prices/quote.ts`, server-only):
 
@@ -1000,10 +1000,10 @@ for every operation.
   shared by the storefront price endpoint, the checkout re-quote, the
   manual-order server recompute and the guarded admin quote endpoint.
 - A stored row with an operator `priceOverride` wins as-is (`source:
-  "override"`) and is never overwritten. Otherwise the row is served from the
-  cache (`source: "cache"`): `round(basePrice × markup)` where the row's
-  `markupOverride` wins over the product markup (`resolveMarkup(product.markup,
-  defaultMarkup)`).
+  "override"`) and is never recomputed or overwritten. Otherwise the row is
+  served from the cache (`source: "cache"`): `round(basePrice × markup)` where
+  the row's `markupOverride` wins over the product markup
+  (`resolveMarkup(product.markup, defaultMarkup)`).
 - A non-overridden row older than `priceRefreshDays` self-heals on use: it is
   re-quoted once through `POST /price/{id}/6` (single-flight in-process) and
   only `basePrice`/`fetchedAt` (plus labels/product name when resolved) are
@@ -1046,17 +1046,18 @@ for every operation.
   `displayLabel`; `optionIds` and `optionLabels` render as plain text instead of
   the lazily-loaded JSON editor; the list search covers display label, key and
   `productName` (so searching "business cards" finds that product's rows);
-  `markupOverride` is editable per combination; editing it recalculates
-  `priceOverride = round(basePrice × markup)` and editing `priceOverride`
-  recalculates `markupOverride = price ÷ basePrice` (the admin fields are
-  live-linked and the beforeChange hook keeps API writes consistent). Each row
-  has a **Sync from SinaLite** action (`POST /api/product-prices/sync-current`,
-  operator-only) that re-quotes the row's combination on demand and updates its
-  wholesale `basePrice`/labels/product name; when a row has a `markupOverride`
-  the fresh wholesale price recalculates the retail price from that markup
-  (legacy manual `priceOverride` rows without markup are preserved). Product
-  Price list cells fall back to the stored `productName` snapshot instead of
-  showing `<no product>`.
+  `markupOverride` and `priceOverride` are independent editable overrides. The
+  admin inputs preview the equivalent value (`basePrice × markup` or
+  `price ÷ basePrice`) without writing the other field, and the beforeChange
+  hook never derives one override from the other: `priceOverride` is a final
+  manual retail price that always wins and is never recomputed from a
+  `basePrice` change, while clearing `markupOverride` leaves it in place. Each
+  row has a **Sync from SinaLite** action
+  (`POST /api/product-prices/sync-current`, operator-only) that re-quotes the
+  row's combination on demand and updates its wholesale `basePrice`/labels/
+  product name; both operator overrides are preserved untouched. Product Price
+  list cells fall back to the stored `productName` snapshot instead of showing
+  `<no product>`.
 
 **No scheduled price sync (stale rows self-heal on use):** the nightly
 `/api/prices/refresh` cron was removed from `vercel.json`. The endpoint stays in

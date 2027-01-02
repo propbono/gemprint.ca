@@ -37,7 +37,6 @@ import {
   findStoredPriceRow,
   formatOptionDisplayLabel,
   hasManualPriceOverride,
-  hasMarkupOverride,
   optionIdsKey,
   resolveOptionLabels,
   rowRetailPrice,
@@ -138,7 +137,7 @@ function toValidDate(value: string | Date | null | undefined): Date | null {
 /**
  * True when a row is older than the configured cadence. Manually fixed retail
  * prices never expire; rows with a per-row markupOverride still self-heal their
- * wholesale basePrice (and re-derive priceOverride from the markup on save).
+ * wholesale basePrice without touching either override.
  */
 function isStaleRow(
   row: QuotePriceRow,
@@ -146,7 +145,6 @@ function isStaleRow(
   now: Date
 ): boolean {
   if (hasManualPriceOverride(row)) return false;
-  if (row.manuallyEdited === true && !hasMarkupOverride(row)) return false;
   const fetchedAt = toValidDate(row.fetchedAt);
   if (!fetchedAt) return false;
   const days = resolvePriceRefreshDays(priceRefreshDays);
@@ -262,7 +260,7 @@ async function resolveInsertConflict(
     });
     const existing = found.docs[0] as QuotePriceRow & { id: number | string };
     if (!existing) return null;
-    if (existing.manuallyEdited === true || existing.priceOverride != null) {
+    if (hasManualPriceOverride(existing)) {
       return existing;
     }
     return (await db.update({

@@ -479,12 +479,6 @@ function buildStaleRowsWhere(
 ): Where {
   return {
     and: [
-      {
-        or: [
-          { manuallyEdited: { equals: false } },
-          { manuallyEdited: { exists: false } },
-        ],
-      },
       { priceOverride: { exists: false } },
       { fetchedAt: { less_than: thresholdIso } },
       ...(cursorId != null ? [{ id: { greater_than: cursorId } }] : []),

@@ -19,14 +19,15 @@ import { productPriceSyncEndpoints } from "../payload/product-price-sync-endpoin
  * combination is quoted (`POST /price`), then served from here on every later
  * lookup, keyed by `(product, key)`. The scheduled refresh cron is retired;
  * stale rows self-heal on use, and the dormant refresh endpoint never pulls the
- * full matrix. `basePrice` is wholesale (CAD, 2dp); an operator can set
- * `priceOverride` (a final retail unit price in CAD) which always wins over
- * `basePrice × markup` and which the quote service never overwrites.
- * `manuallyEdited` mirrors `priceOverride != null` via the beforeChange hook so
- * the two stay consistent. `optionLabels`/`displayLabel` store the
- * human-readable option labels resolved at write time (older rows may omit
- * them). Every write bumps the shared Upstash read-cache version for the row's
- * product after its transaction commits.
+ * full matrix. `basePrice` is wholesale (CAD, 2dp); `priceOverride` is an
+ * independent final retail unit price in CAD that always wins over
+ * `basePrice × markup` and is never recomputed or overwritten, while
+ * `markupOverride` is an optional per-combination markup. `manuallyEdited`
+ * mirrors `priceOverride != null` via the beforeChange hook so the two stay
+ * consistent. `optionLabels`/`displayLabel` store the human-readable option
+ * labels resolved at write time (older rows may omit them). Every write bumps
+ * the shared Upstash read-cache version for the row's product after its
+ * transaction commits.
  *
  * Access is admin/operator only; the storefront/admin readers use the local API
  * with `overrideAccess: true` in a later slice.
@@ -87,13 +88,12 @@ async function populateDerivedPriceRowLabels(args: {
     merged.displayLabel.trim() !== "";
   const hasProductName =
     typeof merged.productName === "string" && merged.productName.trim() !== "";
+  const missingLabels = !hasLabels || !hasProductName;
+  const combinationChanged =
+    originalDoc != null &&
+    (productId !== originalProductId || key !== originalKey);
   const needsDerived =
-    productId != null &&
-    (!originalDoc ||
-      productId !== originalProductId ||
-      key !== originalKey ||
-      !hasLabels ||
-      !hasProductName);
+    productId != null && (missingLabels || combinationChanged);
   if (!(needsDerived && payload)) return;
   try {
     const product = await payload.findByID({
@@ -122,90 +122,6 @@ async function populateDerivedPriceRowLabels(args: {
     }
   } catch {
     // Keep supplied/legacy values if the product lookup fails.
-  }
-}
-
-/**
- * Keep markupOverride and priceOverride as two sides of one calculation.
- * - markup change -> derive priceOverride = round(basePrice × markup)
- * - priceOverride change -> derive markupOverride = priceOverride ÷ basePrice
- * - basePrice change (SinaLite sync/self-heal) -> re-derive priceOverride from
- *   an existing markupOverride
- * Explicit consistent values for both keys (the admin form's live-linked
- * fields) are trusted as-is.
- */
-function applyOverrideCalculation(args: {
-  next: Record<string, unknown>;
-  incoming: Record<string, unknown>;
-  original: Record<string, unknown>;
-  merged: Record<string, unknown>;
-}): void {
-  const { next, incoming, original, merged } = args;
-  const base =
-    typeof merged.basePrice === "number" &&
-    Number.isFinite(merged.basePrice) &&
-    merged.basePrice > 0
-      ? merged.basePrice
-      : null;
-  if (base == null) return;
-
-  const hasMarkupKey = Object.prototype.hasOwnProperty.call(
-    incoming,
-    "markupOverride"
-  );
-  const hasPriceKey = Object.prototype.hasOwnProperty.call(
-    incoming,
-    "priceOverride"
-  );
-  const hasBaseKey = Object.prototype.hasOwnProperty.call(
-    incoming,
-    "basePrice"
-  );
-  const rawMarkup = hasMarkupKey
-    ? incoming.markupOverride
-    : merged.markupOverride;
-  const rawPrice = hasPriceKey ? incoming.priceOverride : merged.priceOverride;
-  const markupNumber = Number(rawMarkup);
-  const markupValid =
-    rawMarkup != null && Number.isFinite(markupNumber) && markupNumber > 0;
-  const priceNumber = Number(rawPrice);
-  const priceValid =
-    rawPrice != null && Number.isFinite(priceNumber) && priceNumber >= 0;
-
-  const markupChanged =
-    hasMarkupKey &&
-    (incoming.markupOverride ?? null) !== (original.markupOverride ?? null);
-  const priceChanged =
-    hasPriceKey &&
-    (incoming.priceOverride ?? null) !== (original.priceOverride ?? null);
-  const baseChanged =
-    hasBaseKey && (incoming.basePrice ?? null) !== (original.basePrice ?? null);
-
-  if (markupChanged && !priceChanged) {
-    next.priceOverride = markupValid ? Math.round(base * markupNumber) : null;
-  } else if (priceChanged && !markupChanged) {
-    const existingMarkup = Number(original.markupOverride);
-    const alreadyConsistent =
-      original.markupOverride != null &&
-      Number.isFinite(existingMarkup) &&
-      existingMarkup > 0 &&
-      priceValid &&
-      Math.round(base * existingMarkup) === priceNumber;
-    if (!alreadyConsistent) {
-      next.markupOverride = priceValid
-        ? Math.round((priceNumber / base) * 10000) / 10000
-        : null;
-    }
-  } else if (baseChanged && !priceChanged) {
-    if (markupValid) {
-      next.priceOverride = Math.round(base * markupNumber);
-    }
-  } else if (hasMarkupKey && !hasPriceKey) {
-    next.priceOverride = markupValid ? Math.round(base * markupNumber) : null;
-  } else if (hasPriceKey && !hasMarkupKey) {
-    next.markupOverride = priceValid
-      ? Math.round((priceNumber / base) * 10000) / 10000
-      : null;
   }
 }
 
@@ -306,7 +222,6 @@ export const ProductPrices: CollectionConfig = {
           manuallyEdited: merged.priceOverride != null,
           ...(optionIds.length > 0 ? { optionIds } : {}),
         };
-        applyOverrideCalculation({ next, incoming, original, merged });
 
         // Keep human-readable labels, the product-name snapshot and search
         // fields populated for legacy rows, manual creates and relation/key
@@ -408,8 +323,12 @@ export const ProductPrices: CollectionConfig = {
       type: "number",
       min: 1,
       admin: {
+        components: {
+          Field:
+            "@/components/admin/price-override-fields#MarkupOverrideField",
+        },
         description:
-          "Per-combination markup. Leave empty to use the product's markup (or the pricing global's defaultMarkup); set a value to override the markup for this option combination only. A final retail Price Override still wins.",
+          "Per-combination markup. Leave empty to use the product's markup (or the pricing global's defaultMarkup); set a value to override the markup for this option combination only. It never writes or clears Price Override, which still wins when set.",
       },
     },
     {
@@ -417,8 +336,11 @@ export const ProductPrices: CollectionConfig = {
       type: "number",
       min: 0,
       admin: {
+        components: {
+          Field: "@/components/admin/price-override-fields#PriceOverrideField",
+        },
         description:
-          "Leave empty to use basePrice × the applicable markup (row, product or global); set a final retail price to override — stale self-heal and manual sync never overwrite it.",
+          "Leave empty to use basePrice × the applicable markup (row, product or global); set a final retail price to override — independent of Markup Override, and stale self-heal and manual sync never overwrite it.",
       },
     },
     {

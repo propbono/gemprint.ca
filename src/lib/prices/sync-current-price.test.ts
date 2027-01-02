@@ -63,7 +63,7 @@ describe("syncProductPriceRow", () => {
       fetchedAt: "2026-01-12T00:00:00.000Z",
       displayLabel: "Size: 3.5 x 2, Quantity: 250",
       productName: "Business Cards",
-      priceOverride: 51,
+      priceOverride: 25,
       markupOverride: 2.5,
     });
     expect(payload.update).toHaveBeenCalledWith({
@@ -79,6 +79,32 @@ describe("syncProductPriceRow", () => {
       overrideAccess: true,
     });
     const updateData = payload.update.mock.calls[0][0].data;
+    expect(updateData).not.toHaveProperty("markupOverride");
+    expect(updateData).not.toHaveProperty("priceOverride");
+  });
+
+  it("does not create a priceOverride from markupOverride on sync", async () => {
+    const payload = fakePayload(
+      { ...row, priceOverride: null, markupOverride: 2.5 },
+      product
+    );
+    const fetchPrice = vi.fn(async () => 20.5);
+
+    const result = await syncProductPriceRow({
+      payload: payload as never,
+      rowId: 10,
+      fetchPrice,
+      now: new Date("2026-01-12T00:00:00.000Z"),
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      basePrice: 20.5,
+      priceOverride: null,
+      markupOverride: 2.5,
+    });
+    const updateData = payload.update.mock.calls[0][0].data;
+    expect(updateData).not.toHaveProperty("priceOverride");
     expect(updateData).not.toHaveProperty("markupOverride");
   });
 

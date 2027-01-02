@@ -151,15 +151,10 @@ export async function syncProductPriceRow(args: {
     row.markupOverride > 0
       ? row.markupOverride
       : null;
-  // A row with a per-row markup recalculates its retail price from the fresh
-  // wholesale price (the beforeChange hook persists the same value); a legacy
-  // manual priceOverride without a markup is preserved unchanged.
   const priceOverride =
-    markupOverride != null
-      ? Math.round(basePrice * markupOverride)
-      : typeof row.priceOverride === "number"
-        ? row.priceOverride
-        : null;
+    typeof row.priceOverride === "number" && Number.isFinite(row.priceOverride)
+      ? row.priceOverride
+      : null;
   return {
     ok: true,
     basePrice,

@@ -127,18 +127,14 @@ export function hasMarkupOverride(
 }
 
 /**
- * True when the row's `priceOverride` is a manually fixed final retail price
- * (no per-row markup driving it). Rows with a markupOverride keep priceOverride
- * as a derived display value that sync/self-heal can recalculate.
+ * True when the row carries a manually fixed final retail `priceOverride`.
+ * The override is independent of `markupOverride` and always wins, so any
+ * finite priceOverride is treated as manual and never recalculated.
  */
 export function hasManualPriceOverride(
-  row: Pick<StoredPriceRow, "priceOverride" | "markupOverride">
+  row: Pick<StoredPriceRow, "priceOverride">
 ): boolean {
-  return (
-    row.priceOverride != null &&
-    Number.isFinite(row.priceOverride) &&
-    rowMarkupOverride(row) == null
-  );
+  return row.priceOverride != null && Number.isFinite(row.priceOverride);
 }
 
 /**
